@@ -28,6 +28,22 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
 
+      - name: Prepare Firebase configuration
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            FOUND_GS=$(find . -maxdepth 2 -type f -name 'google-services*.json' | head -n1 || true)
+            if [ -n "$FOUND_GS" ]; then
+              cp "$FOUND_GS" app/google-services.json
+            elif [ -n "$GOOGLE_SERVICES" ]; then
+              printf '%s' "$GOOGLE_SERVICES" > app/google-services.json
+            else
+              echo "ERROR: app/google-services.json is missing in GitHub. Upload google-services.json into app/ (or repo root) on GitHub."
+              exit 1
+            fi
+          fi
+
       - name: Prepare debug signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
