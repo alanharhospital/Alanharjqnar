@@ -28,13 +28,41 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
 
-      - name: Restore debug signing keystore
+      - name: Prepare debug signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore.base64 ]; then
-            echo "ERROR: debug.keystore.base64 is missing from the repository root. Push all files from AI Studio (Push to GitHub) first."
-            exit 1
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="AI Studio Keystore (جاهز لتسجيل الدخول مباشرة)"
+          elif [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="GitHub Secret Keystore (جاهز لتسجيل الدخول مباشرة)"
+          else
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            KEYSTORE_SOURCE="CI Generated Keystore (إذا احتاج تسجيل دخول Google لإذن، أضف SHA-1 أدناه في Firebase Console)"
           fi
-          base64 -d debug.keystore.base64 > debug.keystore
+
+          CERT_INFO=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android)
+          SHA1=$(echo "$CERT_INFO" | grep -E "SHA1:|SHA-1:" | head -n1 | sed -E 's/.*SHA-?1:[[:space:]]*//')
+          SHA256=$(echo "$CERT_INFO" | grep -E "SHA256:|SHA-256:" | head -n1 | sed -E 's/.*SHA-?256:[[:space:]]*//')
+
+          cat <<EOF > release-notes.md
+          نسخة التثبيت المباشر (APK) لتطبيق **المجلة العلمية الرقمية – مستشفى الأنهار التخصصي (AL-ANHAR SCIENTIFIC JOURNAL)**.
+
+          - اضغط على ملف **Al-Anhar-Journal.apk** بالأسفل للتنزيل والتثبيت مباشرة على هاتف الأندرويد بدون متجر Google Play.
+          - حالة التوقيع: $KEYSTORE_SOURCE
+          - **SHA-1:** \`$SHA1\`
+          - **SHA-256:** \`$SHA256\`
+          EOF
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -58,9 +86,6 @@ jobs:
         with:
           tag_name: latest
           name: Al-Anhar Journal — أحدث نسخة APK
-          body: |
-            نسخة التثبيت المباشر (APK) لتطبيق **المجلة العلمية الرقمية – مستشفى الأنهار التخصصي (AL-ANHAR SCIENTIFIC JOURNAL)**.
-            - لا يتطلب متجر Google Play.
-            - بعد التثبيت على هاتف الأندرويد، سجّل الدخول بحساب Google.
+          body_path: release-notes.md
           files: Al-Anhar-Journal.apk
           make_latest: true
