@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
                         key(user.uid) {
                             AuthenticatedJournalShell(
                                 userId = user.uid,
+                                userEmail = user.email.orEmpty(),
                                 prefsManager = prefsManager,
                                 localPrefs = localPrefs
                             )
@@ -179,6 +180,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AuthenticatedJournalShell(
     userId: String,
+    userEmail: String,
     prefsManager: PreferencesManager,
     localPrefs: LocalAppPreferences
 ) {
@@ -224,7 +226,8 @@ private fun AuthenticatedJournalShell(
                         searchService = searchService,
                         geminiAssistant = geminiAssistant,
                         pdfExporter = pdfExporter,
-                        currentUserId = userId
+                        currentUserId = userId,
+                        exportedReportDao = db.exportedReportDao()
                     ) as T
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
@@ -260,6 +263,10 @@ private fun AuthenticatedJournalShell(
     val currentPage by journalVm.currentPage.collectAsStateWithLifecycle()
     val selectedArticle by journalVm.selectedArticle.collectAsStateWithLifecycle()
     val paperAiState by journalVm.paperAiState.collectAsStateWithLifecycle()
+    val paperDiscussionMessages by journalVm.paperDiscussionMessages.collectAsStateWithLifecycle()
+    val paperDiscussionLoading by journalVm.paperDiscussionLoading.collectAsStateWithLifecycle()
+    val paperDiscussionError by journalVm.paperDiscussionError.collectAsStateWithLifecycle()
+    val savedDiscussionStatus by journalVm.savedDiscussionStatus.collectAsStateWithLifecycle()
     val pdfDownloadStatus by journalVm.pdfDownloadStatus.collectAsStateWithLifecycle()
     val importedScholarMessage by journalVm.importedScholarMessage.collectAsStateWithLifecycle()
 
@@ -438,6 +445,8 @@ private fun AuthenticatedJournalShell(
                         composable(ROUTE_HOME) {
                             HomeScreen(
                                 hospitalConfig = hospitalConfig,
+                                isAdmin = isAdmin,
+                                userEmail = userProfile?.email?.ifBlank { userEmail } ?: userEmail,
                                 homeFeedState = homeFeedState,
                                 editorialState = editorialState,
                                 monitoredState = monitoredState,
@@ -445,6 +454,8 @@ private fun AuthenticatedJournalShell(
                                 onRefresh = { journalVm.refreshHomeFeeds() },
                                 onOpenDiscover = { navigateToTab(ROUTE_DISCOVER) },
                                 onOpenClinicalIntel = { navigateToTab(ROUTE_CLINICAL_INTEL) },
+                                onOpenLibrary = { navigateToTab(ROUTE_LIBRARY) },
+                                onOpenAdminPanel = { navController.navigate(ROUTE_PROFILE) { launchSingleTop = true } },
                                 onOpenArticle = ::openArticle,
                                 onToggleBookmark = { art, lib -> libraryAdminVm.toggleBookmark(art, lib) }
                             )
@@ -492,7 +503,8 @@ private fun AuthenticatedJournalShell(
                                 onToggleTopicBookmark = { name, track, bm -> clinicalVm.toggleTopicBookmark(name, track, bm) },
                                 onFetchLatestEvidence = { q, tf -> clinicalVm.fetchLatestClinicalEvidence(q, tf) },
                                 onCompareEvidence = { topic -> clinicalVm.compareEvidenceForTopic(topic, strings.isArabic) },
-                                onExportReportPdf = { clinicalVm.exportAndShareClinicalReportPdf() },
+                                onExportReportPdf = { clinicalVm.exportAndShareClinicalReportPdf(strings.isArabic) },
+                                onPrintReportPdf = { clinicalVm.printClinicalReportPdf(context, strings.isArabic) },
                                 onClearExportMessage = { clinicalVm.clearReportExportMessage() },
                                 onOpenArticle = ::openArticle,
                                 onToggleArticleBookmark = { art, lib -> libraryAdminVm.toggleBookmark(art, lib) }
@@ -539,6 +551,10 @@ private fun AuthenticatedJournalShell(
                                     libraryItem = libItem,
                                     collections = collections,
                                     paperAiState = paperAiState,
+                                    discussionMessages = paperDiscussionMessages,
+                                    discussionLoading = paperDiscussionLoading,
+                                    discussionError = paperDiscussionError,
+                                    savedDiscussionStatus = savedDiscussionStatus,
                                     pdfDownloadStatus = pdfDownloadStatus,
                                     isAdmin = isAdmin,
                                     onBack = { navController.popBackStack() },
@@ -551,6 +567,10 @@ private fun AuthenticatedJournalShell(
                                     onDownloadPdf = { journalVm.downloadLegalPdfForSelectedArticle() },
                                     onOpenLocalPdf = { path -> journalVm.openLocalPdf(path) },
                                     onAnalyzeWithAi = { journalVm.analyzeSelectedArticleWithAi(strings.isArabic) },
+                                    onSendDiscussionQuestion = { q -> journalVm.sendPaperDiscussionQuestion(q, strings.isArabic) },
+                                    onSaveDiscussionToLibrary = { existingNotes ->
+                                        journalVm.saveAiInsightsAndDiscussionToLibrary(existingNotes, strings.isArabic)
+                                    },
                                     onFeatureArticle = { libraryAdminVm.featureArticleForJournal(art) }
                                 )
                             }

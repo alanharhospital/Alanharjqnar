@@ -1,7 +1,10 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.ExportedReportDao
+import com.example.data.local.ExportedReportEntity
 import com.example.data.remote.MultiDatabaseSearchService
 import com.example.data.repository.ClinicalReportPdfExporter
 import com.example.data.repository.ClinicalSafetyScreener
@@ -38,7 +41,8 @@ class ClinicalIntelligenceViewModel(
     private val searchService: MultiDatabaseSearchService,
     private val geminiAssistant: GeminiScientificAssistant,
     private val pdfExporter: ClinicalReportPdfExporter,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val exportedReportDao: ExportedReportDao? = null
 ) : ViewModel() {
 
     private val _caseInput = MutableStateFlow(ClinicalCaseInput())
@@ -236,26 +240,93 @@ class ClinicalIntelligenceViewModel(
         }
     }
 
-    fun exportAndShareClinicalReportPdf() {
+    fun exportAndShareClinicalReportPdf(isArabic: Boolean = false) {
         val analysis = (_caseAnalysisState.value as? UiState.Success)?.data
         if (analysis == null) {
-            _reportExportMessage.value = "Run Clinical Case Analyzer first to generate a structured report."
+            _reportExportMessage.value = if (isArabic) {
+                "يرجى تشغيل محلل الحالات السريرية أولاً لتوليد التقرير."
+            } else {
+                "Run Clinical Case Analyzer first to generate a structured report."
+            }
             return
         }
         viewModelScope.launch {
-            _reportExportMessage.value = "Generating de-identified PDF report..."
-            pdfExporter.exportDeidentifiedReportPdf(
+            _reportExportMessage.value = if (isArabic) "جاري توليد تقرير PDF..." else "Generating de-identified PDF report..."
+            pdfExporter.exportDeidentifiedReportWithMetadata(
                 caseInput = _caseInput.value,
                 safety = _safetyScreen.value,
                 analysis = analysis,
-                studies = _caseSupportingStudies.value
+                studies = _caseSupportingStudies.value,
+                isArabic = isArabic
             ).fold(
-                onSuccess = { file ->
-                    pdfExporter.sharePdf(file)
-                    _reportExportMessage.value = "Exported: ${file.name}"
+                onSuccess = { exported ->
+                    exportedReportDao?.insertReport(
+                        ExportedReportEntity(
+                            reportTitle = analysis.identifiedTopic.ifBlank { exported.file.nameWithoutExtension },
+                            languageCode = exported.languageCode,
+                            filePath = exported.file.absolutePath,
+                            pageCount = exported.pageCount,
+                            createdAtMillis = System.currentTimeMillis()
+                        )
+                    )
+                    pdfExporter.sharePdf(exported.file)
+                    _reportExportMessage.value = if (isArabic) {
+                        "تم تصدير التقرير (${exported.pageCount} صفحة): ${exported.file.name}"
+                    } else {
+                        "Exported (${exported.pageCount} pages): ${exported.file.name}"
+                    }
                 },
                 onFailure = { err ->
                     _reportExportMessage.value = "PDF export failed: ${err.localizedMessage}"
+                }
+            )
+        }
+    }
+
+    fun printClinicalReportPdf(activityContext: Context, isArabic: Boolean = false) {
+        val analysis = (_caseAnalysisState.value as? UiState.Success)?.data
+        if (analysis == null) {
+            _reportExportMessage.value = if (isArabic) {
+                "يرجى تشغيل محلل الحالات السريرية أولاً قبل الطباعة."
+            } else {
+                "Run Clinical Case Analyzer first before printing."
+            }
+            return
+        }
+        viewModelScope.launch {
+            _reportExportMessage.value = if (isArabic) "جاري تجهيز التقرير للطباعة..." else "Preparing PDF for system print..."
+            pdfExporter.exportDeidentifiedReportWithMetadata(
+                caseInput = _caseInput.value,
+                safety = _safetyScreen.value,
+                analysis = analysis,
+                studies = _caseSupportingStudies.value,
+                isArabic = isArabic
+            ).fold(
+                onSuccess = { exported ->
+                    exportedReportDao?.insertReport(
+                        ExportedReportEntity(
+                            reportTitle = analysis.identifiedTopic.ifBlank { exported.file.nameWithoutExtension },
+                            languageCode = exported.languageCode,
+                            filePath = exported.file.absolutePath,
+                            pageCount = exported.pageCount,
+                            createdAtMillis = System.currentTimeMillis()
+                        )
+                    )
+                    pdfExporter.printPdf(activityContext, exported.file).fold(
+                        onSuccess = {
+                            _reportExportMessage.value = if (isArabic) {
+                                "تم إرسال التقرير إلى خدمة الطباعة (${exported.pageCount} صفحة)"
+                            } else {
+                                "Opened system print dialog (${exported.pageCount} pages)"
+                            }
+                        },
+                        onFailure = { err ->
+                            _reportExportMessage.value = "Print failed: ${err.localizedMessage}"
+                        }
+                    )
+                },
+                onFailure = { err ->
+                    _reportExportMessage.value = "PDF generation failed: ${err.localizedMessage}"
                 }
             )
         }

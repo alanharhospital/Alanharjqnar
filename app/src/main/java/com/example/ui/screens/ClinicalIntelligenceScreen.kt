@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.filled.MedicalInformation
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -86,6 +87,7 @@ import com.example.domain.model.SavedClinicalTopic
 import com.example.domain.model.TimeFilter
 import com.example.domain.model.UiState
 import com.example.domain.taxonomy.MedicalTaxonomy
+import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.shareArticleText
@@ -125,6 +127,7 @@ fun ClinicalIntelligenceScreen(
     onFetchLatestEvidence: (String, TimeFilter) -> Unit,
     onCompareEvidence: (String) -> Unit,
     onExportReportPdf: () -> Unit,
+    onPrintReportPdf: () -> Unit = {},
     onClearExportMessage: () -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
@@ -191,61 +194,70 @@ fun ClinicalIntelligenceScreen(
             }
         }
 
-        when (selectedSubTab) {
-            0 -> ClinicalDashboardTab(
-                savedCasesState = savedCasesState,
-                savedTopicsState = savedTopicsState,
-                onSearchDiagnosis = { query ->
-                    diagnosisQuery = query
-                    onExploreDiagnosis(query, false)
-                    selectedSubTab = 2
-                },
-                onOpenCaseAnalyzer = { selectedSubTab = 1 },
-                onOpenGuidelines = { selectedSubTab = 3 },
-                onOpenLatestEvidence = { selectedSubTab = 4 },
-                onDeleteSavedCase = onDeleteSavedCase,
-                onToggleTopicBookmark = onToggleTopicBookmark
-            )
-            1 -> CaseAnalyzerTab(
-                caseInput = caseInput,
-                safetyScreen = safetyScreen,
-                caseAnalysisState = caseAnalysisState,
-                supportingStudies = caseSupportingStudies,
-                libraryItems = libraryItems,
-                onUpdateCaseInput = onUpdateCaseInput,
-                onClearCaseInput = onClearCaseInput,
-                onAnalyzeCase = onAnalyzeCase,
-                onExportReportPdf = onExportReportPdf,
-                onOpenDifferentialTab = { selectedSubTab = 5 },
-                onOpenArticle = onOpenArticle,
-                onToggleArticleBookmark = onToggleArticleBookmark
-            )
-            2 -> DiagnosisExplorerTab(
-                query = diagnosisQuery,
-                onQueryChange = { diagnosisQuery = it },
-                diagnosisReportState = diagnosisReportState,
-                diagnosisStudies = diagnosisStudies,
-                libraryItems = libraryItems,
-                onExplore = { bookmark -> onExploreDiagnosis(diagnosisQuery, bookmark) },
-                onOpenArticle = onOpenArticle,
-                onToggleArticleBookmark = onToggleArticleBookmark
-            )
-            3 -> GuidelinesAndProtocolsTab(guidelines = guidelines)
-            4 -> LatestEvidenceAndComparisonTab(
-                latestStudiesState = latestClinicalStudiesState,
-                evidenceComparisonState = evidenceComparisonState,
-                libraryItems = libraryItems,
-                onFetchEvidence = onFetchLatestEvidence,
-                onCompareEvidence = onCompareEvidence,
-                onOpenArticle = onOpenArticle,
-                onToggleArticleBookmark = onToggleArticleBookmark
-            )
-            5 -> DifferentialAndChecklistTab(
-                caseAnalysisState = caseAnalysisState,
-                onGoToCaseAnalyzer = { selectedSubTab = 1 },
-                onExportReportPdf = onExportReportPdf
-            )
+        Box(modifier = Modifier.weight(1f)) {
+            when (selectedSubTab) {
+                0 -> ClinicalDashboardTab(
+                    savedCasesState = savedCasesState,
+                    savedTopicsState = savedTopicsState,
+                    onSearchDiagnosis = { query ->
+                        diagnosisQuery = query
+                        onExploreDiagnosis(query, false)
+                        selectedSubTab = 2
+                    },
+                    onOpenCaseAnalyzer = { selectedSubTab = 1 },
+                    onOpenGuidelines = { selectedSubTab = 3 },
+                    onOpenLatestEvidence = { selectedSubTab = 4 },
+                    onDeleteSavedCase = onDeleteSavedCase,
+                    onToggleTopicBookmark = onToggleTopicBookmark
+                )
+                1 -> CaseAnalyzerTab(
+                    caseInput = caseInput,
+                    safetyScreen = safetyScreen,
+                    caseAnalysisState = caseAnalysisState,
+                    supportingStudies = caseSupportingStudies,
+                    libraryItems = libraryItems,
+                    onUpdateCaseInput = onUpdateCaseInput,
+                    onClearCaseInput = onClearCaseInput,
+                    onAnalyzeCase = onAnalyzeCase,
+                    onExportReportPdf = onExportReportPdf,
+                    onPrintReportPdf = onPrintReportPdf,
+                    onOpenDifferentialTab = { selectedSubTab = 5 },
+                    onOpenArticle = onOpenArticle,
+                    onToggleArticleBookmark = onToggleArticleBookmark
+                )
+                2 -> DiagnosisExplorerTab(
+                    query = diagnosisQuery,
+                    onQueryChange = { diagnosisQuery = it },
+                    diagnosisReportState = diagnosisReportState,
+                    diagnosisStudies = diagnosisStudies,
+                    libraryItems = libraryItems,
+                    onExplore = { bookmark -> onExploreDiagnosis(diagnosisQuery, bookmark) },
+                    onOpenArticle = onOpenArticle,
+                    onToggleArticleBookmark = onToggleArticleBookmark
+                )
+                3 -> GuidelinesAndProtocolsTab(guidelines = guidelines)
+                4 -> LatestEvidenceAndComparisonTab(
+                    latestStudiesState = latestClinicalStudiesState,
+                    evidenceComparisonState = evidenceComparisonState,
+                    libraryItems = libraryItems,
+                    onFetchEvidence = onFetchLatestEvidence,
+                    onCompareEvidence = onCompareEvidence,
+                    onOpenArticle = onOpenArticle,
+                    onToggleArticleBookmark = onToggleArticleBookmark
+                )
+                5 -> DifferentialAndChecklistTab(
+                    caseAnalysisState = caseAnalysisState,
+                    onGoToCaseAnalyzer = { selectedSubTab = 1 },
+                    onExportReportPdf = onExportReportPdf,
+                    onPrintReportPdf = onPrintReportPdf
+                )
+            }
         }
+
+        CopyrightFooter(
+            compact = true,
+            testTag = "clinical_copyright_footer"
+        )
     }
 }
 
@@ -536,6 +548,7 @@ private fun CaseAnalyzerTab(
     onClearCaseInput: () -> Unit,
     onAnalyzeCase: () -> Unit,
     onExportReportPdf: () -> Unit,
+    onPrintReportPdf: () -> Unit,
     onOpenDifferentialTab: () -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
@@ -967,16 +980,24 @@ private fun CaseAnalyzerTab(
                                 ) {
                                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (strings.isArabic) "تصدير التقرير PDF" else "Export Report PDF")
+                                    Text(if (strings.isArabic) "تصدير PDF" else "Export PDF")
                                 }
                                 OutlinedButton(
-                                    onClick = onOpenDifferentialTab,
-                                    modifier = Modifier.weight(1f)
+                                    onClick = onPrintReportPdf,
+                                    modifier = Modifier.testTag("case_print_pdf_btn")
                                 ) {
-                                    Icon(Icons.Filled.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Filled.Print, contentDescription = if (strings.isArabic) "طباعة التقرير" else "Print Report", modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (strings.isArabic) "التشخيص التفريقي" else "Differentials (${res.differentialDiagnoses.size})")
+                                    Text(if (strings.isArabic) "طباعة" else "Print")
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = onOpenDifferentialTab,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (strings.isArabic) "التشخيص التفريقي (${res.differentialDiagnoses.size})" else "Differential Diagnoses (${res.differentialDiagnoses.size})")
                             }
                             ReportSectionBlock(
                                 title = if (strings.isArabic) "ملخص البيانات المتوفرة" else "Available Clinical Data Summary",

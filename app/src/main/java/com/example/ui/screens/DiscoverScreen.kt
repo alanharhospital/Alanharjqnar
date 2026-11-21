@@ -57,6 +57,7 @@ import com.example.domain.model.SortOption
 import com.example.domain.model.StudyTypeFilter
 import com.example.domain.model.TimeFilter
 import com.example.domain.model.UiState
+import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.openExternalUrl
 import com.example.ui.components.shareArticleText
@@ -394,6 +395,9 @@ fun DiscoverScreen(
                     }
                 }
             }
+        }
+        item(key = "discover_copyright_footer") {
+            CopyrightFooter(testTag = "discover_copyright_footer")
         }
     }
 

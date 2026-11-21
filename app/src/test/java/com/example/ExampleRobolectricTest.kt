@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -31,5 +33,11 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("google_sign_in_button").assertIsDisplayed()
     composeTestRule.onNodeWithTag("auth_language_toggle").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("auth_copyright_footer")
+      .performScrollTo()
+      .assertIsDisplayed()
+    composeTestRule.onNodeWithText("«حقوق الطبع والتنسيق محفوظة لدى الدكتور عمار القحوي»")
+      .performScrollTo()
+      .assertIsDisplayed()
   }
 }

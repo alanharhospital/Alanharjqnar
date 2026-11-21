@@ -44,6 +44,7 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.domain.model.ScientificCategory
 import com.example.domain.model.UiState
 import com.example.domain.taxonomy.MedicalTaxonomy
+import com.example.ui.components.CopyrightFooter
 
 @Composable
 fun SpecialtiesScreen(
@@ -160,6 +161,9 @@ fun SpecialtiesScreen(
                         }
                     }
                 }
+            }
+            item(key = "specialties_copyright_footer") {
+                CopyrightFooter(testTag = "specialties_copyright_footer")
             }
         }
     }

@@ -59,6 +59,7 @@ import com.example.R
 import com.example.core.firebase.attemptAutoSignIn
 import com.example.core.firebase.onGoogleSignInClicked
 import com.example.core.i18n.LocalAppStrings
+import com.example.ui.components.CopyrightFooter
 import com.example.ui.theme.MedicalNavy
 import com.example.ui.theme.PureWhite
 
@@ -226,6 +227,11 @@ fun AuthScreen(
                                 scope = scope,
                                 onAuthCancelled = {
                                     isLoading = false
+                                    errorMessage = if (isArabic) {
+                                        "لم يكتمل تسجيل الدخول: تأكد من اختيار حساب Google، أو أضف بصمة SHA-1 الخاصة بالنسخة في Firebase Console."
+                                    } else {
+                                        "Sign-in was cancelled. Select a Google account or verify this build's SHA-1 fingerprint in Firebase Console."
+                                    }
                                 }
                             )
                         },
@@ -252,6 +258,17 @@ fun AuthScreen(
                         }
                     }
 
+                    Text(
+                        text = if (isArabic)
+                            "ادخل ببريدك الإلكتروني في Google: يفتح حساب المالك لوحة الإدارة والنشر تلقائياً، وتُفتح لجميع المستخدمين بوابة أحدث الدراسات والمناقشة مع Gemini."
+                        else
+                            "Sign in with your Google Email: the owner email unlocks hospital publishing controls, while all users access latest studies, saving, copying, and Gemini study discussions.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
                     FeatureRow(
                         icon = Icons.Filled.MenuBook,
                         title = if (isArabic) "7 قواعد بيانات طبية دولية" else "7 Indexed Academic Databases",
@@ -277,6 +294,8 @@ fun AuthScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
+
+                    CopyrightFooter(testTag = "auth_copyright_footer")
                 }
             }
         }

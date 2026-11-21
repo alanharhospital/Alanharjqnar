@@ -4,16 +4,22 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.domain.model.ResearchArticle
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "cached_articles")
+@Entity(
+    tableName = "cached_articles",
+    indices = [Index(value = ["cachedAtMillis"])]
+)
 data class CachedArticleEntity(
     @PrimaryKey val articleKey: String,
     val title: String,
@@ -101,6 +107,19 @@ data class SyncLogEntity(
     val timestampMillis: Long
 )
 
+@Entity(
+    tableName = "exported_reports",
+    indices = [Index(value = ["createdAtMillis"])]
+)
+data class ExportedReportEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val reportTitle: String,
+    val languageCode: String,
+    val filePath: String,
+    val pageCount: Int,
+    val createdAtMillis: Long
+)
+
 @Dao
 interface CachedArticleDao {
     @Query("SELECT * FROM cached_articles ORDER BY cachedAtMillis DESC LIMIT 100")
@@ -131,16 +150,52 @@ interface SyncLogDao {
     suspend fun clearLogs()
 }
 
+@Dao
+interface ExportedReportDao {
+    @Query("SELECT * FROM exported_reports ORDER BY createdAtMillis DESC LIMIT 50")
+    fun observeExportedReports(): Flow<List<ExportedReportEntity>>
+
+    @Insert
+    suspend fun insertReport(report: ExportedReportEntity): Long
+
+    @Query("DELETE FROM exported_reports WHERE id = :id")
+    suspend fun deleteReportById(id: Long)
+}
+
 @Database(
-    entities = [CachedArticleEntity::class, SyncLogEntity::class],
-    version = 1,
-    exportSchema = false
+    entities = [CachedArticleEntity::class, SyncLogEntity::class, ExportedReportEntity::class],
+    version = 2,
+    exportSchema = true
 )
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun cachedArticleDao(): CachedArticleDao
     abstract fun syncLogDao(): SyncLogDao
+    abstract fun exportedReportDao(): ExportedReportDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_cached_articles_cachedAtMillis` ON `cached_articles` (`cachedAtMillis`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exported_reports` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `reportTitle` TEXT NOT NULL,
+                        `languageCode` TEXT NOT NULL,
+                        `filePath` TEXT NOT NULL,
+                        `pageCount` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_exported_reports_createdAtMillis` ON `exported_reports` (`createdAtMillis`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: JournalDatabase? = null
 
@@ -150,7 +205,10 @@ abstract class JournalDatabase : RoomDatabase() {
                     context.applicationContext,
                     JournalDatabase::class.java,
                     "alanhar_journal_offline.db"
-                ).fallbackToDestructiveMigration(true).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

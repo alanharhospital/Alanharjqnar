@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.MedicalInformation
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
@@ -481,7 +482,8 @@ fun LatestEvidenceAndComparisonTab(
 fun DifferentialAndChecklistTab(
     caseAnalysisState: UiState<ClinicalCaseAnalysisResult>?,
     onGoToCaseAnalyzer: () -> Unit,
-    onExportReportPdf: () -> Unit
+    onExportReportPdf: () -> Unit,
+    onPrintReportPdf: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     LazyColumn(
@@ -500,12 +502,18 @@ fun DifferentialAndChecklistTab(
                     ) {
                         Text(
                             text = if (strings.isArabic) "مستكشف التشخيص التفريقي" else "Differential Diagnosis Explorer",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f)
                         )
-                        OutlinedButton(onClick = onExportReportPdf) {
-                            Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("PDF")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = onExportReportPdf) {
+                                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("PDF")
+                            }
+                            OutlinedButton(onClick = onPrintReportPdf) {
+                                Icon(Icons.Filled.Print, contentDescription = if (strings.isArabic) "طباعة" else "Print", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }

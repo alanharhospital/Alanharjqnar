@@ -38,7 +38,9 @@ data class AppStrings(
     val retractedWarning: String,
     val adminDashboard: String,
     val refresh: String,
-    val loading: String
+    val loading: String,
+    val copyrightNotice: String,
+    val copyrightDisclaimer: String
 )
 
 val EnglishStrings = AppStrings(
@@ -77,7 +79,9 @@ val EnglishStrings = AppStrings(
     retractedWarning = "RETRACTED PUBLICATION",
     adminDashboard = "Hospital Admin Dashboard",
     refresh = "Refresh",
-    loading = "Loading..."
+    loading = "Loading...",
+    copyrightNotice = "«حقوق الطبع والتنسيق محفوظة لدى الدكتور عمار القحوي»",
+    copyrightDisclaimer = "Notice: Copyright covers the app's original preparation and formatting only, not ownership of external articles, guidelines, or references."
 )
 
 val ArabicStrings = AppStrings(
@@ -116,7 +120,9 @@ val ArabicStrings = AppStrings(
     retractedWarning = "بحث مسحوب (Retracted)",
     adminDashboard = "لوحة إدارة المستشفى",
     refresh = "تحديث",
-    loading = "جاري التحميل..."
+    loading = "جاري التحميل...",
+    copyrightNotice = "«حقوق الطبع والتنسيق محفوظة لدى الدكتور عمار القحوي»",
+    copyrightDisclaimer = "تنويه: الحقوق تخص إعداد وتنسيق التطبيق ومحتواه الأصلي فقط، ولا تعني ملكية الأبحاث أو الإرشادات أو المراجع الخارجية."
 )
 
 val LocalAppStrings = compositionLocalOf { EnglishStrings }

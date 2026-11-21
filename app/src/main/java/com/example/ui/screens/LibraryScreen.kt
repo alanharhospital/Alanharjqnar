@@ -54,6 +54,7 @@ import com.example.domain.model.LibraryItem
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.UiState
 import com.example.domain.model.UserCollection
+import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.shareArticleText
@@ -116,12 +117,13 @@ fun LibraryScreen(
             )
         }
 
-        if (libraryState is UiState.Loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else {
-            when (selectedTab) {
+        Box(modifier = Modifier.weight(1f)) {
+            if (libraryState is UiState.Loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                when (selectedTab) {
                 0 -> {
                     val filterOptions = listOf(
                         "ALL_SAVED" to (if (strings.isArabic) "الكل" else "All Saved"),
@@ -328,6 +330,12 @@ fun LibraryScreen(
                 }
             }
         }
+        }
+
+        CopyrightFooter(
+            compact = true,
+            testTag = "library_copyright_footer"
+        )
     }
 
     if (showCreateColDialog) {

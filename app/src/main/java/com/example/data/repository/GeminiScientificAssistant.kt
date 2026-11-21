@@ -10,6 +10,7 @@ import com.example.domain.model.GuidelineRecord
 import com.example.domain.model.MissingInfoItem
 import com.example.domain.model.MissingPriority
 import com.example.domain.model.PaperAiAnalysis
+import com.example.domain.model.PaperDiscussionMessage
 import com.example.domain.model.ResearchArticle
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -168,6 +169,10 @@ class GeminiScientificAssistant {
         )
     }
 
+    private val discussionModel by lazy {
+        Firebase.ai.generativeModel(modelName = MODEL_NAME)
+    }
+
     suspend fun analyzeResearchPaper(article: ResearchArticle, isArabic: Boolean): Result<PaperAiAnalysis> {
         val langNote = if (isArabic) "Respond in clear medical Arabic with standard English clinical terms/acronyms in parentheses." else "Respond in precise academic medical English."
         val prompt = """
@@ -220,6 +225,68 @@ class GeminiScientificAssistant {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Paper analysis failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun discussResearchPaper(
+        article: ResearchArticle,
+        history: List<PaperDiscussionMessage>,
+        userQuestion: String,
+        isArabic: Boolean
+    ): Result<String> {
+        val langNote = if (isArabic) {
+            "Respond clearly in medical Arabic (with standard English medical terms in parentheses where helpful)."
+        } else {
+            "Respond clearly in academic medical English."
+        }
+        val conversationContext = history.takeLast(8).joinToString("\n") { msg ->
+            val speaker = if (msg.role == "user") "Clinician/Reader" else "Gemini Assistant"
+            "$speaker: ${msg.text}"
+        }.ifBlank { "No prior turns yet." }
+
+        val prompt = """
+            You are Gemini, the AI Scientific Study Companion inside AL-ANHAR SCIENTIFIC JOURNAL (Al-Anhar Specialized Hospital).
+            Your role is to help healthcare professionals and students discuss, deeply understand, and critically appraise this research study.
+            STRICT SAFETY & ACCURACY RULES:
+            - Ground your explanation strictly in the provided article metadata and abstract, plus general established textbook definitions when explaining statistical/clinical terms.
+            - If the user asks about a detail not reported in the abstract (e.g., subgroup p-values, exact protocol dosing not in abstract), state clearly that it is not reported in the available abstract.
+            - Clearly distinguish study-reported findings from educational interpretation.
+            - NEVER issue patient-specific treatment orders, medication prescriptions, or autonomous diagnoses.
+            - $langNote
+
+            STUDY CONTEXT:
+            Title: ${article.title}
+            Authors: ${article.authors}
+            Journal: ${article.journal} (${article.publicationDate}, ${article.publicationType})
+            DOI: ${article.doi.ifBlank { "N/A" }} | PMID: ${article.pmid.ifBlank { "N/A" }}
+            Abstract:
+            ${article.abstractText.ifBlank { "No abstract provided." }}
+
+            RECENT DISCUSSION HISTORY:
+            $conversationContext
+
+            USER'S QUESTION:
+            $userQuestion
+        """.trimIndent()
+
+        return try {
+            val response = withTimeout(60_000L) {
+                discussionModel.generateContent(prompt)
+            }
+            val answer = response.text?.trim().orEmpty()
+            if (answer.isBlank()) {
+                Result.failure(IllegalStateException("Empty response from Gemini."))
+            } else {
+                Result.success(answer)
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Paper discussion timed out", e)
+            Result.failure(IllegalStateException("Gemini discussion timed out after 60 seconds. Please retry."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Paper discussion failed", e)
             Result.failure(e)
         }
     }

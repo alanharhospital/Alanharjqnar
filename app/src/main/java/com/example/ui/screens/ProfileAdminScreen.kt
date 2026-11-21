@@ -60,6 +60,7 @@ import com.example.domain.model.HospitalConfig
 import com.example.domain.model.ScientificCategory
 import com.example.domain.model.UiState
 import com.example.domain.model.UserProfile
+import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.HospitalLogoBadge
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.HospitalIndigo
@@ -443,6 +444,10 @@ fun ProfileAdminScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(strings.signOutButton)
                 }
+            }
+
+            item(key = "profile_copyright_footer") {
+                CopyrightFooter(testTag = "profile_copyright_footer")
             }
         }
     }

@@ -14,6 +14,7 @@ import com.example.domain.model.EditorialPost
 import com.example.domain.model.GuidelineRecord
 import com.example.domain.model.MonitoredArticle
 import com.example.domain.model.PaperAiAnalysis
+import com.example.domain.model.PaperDiscussionMessage
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.ScientificCategory
 import com.example.domain.model.SearchFilters
@@ -101,6 +102,18 @@ class JournalViewModel(
 
     private val _paperAiState = MutableStateFlow<UiState<PaperAiAnalysis>?>(null)
     val paperAiState: StateFlow<UiState<PaperAiAnalysis>?> = _paperAiState.asStateFlow()
+
+    private val _paperDiscussionMessages = MutableStateFlow<List<PaperDiscussionMessage>>(emptyList())
+    val paperDiscussionMessages: StateFlow<List<PaperDiscussionMessage>> = _paperDiscussionMessages.asStateFlow()
+
+    private val _paperDiscussionLoading = MutableStateFlow(false)
+    val paperDiscussionLoading: StateFlow<Boolean> = _paperDiscussionLoading.asStateFlow()
+
+    private val _paperDiscussionError = MutableStateFlow<String?>(null)
+    val paperDiscussionError: StateFlow<String?> = _paperDiscussionError.asStateFlow()
+
+    private val _savedDiscussionStatus = MutableStateFlow<String?>(null)
+    val savedDiscussionStatus: StateFlow<String?> = _savedDiscussionStatus.asStateFlow()
 
     private val _pdfDownloadStatus = MutableStateFlow<String?>(null)
     val pdfDownloadStatus: StateFlow<String?> = _pdfDownloadStatus.asStateFlow()
@@ -243,6 +256,10 @@ class JournalViewModel(
     fun openArticleDetail(article: ResearchArticle) {
         _selectedArticle.value = article
         _paperAiState.value = null
+        _paperDiscussionMessages.value = emptyList()
+        _paperDiscussionLoading.value = false
+        _paperDiscussionError.value = null
+        _savedDiscussionStatus.value = null
         _pdfDownloadStatus.value = null
         viewModelScope.launch {
             // Track reading history in Firestore & cache locally
@@ -272,6 +289,92 @@ class JournalViewModel(
             _paperAiState.value = result.fold(
                 onSuccess = { UiState.Success(it) },
                 onFailure = { UiState.Error(it.localizedMessage ?: "AI paper analysis failed") }
+            )
+        }
+    }
+
+    fun sendPaperDiscussionQuestion(rawQuestion: String, isArabic: Boolean) {
+        val question = rawQuestion.trim()
+        val article = _selectedArticle.value ?: return
+        if (question.isBlank() || _paperDiscussionLoading.value) return
+
+        val priorHistory = _paperDiscussionMessages.value
+        val updatedWithUser = priorHistory + PaperDiscussionMessage(role = "user", text = question)
+        _paperDiscussionMessages.value = updatedWithUser
+        _paperDiscussionError.value = null
+        _savedDiscussionStatus.value = null
+        _paperDiscussionLoading.value = true
+
+        viewModelScope.launch {
+            val result = geminiAssistant.discussResearchPaper(
+                article = article,
+                history = priorHistory,
+                userQuestion = question,
+                isArabic = isArabic
+            )
+            _paperDiscussionLoading.value = false
+            result.fold(
+                onSuccess = { answer ->
+                    if (_selectedArticle.value?.articleKey == article.articleKey) {
+                        _paperDiscussionMessages.value = _paperDiscussionMessages.value +
+                            PaperDiscussionMessage(role = "model", text = answer)
+                    }
+                },
+                onFailure = { err ->
+                    _paperDiscussionError.value = err.localizedMessage ?: "Gemini discussion failed."
+                }
+            )
+        }
+    }
+
+    fun saveAiInsightsAndDiscussionToLibrary(existingNotes: String, isArabic: Boolean) {
+        val article = _selectedArticle.value ?: return
+        val aiSummary = (_paperAiState.value as? UiState.Success)?.data
+        val discussion = _paperDiscussionMessages.value
+        if (aiSummary == null && discussion.isEmpty()) return
+
+        val sb = StringBuilder()
+        if (existingNotes.isNotBlank()) {
+            sb.appendLine(existingNotes.trim())
+            sb.appendLine()
+            sb.appendLine("────────────────────")
+        }
+        if (aiSummary != null) {
+            sb.appendLine(if (isArabic) "[ملخص Gemini العلمي - 10 نقاط]" else "[Gemini 10-Point Summary]")
+            if (aiSummary.researchObjective.isNotBlank()) sb.appendLine("• Objective: ${aiSummary.researchObjective}")
+            if (aiSummary.mainFindings.isNotBlank()) sb.appendLine("• Findings: ${aiSummary.mainFindings}")
+            if (aiSummary.clinicalImplications.isNotBlank()) sb.appendLine("• Clinical Implications: ${aiSummary.clinicalImplications}")
+            if (aiSummary.conclusions.isNotBlank()) sb.appendLine("• Conclusions: ${aiSummary.conclusions}")
+            sb.appendLine()
+        }
+        if (discussion.isNotEmpty()) {
+            sb.appendLine(if (isArabic) "[مناقشة الدراسة مع Gemini]" else "[Gemini Study Discussion]")
+            discussion.forEach { msg ->
+                val prefix = if (msg.role == "user") {
+                    if (isArabic) "سؤال:" else "Q:"
+                } else {
+                    if (isArabic) "Gemini:" else "Gemini:"
+                }
+                sb.appendLine("$prefix ${msg.text}")
+            }
+        }
+        val mergedNotes = sb.toString().trim().take(3900)
+
+        viewModelScope.launch {
+            val res = firestoreRepo.saveOrUpdateLibraryItem(
+                userId = currentUserId,
+                article = article,
+                saved = true,
+                personalNotes = mergedNotes
+            )
+            _savedDiscussionStatus.value = res.fold(
+                onSuccess = {
+                    if (isArabic) "تم حفظ الدراسة والمناقشة في مكتبتك وملاحظاتك بنجاح."
+                    else "Study & Gemini discussion saved to your library notes."
+                },
+                onFailure = { err ->
+                    err.localizedMessage ?: "Save failed"
+                }
             )
         }
     }

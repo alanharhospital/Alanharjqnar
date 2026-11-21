@@ -328,3 +328,9 @@ data class AdminRecord(
     val role: String = "admin",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
+
+data class PaperDiscussionMessage(
+    val role: String, // "user" or "model"
+    val text: String,
+    val timestampMillis: Long = System.currentTimeMillis()
+)

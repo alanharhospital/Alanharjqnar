@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -61,6 +63,7 @@ import com.example.domain.model.LibraryItem
 import com.example.domain.model.MonitoredArticle
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.UiState
+import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.EditorialPostCard
 import com.example.ui.components.HospitalLogoBadge
 import com.example.ui.components.ResearchArticleCard
@@ -73,6 +76,8 @@ import com.example.ui.viewmodel.HomeJournalFeed
 @Composable
 fun HomeScreen(
     hospitalConfig: HospitalConfig,
+    isAdmin: Boolean,
+    userEmail: String,
     homeFeedState: UiState<HomeJournalFeed>,
     editorialState: UiState<List<EditorialPost>>,
     monitoredState: UiState<List<MonitoredArticle>>,
@@ -80,6 +85,8 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenDiscover: () -> Unit,
     onOpenClinicalIntel: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenAdminPanel: () -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleBookmark: (ResearchArticle, LibraryItem?) -> Unit
 ) {
@@ -184,6 +191,103 @@ fun HomeScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(strings.navClinicalAi)
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1b. Dedicated Home Portal Card: Owner Portal (for owner email) vs Reader Portal (for all app users)
+        item {
+            val savedCount = libraryItems.count { it.saved || it.bookmarked }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(if (isAdmin) "home_owner_portal_card" else "home_reader_portal_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isAdmin) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    }
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (isAdmin) Icons.Filled.AdminPanelSettings else Icons.Filled.Bookmark,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isAdmin) {
+                                    if (strings.isArabic) "الرئيسية — بوابة المالك وإدارة المستشفى" else "Owner Portal — Journal & Hospital Management"
+                                } else {
+                                    if (strings.isArabic) "بوابة القارئ — أحدث الدراسات والمكتبة" else "Reader Portal — Latest Studies & Saved Library"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (userEmail.isNotBlank()) {
+                                Text(
+                                    text = userEmail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = if (isAdmin) {
+                            if (strings.isArabic)
+                                "منشورات تحريرية: ${editorialPosts.size} • دراسات مميزة: ${featuredFromAdmin.size} • محفوظاتك: $savedCount"
+                            else
+                                "Editorials: ${editorialPosts.size} • Featured: ${featuredFromAdmin.size} • Saved: $savedCount"
+                        } else {
+                            if (strings.isArabic)
+                                "افتح أي دراسة حديثة لقراءتها أو نسخها أو حفظها ومناقشتها وفهمها مع Gemini AI. محفوظاتك: $savedCount"
+                            else
+                                "Open any latest study to read, copy, save, and discuss with Gemini AI. Saved items: $savedCount"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isAdmin) {
+                            Button(
+                                onClick = onOpenAdminPanel,
+                                modifier = Modifier.testTag("home_open_owner_admin_btn")
+                            ) {
+                                Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (strings.isArabic) "لوحة المالك والنشر" else "Owner Admin Panel")
+                            }
+                        } else {
+                            Button(
+                                onClick = onOpenDiscover,
+                                modifier = Modifier.testTag("home_reader_latest_btn")
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (strings.isArabic) "أحدث الدراسات" else "Latest Studies")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onOpenLibrary,
+                            modifier = Modifier.testTag("home_open_library_btn")
+                        ) {
+                            Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (strings.isArabic) "مكتبتي ($savedCount)" else "My Library ($savedCount)")
                         }
                     }
                 }
@@ -378,6 +482,9 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+        item(key = "home_copyright_footer") {
+            CopyrightFooter(testTag = "home_copyright_footer")
         }
     }
 }

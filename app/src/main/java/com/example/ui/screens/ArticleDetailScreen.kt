@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -55,16 +56,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
 import com.example.domain.model.LibraryItem
 import com.example.domain.model.PaperAiAnalysis
+import com.example.domain.model.PaperDiscussionMessage
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.UiState
 import com.example.domain.model.UserCollection
+import com.example.ui.components.PaperGeminiDiscussionCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.openExternalUrl
 import com.example.ui.components.shareArticleText
@@ -85,6 +90,10 @@ fun ArticleDetailScreen(
     libraryItem: LibraryItem?,
     collections: List<UserCollection>,
     paperAiState: UiState<PaperAiAnalysis>?,
+    discussionMessages: List<PaperDiscussionMessage>,
+    discussionLoading: Boolean,
+    discussionError: String?,
+    savedDiscussionStatus: String?,
     pdfDownloadStatus: String?,
     isAdmin: Boolean,
     onBack: () -> Unit,
@@ -97,14 +106,18 @@ fun ArticleDetailScreen(
     onDownloadPdf: () -> Unit,
     onOpenLocalPdf: (String) -> Unit,
     onAnalyzeWithAi: () -> Unit,
+    onSendDiscussionQuestion: (String) -> Unit,
+    onSaveDiscussionToLibrary: (String) -> Unit,
     onFeatureArticle: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var noteDraft by remember(libraryItem?.personalNotes) {
         mutableStateOf(libraryItem?.personalNotes.orEmpty())
     }
     var showCollectionDialog by remember { mutableStateOf(false) }
+    var copiedStudyToast by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -221,6 +234,30 @@ fun ArticleDetailScreen(
                         Text(if (libraryItem?.saved == true) (if (strings.isArabic) "محفوظ" else "Saved") else (if (strings.isArabic) "حفظ" else "Save Research"))
                     }
 
+                    OutlinedButton(
+                        onClick = {
+                            val copyText = buildString {
+                                appendLine(article.title)
+                                if (article.authors.isNotBlank()) appendLine(article.authors)
+                                appendLine("${article.journal} (${article.publicationDate})")
+                                if (article.doi.isNotBlank()) appendLine("DOI: ${article.doi}")
+                                if (article.pmid.isNotBlank()) appendLine("PMID: ${article.pmid}")
+                                if (article.publisherUrl.isNotBlank()) appendLine("URL: ${article.publisherUrl}")
+                                if (article.abstractText.isNotBlank()) {
+                                    appendLine()
+                                    appendLine(article.abstractText)
+                                }
+                            }.trim()
+                            clipboard.setText(AnnotatedString(copyText))
+                            copiedStudyToast = true
+                        },
+                        modifier = Modifier.testTag("detail_copy_button")
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (strings.isArabic) "نسخ الدراسة" else "Copy Study")
+                    }
+
                     OutlinedButton(onClick = onToggleBookmark, modifier = Modifier.testTag("detail_bookmark_button")) {
                         Icon(
                             if (libraryItem?.bookmarked == true) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
@@ -254,6 +291,15 @@ fun ArticleDetailScreen(
                             Text(if (strings.isArabic) "تمييز في المجلة" else "Feature in Journal")
                         }
                     }
+                }
+
+                if (copiedStudyToast) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (strings.isArabic) "تم نسخ بيانات وملخص الدراسة إلى الحافظة." else "Study details & abstract copied to clipboard.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
                 }
 
                 if (pdfDownloadStatus != null) {
@@ -346,6 +392,19 @@ fun ArticleDetailScreen(
                         }
                     }
                 }
+            }
+
+            // Interactive Gemini Discussion & Save Insights
+            item {
+                PaperGeminiDiscussionCard(
+                    messages = discussionMessages,
+                    isLoading = discussionLoading,
+                    errorMessage = discussionError,
+                    hasAiSummary = paperAiState is UiState.Success,
+                    savedStatus = savedDiscussionStatus,
+                    onSendQuestion = onSendDiscussionQuestion,
+                    onSaveDiscussion = { onSaveDiscussionToLibrary(noteDraft) }
+                )
             }
 
             // Reading Status & Personal Notes
