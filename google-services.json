@@ -83,6 +83,14 @@
           }
         },
         {
+          "client_id": "797893751334-f4p774lsgj7n0ojcvsrj77ic588s7451.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.alanharjournal.qrxvkt",
+            "certificate_hash": "d6147172dfece3e33c77fc150ef93ec74be1d130"
+          }
+        },
+        {
           "client_id": "797893751334-rvhmvtkve87enmspv6op2p6enb32gc8j.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
