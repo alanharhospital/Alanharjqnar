@@ -76,15 +76,21 @@ import com.example.core.firebase.signOut
 import com.example.core.i18n.ArabicStrings
 import com.example.core.i18n.EnglishStrings
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.security.AiKeyVault
+import com.example.core.security.SharedPreferencesAiProviderStore
 import com.example.data.local.JournalDatabase
 import com.example.data.local.LocalAppPreferences
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.AcademicNetworkClients
 import com.example.data.remote.MultiDatabaseSearchService
 import com.example.data.remote.PdfDownloadService
+import com.example.data.repository.AiCaseFailoverOrchestrator
 import com.example.data.repository.ClinicalReportPdfExporter
 import com.example.data.repository.FirestoreJournalRepository
+import com.example.data.repository.GeminiCaseProvider
 import com.example.data.repository.GeminiScientificAssistant
+import com.example.data.repository.OpenAiCompatibleAiProvider
+import com.example.domain.model.AiProviderId
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.UiState
 import com.example.ui.components.HospitalLogoBadge
@@ -202,6 +208,19 @@ private fun AuthenticatedJournalShell(
     val pdfService = remember(appContext) { PdfDownloadService(appContext) }
     val geminiAssistant = remember { GeminiScientificAssistant() }
     val pdfExporter = remember(appContext) { ClinicalReportPdfExporter(appContext) }
+    val aiKeyVault = remember(appContext) { AiKeyVault(appContext) }
+    val aiPrefsStore = remember(appContext) { SharedPreferencesAiProviderStore(appContext) }
+    val aiFailoverOrchestrator = remember(geminiAssistant, aiKeyVault, aiPrefsStore) {
+        AiCaseFailoverOrchestrator(
+            providers = mapOf(
+                AiProviderId.GEMINI to GeminiCaseProvider(geminiAssistant),
+                AiProviderId.GROQ to OpenAiCompatibleAiProvider(AiProviderId.GROQ),
+                AiProviderId.OPENROUTER to OpenAiCompatibleAiProvider(AiProviderId.OPENROUTER)
+            ),
+            keyVault = aiKeyVault,
+            prefsStore = aiPrefsStore
+        )
+    }
 
     val factory = remember(userId) {
         object : ViewModelProvider.Factory {
@@ -230,7 +249,10 @@ private fun AuthenticatedJournalShell(
                         geminiAssistant = geminiAssistant,
                         pdfExporter = pdfExporter,
                         currentUserId = userId,
-                        exportedReportDao = db.exportedReportDao()
+                        exportedReportDao = db.exportedReportDao(),
+                        keyVault = aiKeyVault,
+                        providerPrefsStore = aiPrefsStore,
+                        aiFailoverOrchestrator = aiFailoverOrchestrator
                     ) as T
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
@@ -286,6 +308,8 @@ private fun AuthenticatedJournalShell(
     val savedTopicsState by clinicalVm.savedTopicsState.collectAsStateWithLifecycle()
     val guidelines by clinicalVm.guidelinesState.collectAsStateWithLifecycle()
     val reportExportMessage by clinicalVm.reportExportMessage.collectAsStateWithLifecycle()
+    val pendingPiiWarning by clinicalVm.pendingPiiWarning.collectAsStateWithLifecycle()
+    val aiProvidersState by clinicalVm.aiProvidersState.collectAsStateWithLifecycle()
 
     val libraryItems = (libraryState as? UiState.Success)?.data.orEmpty()
     val collections = (collectionsState as? UiState.Success)?.data.orEmpty()
@@ -512,10 +536,13 @@ private fun AuthenticatedJournalShell(
                                 guidelines = guidelines,
                                 libraryItems = libraryItems,
                                 reportExportMessage = reportExportMessage,
+                                pendingPiiWarning = pendingPiiWarning,
                                 onUpdateCaseInput = { clinicalVm.updateCaseInput(strings.isArabic, it) },
                                 onClearCaseInput = { clinicalVm.clearCaseInput() },
                                 onClearCaseSaveError = { clinicalVm.clearCaseSaveError() },
                                 onAnalyzeCase = { clinicalVm.analyzeClinicalCase(strings.isArabic) },
+                                onDismissPiiWarning = { clinicalVm.dismissPiiWarning() },
+                                onConfirmPiiSendAnyway = { clinicalVm.confirmPiiSendAnyway(strings.isArabic) },
                                 onDeleteSavedCase = { id -> clinicalVm.deleteSavedCase(id) },
                                 onExploreDiagnosis = { q, bm -> clinicalVm.exploreDiagnosis(q, strings.isArabic, bm) },
                                 onToggleTopicBookmark = { name, track, bm -> clinicalVm.toggleTopicBookmark(name, track, bm) },
@@ -632,7 +659,15 @@ private fun AuthenticatedJournalShell(
                                 onPublishEditorial = { post -> libraryAdminVm.publishEditorialOrProtocol(post) },
                                 onUpsertCategory = { cat -> libraryAdminVm.upsertAdminCategory(cat) },
                                 onUpsertGuideline = { rec -> libraryAdminVm.upsertAdminGuideline(rec) },
-                                onClearSyncLogs = { libraryAdminVm.clearSyncLogs() }
+                                onClearSyncLogs = { libraryAdminVm.clearSyncLogs() },
+                                aiProvidersState = aiProvidersState,
+                                onSetProviderEnabled = { id, enabled -> clinicalVm.setProviderEnabled(id, enabled) },
+                                onAcceptProviderConsentAndEnable = { id -> clinicalVm.acceptConsentAndEnableProvider(id, strings.isArabic) },
+                                onSaveProviderKey = { id, key -> clinicalVm.saveProviderKey(id, key, strings.isArabic) },
+                                onDeleteProviderKey = { id -> clinicalVm.deleteProviderKey(id) },
+                                onSelectProviderModel = { id, modelId -> clinicalVm.selectProviderModel(id, modelId) },
+                                onRefreshProviderModels = { id -> clinicalVm.refreshProviderModels(id, forceRefresh = true, isArabic = strings.isArabic) },
+                                onTestProviderConnection = { id -> clinicalVm.testProviderConnection(id, strings.isArabic) }
                             )
                         }
 

@@ -163,14 +163,20 @@ interface ExportedReportDao {
 }
 
 @Database(
-    entities = [CachedArticleEntity::class, SyncLogEntity::class, ExportedReportEntity::class],
-    version = 2,
+    entities = [
+        CachedArticleEntity::class,
+        SyncLogEntity::class,
+        ExportedReportEntity::class,
+        MedicalUpdateEntity::class
+    ],
+    version = 3,
     exportSchema = true
 )
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun cachedArticleDao(): CachedArticleDao
     abstract fun syncLogDao(): SyncLogDao
     abstract fun exportedReportDao(): ExportedReportDao
+    abstract fun medicalUpdateDao(): MedicalUpdateDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -196,6 +202,42 @@ abstract class JournalDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `medical_updates` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `authors` TEXT NOT NULL,
+                        `journalOrSource` TEXT NOT NULL,
+                        `publishedDate` TEXT NOT NULL,
+                        `doi` TEXT NOT NULL,
+                        `pmid` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `sourceId` TEXT NOT NULL,
+                        `studyType` TEXT NOT NULL,
+                        `isGuideline` INTEGER NOT NULL,
+                        `isRetractionFlag` INTEGER NOT NULL,
+                        `topicKeys` TEXT NOT NULL,
+                        `fetchedAtMillis` INTEGER NOT NULL,
+                        `isNew` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_medical_updates_fetchedAtMillis` ON `medical_updates` (`fetchedAtMillis`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_medical_updates_isGuideline` ON `medical_updates` (`isGuideline`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_medical_updates_studyType` ON `medical_updates` (`studyType`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: JournalDatabase? = null
 
@@ -206,7 +248,7 @@ abstract class JournalDatabase : RoomDatabase() {
                     JournalDatabase::class.java,
                     "alanhar_journal_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

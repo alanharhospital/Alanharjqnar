@@ -1,17 +1,26 @@
 package com.example
 
+import com.example.data.remote.AcademicHttpException
 import com.example.data.repository.ClinicalErrorMapper
 import com.example.data.repository.ClinicalSafetyScreener
 import com.example.domain.model.ClinicalCaseInput
+import com.example.domain.model.HospitalConfig
 import com.example.domain.model.LabGroupKey
 import com.example.domain.model.PatientSex
 import com.example.domain.model.SafetyAlertLevel
 import com.example.domain.model.TriStateFinding
+import com.example.ui.screens.HomeFeedCopy
+import com.example.ui.screens.formatIndexedDatabasesDesc
+import com.example.ui.screens.formatIndexedDatabasesTitle
+import com.example.ui.viewmodel.HomeJournalFeed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 class ClinicalAndSearchUnitTest {
 
@@ -168,5 +177,71 @@ class ClinicalAndSearchUnitTest {
         assertEquals(ClinicalErrorMapper.ErrorCategory.UNKNOWN, ClinicalErrorMapper.classify(unknownErr))
         assertTrue(ClinicalErrorMapper.mapAiError(unknownErr, false).contains("could not be completed"))
         assertTrue(ClinicalErrorMapper.mapAiError(unknownErr, true).contains("تعذر"))
+    }
+
+    @Test
+    fun clinicalErrorMapper_coversLocalTimeoutServerPriorityAndStrictNetwork() {
+        // 60-second local timeout maps to LOCAL_TIMEOUT (not NETWORK) in EN & AR
+        val localTimeoutErr = IllegalStateException("AI analysis timed out after 60 seconds. Please retry.")
+        assertEquals(ClinicalErrorMapper.ErrorCategory.LOCAL_TIMEOUT, ClinicalErrorMapper.classify(localTimeoutErr))
+        val timeoutEn = ClinicalErrorMapper.mapAiError(localTimeoutErr, false)
+        val timeoutAr = ClinicalErrorMapper.mapAiError(localTimeoutErr, true)
+        assertTrue(timeoutEn.contains("60 seconds"))
+        assertTrue(timeoutEn.contains("load") || timeoutEn.contains("quota"))
+        assertTrue(timeoutAr.contains("60"))
+
+        // HTTP 5xx and server errors checked before network (even "504 Gateway Timeout")
+        val http503 = AcademicHttpException(503, "HTTP 503 from api.semanticscholar.org")
+        val gatewayTimeout = RuntimeException("504 Gateway Timeout from upstream")
+        val serverErr = IllegalStateException("500 Internal Server Error")
+        assertEquals(ClinicalErrorMapper.ErrorCategory.SERVER_ERROR, ClinicalErrorMapper.classify(http503))
+        assertEquals(ClinicalErrorMapper.ErrorCategory.SERVER_ERROR, ClinicalErrorMapper.classify(gatewayTimeout))
+        assertEquals(ClinicalErrorMapper.ErrorCategory.SERVER_ERROR, ClinicalErrorMapper.classify(serverErr))
+        assertTrue(ClinicalErrorMapper.mapAiError(http503, false).contains("5xx"))
+        assertTrue(ClinicalErrorMapper.mapAiError(http503, true).contains("الخادم"))
+
+        // True network exceptions stay NETWORK
+        assertEquals(ClinicalErrorMapper.ErrorCategory.NETWORK, ClinicalErrorMapper.classify(UnknownHostException("eutils.ncbi.nlm.nih.gov")))
+        assertEquals(ClinicalErrorMapper.ErrorCategory.NETWORK, ClinicalErrorMapper.classify(SocketTimeoutException("connect timed out")))
+        assertEquals(ClinicalErrorMapper.ErrorCategory.NETWORK, ClinicalErrorMapper.classify(ConnectException("Failed to connect")))
+
+        // Plain IOException and vague substrings go to UNKNOWN
+        val plainIo = IOException("local file stream closed")
+        val vagueNetwork = RuntimeException("unexpected network setting")
+        val vagueTimeout = IllegalStateException("custom timeout policy mismatch")
+        val vagueOffline = IllegalArgumentException("offline mode flag invalid")
+        assertEquals(ClinicalErrorMapper.ErrorCategory.UNKNOWN, ClinicalErrorMapper.classify(plainIo))
+        assertEquals(ClinicalErrorMapper.ErrorCategory.UNKNOWN, ClinicalErrorMapper.classify(vagueNetwork))
+        assertEquals(ClinicalErrorMapper.ErrorCategory.UNKNOWN, ClinicalErrorMapper.classify(vagueTimeout))
+        assertEquals(ClinicalErrorMapper.ErrorCategory.UNKNOWN, ClinicalErrorMapper.classify(vagueOffline))
+        assertTrue(ClinicalErrorMapper.mapAiError(plainIo, false).contains("could not be completed"))
+    }
+
+    @Test
+    fun homeAndAuthDatabaseCounts_areDerivedFromSourceListsNotHardcoded() {
+        val fiveSources = listOf("PubMed", "Europe PMC", "OpenAlex", "Crossref", "DOAJ")
+        val sevenSources = HospitalConfig().enabledSources
+
+        assertTrue(formatIndexedDatabasesTitle(fiveSources, false).startsWith("5 "))
+        assertTrue(formatIndexedDatabasesTitle(sevenSources, false).startsWith("7 "))
+        assertTrue(formatIndexedDatabasesTitle(fiveSources, true).startsWith("5 "))
+        assertTrue(formatIndexedDatabasesDesc(fiveSources, false).contains("DOAJ"))
+        assertFalse(formatIndexedDatabasesDesc(fiveSources, false).contains("Unpaywall"))
+
+        val config5 = HospitalConfig(enabledSources = fiveSources)
+        val config7 = HospitalConfig(enabledSources = sevenSources)
+        val feed3 = HomeJournalFeed(latestWindowDays = 30, latestSourcesQueried = 3, sectionSourcesQueried = mapOf(0 to 3))
+        val feed2 = HomeJournalFeed(latestWindowDays = 90, latestSourcesQueried = 2, sectionSourcesQueried = mapOf(0 to 2))
+
+        val msg5 = HomeFeedCopy.emptyHealthySectionMessage(feed3, 0, HomeFeedCopy.discoverDatabasesCount(config5), false)
+        val msg7 = HomeFeedCopy.emptyHealthySectionMessage(feed3, 0, HomeFeedCopy.discoverDatabasesCount(config7), false)
+        assertTrue(msg5.contains("3 sources Home queried"))
+        assertTrue(msg5.contains("all 5 databases"))
+        assertTrue(msg7.contains("all 7 databases"))
+
+        val summary90 = HomeFeedCopy.queriedAndWindowSummary(feed2, 0, HomeFeedCopy.discoverDatabasesCount(config5), false)
+        assertTrue(summary90.contains("last 90 days"))
+        assertTrue(summary90.contains("Home queried 2 sources"))
+        assertTrue(summary90.contains("5 total in Discover"))
     }
 }

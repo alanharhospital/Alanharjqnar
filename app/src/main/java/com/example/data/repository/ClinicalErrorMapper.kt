@@ -1,8 +1,8 @@
 package com.example.data.repository
 
+import com.example.data.remote.AcademicHttpException
 import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.TimeoutCancellationException
-import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -11,15 +11,23 @@ object ClinicalErrorMapper {
     enum class ErrorCategory {
         QUOTA_RATE_LIMIT,
         APP_CHECK,
+        SERVER_ERROR,
+        LOCAL_TIMEOUT,
         NETWORK,
         PERMISSION_AUTH,
         UNKNOWN
     }
 
+    private val HTTP_5XX_REGEX = Regex("\\b(?:http\\s*)?5(?:0[0-9]|1[0-1])\\b")
+
     fun classify(error: Throwable): ErrorCategory {
         val chain = generateSequence(error) { it.cause }.toList()
         val fullMsg = chain.joinToString(" | ") { "${it::class.java.simpleName}: ${it.message.orEmpty()}" }
             .lowercase()
+
+        if ("timed out after 60 seconds" in fullMsg) {
+            return ErrorCategory.LOCAL_TIMEOUT
+        }
 
         if (
             "429" in fullMsg ||
@@ -37,9 +45,37 @@ object ClinicalErrorMapper {
             "app check" in fullMsg ||
             "app_check" in fullMsg ||
             "attestation" in fullMsg ||
-            "403" in fullMsg && ("app" in fullMsg || "token" in fullMsg || "integrity" in fullMsg)
+            ("403" in fullMsg && ("app" in fullMsg || "token" in fullMsg || "integrity" in fullMsg))
         ) {
             return ErrorCategory.APP_CHECK
+        }
+
+        val httpException = chain.filterIsInstance<AcademicHttpException>().firstOrNull()
+        if (httpException != null) {
+            return when (httpException.statusCode) {
+                429 -> ErrorCategory.QUOTA_RATE_LIMIT
+                in 500..599 -> ErrorCategory.SERVER_ERROR
+                401, 403 -> ErrorCategory.PERMISSION_AUTH
+                else -> ErrorCategory.UNKNOWN
+            }
+        }
+
+        // Check HTTP 5xx and server-side errors before any network check
+        if (
+            chain.any {
+                val cls = it::class.java
+                cls.simpleName.equals("ServerException", ignoreCase = true) ||
+                    (cls.name.contains("firebase.ai", ignoreCase = true) && cls.simpleName.contains("Server", ignoreCase = true))
+            } ||
+            HTTP_5XX_REGEX.containsMatchIn(fullMsg) ||
+            "internal server error" in fullMsg ||
+            "bad gateway" in fullMsg ||
+            "service unavailable" in fullMsg ||
+            "gateway timeout" in fullMsg ||
+            "server error" in fullMsg ||
+            "backend error" in fullMsg
+        ) {
+            return ErrorCategory.SERVER_ERROR
         }
 
         val firestoreException = chain.filterIsInstance<FirebaseFirestoreException>().firstOrNull()
@@ -47,6 +83,7 @@ object ClinicalErrorMapper {
             return when (firestoreException.code.name) {
                 "PERMISSION_DENIED", "UNAUTHENTICATED" -> ErrorCategory.PERMISSION_AUTH
                 "RESOURCE_EXHAUSTED" -> ErrorCategory.QUOTA_RATE_LIMIT
+                "INTERNAL", "DATA_LOSS", "UNIMPLEMENTED" -> ErrorCategory.SERVER_ERROR
                 "UNAVAILABLE", "DEADLINE_EXCEEDED" -> ErrorCategory.NETWORK
                 else -> ErrorCategory.UNKNOWN
             }
@@ -64,16 +101,10 @@ object ClinicalErrorMapper {
 
         if (
             chain.any {
-                it is TimeoutCancellationException ||
-                    it is UnknownHostException ||
+                it is UnknownHostException ||
                     it is SocketTimeoutException ||
-                    it is IOException
-            } ||
-            "timeout" in fullMsg ||
-            "timed out" in fullMsg ||
-            "network" in fullMsg ||
-            "unable to resolve host" in fullMsg ||
-            "offline" in fullMsg
+                    it is ConnectException
+            }
         ) {
             return ErrorCategory.NETWORK
         }
@@ -92,6 +123,16 @@ object ClinicalErrorMapper {
         } else {
             "App verification (App Check) failed. Verify device date/time and retry from an authorized build."
         }
+        ErrorCategory.SERVER_ERROR -> if (isArabic) {
+            "واجه الخادم خطأً مؤقتاً في الخدمة (5xx). يرجى الانتظار قليلاً ثم المحاولة مرة أخرى."
+        } else {
+            "The server returned a temporary error (5xx). Please wait a moment and try again."
+        }
+        ErrorCategory.LOCAL_TIMEOUT -> if (isArabic) {
+            "لم يستجب النموذج خلال 60 ثانية؛ قد يكون ذلك بسبب ضغط الخدمة أو حد الاستخدام وليس بالضرورة انقطاع الشبكة."
+        } else {
+            "The model did not answer within 60 seconds; this may be due to load or quota rather than a network loss."
+        }
         ErrorCategory.NETWORK -> if (isArabic) {
             "انقطع الاتصال بالشبكة أو انتهت مهلة الطلب. تحقق من الإنترنت ثم أعد المحاولة."
         } else {
@@ -105,7 +146,7 @@ object ClinicalErrorMapper {
         ErrorCategory.UNKNOWN -> if (isArabic) {
             "تعذر إكمال التحليل السريري. يرجى المحاولة لاحقاً."
         } else {
-            "Clinical analysis could not be completed (${error.localizedMessage ?: "unexpected error"})."
+            "Clinical analysis could not be completed. Please try again later."
         }
     }
 
@@ -120,6 +161,16 @@ object ClinicalErrorMapper {
         } else {
             "Analysis completed, but saving to cloud failed due to network connectivity."
         }
+        ErrorCategory.SERVER_ERROR -> if (isArabic) {
+            "تم إكمال التحليل لكن واجه الخادم خطأً مؤقتاً عند الحفظ في السحابة."
+        } else {
+            "Analysis completed, but the server encountered a temporary error while saving."
+        }
+        ErrorCategory.LOCAL_TIMEOUT -> if (isArabic) {
+            "تم إكمال التحليل لكن استغرق الحفظ وقتاً أطول من المتوقع."
+        } else {
+            "Analysis completed, but saving timed out locally before confirmation."
+        }
         ErrorCategory.QUOTA_RATE_LIMIT -> if (isArabic) {
             "تم إكمال التحليل لكن تعذر الحفظ في السحابة مؤقتاً بسبب حد الاستخدام."
         } else {
@@ -131,9 +182,9 @@ object ClinicalErrorMapper {
             "Analysis completed, but cloud save failed App Check verification."
         }
         ErrorCategory.UNKNOWN -> if (isArabic) {
-            "تم إكمال التحليل لكن تعذر حفظ الجلسة في السحابة (${error.localizedMessage ?: "خطأ غير متوقع"})."
+            "تم إكمال التحليل لكن تعذر حفظ الجلسة في السحابة. يرجى المحاولة لاحقاً."
         } else {
-            "Analysis completed, but saving session failed (${error.localizedMessage ?: "unexpected error"})."
+            "Analysis completed, but saving session failed. Please try again later."
         }
     }
 }

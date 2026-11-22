@@ -59,9 +59,21 @@ import com.example.R
 import com.example.core.firebase.attemptAutoSignIn
 import com.example.core.firebase.onGoogleSignInClicked
 import com.example.core.i18n.LocalAppStrings
+import com.example.domain.model.HospitalConfig
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.theme.MedicalNavy
 import com.example.ui.theme.PureWhite
+
+internal fun formatIndexedDatabasesTitle(sources: List<String>, isArabic: Boolean): String {
+    val count = sources.count { it.isNotBlank() }
+    return if (isArabic) "$count قواعد بيانات طبية دولية" else "$count Indexed Academic Databases"
+}
+
+internal fun formatIndexedDatabasesDesc(sources: List<String>, isArabic: Boolean): String {
+    val clean = sources.filter { it.isNotBlank() }
+    return if (isArabic) clean.joinToString(" و")
+    else "Real-time search across ${clean.joinToString(", ")}"
+}
 
 @Composable
 fun AuthScreen(
@@ -269,11 +281,11 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    val configuredSources = remember { HospitalConfig().enabledSources }
                     FeatureRow(
                         icon = Icons.Filled.MenuBook,
-                        title = if (isArabic) "7 قواعد بيانات طبية دولية" else "7 Indexed Academic Databases",
-                        desc = if (isArabic) "PubMed وEurope PMC وOpenAlex وCrossref وDOAJ وSemantic Scholar وUnpaywall"
-                        else "Real-time search across PubMed, Europe PMC, OpenAlex, Semantic Scholar, Crossref, DOAJ & Unpaywall"
+                        title = formatIndexedDatabasesTitle(configuredSources, isArabic),
+                        desc = formatIndexedDatabasesDesc(configuredSources, isArabic)
                     )
                     FeatureRow(
                         icon = Icons.Filled.MedicalServices,

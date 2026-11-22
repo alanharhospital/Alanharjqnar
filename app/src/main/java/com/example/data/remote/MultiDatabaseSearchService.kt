@@ -5,79 +5,155 @@ import com.example.data.local.CachedArticleDao
 import com.example.data.local.CachedArticleEntity
 import com.example.data.local.SyncLogDao
 import com.example.data.local.SyncLogEntity
+import com.example.data.repository.ClinicalErrorMapper
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.SearchFilters
 import com.example.domain.model.SortOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.net.UnknownHostException
 
 private const val TAG = "MultiDatabaseSearch"
+
+enum class SourceStatusState {
+    OK,
+    EMPTY,
+    FAILED
+}
+
+enum class SourceFailureReason {
+    NONE,
+    NETWORK,
+    RATE_LIMIT,
+    SERVER,
+    OTHER
+}
+
+data class SourceQueryStatus(
+    val sourceName: String,
+    val state: SourceStatusState,
+    val itemCount: Int = 0,
+    val failureReason: SourceFailureReason = SourceFailureReason.NONE,
+    val message: String = ""
+)
+
+data class MultiDatabaseSearchOutcome(
+    val articles: List<ResearchArticle> = emptyList(),
+    val sourceStatuses: List<SourceQueryStatus> = emptyList(),
+    val lastError: Throwable? = null
+) {
+    val totalSourcesQueried: Int get() = sourceStatuses.size
+    val failedSources: List<SourceQueryStatus> get() = sourceStatuses.filter { it.state == SourceStatusState.FAILED }
+    val allSourcesFailed: Boolean get() = sourceStatuses.isNotEmpty() && failedSources.size == sourceStatuses.size
+    val anySourceFailed: Boolean get() = failedSources.isNotEmpty()
+    val allSourcesHealthy: Boolean get() = sourceStatuses.isNotEmpty() && failedSources.isEmpty()
+}
+
+private data class SourceFetchResult(
+    val articles: List<ResearchArticle>,
+    val status: SourceQueryStatus,
+    val error: Throwable? = null
+)
 
 class MultiDatabaseSearchService(
     private val clients: AcademicNetworkClients,
     private val cachedArticleDao: CachedArticleDao,
     private val syncLogDao: SyncLogDao
 ) {
+    companion object {
+        val SEARCHABLE_DATABASE_NAMES: List<String> = listOf(
+            "PubMed", "Europe PMC", "OpenAlex", "Semantic Scholar", "Crossref", "DOAJ"
+        )
+        val ALL_SOURCE_NAMES: List<String> = SEARCHABLE_DATABASE_NAMES + "Unpaywall"
+    }
+
+    suspend fun searchAcrossDatabasesWithStatus(
+        filters: SearchFilters,
+        page: Int = 0
+    ): MultiDatabaseSearchOutcome {
+        val fetched = coroutineScope {
+            val jobs = listOfNotNull(
+                if ("PubMed" in filters.enabledDatabases) {
+                    async { safeFetch("PubMed") { clients.searchPubMed(filters, page) } }
+                } else null,
+                if ("Europe PMC" in filters.enabledDatabases) {
+                    async { safeFetch("Europe PMC") { clients.searchEuropePmc(filters, page) } }
+                } else null,
+                if ("OpenAlex" in filters.enabledDatabases) {
+                    async { safeFetch("OpenAlex") { clients.searchOpenAlex(filters, page) } }
+                } else null,
+                if ("Semantic Scholar" in filters.enabledDatabases) {
+                    async { safeFetch("Semantic Scholar") { clients.searchSemanticScholar(filters, page) } }
+                } else null,
+                if ("Crossref" in filters.enabledDatabases) {
+                    async { safeFetch("Crossref") { clients.searchCrossref(filters, page) } }
+                } else null,
+                if ("DOAJ" in filters.enabledDatabases) {
+                    async { safeFetch("DOAJ") { clients.searchDoaj(filters, page) } }
+                } else null
+            )
+            jobs.map { it.await() }
+        }
+
+        val combined = fetched.flatMap { it.articles }
+        val statuses = fetched.map { it.status }
+        val lastErr = fetched.lastOrNull { it.error != null }?.error
+
+        var deduped = deduplicateAndMerge(combined)
+
+        if (filters.openAccessOnly) deduped = deduped.filter { it.openAccess }
+        if (filters.freeFullTextOnly) deduped = deduped.filter { it.fullTextAvailable || it.pdfUrl.isNotBlank() }
+        if (filters.freePdfOnly) deduped = deduped.filter { it.pdfUrl.isNotBlank() }
+
+        deduped = when (filters.sortOption) {
+            SortOption.MOST_CITED -> deduped.sortedByDescending { it.citationCount }
+            SortOption.NEWEST, SortOption.PUBLICATION_DATE -> deduped.sortedByDescending { it.publicationDate }
+            SortOption.RELEVANCE -> deduped
+        }
+
+        if (deduped.isNotEmpty()) {
+            cachedArticleDao.upsertAll(deduped.take(40).map { CachedArticleEntity.fromArticle(it) })
+        }
+
+        return MultiDatabaseSearchOutcome(
+            articles = deduped,
+            sourceStatuses = statuses,
+            lastError = lastErr
+        )
+    }
 
     suspend fun searchAcrossDatabases(
         filters: SearchFilters,
         page: Int = 0
     ): Result<List<ResearchArticle>> {
         return try {
-            val combined = coroutineScope {
-                val pubmedJob = if ("PubMed" in filters.enabledDatabases) {
-                    async { safeFetch("PubMed") { clients.searchPubMed(filters, page) } }
-                } else null
-                val epmcJob = if ("Europe PMC" in filters.enabledDatabases) {
-                    async { safeFetch("Europe PMC") { clients.searchEuropePmc(filters, page) } }
-                } else null
-                val oaJob = if ("OpenAlex" in filters.enabledDatabases) {
-                    async { safeFetch("OpenAlex") { clients.searchOpenAlex(filters, page) } }
-                } else null
-                val s2Job = if ("Semantic Scholar" in filters.enabledDatabases) {
-                    async { safeFetch("Semantic Scholar") { clients.searchSemanticScholar(filters, page) } }
-                } else null
-                val crJob = if ("Crossref" in filters.enabledDatabases) {
-                    async { safeFetch("Crossref") { clients.searchCrossref(filters, page) } }
-                } else null
-                val doajJob = if ("DOAJ" in filters.enabledDatabases) {
-                    async { safeFetch("DOAJ") { clients.searchDoaj(filters, page) } }
-                } else null
-
-                listOfNotNull(
-                    pubmedJob?.await(),
-                    epmcJob?.await(),
-                    oaJob?.await(),
-                    s2Job?.await(),
-                    crJob?.await(),
-                    doajJob?.await()
-                ).flatten()
+            val outcome = searchAcrossDatabasesWithStatus(filters, page)
+            if (outcome.allSourcesFailed) {
+                val summary = outcome.failedSources.joinToString("; ") {
+                    "${it.sourceName}: ${it.message.ifBlank { it.failureReason.name.lowercase() }}"
+                }
+                Result.failure(
+                    outcome.lastError ?: IllegalStateException("All academic sources failed ($summary)")
+                )
+            } else {
+                Result.success(outcome.articles)
             }
-
-            var deduped = deduplicateAndMerge(combined)
-
-            if (filters.openAccessOnly) deduped = deduped.filter { it.openAccess }
-            if (filters.freeFullTextOnly) deduped = deduped.filter { it.fullTextAvailable || it.pdfUrl.isNotBlank() }
-            if (filters.freePdfOnly) deduped = deduped.filter { it.pdfUrl.isNotBlank() }
-
-            deduped = when (filters.sortOption) {
-                SortOption.MOST_CITED -> deduped.sortedByDescending { it.citationCount }
-                SortOption.NEWEST, SortOption.PUBLICATION_DATE -> deduped.sortedByDescending { it.publicationDate }
-                SortOption.RELEVANCE -> deduped
-            }
-
-            if (deduped.isNotEmpty()) {
-                cachedArticleDao.upsertAll(deduped.take(40).map { CachedArticleEntity.fromArticle(it) })
-            }
-            Result.success(deduped)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Multi-database search failed", e)
             Result.failure(e)
         }
     }
 
-    private suspend fun safeFetch(sourceName: String, block: suspend () -> List<ResearchArticle>): List<ResearchArticle> {
+    private suspend fun safeFetch(
+        sourceName: String,
+        block: suspend () -> List<ResearchArticle>
+    ): SourceFetchResult {
         return try {
             val items = block()
             syncLogDao.insertLog(
@@ -89,19 +165,80 @@ class MultiDatabaseSearchService(
                     timestampMillis = System.currentTimeMillis()
                 )
             )
-            items
+            SourceFetchResult(
+                articles = items,
+                status = SourceQueryStatus(
+                    sourceName = sourceName,
+                    state = if (items.isEmpty()) SourceStatusState.EMPTY else SourceStatusState.OK,
+                    itemCount = items.size
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "$sourceName fetch error: ${e.message}")
+            val reason = classifySourceFailure(e)
+            val shortMsg = buildShortFailureReason(e, reason)
+            Log.w(TAG, "$sourceName fetch error ($reason): $shortMsg")
             syncLogDao.insertLog(
                 SyncLogEntity(
                     sourceName = sourceName,
                     status = "ERROR",
-                    message = e.localizedMessage ?: "Network/API error",
+                    message = shortMsg,
                     discoveredCount = 0,
                     timestampMillis = System.currentTimeMillis()
                 )
             )
-            emptyList()
+            SourceFetchResult(
+                articles = emptyList(),
+                status = SourceQueryStatus(
+                    sourceName = sourceName,
+                    state = SourceStatusState.FAILED,
+                    itemCount = 0,
+                    failureReason = reason,
+                    message = shortMsg
+                ),
+                error = e
+            )
+        }
+    }
+
+    private fun classifySourceFailure(error: Throwable): SourceFailureReason {
+        val chain = generateSequence(error) { it.cause }.toList()
+        val httpErr = chain.filterIsInstance<AcademicHttpException>().firstOrNull()
+        if (httpErr != null) {
+            return when (httpErr.statusCode) {
+                429 -> SourceFailureReason.RATE_LIMIT
+                in 500..599 -> SourceFailureReason.SERVER
+                else -> SourceFailureReason.OTHER
+            }
+        }
+        if (chain.any { it is UnknownHostException || it is SocketTimeoutException || it is ConnectException }) {
+            return SourceFailureReason.NETWORK
+        }
+        return when (ClinicalErrorMapper.classify(error)) {
+            ClinicalErrorMapper.ErrorCategory.QUOTA_RATE_LIMIT -> SourceFailureReason.RATE_LIMIT
+            ClinicalErrorMapper.ErrorCategory.SERVER_ERROR -> SourceFailureReason.SERVER
+            ClinicalErrorMapper.ErrorCategory.NETWORK -> SourceFailureReason.NETWORK
+            else -> SourceFailureReason.OTHER
+        }
+    }
+
+    private fun buildShortFailureReason(error: Throwable, reason: SourceFailureReason): String {
+        val chain = generateSequence(error) { it.cause }.toList()
+        val httpErr = chain.filterIsInstance<AcademicHttpException>().firstOrNull()
+        if (httpErr != null) {
+            return when (reason) {
+                SourceFailureReason.RATE_LIMIT -> "Rate limit (HTTP 429)"
+                SourceFailureReason.SERVER -> "Server error (HTTP ${httpErr.statusCode})"
+                else -> "HTTP ${httpErr.statusCode}"
+            }
+        }
+        return when (reason) {
+            SourceFailureReason.NETWORK -> "Network error"
+            SourceFailureReason.RATE_LIMIT -> "Rate limit"
+            SourceFailureReason.SERVER -> "Server error"
+            SourceFailureReason.OTHER -> error.localizedMessage?.take(80) ?: "Source error"
+            SourceFailureReason.NONE -> ""
         }
     }
 

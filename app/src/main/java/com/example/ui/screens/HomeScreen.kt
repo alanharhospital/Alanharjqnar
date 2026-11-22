@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.i18n.LocalAppStrings
+import com.example.data.remote.MultiDatabaseSearchService
 import com.example.domain.model.EditorialPost
 import com.example.domain.model.HospitalConfig
 import com.example.domain.model.LibraryItem
@@ -75,6 +76,79 @@ import com.example.ui.components.shareArticleText
 import com.example.ui.theme.MedicalNavy
 import com.example.ui.theme.PureWhite
 import com.example.ui.viewmodel.HomeJournalFeed
+
+object HomeFeedCopy {
+    fun discoverDatabasesCount(hospitalConfig: HospitalConfig): Int {
+        val configured = hospitalConfig.enabledSources.filter { it.isNotBlank() }
+        return if (configured.isNotEmpty()) configured.size else MultiDatabaseSearchService.ALL_SOURCE_NAMES.size
+    }
+
+    fun sectionQueriedCount(feed: HomeJournalFeed, sectionIndex: Int): Int =
+        feed.sectionSourcesQueried[sectionIndex] ?: feed.latestSourcesQueried
+
+    fun queriedAndWindowSummary(
+        feed: HomeJournalFeed,
+        sectionIndex: Int,
+        totalDbCount: Int,
+        isArabic: Boolean
+    ): String {
+        val queried = sectionQueriedCount(feed, sectionIndex)
+        return if (sectionIndex == 0) {
+            if (isArabic) {
+                "النطاق الفعلي: آخر ${feed.latestWindowDays} يوماً • استعلمت الرئيسية من $queried مصادر ($totalDbCount متاحة بالاكتشاف)"
+            } else {
+                "Effective window: last ${feed.latestWindowDays} days • Home queried $queried sources ($totalDbCount total in Discover)"
+            }
+        } else {
+            if (isArabic) {
+                "استعلمت الرئيسية من $queried مصادر ($totalDbCount متاحة في الاكتشاف)"
+            } else {
+                "Home queried $queried sources ($totalDbCount total in Discover)"
+            }
+        }
+    }
+
+    fun emptyHealthySectionMessage(
+        feed: HomeJournalFeed,
+        sectionIndex: Int,
+        totalDbCount: Int,
+        isArabic: Boolean
+    ): String {
+        val queried = sectionQueriedCount(feed, sectionIndex)
+        return if (sectionIndex == 0) {
+            if (isArabic) {
+                "لا توجد أبحاث مطابقة خلال آخر ${feed.latestWindowDays} يوماً عبر $queried مصادر استعلمت منها الرئيسية. اضغط تحديث أو ابحث في جميع المصادر ($totalDbCount) في الاكتشاف."
+            } else {
+                "No matches in the last ${feed.latestWindowDays} days across the $queried sources Home queried. Tap Refresh or search across all $totalDbCount databases in Discover."
+            }
+        } else {
+            if (isArabic) {
+                "لا توجد أبحاث مطابقة في هذا القسم عبر $queried مصادر استعلمت منها الرئيسية. ابحث في جميع المصادر ($totalDbCount) في الاكتشاف."
+            } else {
+                "No matches for this section across the $queried sources Home queried. Search across all $totalDbCount databases in Discover."
+            }
+        }
+    }
+
+    fun failedSectionMessage(
+        feed: HomeJournalFeed,
+        sectionIndex: Int,
+        isArabic: Boolean
+    ): String {
+        val queried = sectionQueriedCount(feed, sectionIndex)
+        val reason = if (isArabic) {
+            feed.sectionFailureReasonsAr[sectionIndex].orEmpty()
+        } else {
+            feed.sectionFailureReasonsEn[sectionIndex].orEmpty()
+        }
+        val reasonText = if (reason.isNotBlank()) " ($reason)" else ""
+        return if (isArabic) {
+            "تعذر جلب النتائج من $queried مصادر استعلمت منها الرئيسية$reasonText. هذا فشل في المصدر وليس عدم تطابق. اضغط تحديث للمحاولة."
+        } else {
+            "Sources failed$reasonText across the $queried sources Home queried (not a no-match result). Tap Refresh to retry."
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,7 +167,8 @@ fun HomeScreen(
     onOpenLibrary: () -> Unit,
     onOpenAdminPanel: () -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
-    onToggleBookmark: (ResearchArticle, LibraryItem?) -> Unit
+    onToggleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
+    onSearchLast90Days: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -114,7 +189,9 @@ fun HomeScreen(
     val editorialPosts = (editorialState as? UiState.Success)?.data.orEmpty()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("home_feed_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -466,6 +543,7 @@ fun HomeScreen(
             }
             is UiState.Success -> {
                 val feed = homeFeedState.data
+                val totalDbCount = HomeFeedCopy.discoverDatabasesCount(hospitalConfig)
                 val articles = when (selectedSectionIndex) {
                     0 -> feed.latestPublications
                     1 -> feed.mostRelevant
@@ -475,15 +553,109 @@ fun HomeScreen(
                     5 -> feed.clinicalGuidelinesPapers
                     else -> feed.systematicReviews
                 }
+
+                item {
+                    Text(
+                        text = HomeFeedCopy.queriedAndWindowSummary(
+                            feed = feed,
+                            sectionIndex = selectedSectionIndex,
+                            totalDbCount = totalDbCount,
+                            isArabic = strings.isArabic
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("home_feed_window_summary")
+                    )
+                }
+
+                if (feed.showingOfflineCacheFallback) {
+                    val notice = if (strings.isArabic) feed.cacheNoticeAr else feed.cacheNoticeEn
+                    if (notice.isNotBlank()) {
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                modifier = Modifier.fillMaxWidth().testTag("home_cache_fallback_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = notice,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedButton(onClick = onRefresh) {
+                                        Text(strings.refresh)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (articles.isEmpty()) {
+                    val sectionFailed = feed.sectionAnySourceFailed[selectedSectionIndex]
+                        ?: (selectedSectionIndex == 0 && feed.latestAnySourceFailed)
+                    val widenAction = onSearchLast90Days ?: feed.onSearchLast90Days
                     item {
-                        Card {
-                            Text(
-                                text = if (strings.isArabic) "لا توجد نتائج في هذا القسم حالياً. اضغط تحديث أو استخدم محرك البحث."
-                                else "No publications matched this section window yet. Tap Refresh or search across all 7 databases in Discover.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (sectionFailed) {
+                                    MaterialTheme.colorScheme.errorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("home_empty_or_failed_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = if (sectionFailed) {
+                                        HomeFeedCopy.failedSectionMessage(
+                                            feed = feed,
+                                            sectionIndex = selectedSectionIndex,
+                                            isArabic = strings.isArabic
+                                        )
+                                    } else {
+                                        HomeFeedCopy.emptyHealthySectionMessage(
+                                            feed = feed,
+                                            sectionIndex = selectedSectionIndex,
+                                            totalDbCount = totalDbCount,
+                                            isArabic = strings.isArabic
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (sectionFailed) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                if (
+                                    !sectionFailed &&
+                                    selectedSectionIndex == 0 &&
+                                    feed.latestAllSourcesHealthy &&
+                                    feed.latestWindowDays == 30 &&
+                                    widenAction != null
+                                ) {
+                                    OutlinedButton(
+                                        onClick = widenAction,
+                                        modifier = Modifier.testTag("home_search_90_days_btn")
+                                    ) {
+                                        Text(if (strings.isArabic) "البحث في آخر 90 يوماً" else "Search last 90 days")
+                                    }
+                                } else if (sectionFailed) {
+                                    Button(onClick = onRefresh) {
+                                        Text(strings.refresh)
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {

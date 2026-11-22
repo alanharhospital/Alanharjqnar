@@ -6,8 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.CachedArticleDao
 import com.example.data.local.CachedArticleEntity
 import com.example.data.local.PreferencesManager
+import com.example.data.remote.MultiDatabaseSearchOutcome
 import com.example.data.remote.MultiDatabaseSearchService
 import com.example.data.remote.PdfDownloadService
+import com.example.data.remote.SourceFailureReason
+import com.example.data.repository.ClinicalErrorMapper
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiScientificAssistant
 import com.example.domain.model.EditorialPost
@@ -48,7 +51,20 @@ data class HomeJournalFeed(
     val newCriticalCare: List<ResearchArticle> = emptyList(),
     val openAccessList: List<ResearchArticle> = emptyList(),
     val systematicReviews: List<ResearchArticle> = emptyList(),
-    val clinicalGuidelinesPapers: List<ResearchArticle> = emptyList()
+    val clinicalGuidelinesPapers: List<ResearchArticle> = emptyList(),
+    val latestWindowDays: Int = 30,
+    val latestSourcesQueried: Int = 3,
+    val sectionSourcesQueried: Map<Int, Int> = emptyMap(),
+    val sectionAnySourceFailed: Map<Int, Boolean> = emptyMap(),
+    val sectionFailureReasonsEn: Map<Int, String> = emptyMap(),
+    val sectionFailureReasonsAr: Map<Int, String> = emptyMap(),
+    val latestAllSourcesHealthy: Boolean = false,
+    val latestAnySourceFailed: Boolean = false,
+    val latestAllSourcesFailed: Boolean = false,
+    val showingOfflineCacheFallback: Boolean = false,
+    val cacheNoticeEn: String = "",
+    val cacheNoticeAr: String = "",
+    val onSearchLast90Days: (() -> Unit)? = null
 )
 
 class JournalViewModel(
@@ -58,7 +74,8 @@ class JournalViewModel(
     private val pdfService: PdfDownloadService,
     private val cachedArticleDao: CachedArticleDao,
     private val preferencesManager: PreferencesManager,
-    private val currentUserId: String
+    private val currentUserId: String,
+    autoLoad: Boolean = true
 ) : ViewModel() {
 
     val categoriesState: StateFlow<UiState<List<ScientificCategory>>> = firestoreRepo.observeCategories()
@@ -122,90 +139,240 @@ class JournalViewModel(
     val importedScholarMessage: StateFlow<String?> = _importedScholarMessage.asStateFlow()
 
     init {
-        refreshHomeFeeds()
-        executeSearch(resetPage = true)
+        if (autoLoad) {
+            refreshHomeFeeds()
+            executeSearch(resetPage = true)
+        }
     }
 
-    fun refreshHomeFeeds() {
+    private fun formatFailureReasons(
+        outcomes: List<MultiDatabaseSearchOutcome>,
+        isArabic: Boolean
+    ): String {
+        val reasons = outcomes.flatMap { it.failedSources }.map { it.failureReason }.distinct()
+        return reasons.mapNotNull { reason ->
+            when (reason) {
+                SourceFailureReason.NETWORK -> if (isArabic) "الشبكة" else "network"
+                SourceFailureReason.RATE_LIMIT -> if (isArabic) "حد الطلبات" else "rate limit"
+                SourceFailureReason.SERVER -> if (isArabic) "الخادم" else "server"
+                SourceFailureReason.OTHER -> if (isArabic) "خطأ بالمصدر" else "source error"
+                SourceFailureReason.NONE -> null
+            }
+        }.distinct().joinToString(if (isArabic) "، " else ", ")
+    }
+
+    @JvmOverloads
+    fun refreshHomeFeeds(latestWindowDays: Int = 30) {
+        val effectiveWindowDays = if (latestWindowDays >= 90) 90 else 30
+        val latestTimeFilter = if (effectiveWindowDays >= 90) TimeFilter.LAST_3_MONTHS else TimeFilter.LAST_30_DAYS
         viewModelScope.launch {
             _homeFeedState.value = UiState.Loading
             try {
-                val feed = coroutineScope {
+                val (latestOutcome, respOutcome, critOutcome, reviewOutcome, guideOutcome) = coroutineScope {
                     val latestJob = async {
-                        searchService.searchAcrossDatabases(
+                        searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
                                 query = "mechanical ventilation OR ARDS OR sepsis OR intensive care",
-                                timeFilter = TimeFilter.LAST_30_DAYS,
+                                timeFilter = latestTimeFilter,
                                 sortOption = SortOption.NEWEST,
                                 enabledDatabases = setOf("PubMed", "Europe PMC", "OpenAlex")
                             )
-                        ).getOrDefault(emptyList())
+                        )
                     }
                     val respJob = async {
-                        searchService.searchAcrossDatabases(
+                        searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
                                 query = "mechanical ventilation HFNC NIV ARDS respiratory care",
                                 specialtyTrack = SpecialtyTrack.RESPIRATORY_CARE,
                                 enabledDatabases = setOf("PubMed", "Europe PMC")
                             )
-                        ).getOrDefault(emptyList())
+                        )
                     }
                     val critJob = async {
-                        searchService.searchAcrossDatabases(
+                        searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
                                 query = "sepsis septic shock ICU hemodynamic monitoring acute kidney injury",
                                 specialtyTrack = SpecialtyTrack.CRITICAL_CARE,
                                 enabledDatabases = setOf("PubMed", "Europe PMC")
                             )
-                        ).getOrDefault(emptyList())
+                        )
                     }
                     val reviewJob = async {
-                        searchService.searchAcrossDatabases(
+                        searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
                                 query = "mechanical ventilation sepsis ARDS",
                                 studyTypeFilter = StudyTypeFilter.META_ANALYSIS,
                                 enabledDatabases = setOf("PubMed")
                             )
-                        ).getOrDefault(emptyList())
+                        )
                     }
                     val guideJob = async {
-                        searchService.searchAcrossDatabases(
+                        searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
                                 query = "respiratory critical care sepsis ARDS",
                                 studyTypeFilter = StudyTypeFilter.GUIDELINE,
                                 enabledDatabases = setOf("PubMed")
                             )
-                        ).getOrDefault(emptyList())
+                        )
                     }
 
-                    val latest = latestJob.await()
-                    val resp = respJob.await()
-                    val crit = critJob.await()
-                    val reviews = reviewJob.await()
-                    val guides = guideJob.await()
-
-                    val allCombined = searchService.deduplicateAndMerge(latest + resp + crit)
-                    HomeJournalFeed(
-                        latestPublications = latest.take(12),
-                        mostRelevant = allCombined.sortedByDescending { it.citationCount }.take(10),
-                        newRespiratory = resp.take(10),
-                        newCriticalCare = crit.take(10),
-                        openAccessList = allCombined.filter { it.openAccess }.take(10),
-                        systematicReviews = reviews.take(10),
-                        clinicalGuidelinesPapers = guides.take(10)
+                    listOf(
+                        latestJob.await(),
+                        respJob.await(),
+                        critJob.await(),
+                        reviewJob.await(),
+                        guideJob.await()
                     )
+                }.let { outcomes ->
+                    FiveOutcomes(outcomes[0], outcomes[1], outcomes[2], outcomes[3], outcomes[4])
                 }
-                _homeFeedState.value = UiState.Success(feed)
+
+                val allOutcomes = listOf(latestOutcome, respOutcome, critOutcome, reviewOutcome, guideOutcome)
+                val combinedOutcomes = listOf(latestOutcome, respOutcome, critOutcome)
+                val combinedDistinctSourceCount = combinedOutcomes
+                    .flatMap { o -> o.sourceStatuses.map { it.sourceName } }
+                    .distinct()
+                    .size
+
+                val sectionQueriedMap = mapOf(
+                    0 to latestOutcome.totalSourcesQueried,
+                    1 to combinedDistinctSourceCount,
+                    2 to respOutcome.totalSourcesQueried,
+                    3 to critOutcome.totalSourcesQueried,
+                    4 to combinedDistinctSourceCount,
+                    5 to guideOutcome.totalSourcesQueried,
+                    6 to reviewOutcome.totalSourcesQueried
+                )
+                val sectionOutcomesMap = mapOf(
+                    0 to listOf(latestOutcome),
+                    1 to combinedOutcomes,
+                    2 to listOf(respOutcome),
+                    3 to listOf(critOutcome),
+                    4 to combinedOutcomes,
+                    5 to listOf(guideOutcome),
+                    6 to listOf(reviewOutcome)
+                )
+                val sectionFailedMap = sectionOutcomesMap.mapValues { (_, list) -> list.any { it.anySourceFailed } }
+                val sectionReasonEnMap = sectionOutcomesMap.mapValues { (_, list) -> formatFailureReasons(list, isArabic = false) }
+                val sectionReasonArMap = sectionOutcomesMap.mapValues { (_, list) -> formatFailureReasons(list, isArabic = true) }
+
+                val allCombined = searchService.deduplicateAndMerge(
+                    latestOutcome.articles + respOutcome.articles + critOutcome.articles
+                )
+                val everySourceFailed = allOutcomes.all { it.allSourcesFailed }
+                val latestEmptyWithFailure = latestOutcome.articles.isEmpty() && latestOutcome.anySourceFailed
+                val wholeFeedEmptyWithFailure = allCombined.isEmpty() &&
+                    reviewOutcome.articles.isEmpty() &&
+                    guideOutcome.articles.isEmpty() &&
+                    allOutcomes.any { it.anySourceFailed }
+
+                val widenAction: (() -> Unit)? = if (
+                    effectiveWindowDays == 30 &&
+                    latestOutcome.articles.isEmpty() &&
+                    latestOutcome.allSourcesHealthy
+                ) {
+                    { refreshHomeFeeds(latestWindowDays = 90) }
+                } else {
+                    null
+                }
+
+                if (everySourceFailed || latestEmptyWithFailure || wholeFeedEmptyWithFailure) {
+                    val cached = cachedArticleDao.observeCachedArticles().first().map { it.toResearchArticle() }
+                    val failedOutcomes = if (everySourceFailed || wholeFeedEmptyWithFailure) allOutcomes else listOf(latestOutcome)
+                    val reasonsEn = formatFailureReasons(failedOutcomes, isArabic = false).ifBlank { "source error" }
+                    val reasonsAr = formatFailureReasons(failedOutcomes, isArabic = true).ifBlank { "خطأ بالمصدر" }
+
+                    if (cached.isNotEmpty()) {
+                        val cachedLatest = if (latestOutcome.articles.isNotEmpty()) {
+                            latestOutcome.articles.take(12)
+                        } else {
+                            cached.take(12)
+                        }
+                        val cachedRelevant = if (allCombined.isNotEmpty()) {
+                            allCombined.sortedByDescending { it.citationCount }.take(10)
+                        } else {
+                            cached.sortedByDescending { it.citationCount }.take(10)
+                        }
+                        val cachedOa = if (allCombined.isNotEmpty()) {
+                            allCombined.filter { it.openAccess }.take(10)
+                        } else {
+                            cached.filter { it.openAccess }.take(10)
+                        }
+                        _homeFeedState.value = UiState.Success(
+                            HomeJournalFeed(
+                                latestPublications = cachedLatest,
+                                mostRelevant = cachedRelevant,
+                                newRespiratory = respOutcome.articles.take(10),
+                                newCriticalCare = critOutcome.articles.take(10),
+                                openAccessList = cachedOa,
+                                systematicReviews = reviewOutcome.articles.take(10),
+                                clinicalGuidelinesPapers = guideOutcome.articles.take(10),
+                                latestWindowDays = effectiveWindowDays,
+                                latestSourcesQueried = latestOutcome.totalSourcesQueried,
+                                sectionSourcesQueried = sectionQueriedMap,
+                                sectionAnySourceFailed = sectionFailedMap,
+                                sectionFailureReasonsEn = sectionReasonEnMap,
+                                sectionFailureReasonsAr = sectionReasonArMap,
+                                latestAllSourcesHealthy = false,
+                                latestAnySourceFailed = latestOutcome.anySourceFailed,
+                                latestAllSourcesFailed = latestOutcome.allSourcesFailed,
+                                showingOfflineCacheFallback = true,
+                                cacheNoticeEn = "Source error ($reasonsEn). Showing ${cachedLatest.size} cached articles.",
+                                cacheNoticeAr = "تعذر الاتصال بالمصادر ($reasonsAr). يتم عرض ${cachedLatest.size} أبحاث محفوظة.",
+                                onSearchLast90Days = null
+                            )
+                        )
+                        return@launch
+                    } else if (everySourceFailed) {
+                        _homeFeedState.value = UiState.Error(
+                            "Sources failed ($reasonsEn) and no offline cached articles are available. Tap Refresh to try again."
+                        )
+                        return@launch
+                    }
+                }
+
+                _homeFeedState.value = UiState.Success(
+                    HomeJournalFeed(
+                        latestPublications = latestOutcome.articles.take(12),
+                        mostRelevant = allCombined.sortedByDescending { it.citationCount }.take(10),
+                        newRespiratory = respOutcome.articles.take(10),
+                        newCriticalCare = critOutcome.articles.take(10),
+                        openAccessList = allCombined.filter { it.openAccess }.take(10),
+                        systematicReviews = reviewOutcome.articles.take(10),
+                        clinicalGuidelinesPapers = guideOutcome.articles.take(10),
+                        latestWindowDays = effectiveWindowDays,
+                        latestSourcesQueried = latestOutcome.totalSourcesQueried,
+                        sectionSourcesQueried = sectionQueriedMap,
+                        sectionAnySourceFailed = sectionFailedMap,
+                        sectionFailureReasonsEn = sectionReasonEnMap,
+                        sectionFailureReasonsAr = sectionReasonArMap,
+                        latestAllSourcesHealthy = latestOutcome.allSourcesHealthy,
+                        latestAnySourceFailed = latestOutcome.anySourceFailed,
+                        latestAllSourcesFailed = latestOutcome.allSourcesFailed,
+                        showingOfflineCacheFallback = false,
+                        cacheNoticeEn = "",
+                        cacheNoticeAr = "",
+                        onSearchLast90Days = widenAction
+                    )
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load journal home feeds", e)
-                val cached = offlineCachedArticles.value
+                val cached = cachedArticleDao.observeCachedArticles().first().map { it.toResearchArticle() }
                 if (cached.isNotEmpty()) {
                     _homeFeedState.value = UiState.Success(
                         HomeJournalFeed(
-                            latestPublications = cached,
-                            openAccessList = cached.filter { it.openAccess }
+                            latestPublications = cached.take(12),
+                            openAccessList = cached.filter { it.openAccess }.take(10),
+                            latestWindowDays = effectiveWindowDays,
+                            latestSourcesQueried = 3,
+                            latestAllSourcesHealthy = false,
+                            latestAnySourceFailed = true,
+                            latestAllSourcesFailed = true,
+                            showingOfflineCacheFallback = true,
+                            cacheNoticeEn = "Source error (network). Showing ${cached.take(12).size} cached articles.",
+                            cacheNoticeAr = "تعذر الاتصال بالمصادر (الشبكة). يتم عرض ${cached.take(12).size} أبحاث محفوظة."
                         )
                     )
                 } else {
@@ -288,7 +455,7 @@ class JournalViewModel(
             val result = geminiAssistant.analyzeResearchPaper(article, isArabic)
             _paperAiState.value = result.fold(
                 onSuccess = { UiState.Success(it) },
-                onFailure = { UiState.Error(it.localizedMessage ?: "AI paper analysis failed") }
+                onFailure = { err -> UiState.Error(ClinicalErrorMapper.mapAiError(err, isArabic)) }
             )
         }
     }
@@ -321,7 +488,7 @@ class JournalViewModel(
                     }
                 },
                 onFailure = { err ->
-                    _paperDiscussionError.value = err.localizedMessage ?: "Gemini discussion failed."
+                    _paperDiscussionError.value = ClinicalErrorMapper.mapAiError(err, isArabic)
                 }
             )
         }
@@ -439,3 +606,11 @@ class JournalViewModel(
         return UiState.Success(fallback)
     }
 }
+
+private data class FiveOutcomes(
+    val latest: MultiDatabaseSearchOutcome,
+    val resp: MultiDatabaseSearchOutcome,
+    val crit: MultiDatabaseSearchOutcome,
+    val review: MultiDatabaseSearchOutcome,
+    val guide: MultiDatabaseSearchOutcome
+)

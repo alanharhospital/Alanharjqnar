@@ -54,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
 import com.example.data.local.LocalAppPreferences
 import com.example.data.local.SyncLogEntity
+import com.example.domain.model.AiProviderId
 import com.example.domain.model.EditorialPost
 import com.example.domain.model.GuidelineRecord
 import com.example.domain.model.HospitalConfig
+import com.example.domain.model.ProviderSettingsItemState
 import com.example.domain.model.ScientificCategory
 import com.example.domain.model.UiState
 import com.example.domain.model.UserProfile
@@ -85,7 +87,15 @@ fun ProfileAdminScreen(
     onPublishEditorial: (EditorialPost) -> Unit,
     onUpsertCategory: (ScientificCategory) -> Unit,
     onUpsertGuideline: (GuidelineRecord) -> Unit,
-    onClearSyncLogs: () -> Unit
+    onClearSyncLogs: () -> Unit,
+    aiProvidersState: List<ProviderSettingsItemState> = emptyList(),
+    onSetProviderEnabled: (AiProviderId, Boolean) -> Unit = { _, _ -> },
+    onAcceptProviderConsentAndEnable: (AiProviderId) -> Unit = {},
+    onSaveProviderKey: (AiProviderId, String) -> Unit = { _, _ -> },
+    onDeleteProviderKey: (AiProviderId) -> Unit = {},
+    onSelectProviderModel: (AiProviderId, String) -> Unit = { _, _ -> },
+    onRefreshProviderModels: (AiProviderId) -> Unit = {},
+    onTestProviderConnection: (AiProviderId) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val profile = (userProfileState as? UiState.Success)?.data
@@ -259,6 +269,22 @@ fun ProfileAdminScreen(
                             Text(if (strings.isArabic) "حفظ إعدادات المزامنة" else "Save Sync Settings")
                         }
                     }
+                }
+            }
+
+            if (aiProvidersState.isNotEmpty()) {
+                item(key = "ai_providers_section") {
+                    AiProviderSettingsSection(
+                        strings = strings,
+                        providers = aiProvidersState,
+                        onSetProviderEnabled = onSetProviderEnabled,
+                        onAcceptConsentAndEnable = onAcceptProviderConsentAndEnable,
+                        onSaveProviderKey = onSaveProviderKey,
+                        onDeleteProviderKey = onDeleteProviderKey,
+                        onSelectProviderModel = onSelectProviderModel,
+                        onRefreshProviderModels = onRefreshProviderModels,
+                        onTestProviderConnection = onTestProviderConnection
+                    )
                 }
             }
 

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +90,16 @@ fun DiscoverScreen(
     var showAdvancedFilters by remember { mutableStateOf(false) }
     var showScholarImportDialog by remember { mutableStateOf(false) }
     var scholarEmailDraft by remember { mutableStateOf("") }
+    var showMedicalUpdates by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = showMedicalUpdates) {
+        showMedicalUpdates = false
+    }
+
+    if (showMedicalUpdates) {
+        MedicalUpdatesScreen(onBack = { showMedicalUpdates = false })
+        return
+    }
 
     val allDatabases = listOf("PubMed", "Europe PMC", "OpenAlex", "Semantic Scholar", "Crossref", "DOAJ")
 
@@ -160,6 +173,18 @@ fun DiscoverScreen(
                         Spacer(Modifier.width(4.dp))
                         Text(if (strings.isArabic) "استيراد تنبيه" else "Import Alert", maxLines = 1)
                     }
+                }
+
+                OutlinedButton(
+                    onClick = { showMedicalUpdates = true },
+                    modifier = Modifier.fillMaxWidth().testTag("open_medical_updates_button")
+                ) {
+                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (strings.isArabic) "التحديثات الطبية ومتابعة الإرشادات" else "Medical Updates & Followed Feeds",
+                        maxLines = 1
+                    )
                 }
 
                 if (scholarImportMessage != null) {

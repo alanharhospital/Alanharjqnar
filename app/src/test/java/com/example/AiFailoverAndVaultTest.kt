@@ -1,0 +1,572 @@
+package com.example
+
+import android.content.Context
+import android.util.Base64
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.core.security.AiKeyVault
+import com.example.core.security.AiProviderPreferencesStore
+import com.example.core.security.CachedProviderModels
+import com.example.core.security.EncryptedSecret
+import com.example.core.security.SecretCipher
+import com.example.data.local.JournalDatabase
+import com.example.data.remote.AcademicNetworkClients
+import com.example.data.remote.MultiDatabaseSearchService
+import com.example.data.repository.AiCaseFailoverOrchestrator
+import com.example.data.repository.AiCaseProvider
+import com.example.data.repository.CasePiiDetector
+import com.example.data.repository.ClinicalReportPdfExporter
+import com.example.data.repository.FirestoreJournalRepository
+import com.example.data.repository.GeminiScientificAssistant
+import com.example.data.repository.OpenAiCompatibleAiProvider
+import com.example.domain.model.AiFailureKind
+import com.example.domain.model.AiModelOption
+import com.example.domain.model.AiProviderCallException
+import com.example.domain.model.AiProviderId
+import com.example.domain.model.ClinicalCaseAnalysisResult
+import com.example.domain.model.ClinicalCaseInput
+import com.example.domain.model.FailoverAnalysisOutcome
+import com.example.domain.model.PiiCategory
+import com.example.domain.model.ResearchArticle
+import com.example.domain.model.SearchFilters
+import com.example.domain.model.UiState
+import com.example.ui.viewmodel.ClinicalIntelligenceViewModel
+import com.google.firebase.FirebaseApp
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AiFailoverAndVaultTest {
+
+    private lateinit var context: Context
+    private lateinit var db: JournalDatabase
+    private lateinit var tempVaultDir: File
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+        db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        tempVaultDir = File(context.cacheDir, "test_vault_${System.nanoTime()}").apply { mkdirs() }
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        tempVaultDir.deleteRecursively()
+    }
+
+    private class FakeSecretCipher : SecretCipher {
+        val deletedAliases = mutableListOf<String>()
+        private val xorKey: Byte = 0x5A
+
+        override fun encrypt(keyAlias: String, plaintext: String): EncryptedSecret {
+            val raw = plaintext.toByteArray(Charsets.UTF_8)
+            val xored = ByteArray(raw.size) { idx -> (raw[idx].toInt() xor xorKey.toInt()).toByte() }
+            val iv = keyAlias.toByteArray(Charsets.UTF_8)
+            return EncryptedSecret(
+                ivBase64 = Base64.encodeToString(iv, Base64.NO_WRAP),
+                ciphertextBase64 = Base64.encodeToString(xored, Base64.NO_WRAP)
+            )
+        }
+
+        override fun decrypt(keyAlias: String, secret: EncryptedSecret): String {
+            val ct = Base64.decode(secret.ciphertextBase64, Base64.NO_WRAP)
+            val plain = ByteArray(ct.size) { idx -> (ct[idx].toInt() xor xorKey.toInt()).toByte() }
+            return String(plain, Charsets.UTF_8)
+        }
+
+        override fun deleteKeyMaterial(keyAlias: String) {
+            deletedAliases += keyAlias
+        }
+    }
+
+    private class InMemoryPrefsStore : AiProviderPreferencesStore {
+        private val enabledMap = mutableMapOf(
+            AiProviderId.GEMINI to true,
+            AiProviderId.GROQ to false,
+            AiProviderId.OPENROUTER to false
+        )
+        private val consentMap = mutableMapOf(
+            AiProviderId.GEMINI to true,
+            AiProviderId.GROQ to false,
+            AiProviderId.OPENROUTER to false
+        )
+        private val selectedModelMap = mutableMapOf<AiProviderId, String?>()
+        private val cachedModelsMap = mutableMapOf<AiProviderId, CachedProviderModels>()
+        private val cooldownMap = mutableMapOf<AiProviderId, Long>()
+
+        override fun isEnabled(providerId: AiProviderId): Boolean = enabledMap[providerId] ?: false
+        override fun setEnabled(providerId: AiProviderId, enabled: Boolean) {
+            enabledMap[providerId] = enabled
+        }
+
+        override fun hasConsent(providerId: AiProviderId): Boolean =
+            if (!providerId.requiresConsent) true else consentMap[providerId] ?: false
+
+        override fun setConsent(providerId: AiProviderId, accepted: Boolean) {
+            consentMap[providerId] = accepted
+        }
+
+        override fun getSelectedModelId(providerId: AiProviderId): String? = selectedModelMap[providerId]
+        override fun setSelectedModelId(providerId: AiProviderId, modelId: String?) {
+            if (modelId == null) selectedModelMap.remove(providerId) else selectedModelMap[providerId] = modelId
+        }
+
+        override fun getCachedModels(providerId: AiProviderId): CachedProviderModels? = cachedModelsMap[providerId]
+        override fun saveCachedModels(providerId: AiProviderId, models: List<AiModelOption>, fetchedAtMillis: Long) {
+            cachedModelsMap[providerId] = CachedProviderModels(models, fetchedAtMillis)
+        }
+
+        override fun clearCachedModels(providerId: AiProviderId) {
+            cachedModelsMap.remove(providerId)
+        }
+
+        override fun getCooldownUntilMillis(providerId: AiProviderId): Long = cooldownMap[providerId] ?: 0L
+        override fun setCooldownUntilMillis(providerId: AiProviderId, untilMillis: Long) {
+            cooldownMap[providerId] = untilMillis
+        }
+    }
+
+    private class FakeProvider(
+        override val providerId: AiProviderId,
+        private val modelsToReturn: List<AiModelOption> = listOf(AiModelOption("free-model-${providerId.name.lowercase()}", "Free Model")),
+        private val onAnalyze: (Int, String?) -> Result<ClinicalCaseAnalysisResult>
+    ) : AiCaseProvider {
+        var callCount = 0
+
+        override suspend fun analyzeCase(
+            caseInput: ClinicalCaseInput,
+            evidenceRefs: List<ResearchArticle>,
+            isArabic: Boolean,
+            apiKey: String?,
+            modelId: String?
+        ): Result<ClinicalCaseAnalysisResult> {
+            callCount++
+            return onAnalyze(callCount, modelId)
+        }
+
+        override suspend fun fetchAvailableModels(apiKey: String): Result<List<AiModelOption>> =
+            Result.success(modelsToReturn)
+
+        override suspend fun testConnection(apiKey: String?, modelId: String?, isArabic: Boolean): Result<String> =
+            Result.success("${providerId.displayNameEn}: OK")
+    }
+
+    private fun sampleAnalysis(label: String) = ClinicalCaseAnalysisResult(
+        identifiedTopic = "Acute Hypoxemic Respiratory Failure",
+        availableInformationSummary = "SpO2 88%",
+        establishedMedicalEvidence = "Oxygenation assessment principles.",
+        publishedGuidelinesSummary = "ATS/ERS guidance.",
+        researchFindingsSummary = "No invented studies.",
+        aiEducationalInterpretation = "Educational overview only.",
+        missingInformation = emptyList(),
+        assessmentChecklist = listOf("Verify ABG"),
+        differentialDiagnoses = emptyList(),
+        relevantInvestigations = emptyList(),
+        traceableReferences = emptyList(),
+        providerLabel = label
+    )
+
+    private fun mockHttpClient(handler: (okhttp3.Request) -> Response): OkHttpClient {
+        return OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(Interceptor { chain -> handler(chain.request()) })
+            .build()
+    }
+
+    @Test
+    fun cipherRoundTrip_andVaultMaskingAndDeletion() {
+        val fakeCipher = FakeSecretCipher()
+        val vault = AiKeyVault(tempVaultDir, fakeCipher)
+        val rawGroqKey = "gsk_synthetic_test_token_1234567890"
+
+        val masked = vault.saveKey(AiProviderId.GROQ, "  $rawGroqKey  ")
+        assertEquals("••••••••7890", masked)
+        assertTrue(vault.hasKey(AiProviderId.GROQ))
+        assertEquals(rawGroqKey, vault.getKey(AiProviderId.GROQ))
+        assertEquals("••••••••7890", vault.maskedKey(AiProviderId.GROQ))
+
+        // Stored JSON must NOT contain plaintext secret
+        val diskText = File(tempVaultDir, AiKeyVault.DEFAULT_VAULT_FILE).readText()
+        assertFalse(diskText.contains(rawGroqKey))
+        assertFalse(diskText.contains("7890"))
+
+        vault.deleteKey(AiProviderId.GROQ)
+        assertFalse(vault.hasKey(AiProviderId.GROQ))
+        assertNull(vault.getKey(AiProviderId.GROQ))
+        assertTrue(fakeCipher.deletedAliases.contains("alanhar_ai_key_groq"))
+    }
+
+    @Test
+    fun openRouterFilter_keepsOnlyZeroPriceModels() {
+        val rawCatalogJson = """
+            {
+              "data": [
+                {"id": "vendor/paid-alpha", "name": "Paid Alpha", "pricing": {"prompt": "0.0001", "completion": "0.0002"}},
+                {"id": "vendor/free-beta:free", "name": "Free Beta", "pricing": {"prompt": "0", "completion": "0"}},
+                {"id": "vendor/half-free", "name": "Half Free", "pricing": {"prompt": "0", "completion": "0.00001"}},
+                {"id": "vendor/free-gamma", "name": "Free Gamma", "pricing": {"prompt": 0.0, "completion": "0.00"}},
+                {"id": "vendor/missing-pricing", "name": "No Pricing"}
+              ]
+            }
+        """.trimIndent()
+
+        val filtered = OpenAiCompatibleAiProvider.parseModelsCatalog(AiProviderId.OPENROUTER, rawCatalogJson)
+        val ids = filtered.map { it.id }
+        assertEquals(listOf("vendor/free-beta:free", "vendor/free-gamma"), ids)
+        assertTrue(filtered.all { it.isFreeVerified })
+    }
+
+    @Test
+    fun rateLimit429_failsOverToNextEnabledProvider_andRecordsCooldown() = runBlocking {
+        var now = 1_000_000L
+        val cipher = FakeSecretCipher()
+        val vault = AiKeyVault(tempVaultDir, cipher).apply {
+            saveKey(AiProviderId.GROQ, "gsk_test_0001")
+        }
+        val prefs = InMemoryPrefsStore().apply {
+            setEnabled(AiProviderId.GEMINI, true)
+            setEnabled(AiProviderId.GROQ, true)
+            setConsent(AiProviderId.GROQ, true)
+        }
+
+        val gemini = FakeProvider(AiProviderId.GEMINI) { _, _ ->
+            Result.failure(
+                AiProviderCallException(
+                    providerId = AiProviderId.GEMINI,
+                    kind = AiFailureKind.RATE_LIMIT_429,
+                    retryAfterSeconds = null,
+                    shortReasonEn = "Gemini: quota 429.",
+                    shortReasonAr = "Gemini: حد الاستخدام 429."
+                )
+            )
+        }
+        val groq = FakeProvider(AiProviderId.GROQ) { _, model ->
+            Result.success(sampleAnalysis("Groq Free Tier • $model"))
+        }
+
+        val orchestrator = AiCaseFailoverOrchestrator(
+            providers = mapOf(AiProviderId.GEMINI to gemini, AiProviderId.GROQ to groq),
+            keyVault = vault,
+            prefsStore = prefs,
+            clockMillis = { now }
+        )
+
+        val outcome = orchestrator.analyzeCase(ClinicalCaseInput(chiefComplaint = "Dyspnea"), emptyList(), isArabic = false)
+        assertTrue(outcome is FailoverAnalysisOutcome.Success)
+        val res = (outcome as FailoverAnalysisOutcome.Success).result
+        assertTrue(res.providerLabel.startsWith("Groq Free Tier"))
+        assertEquals(1, gemini.callCount)
+        assertEquals(1, groq.callCount)
+        // Missing Retry-After defaults to 60s cooldown on Gemini
+        assertEquals(now + 60_000L, prefs.getCooldownUntilMillis(AiProviderId.GEMINI))
+
+        // Second call within 60s skips Gemini completely
+        now += 15_000L
+        val secondOutcome = orchestrator.analyzeCase(ClinicalCaseInput(chiefComplaint = "Dyspnea"), emptyList(), isArabic = false)
+        assertTrue(secondOutcome is FailoverAnalysisOutcome.Success)
+        assertEquals(1, gemini.callCount)
+        assertEquals(2, groq.callCount)
+
+        // Advance past 60s -> Gemini attempted again
+        now += 50_000L
+        orchestrator.analyzeCase(ClinicalCaseInput(chiefComplaint = "Dyspnea"), emptyList(), isArabic = false)
+        assertEquals(2, gemini.callCount)
+    }
+
+    @Test
+    fun http400AndInvalidKey401_doNotFailOver() = runBlocking {
+        val cipher = FakeSecretCipher()
+        val vault = AiKeyVault(tempVaultDir, cipher).apply {
+            saveKey(AiProviderId.GROQ, "gsk_bad_key")
+            saveKey(AiProviderId.OPENROUTER, "or_valid_key")
+        }
+        val prefs = InMemoryPrefsStore().apply {
+            setEnabled(AiProviderId.GEMINI, true)
+            setEnabled(AiProviderId.GROQ, true)
+            setConsent(AiProviderId.GROQ, true)
+            setEnabled(AiProviderId.OPENROUTER, true)
+            setConsent(AiProviderId.OPENROUTER, true)
+        }
+
+        val gemini400 = FakeProvider(AiProviderId.GEMINI) { _, _ ->
+            Result.failure(
+                AiProviderCallException(
+                    providerId = AiProviderId.GEMINI,
+                    kind = AiFailureKind.BAD_REQUEST_400,
+                    shortReasonEn = "Gemini: bad request (400).",
+                    shortReasonAr = "Gemini: طلب غير صالح (400)."
+                )
+            )
+        }
+        val groqUnused = FakeProvider(AiProviderId.GROQ) { _, _ -> Result.success(sampleAnalysis("Groq")) }
+        val openRouterUnused = FakeProvider(AiProviderId.OPENROUTER) { _, _ -> Result.success(sampleAnalysis("OR")) }
+
+        val orchestrator400 = AiCaseFailoverOrchestrator(
+            providers = mapOf(
+                AiProviderId.GEMINI to gemini400,
+                AiProviderId.GROQ to groqUnused,
+                AiProviderId.OPENROUTER to openRouterUnused
+            ),
+            keyVault = vault,
+            prefsStore = prefs
+        )
+        val out400 = orchestrator400.analyzeCase(ClinicalCaseInput(chiefComplaint = "Hypoxia"), emptyList(), isArabic = false)
+        assertTrue(out400 is FailoverAnalysisOutcome.Failure)
+        assertEquals(1, gemini400.callCount)
+        assertEquals(0, groqUnused.callCount)
+        assertEquals(0, openRouterUnused.callCount)
+
+        // Now Gemini disabled, Groq returns 401 -> MUST NOT fail over to OpenRouter
+        prefs.setEnabled(AiProviderId.GEMINI, false)
+        val groq401 = FakeProvider(AiProviderId.GROQ) { _, _ ->
+            Result.failure(
+                AiProviderCallException(
+                    providerId = AiProviderId.GROQ,
+                    kind = AiFailureKind.INVALID_KEY_401_403,
+                    shortReasonEn = "Groq: invalid API key (401).",
+                    shortReasonAr = "Groq: مفتاح API غير صالح (401)."
+                )
+            )
+        }
+        val orchestrator401 = AiCaseFailoverOrchestrator(
+            providers = mapOf(
+                AiProviderId.GROQ to groq401,
+                AiProviderId.OPENROUTER to openRouterUnused
+            ),
+            keyVault = vault,
+            prefsStore = prefs
+        )
+        val out401 = orchestrator401.analyzeCase(ClinicalCaseInput(chiefComplaint = "Hypoxia"), emptyList(), isArabic = true)
+        assertTrue(out401 is FailoverAnalysisOutcome.Failure)
+        assertEquals(1, groq401.callCount)
+        assertEquals(0, openRouterUnused.callCount)
+        val msg = (out401 as FailoverAnalysisOutcome.Failure).combinedMessage
+        assertTrue(msg.contains("401"))
+    }
+
+    @Test
+    fun allFail_producesCombinedArabicAndEnglishMessageWithReasonsAndEarliestRetry() = runBlocking {
+        val now = 2_000_000L
+        val cipher = FakeSecretCipher()
+        val vault = AiKeyVault(tempVaultDir, cipher).apply {
+            saveKey(AiProviderId.GROQ, "gsk_123456789")
+            saveKey(AiProviderId.OPENROUTER, "or_123456789")
+        }
+        val prefs = InMemoryPrefsStore().apply {
+            setEnabled(AiProviderId.GEMINI, true)
+            setEnabled(AiProviderId.GROQ, true)
+            setConsent(AiProviderId.GROQ, true)
+            setEnabled(AiProviderId.OPENROUTER, true)
+            setConsent(AiProviderId.OPENROUTER, true)
+        }
+
+        val clientWithRetryAfter = mockHttpClient { req ->
+            when {
+                req.url.encodedPath.endsWith("/models") -> Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"data":[{"id":"test-chat-model","name":"Test Model","pricing":{"prompt":"0","completion":"0"}}]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+                req.url.host == "api.groq.com" -> Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(429)
+                    .message("Too Many Requests")
+                    .header("Retry-After", "45")
+                    .body("""{"error":"rate limit"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+                else -> Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(503)
+                    .message("Service Unavailable")
+                    .body("""{"error":"down"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+        }
+
+        val gemini = FakeProvider(AiProviderId.GEMINI) { _, _ ->
+            Result.failure(
+                AiProviderCallException(
+                    providerId = AiProviderId.GEMINI,
+                    kind = AiFailureKind.NETWORK,
+                    shortReasonEn = "Gemini: network timeout.",
+                    shortReasonAr = "Gemini: انقطاع الشبكة."
+                )
+            )
+        }
+
+        val orchestrator = AiCaseFailoverOrchestrator(
+            providers = mapOf(
+                AiProviderId.GEMINI to gemini,
+                AiProviderId.GROQ to OpenAiCompatibleAiProvider(AiProviderId.GROQ, clientWithRetryAfter) { now },
+                AiProviderId.OPENROUTER to OpenAiCompatibleAiProvider(AiProviderId.OPENROUTER, clientWithRetryAfter) { now }
+            ),
+            keyVault = vault,
+            prefsStore = prefs,
+            clockMillis = { now }
+        )
+
+        val outcome = orchestrator.analyzeCase(ClinicalCaseInput(chiefComplaint = "Sepsis"), emptyList(), isArabic = true)
+        assertTrue(outcome is FailoverAnalysisOutcome.Failure)
+        val failure = outcome as FailoverAnalysisOutcome.Failure
+        assertEquals(3, failure.failures.size)
+        // Earliest retry matches Groq's explicit Retry-After: 45s header!
+        assertEquals(now + 45_000L, failure.earliestRetryAtMillis)
+        assertTrue(failure.combinedMessage.contains("تعذّر التحليل"))
+        assertTrue(failure.combinedMessage.contains("Analysis failed across all active AI providers"))
+        assertTrue(failure.combinedMessage.contains("45"))
+        assertTrue(failure.combinedMessage.contains("Gemini"))
+        assertTrue(failure.combinedMessage.contains("Groq"))
+        assertTrue(failure.combinedMessage.contains("OpenRouter"))
+    }
+
+    @Test
+    fun noConsent_blocksExternalProvider_evenWhenEnabledAndKeyed() = runBlocking {
+        val cipher = FakeSecretCipher()
+        val vault = AiKeyVault(tempVaultDir, cipher).apply {
+            saveKey(AiProviderId.GROQ, "gsk_valid_key_9999")
+        }
+        val prefs = InMemoryPrefsStore().apply {
+            setEnabled(AiProviderId.GEMINI, false)
+            setEnabled(AiProviderId.GROQ, true)
+            setConsent(AiProviderId.GROQ, false)
+        }
+        val groq = FakeProvider(AiProviderId.GROQ) { _, _ -> Result.success(sampleAnalysis("Groq")) }
+
+        val orchestrator = AiCaseFailoverOrchestrator(
+            providers = mapOf(AiProviderId.GROQ to groq),
+            keyVault = vault,
+            prefsStore = prefs
+        )
+        assertFalse(orchestrator.hasActiveExternalProvider())
+        val outcome = orchestrator.analyzeCase(ClinicalCaseInput(chiefComplaint = "Asthma"), emptyList(), isArabic = false)
+        assertTrue(outcome is FailoverAnalysisOutcome.Failure)
+        assertEquals(0, groq.callCount)
+    }
+
+    @Test
+    fun piiDetector_detectsPhoneEmailLongDigitsAndNameLabels_withoutModifyingInput() {
+        val cleanInput = ClinicalCaseInput(
+            chiefComplaint = "Acute hypercapnic respiratory failure",
+            bloodPressureMmHg = "120/80",
+            demographicsNote = "Admitted 2026-11-19"
+        )
+        assertFalse(CasePiiDetector.inspect(cleanInput).hasPotentialPii)
+
+        val phoneCase = ClinicalCaseInput(chiefComplaint = "Call +966 50 123 4567 if unstable")
+        assertTrue(CasePiiDetector.inspect(phoneCase).categories.contains(PiiCategory.PHONE_NUMBER))
+
+        val emailCase = ClinicalCaseInput(medicalHistory = "Follow up report sent to patient@example.com")
+        assertTrue(CasePiiDetector.inspect(emailCase).categories.contains(PiiCategory.EMAIL_ADDRESS))
+
+        val digitsCase = ClinicalCaseInput(otherReports = "File reference 987654321 reviewed")
+        assertTrue(CasePiiDetector.inspect(digitsCase).categories.contains(PiiCategory.LONG_NUMBER_SEQUENCE))
+
+        val nameEnCase = ClinicalCaseInput(demographicsNote = "Patient Name: John Doe")
+        assertTrue(CasePiiDetector.inspect(nameEnCase).categories.contains(PiiCategory.NAME_LABEL))
+
+        val nameArCase = ClinicalCaseInput(demographicsNote = "الاسم: محمد علي")
+        assertTrue(CasePiiDetector.inspect(nameArCase).categories.contains(PiiCategory.NAME_LABEL))
+
+        // ViewModel pauses without modifying caseInput, then succeeds on confirmPiiSendAnyway
+        val cipher = FakeSecretCipher()
+        val vault = AiKeyVault(tempVaultDir, cipher).apply { saveKey(AiProviderId.GROQ, "gsk_valid_key") }
+        val prefs = InMemoryPrefsStore().apply {
+            setEnabled(AiProviderId.GEMINI, false)
+            setEnabled(AiProviderId.GROQ, true)
+            setConsent(AiProviderId.GROQ, true)
+        }
+        val groq = FakeProvider(AiProviderId.GROQ) { _, m -> Result.success(sampleAnalysis("Groq • $m")) }
+        val orchestrator = AiCaseFailoverOrchestrator(mapOf(AiProviderId.GROQ to groq), vault, prefs)
+        val noNetClients = object : AcademicNetworkClients() {
+            override suspend fun searchPubMed(filters: SearchFilters, page: Int, pageSize: Int) = emptyList<ResearchArticle>()
+            override suspend fun searchEuropePmc(filters: SearchFilters, page: Int, pageSize: Int) = emptyList<ResearchArticle>()
+        }
+        val vm = ClinicalIntelligenceViewModel(
+            firestoreRepo = FirestoreJournalRepository(context),
+            searchService = MultiDatabaseSearchService(noNetClients, db.cachedArticleDao(), db.syncLogDao()),
+            geminiAssistant = GeminiScientificAssistant(),
+            pdfExporter = ClinicalReportPdfExporter(context),
+            currentUserId = "test-user",
+            keyVault = vault,
+            providerPrefsStore = prefs,
+            aiFailoverOrchestrator = orchestrator
+        )
+
+        val originalComplaint = "Name: Ali Phone 050-123-4567"
+        vm.updateCaseInput { it.copy(chiefComplaint = originalComplaint) }
+        vm.analyzeClinicalCase(isArabic = false, saveSession = false)
+
+        // Must pause with PII warning and keep text untouched
+        assertNotNull(vm.pendingPiiWarning.value)
+        assertEquals(originalComplaint, vm.caseInput.value.chiefComplaint)
+        assertEquals(0, groq.callCount)
+
+        // Confirm send anyway
+        vm.confirmPiiSendAnyway(isArabic = false)
+        val deadline = System.currentTimeMillis() + 5000L
+        while (vm.caseAnalysisState.value is UiState.Loading && System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertNull(vm.pendingPiiWarning.value)
+        assertTrue(vm.caseAnalysisState.value is UiState.Success)
+        assertEquals(1, groq.callCount)
+        assertEquals(originalComplaint, vm.caseInput.value.chiefComplaint)
+
+        // Deleting key revokes consent and disables provider
+        vm.deleteProviderKey(AiProviderId.GROQ)
+        assertFalse(prefs.hasConsent(AiProviderId.GROQ))
+        assertFalse(prefs.isEnabled(AiProviderId.GROQ))
+    }
+
+    @Test
+    fun responseSizeCap_rejectsPayloadsOver2Mb() = runBlocking {
+        val oversizedBody = "x".repeat((2 * 1024 * 1024) + 512)
+        val oversizedClient = mockHttpClient { req ->
+            Response.Builder()
+                .request(req)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(oversizedBody.toResponseBody("application/json".toMediaType()))
+                .build()
+        }
+        val groq = OpenAiCompatibleAiProvider(AiProviderId.GROQ, oversizedClient)
+        val res = groq.fetchAvailableModels("gsk_key")
+        assertTrue(res.isFailure)
+        val ex = res.exceptionOrNull() as? AiProviderCallException
+        assertEquals(AiFailureKind.CONTENT_OR_VALIDATION, ex?.kind)
+        assertTrue(ex?.shortReasonEn?.contains("2 MB") == true)
+    }
+}

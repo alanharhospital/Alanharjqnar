@@ -21,7 +21,12 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "AcademicClients"
 
-class AcademicNetworkClients {
+class AcademicHttpException(
+    val statusCode: Int,
+    message: String
+) : Exception(message)
+
+open class AcademicNetworkClients {
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -51,6 +56,24 @@ class AcademicNetworkClients {
         }
     }
 
+    private fun executeGetOrThrow(url: String): String {
+        val request = Request.Builder().url(url).get().build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                Log.w(TAG, "HTTP ${response.code} for $url")
+                throw AcademicHttpException(
+                    statusCode = response.code,
+                    message = "HTTP ${response.code} from ${request.url.host}"
+                )
+            }
+            return response.body?.string()
+                ?: throw AcademicHttpException(
+                    statusCode = response.code,
+                    message = "Empty response body (HTTP ${response.code}) from ${request.url.host}"
+                )
+        }
+    }
+
     private fun buildEffectiveQuery(filters: SearchFilters): String {
         val parts = mutableListOf<String>()
         if (filters.query.isNotBlank()) parts.add(filters.query.trim())
@@ -66,7 +89,7 @@ class AcademicNetworkClients {
         return parts.joinToString(" ")
     }
 
-    suspend fun searchPubMed(filters: SearchFilters, page: Int = 0, pageSize: Int = 15): List<ResearchArticle> =
+    open suspend fun searchPubMed(filters: SearchFilters, page: Int = 0, pageSize: Int = 15): List<ResearchArticle> =
         withContext(Dispatchers.IO) {
             val baseQuery = buildEffectiveQuery(filters)
             val queryParts = mutableListOf("($baseQuery)")
@@ -87,7 +110,7 @@ class AcademicNetworkClients {
             val esearchUrl = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" +
                 "?db=pubmed&term=${encode(fullTerm)}&retmode=json&retmax=$pageSize&retstart=$retStart&sort=$sortParam$relDateParam"
 
-            val searchBody = executeGet(esearchUrl) ?: return@withContext emptyList()
+            val searchBody = executeGetOrThrow(esearchUrl)
             val idList = JSONObject(searchBody)
                 .optJSONObject("esearchresult")
                 ?.optJSONArray("idlist") ?: return@withContext emptyList()
@@ -97,7 +120,7 @@ class AcademicNetworkClients {
 
             val efetchUrl = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi" +
                 "?db=pubmed&id=${pmids.joinToString(",")}&retmode=xml"
-            val xmlBody = executeGet(efetchUrl) ?: return@withContext emptyList()
+            val xmlBody = executeGetOrThrow(efetchUrl)
             parsePubMedXml(xmlBody)
         }
 
@@ -234,7 +257,7 @@ class AcademicNetworkClients {
         return results
     }
 
-    suspend fun searchEuropePmc(filters: SearchFilters, page: Int = 0, pageSize: Int = 15): List<ResearchArticle> =
+    open suspend fun searchEuropePmc(filters: SearchFilters, page: Int = 0, pageSize: Int = 15): List<ResearchArticle> =
         withContext(Dispatchers.IO) {
             val baseQuery = buildEffectiveQuery(filters)
             val queryParts = mutableListOf(baseQuery)
@@ -254,7 +277,7 @@ class AcademicNetworkClients {
             val url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search" +
                 "?query=${encode(queryParts.joinToString(" AND "))}&format=json&resultType=core&pageSize=$pageSize&page=${page + 1}$sortParam"
 
-            val body = executeGet(url) ?: return@withContext emptyList()
+            val body = executeGetOrThrow(url)
             val results = JSONObject(body)
                 .optJSONObject("resultList")
                 ?.optJSONArray("result") ?: return@withContext emptyList()
@@ -315,7 +338,7 @@ class AcademicNetworkClients {
             list
         }
 
-    suspend fun searchOpenAlex(filters: SearchFilters, page: Int = 0, pageSize: Int = 15): List<ResearchArticle> =
+    open suspend fun searchOpenAlex(filters: SearchFilters, page: Int = 0, pageSize: Int = 15): List<ResearchArticle> =
         withContext(Dispatchers.IO) {
             val query = buildEffectiveQuery(filters)
             val filterParts = mutableListOf<String>()
@@ -333,7 +356,7 @@ class AcademicNetworkClients {
             }
             val url = "https://api.openalex.org/works?search=${encode(query)}&per-page=$pageSize&page=${page + 1}$filterQuery$sortParam"
 
-            val body = executeGet(url) ?: return@withContext emptyList()
+            val body = executeGetOrThrow(url)
             val results = JSONObject(body).optJSONArray("results") ?: return@withContext emptyList()
             val list = mutableListOf<ResearchArticle>()
             for (i in 0 until results.length()) {
@@ -412,13 +435,13 @@ class AcademicNetworkClients {
         return wordPositions.sortedBy { it.first }.joinToString(" ") { it.second }
     }
 
-    suspend fun searchSemanticScholar(filters: SearchFilters, page: Int = 0, pageSize: Int = 12): List<ResearchArticle> =
+    open suspend fun searchSemanticScholar(filters: SearchFilters, page: Int = 0, pageSize: Int = 12): List<ResearchArticle> =
         withContext(Dispatchers.IO) {
             val query = buildEffectiveQuery(filters)
             val fields = "paperId,externalIds,title,abstract,venue,year,publicationDate,citationCount,isOpenAccess,openAccessPdf,authors,publicationTypes,url"
             val offset = page * pageSize
             val url = "https://api.semanticscholar.org/graph/v1/paper/search?query=${encode(query)}&offset=$offset&limit=$pageSize&fields=$fields"
-            val body = executeGet(url) ?: return@withContext emptyList()
+            val body = executeGetOrThrow(url)
             val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
             val list = mutableListOf<ResearchArticle>()
             for (i in 0 until data.length()) {
@@ -468,7 +491,7 @@ class AcademicNetworkClients {
             list
         }
 
-    suspend fun searchCrossref(filters: SearchFilters, page: Int = 0, pageSize: Int = 12): List<ResearchArticle> =
+    open suspend fun searchCrossref(filters: SearchFilters, page: Int = 0, pageSize: Int = 12): List<ResearchArticle> =
         withContext(Dispatchers.IO) {
             val query = buildEffectiveQuery(filters)
             val sortParam = when (filters.sortOption) {
@@ -477,7 +500,7 @@ class AcademicNetworkClients {
                 else -> "published"
             }
             val url = "https://api.crossref.org/works?query=${encode(query)}&rows=$pageSize&offset=${page * pageSize}&sort=$sortParam&order=desc"
-            val body = executeGet(url) ?: return@withContext emptyList()
+            val body = executeGetOrThrow(url)
             val items = JSONObject(body).optJSONObject("message")?.optJSONArray("items") ?: return@withContext emptyList()
             val list = mutableListOf<ResearchArticle>()
             for (i in 0 until items.length()) {
@@ -544,11 +567,11 @@ class AcademicNetworkClients {
             list
         }
 
-    suspend fun searchDoaj(filters: SearchFilters, page: Int = 0, pageSize: Int = 10): List<ResearchArticle> =
+    open suspend fun searchDoaj(filters: SearchFilters, page: Int = 0, pageSize: Int = 10): List<ResearchArticle> =
         withContext(Dispatchers.IO) {
             val query = buildEffectiveQuery(filters)
             val url = "https://doaj.org/api/search/articles/${encode(query)}?page=${page + 1}&pageSize=$pageSize"
-            val body = executeGet(url) ?: return@withContext emptyList()
+            val body = executeGetOrThrow(url)
             val results = JSONObject(body).optJSONArray("results") ?: return@withContext emptyList()
             val list = mutableListOf<ResearchArticle>()
             for (i in 0 until results.length()) {
@@ -615,7 +638,7 @@ class AcademicNetworkClients {
      * Unpaywall DOI lookup subject to Unpaywall API terms and email requirement.
      * Never invents PDF links; only returns verified legal OA pdf_url if present.
      */
-    suspend fun resolveUnpaywall(doi: String, email: String): UnpaywallResult? =
+    open suspend fun resolveUnpaywall(doi: String, email: String): UnpaywallResult? =
         withContext(Dispatchers.IO) {
             val cleanDoi = doi.trim().removePrefix("https://doi.org/").removePrefix("http://doi.org/")
             val cleanEmail = email.trim()

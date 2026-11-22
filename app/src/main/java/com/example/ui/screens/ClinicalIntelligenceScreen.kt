@@ -86,7 +86,9 @@ import com.example.domain.model.EvidenceComparisonResult
 import com.example.domain.model.GuidelineRecord
 import com.example.domain.model.LibraryItem
 import com.example.domain.model.MissingPriority
+import com.example.domain.model.PiiWarningState
 import com.example.domain.model.ResearchArticle
+import androidx.compose.material3.AlertDialog
 import com.example.domain.model.SafetyAlertLevel
 import com.example.domain.model.SafetyScreenResult
 import com.example.domain.model.SavedClinicalTopic
@@ -125,10 +127,13 @@ fun ClinicalIntelligenceScreen(
     guidelines: List<GuidelineRecord>,
     libraryItems: List<LibraryItem>,
     reportExportMessage: String?,
+    pendingPiiWarning: PiiWarningState? = null,
     onUpdateCaseInput: ((ClinicalCaseInput) -> ClinicalCaseInput) -> Unit,
     onClearCaseInput: () -> Unit,
     onClearCaseSaveError: () -> Unit = {},
     onAnalyzeCase: () -> Unit,
+    onDismissPiiWarning: () -> Unit = {},
+    onConfirmPiiSendAnyway: () -> Unit = {},
     onDeleteSavedCase: (String) -> Unit,
     onExploreDiagnosis: (String, Boolean) -> Unit,
     onToggleTopicBookmark: (String, String, Boolean) -> Unit,
@@ -310,6 +315,61 @@ fun ClinicalIntelligenceScreen(
                 )
             }
         }
+    }
+
+    if (pendingPiiWarning != null) {
+        AlertDialog(
+            onDismissRequest = onDismissPiiWarning,
+            title = {
+                Text(
+                    text = if (strings.isArabic) {
+                        "تنبيه خصوصية قبل الإرسال لمزوّد خارجي"
+                    } else {
+                        "Privacy Check Before External AI Send"
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val cats = pendingPiiWarning.categories.joinToString(", ") { it.label(strings.isArabic) }
+                    val fields = pendingPiiWarning.matchedFieldLabels.joinToString(", ")
+                    Text(
+                        text = if (strings.isArabic) {
+                            "قد يحتوي النص على معرّفات ($cats) في: $fields. لن يتم تعديل النص تلقائياً؛ يمكنك العودة للتعديل قبل الإرسال."
+                        } else {
+                            "The case text appears to contain possible identifiers ($cats) in: $fields. Your text is never altered automatically; you can go back and edit it."
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = if (strings.isArabic) {
+                            "ملاحظة: هذا الفحص الآلي مساعِد فقط وليس ضماناً لإخفاء الهوية."
+                        } else {
+                            "Note: Automated pattern detection is NOT a guarantee of anonymity."
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onConfirmPiiSendAnyway,
+                    modifier = Modifier.testTag("pii_send_anyway_btn")
+                ) {
+                    Text(if (strings.isArabic) "إرسال على أي حال" else "Send Anyway")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = onDismissPiiWarning,
+                    modifier = Modifier.testTag("pii_edit_case_btn")
+                ) {
+                    Text(if (strings.isArabic) "تعديل الحالة" else "Edit Case")
+                }
+            }
+        )
     }
 }
 

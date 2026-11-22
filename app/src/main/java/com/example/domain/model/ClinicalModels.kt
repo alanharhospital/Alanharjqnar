@@ -340,7 +340,8 @@ data class ClinicalCaseAnalysisResult(
     val assessmentChecklist: List<String>,
     val differentialDiagnoses: List<DifferentialDiagnosisItem>,
     val relevantInvestigations: List<String>,
-    val traceableReferences: List<String>
+    val traceableReferences: List<String>,
+    val providerLabel: String = ""
 )
 
 data class DiagnosisKnowledgeReport(
