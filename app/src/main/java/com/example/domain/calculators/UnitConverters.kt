@@ -182,6 +182,32 @@ object UnitConverters {
     val YEARS_UNIT = UnitConversionSpec("years", "years")
     val MS_UNIT = UnitConversionSpec("ms", "ms")
 
+    // Flow: 1 L/s = 60 L/min
+    val FLOW_LMIN_LS = UnitConversionSpec(
+        conventionalUnit = "L/min",
+        siUnit = "L/s",
+        toConventional = { lPerSec -> lPerSec * 60.0 },
+        toSi = { lPerMin -> lPerMin / 60.0 },
+        conversionNote = "1 L/s = 60 L/min"
+    )
+
+    // Medical Gas Cylinder Pressure: 1 psi = 6.894757 kPa
+    const val CYLINDER_PSI_TO_KPA = 6.894757
+    val CYLINDER_PRESSURE_PSI_KPA = UnitConversionSpec(
+        conventionalUnit = "psi",
+        siUnit = "kPa",
+        toConventional = { kpa -> kpa / CYLINDER_PSI_TO_KPA },
+        toSi = { psi -> psi * CYLINDER_PSI_TO_KPA },
+        conversionNote = "1 psi = 6.894757 kPa"
+    )
+
+    val VOLUME_L = UnitConversionSpec("L", "L")
+    val SECONDS_UNIT = UnitConversionSpec("s", "s")
+    val ML_PER_CMH2O_UNIT = UnitConversionSpec("mL/cmH2O", "mL/cmH2O")
+    val L_PER_CMH2O_UNIT = UnitConversionSpec("L/cmH2O", "L/cmH2O")
+    val CMH2O_PER_LS_UNIT = UnitConversionSpec("cmH2O/L/s", "cmH2O/L/s")
+    val RATIO_E_PART_UNIT = UnitConversionSpec("E part (in 1:x)", "E part (in 1:x)")
+
     fun parseNumber(raw: String?): Double? {
         val cleaned = raw?.trim()?.replace(',', '.') ?: return null
         if (cleaned.isEmpty()) return null
@@ -306,5 +332,17 @@ object UnitConverters {
         } else {
             String.format(Locale.US, "%.${decimals}f", rounded)
         }
+    }
+
+    fun formatDecimalTrimmed(value: Double, maxDecimals: Int = 3, minDecimals: Int = 1): String {
+        if (!value.isFinite()) return "—"
+        val raw = formatNumber(value, maxDecimals)
+        if (!raw.contains('.') || minDecimals >= maxDecimals) return raw
+        val parts = raw.split('.')
+        var frac = parts[1]
+        while (frac.length > minDecimals && frac.endsWith('0')) {
+            frac = frac.dropLast(1)
+        }
+        return if (frac.isEmpty()) parts[0] else "${parts[0]}.$frac"
     }
 }

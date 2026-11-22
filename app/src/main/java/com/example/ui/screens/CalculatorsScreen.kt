@@ -64,6 +64,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,11 +89,14 @@ import com.example.domain.calculators.CalculatorEvaluation
 import com.example.domain.calculators.CalculatorHistoryEntry
 import com.example.domain.calculators.CalculatorInputFieldSpec
 import com.example.domain.calculators.CalculatorInputType
+import com.example.domain.calculators.CalculatorSubGroup
 import com.example.domain.calculators.MedicalCalculatorRegistry
 import com.example.domain.calculators.UnitSystem
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.ClinicalMonoFamily
+import com.example.ui.theme.PreprintAmber
+import com.example.ui.theme.PreprintAmberBg
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -135,7 +139,9 @@ fun CalculatorsScreen(
                 calc.nameAr.lowercase(Locale.ROOT).contains(q) ||
                 calc.abbreviation.lowercase(Locale.ROOT).contains(q) ||
                 calc.purposeEn.lowercase(Locale.ROOT).contains(q) ||
-                calc.purposeAr.lowercase(Locale.ROOT).contains(q)
+                calc.purposeAr.lowercase(Locale.ROOT).contains(q) ||
+                (calc.subGroup?.titleEn?.lowercase(Locale.ROOT)?.contains(q) == true) ||
+                (calc.subGroup?.titleAr?.lowercase(Locale.ROOT)?.contains(q) == true)
             matchesFilter && matchesQuery
         }
     }
@@ -146,6 +152,7 @@ fun CalculatorsScreen(
             if (items.isEmpty()) null else cat to items
         }
     }
+    val totalToolCount = MedicalCalculatorRegistry.allCalculators.size
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isTabletWide = maxWidth >= 760.dp
@@ -181,23 +188,29 @@ fun CalculatorsScreen(
                     },
                     title = {
                         Column {
+                            val titleText = if (!isTabletWide && activeCalculator != null) {
+                                if (isArabic) activeCalculator.nameAr else activeCalculator.nameEn
+                            } else {
+                                if (isArabic) "الحاسبات الطبية السريرية" else "Clinical Medical Calculators"
+                            }
                             Text(
-                                text = if (!isTabletWide && activeCalculator != null) {
-                                    if (isArabic) activeCalculator.nameAr else activeCalculator.nameEn
+                                text = titleText,
+                                style = if (!isTabletWide && activeCalculator != null) {
+                                    MaterialTheme.typography.titleSmall
                                 } else {
-                                    if (isArabic) "الحاسبات الطبية السريرية" else "Clinical Medical Calculators"
+                                    MaterialTheme.typography.titleMedium
                                 },
-                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isArabic) "26 حاسبة موثقة • تعمل بالكامل دون إنترنت"
-                                else "26 Evidence-Based Tools • 100% Offline",
+                                text = if (isArabic) "$totalToolCount حاسبة علمية • تعمل بالكامل دون إنترنت"
+                                else "$totalToolCount Evidence-Based Tools • 100% Offline",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     },
@@ -534,53 +547,87 @@ private fun CalculatorCatalogPane(
                         modifier = Modifier.padding(top = 6.dp)
                     )
                 }
-                items(list, key = { "calc_${it.id}" }) { calc ->
-                    val isFav = calc.id in favoriteIds
-                    val isSelected = calc.id == selectedCalculatorId
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("calc_card_${calc.id}")
-                            .clickable { onSelectCalculator(calc) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            }
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+
+                val subGrouped: List<Pair<CalculatorSubGroup?, List<CalculatorDefinition>>> = buildList {
+                    CalculatorSubGroup.entries.forEach { sg ->
+                        val sgItems = list.filter { it.subGroup == sg }
+                        if (sgItems.isNotEmpty()) add(sg to sgItems)
+                    }
+                    val ungrouped = list.filter { it.subGroup == null }
+                    if (ungrouped.isNotEmpty()) add(null to ungrouped)
+                }
+
+                subGrouped.forEach { (subGroup, subList) ->
+                    if (subGroup != null) {
+                        item(key = "subgrp_hdr_${category.name}_${subGroup.name}") {
+                            Text(
+                                text = if (isArabic) subGroup.titleAr else subGroup.titleEn,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(top = 4.dp, bottom = 2.dp)
+                                    .testTag("calc_subgrp_hdr_${subGroup.name}")
+                            )
+                        }
+                    }
+                    items(subList, key = { "calc_${it.id}" }) { calc ->
+                        val isFav = calc.id in favoriteIds
+                        val isSelected = calc.id == selectedCalculatorId
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("calc_card_${calc.id}")
+                                .clickable { onSelectCalculator(calc) },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            )
                         ) {
-                            SurfaceBadgeNumber(number = calc.number, abbreviation = calc.abbreviation)
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = if (isArabic) calc.nameAr else calc.nameEn,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (isArabic) calc.purposeAr else calc.purposeEn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = { onToggleFavorite(calc.id) },
-                                modifier = Modifier.minimumInteractiveComponentSize()
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = if (isFav) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                    contentDescription = if (isArabic) "مفضلة" else "Favorite",
-                                    tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                SurfaceBadgeNumber(number = calc.number, abbreviation = calc.abbreviation)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = if (isArabic) calc.nameAr else calc.nameEn,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!calc.verified) {
+                                        Box(modifier = Modifier.testTag("calc_pending_badge_${calc.id}")) {
+                                            StatusPill(
+                                                text = "Pending owner verification / بانتظار تحقق المالك",
+                                                containerColor = PreprintAmberBg,
+                                                contentColor = PreprintAmber
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (isArabic) calc.purposeAr else calc.purposeEn,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onToggleFavorite(calc.id) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                        contentDescription = if (isArabic) "مفضلة" else "Favorite",
+                                        tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -640,7 +687,9 @@ private fun CalculatorWorkspacePane(
     val inputValues = remember(calculator.id) {
         mutableStateMapOf<String, String>().apply {
             calculator.inputs.forEach { spec ->
-                if (spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) {
+                if ((spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) &&
+                    spec.defaultValue.isNotBlank()
+                ) {
                     put(spec.id, spec.defaultValue)
                 }
             }
@@ -648,6 +697,22 @@ private fun CalculatorWorkspacePane(
     }
     var evaluation by remember(calculator.id, unitSystem) { mutableStateOf<CalculatorEvaluation?>(null) }
     var showMetadataDetails by rememberSaveable(calculator.id) { mutableStateOf(true) }
+
+    val snapshotInputs = inputValues.toMap()
+    LaunchedEffect(calculator.id, unitSystem, snapshotInputs) {
+        if (calculator.isPureArithmeticRelation) {
+            val hasAnyEntered = snapshotInputs.values.any { it.isNotBlank() }
+            evaluation = if (hasAnyEntered) {
+                MedicalCalculatorRegistry.evaluate(
+                    calculatorId = calculator.id,
+                    inputs = snapshotInputs,
+                    unitSystem = unitSystem
+                )
+            } else {
+                null
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -676,6 +741,15 @@ private fun CalculatorWorkspacePane(
                             imageVector = if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
                             contentDescription = if (isArabic) "تثبيت في المفضلة" else "Pin to favorites",
                             tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (!calculator.verified) {
+                    Box(modifier = Modifier.testTag("workspace_pending_badge_${calculator.id}")) {
+                        StatusPill(
+                            text = "Pending owner verification / بانتظار تحقق المالك",
+                            containerColor = PreprintAmberBg,
+                            contentColor = PreprintAmber
                         )
                     }
                 }
@@ -708,8 +782,12 @@ private fun CalculatorWorkspacePane(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
-                calculator.inputs.forEachIndexed { idx, spec ->
-                    val isLast = idx == calculator.inputs.lastIndex
+                val visibleInputs = calculator.inputs.filter { spec ->
+                    val cond = spec.visibleWhen
+                    cond == null || inputValues[cond.first] == cond.second
+                }
+                visibleInputs.forEachIndexed { idx, spec ->
+                    val isLast = idx == visibleInputs.lastIndex
                     CalculatorFieldInput(
                         spec = spec,
                         value = inputValues[spec.id].orEmpty(),
@@ -764,7 +842,9 @@ private fun CalculatorWorkspacePane(
                     OutlinedButton(
                         onClick = {
                             calculator.inputs.forEach { spec ->
-                                if (spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) {
+                                if ((spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) &&
+                                    spec.defaultValue.isNotBlank()
+                                ) {
                                     inputValues[spec.id] = spec.defaultValue
                                 } else {
                                     inputValues.remove(spec.id)
@@ -809,7 +889,11 @@ private fun CalculatorWorkspacePane(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = if (isArabic) "النتيجة المحسوبة" else "Calculated Result",
+                            text = if (calculator.isPureArithmeticRelation) {
+                                if (isArabic) "القيمة المحسوبة (علاقة حسابية)" else "Calculated value (arithmetic relation)"
+                            } else {
+                                if (isArabic) "النتيجة المحسوبة" else "Calculated Result"
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -862,13 +946,13 @@ private fun CalculatorWorkspacePane(
             null -> Unit
         }
 
-        // Plain Educational Disclaimer
+        // Fixed Practitioner Verification Disclaimer
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Text(
                 text = if (isArabic) {
-                    "تنويه: التفسير أعلاه وصفي معرفي فقط، ولا يُعد تشخيصاً مستقلاً أو وصفة دوائية أو توصية لضبط جهاز التنفس."
+                    "إخلاء مسؤولية التحقق: جميع النتائج تمثل علاقات حسابية بحتة، ويقع التحقق منها على عاتق الممارس الصحي وفق البروتوكول المحلي المعتمد."
                 } else {
-                    "Educational Note: Interpretation is strictly descriptive of published physiological strata and never constitutes an individual treatment order, drug dose, or ventilator setting recommendation."
+                    "Verification Disclaimer: These values represent pure arithmetic relations only; verification is the practitioner's responsibility under local clinical protocol."
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -918,6 +1002,12 @@ private fun CalculatorWorkspacePane(
                         title = if (isArabic) "المرجع العلمي الأصلي" else "Primary Reference",
                         body = calculator.primaryReference
                     )
+                    if (calculator.secondaryReference.isNotBlank()) {
+                        MetadataRow(
+                            title = if (isArabic) "مرجع ثانوي" else "Secondary Reference",
+                            body = calculator.secondaryReference
+                        )
+                    }
                     MetadataRow(
                         title = if (isArabic) "تاريخ آخر مراجعة" else "Last Reviewed",
                         body = calculator.lastReviewedDate,
@@ -1012,8 +1102,13 @@ private fun CalculatorFieldInput(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     spec.choices.forEach { opt ->
+                        val effectiveSelection = if (spec.defaultValue.isNotBlank()) {
+                            value.ifBlank { spec.defaultValue }
+                        } else {
+                            value
+                        }
                         FilterChip(
-                            selected = (value.ifBlank { spec.defaultValue }) == opt.value,
+                            selected = effectiveSelection == opt.value,
                             onClick = { onValueChange(opt.value) },
                             label = { Text(if (isArabic) opt.labelAr else opt.labelEn) }
                         )

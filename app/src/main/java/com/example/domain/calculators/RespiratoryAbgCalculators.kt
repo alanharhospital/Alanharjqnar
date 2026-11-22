@@ -32,6 +32,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "PaO2/FiO2 (Horowitz) Ratio",
             nameAr = "نسبة الأكسجة (PaO2/FiO2)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.OXYGEN_SUPPLY,
             purposeEn = "Quantifies arterial oxygenation relative to inspired oxygen concentration for acute hypoxemia and ARDS severity stratification.",
             purposeAr = "قياس كفاءة الأكسجة الشريانية مقارنة بتركيز الأكسجين المستنشق لتصنيف شدة نقص الأكسجة ومتلازمة الضائقة التنفسية الحادة.",
             formulaEn = "P/F Ratio = PaO2 (mmHg) / FiO2 (fraction 0.21–1.00)",
@@ -56,6 +57,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "SpO2/FiO2 Ratio",
             nameAr = "نسبة تشبع الأكسجين (SpO2/FiO2)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.OXYGEN_SUPPLY,
             purposeEn = "Non-invasive oxygenation surrogate when arterial blood gas PaO2 is unavailable.",
             purposeAr = "بديل غير غازي لتقييم الأكسجة عند عدم توفر غازات الدم الشريانية.",
             formulaEn = "S/F Ratio = SpO2 (%) / FiO2 (fraction 0.21–1.00)",
@@ -80,6 +82,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "Alveolar-Arterial (A-a) Oxygen Gradient",
             nameAr = "التدرج السنخي الشرياني للأكسجين (A-a)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.OXYGEN_SUPPLY,
             purposeEn = "Estimates the difference between alveolar (PAO2) and arterial (PaO2) oxygen tension to differentiate hypoventilation from V/Q mismatch or shunt.",
             purposeAr = "حساب الفرق بين ضغط الأكسجين السنخي والشرياني لتمييز نقص التهوية عن اضطراب التهوية/التروية أو التحويلة الرئوية.",
             formulaEn = "PAO2 = FiO2 × (Patm − 47) − (PaCO2 / R); A-a Gradient = PAO2 − PaO2",
@@ -108,6 +111,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "Oxygenation Index (OI)",
             nameAr = "مؤشر الأكسجة (OI)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.OXYGEN_SUPPLY,
             purposeEn = "Integrates FiO2, mean airway pressure (mPaw), and PaO2 to describe severity of hypoxemic respiratory failure during mechanical ventilation.",
             purposeAr = "يدمج FiO2 ومتوسط ضغط المجرى الهوائي (mPaw) وPaO2 لتقييم شدة الفشل التنفسي أثناء التهوية الميكانيكية.",
             formulaEn = "OI = (FiO2 × 100 × Mean Airway Pressure [cmH2O]) / PaO2 [mmHg]",
@@ -133,6 +137,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "ROX Index",
             nameAr = "مؤشر ROX",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.OXYGEN_SUPPLY,
             purposeEn = "Describes respiratory oxygenation status during high-flow nasal cannula (HFNC) support using SpO2, FiO2, and respiratory rate.",
             purposeAr = "مؤشر وصفي لتقييم الاستجابة التنفسية أثناء الأكسجين عالي التدفق (HFNC) اعتماداً على SpO2 وFiO2 ومعدل التنفس.",
             formulaEn = "ROX = (SpO2 [%] / FiO2 [fraction]) / Respiratory Rate [breaths/min]",
@@ -158,6 +163,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "Rapid Shallow Breathing Index (Tobin)",
             nameAr = "مؤشر التنفس السطحي السريع (RSBI)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.VENTILATION_TIMING,
             purposeEn = "Calculates the frequency-to-tidal-volume ratio (f/VT) measured during an unassisted spontaneous breathing trial.",
             purposeAr = "حساب نسبة معدل التنفس إلى الحجم المدي (f/VT) أثناء اختبار التنفس التلقائي.",
             formulaEn = "RSBI = Respiratory Rate [breaths/min] / Tidal Volume [L] (where Vt [L] = Vt [mL] / 1000)",
@@ -182,6 +188,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "Predicted Body Weight (Devine / ARDSNet)",
             nameAr = "الوزن الجسمي المتوقع (PBW)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.VENTILATION_TIMING,
             purposeEn = "Computes sex- and height-based predicted body weight proportional to lung volume rather than actual body weight.",
             purposeAr = "حساب الوزن المتوقع المعتمد على الطول والجنس والمرتبط بحجم الرئة الفسيولوجي.",
             formulaEn = "Male: 50 + 0.91 × (Height [cm] − 152.4); Female: 45.5 + 0.91 × (Height [cm] − 152.4)",
@@ -216,6 +223,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "Respiratory System Driving Pressure",
             nameAr = "ضغط الدفع التنفسي (Driving Pressure)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.MECHANICAL_VENTILATION_MECHANICS,
             purposeEn = "Measures cyclic parenchymal pressure strain across the respiratory system during controlled mechanical ventilation.",
             purposeAr = "قياس فرق الضغط الدوري على النسيج الرئوي أثناء التهوية الميكانيكية المضبوطة.",
             formulaEn = "ΔP = Plateau Pressure (Pplat) − PEEP [cmH2O]",
@@ -240,6 +248,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "Static & Dynamic Lung Compliance",
             nameAr = "المطاوعة الرئوية الساكنة والديناميكية",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.MECHANICAL_VENTILATION_MECHANICS,
             purposeEn = "Quantifies total respiratory system distensibility (Cstat) and combined resistance-elastance behavior (Cdyn).",
             purposeAr = "تقييم قابلية تمدد الجهاز التنفسي الساكنة (Cstat) والديناميكية (Cdyn).",
             formulaEn = "Cstat = VT [mL] / (Pplat − PEEP); Cdyn = VT [mL] / (PIP − PEEP)",
@@ -266,6 +275,7 @@ internal object RespiratoryAbgCalculators {
             nameEn = "Arterial Oxygen Content (CaO2)",
             nameAr = "محتوى الأكسجين الشرياني (CaO2)",
             category = CalculatorCategory.RESPIRATORY_VENTILATION,
+            subGroup = CalculatorSubGroup.OXYGEN_SUPPLY,
             purposeEn = "Calculates total oxygen carried per deciliter of arterial blood (hemoglobin-bound plus dissolved oxygen).",
             purposeAr = "حساب كمية الأكسجين الكلية المحمولة في الدم الشرياني (المرتبط بالهيموغلوبين والذائب في البلازما).",
             formulaEn = "CaO2 = (1.34 × Hb [g/dL] × SaO2 [fraction]) + (0.003 × PaO2 [mmHg])",
@@ -433,6 +443,12 @@ internal object RespiratoryAbgCalculators {
             )
         )
     )
+
+    internal fun computeStaticCompliance(vtMl: Double, pplat: Double, peep: Double): Double =
+        vtMl / (pplat - peep)
+
+    internal fun computeDynamicCompliance(vtMl: Double, pip: Double, peep: Double): Double =
+        vtMl / (pip - peep)
 
     fun evaluate(
         id: String,
@@ -717,8 +733,8 @@ internal object RespiratoryAbgCalculators {
                         "لا يمكن أن يكون ضغط الذروة (PIP) أقل من ضغط الهضبة (Pplat)."
                     )
                 }
-                val cstat = vtMl / (pplat - peep)
-                val cdyn = vtMl / (pip - peep)
+                val cstat = computeStaticCompliance(vtMl, pplat, peep)
+                val cdyn = computeDynamicCompliance(vtMl, pip, peep)
                 val resistiveDelta = pip - pplat
                 val (interpEn, interpAr) = when {
                     cstat < 30.0 -> "Reduced static compliance (< 30 mL/cmH2O); PIP−Pplat gradient = ${formatNumber(resistiveDelta, 1)} cmH2O." to

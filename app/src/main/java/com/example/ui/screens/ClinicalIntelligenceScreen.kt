@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.core.i18n.AppStrings
+import com.example.domain.calculators.MedicalCalculatorRegistry
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Bookmark
@@ -506,9 +507,10 @@ private fun LazyListScope.clinicalDashboardTabItems(
                     onClick = onOpenCalculators,
                     modifier = Modifier.testTag("clinical_dash_calculators_btn")
                 ) {
+                    val toolCount = MedicalCalculatorRegistry.allCalculators.size
                     Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (strings.isArabic) "الحاسبات (26)" else "Calculators (26)")
+                    Text(if (strings.isArabic) "الحاسبات ($toolCount)" else "Calculators ($toolCount)")
                 }
             }
         }

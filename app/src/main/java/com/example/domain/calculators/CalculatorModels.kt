@@ -22,6 +22,28 @@ enum class CalculatorCategory(
     )
 }
 
+enum class CalculatorSubGroup(
+    val titleEn: String,
+    val titleAr: String
+) {
+    MECHANICAL_VENTILATION_MECHANICS(
+        titleEn = "Mechanical ventilation mechanics",
+        titleAr = "ميكانيكا التهوية الميكانيكية"
+    ),
+    VENTILATION_TIMING(
+        titleEn = "Ventilation & timing",
+        titleAr = "التهوية والتوقيت"
+    ),
+    LUNG_VOLUMES(
+        titleEn = "Lung volumes",
+        titleAr = "حجوم وسعات الرئة"
+    ),
+    OXYGEN_SUPPLY(
+        titleEn = "Oxygen supply",
+        titleAr = "إمدادات الأكسجين"
+    )
+}
+
 enum class UnitSystem(val labelEn: String, val labelAr: String) {
     CONVENTIONAL("Conventional", "التقليدية"),
     SI("SI Units", "الوحدات الدولية SI")
@@ -63,7 +85,8 @@ data class CalculatorInputFieldSpec(
     val maxConventional: Double? = null,
     val allowEqualityAtMin: Boolean = true,
     val allowEqualityAtMax: Boolean = true,
-    val defaultValue: String = ""
+    val defaultValue: String = "",
+    val visibleWhen: Pair<String, String>? = null
 )
 
 data class CalculatorDefinition(
@@ -73,6 +96,7 @@ data class CalculatorDefinition(
     val nameEn: String,
     val nameAr: String,
     val category: CalculatorCategory,
+    val subGroup: CalculatorSubGroup? = null,
     val purposeEn: String,
     val purposeAr: String,
     val formulaEn: String,
@@ -82,8 +106,11 @@ data class CalculatorDefinition(
     val limitationsEn: String,
     val limitationsAr: String,
     val primaryReference: String,
+    val secondaryReference: String = "",
     val lastReviewedDate: String = "2026-11-22",
     val supportsUnitToggle: Boolean = false,
+    val verified: Boolean = true,
+    val isPureArithmeticRelation: Boolean = false,
     val inputs: List<CalculatorInputFieldSpec>
 )
 

@@ -2,7 +2,10 @@ package com.example
 
 import com.example.domain.calculators.CalculatorCategory
 import com.example.domain.calculators.CalculatorEvaluation
+import com.example.domain.calculators.CalculatorInputType
+import com.example.domain.calculators.CalculatorSubGroup
 import com.example.domain.calculators.MedicalCalculatorRegistry
+import com.example.domain.calculators.UnitConverters
 import com.example.domain.calculators.UnitSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,16 +35,42 @@ class MedicalCalculatorsTest {
     }
 
     @Test
-    fun registry_containsAll26CalculatorsAcrossAllFourCategoriesWithCompleteMetadata() {
+    fun registry_containsAll40CalculatorsAcrossAllFourCategoriesWithCompleteMetadata() {
         val all = MedicalCalculatorRegistry.allCalculators
-        assertEquals(26, all.size)
-        assertEquals((1..26).toList(), all.map { it.number })
-        assertEquals(26, all.map { it.id }.distinct().size)
+        assertEquals(40, all.size)
+        assertEquals((1..40).toList(), all.map { it.number })
+        assertEquals(40, all.map { it.id }.distinct().size)
 
-        assertEquals(10, MedicalCalculatorRegistry.byCategory(CalculatorCategory.RESPIRATORY_VENTILATION).size)
+        assertEquals(24, MedicalCalculatorRegistry.byCategory(CalculatorCategory.RESPIRATORY_VENTILATION).size)
         assertEquals(6, MedicalCalculatorRegistry.byCategory(CalculatorCategory.ABG_ACID_BASE_ELECTROLYTES).size)
         assertEquals(3, MedicalCalculatorRegistry.byCategory(CalculatorCategory.GENERAL).size)
         assertEquals(7, MedicalCalculatorRegistry.byCategory(CalculatorCategory.ADDITIONAL_CLINICAL).size)
+
+        // All 4 sub-groups populated in Respiratory & Ventilation
+        CalculatorSubGroup.entries.forEach { sg ->
+            assertTrue("SubGroup $sg must have >= 1 calculator", all.any { it.subGroup == sg })
+        }
+
+        // Batch R1 new calculators (numbers 29..40) carry verified = false and zero CHOICE/DECIMAL defaults
+        val r1Ids = setOf(
+            "airway_resistance", "corrected_tidal_volume", "inspiratory_flow", "mean_airway_pressure",
+            "imv_minute_ventilation", "expired_alveolar_ventilation", "desired_paco2_rate", "ie_ratio",
+            "time_constant", "lung_volumes_capacities", "o2_cylinder_e", "o2_cylinder_hk"
+        )
+        assertEquals(12, r1Ids.size)
+        r1Ids.forEach { id ->
+            val def = MedicalCalculatorRegistry.getById(id)!!
+            assertFalse("Expected verified=false on $id", def.verified)
+            assertTrue("Expected isPureArithmeticRelation=true on $id", def.isPureArithmeticRelation)
+            def.inputs.forEach { field ->
+                assertEquals("No default allowed on Batch R1 input ${def.id}.${field.id}", "", field.defaultValue)
+            }
+        }
+
+        // Mean Airway Pressure must never use "MAP" abbreviation or title
+        val mpawDef = MedicalCalculatorRegistry.getById("mean_airway_pressure")!!
+        assertFalse(mpawDef.nameEn.contains("MAP"))
+        assertFalse(mpawDef.abbreviation.contains("MAP"))
 
         all.forEach { calc ->
             assertTrue(calc.nameEn.isNotBlank() && calc.nameAr.isNotBlank())
@@ -287,10 +316,150 @@ class MedicalCalculatorsTest {
     }
 
     @Test
+    fun batchR1_reusedComplianceCards_andAll12Calculators_workedExamplesAndBoundaries() {
+        // Reused Static & Dynamic Compliance cards (#27, #28)
+        val cstat = expectSuccess("static_compliance", mapOf("vt_ml" to "420", "pplat" to "24", "peep" to "10"))
+        assertEquals("30.0", cstat.primaryValueFormatted)
+        val cdyn = expectSuccess("dynamic_compliance", mapOf("vt_ml" to "420", "pip" to "30", "peep" to "10"))
+        assertEquals("21.0", cdyn.primaryValueFormatted)
+
+        // 1. Airway Resistance (#29)
+        val rawConv = expectSuccess("airway_resistance", mapOf("pip" to "35", "pplat" to "25", "flow" to "60"))
+        assertEquals("10.0", rawConv.primaryValueFormatted)
+        val rawSi = expectSuccess("airway_resistance", mapOf("pip" to "35", "pplat" to "25", "flow" to "1.0"), UnitSystem.SI)
+        assertEquals("10.0", rawSi.primaryValueFormatted)
+        expectError("airway_resistance", mapOf("pip" to "20", "pplat" to "25", "flow" to "60")) // pip < pplat
+
+        // 2. Corrected Tidal Volume (#30)
+        val vtCorr = expectSuccess(
+            "corrected_tidal_volume",
+            mapOf("vt_measured" to "500", "tubing_factor" to "3", "pressure_type" to "PIP", "pressure_val" to "30", "peep" to "5")
+        )
+        assertEquals("425.0", vtCorr.primaryValueFormatted)
+        val vtCorrPplat = expectSuccess(
+            "corrected_tidal_volume",
+            mapOf("vt_measured" to "500", "tubing_factor" to "3", "pressure_type" to "PPLAT", "pressure_val" to "25", "peep" to "5")
+        )
+        assertEquals("440.0", vtCorrPplat.primaryValueFormatted)
+        expectError("corrected_tidal_volume", mapOf("vt_measured" to "500", "tubing_factor" to "3", "pressure_val" to "30", "peep" to "5")) // missing choice
+        expectError("corrected_tidal_volume", mapOf("vt_measured" to "500", "tubing_factor" to "3", "pressure_type" to "PIP", "pressure_val" to "5", "peep" to "10"))
+
+        // 3. Inspiratory Flow (#31)
+        val inspFlow = expectSuccess("inspiratory_flow", mapOf("vt_l" to "0.5", "rr" to "12", "ie_x" to "3"))
+        assertEquals("24.0", inspFlow.primaryValueFormatted)
+        assertEquals("1.25", inspFlow.secondaryValueFormatted)
+        assertTrue(inspFlow.interpretationEn.contains("square-wave", ignoreCase = true))
+
+        // 4. Mean Airway Pressure (#32)
+        val mpawConst = expectSuccess(
+            "mean_airway_pressure",
+            mapOf("waveform" to "CONSTANT_FLOW", "pip" to "30", "peep" to "5", "ti_sec" to "1", "ttot_sec" to "4")
+        )
+        assertEquals("8.125", mpawConst.primaryValueFormatted)
+        val mpawSq = expectSuccess(
+            "mean_airway_pressure",
+            mapOf("waveform" to "SQUARE_PRESSURE", "pip" to "30", "peep" to "5", "ti_sec" to "1", "ttot_sec" to "4")
+        )
+        assertEquals("11.25", mpawSq.primaryValueFormatted)
+        expectError("mean_airway_pressure", mapOf("pip" to "30", "peep" to "5", "ti_sec" to "1", "ttot_sec" to "4")) // missing waveform
+        expectError("mean_airway_pressure", mapOf("waveform" to "CONSTANT_FLOW", "pip" to "30", "peep" to "5", "ti_sec" to "5", "ttot_sec" to "4")) // ti > ttot
+
+        // 5. Minute Ventilation during IMV (#33)
+        val imv = expectSuccess(
+            "imv_minute_ventilation",
+            mapOf("set_rate" to "8", "set_vt_l" to "0.6", "spont_rate" to "6", "spont_vt_l" to "0.3")
+        )
+        assertEquals("6.6", imv.primaryValueFormatted)
+        expectError("imv_minute_ventilation", mapOf("set_rate" to "8", "set_vt_l" to "0.6")) // empty spontaneous inputs not 0
+
+        // 6. Expired & Alveolar Minute Ventilation (#34)
+        val veVa = expectSuccess("expired_alveolar_ventilation", mapOf("vt_ml" to "500", "rr" to "12", "vd_ml" to "150"))
+        assertEquals("6.0", veVa.primaryValueFormatted)
+        assertEquals("4.2", veVa.secondaryValueFormatted)
+        expectError("expired_alveolar_ventilation", mapOf("vt_ml" to "400", "rr" to "12", "vd_ml" to "400")) // vd >= vt
+
+        // 7. Rate for Desired PaCO2 (#35)
+        val dRate = expectSuccess("desired_paco2_rate", mapOf("current_rate" to "12", "current_paco2" to "60", "desired_paco2" to "40"))
+        assertEquals("18", dRate.primaryValueFormatted)
+        val dRateSi = expectSuccess("desired_paco2_rate", mapOf("current_rate" to "12", "current_paco2" to "7.99932", "desired_paco2" to "5.33288"), UnitSystem.SI)
+        assertEquals("18", dRateSi.primaryValueFormatted)
+
+        // 8. I:E Ratio (#36)
+        val ieFromRr = expectSuccess("ie_ratio", mapOf("mode" to "RR_TI", "rr" to "12", "ti_sec" to "1"))
+        assertEquals("1:4", ieFromRr.primaryValueFormatted)
+        val ieFromTiTe = expectSuccess("ie_ratio", mapOf("mode" to "TI_TE", "ti_sec" to "1", "te_sec" to "4"))
+        assertEquals("1:4", ieFromTiTe.primaryValueFormatted)
+        val ieInverse = expectSuccess("ie_ratio", mapOf("mode" to "TI_TE", "ti_sec" to "2", "te_sec" to "1"))
+        assertEquals("1:0.5", ieInverse.primaryValueFormatted)
+        expectError("ie_ratio", mapOf("mode" to "RR_TI", "rr" to "20", "ti_sec" to "3")) // Te = 0 rejected
+        expectError("ie_ratio", mapOf("mode" to "RR_TI", "rr" to "20", "ti_sec" to "4")) // Te = -1 rejected
+        expectError("ie_ratio", mapOf("rr" to "12", "ti_sec" to "1")) // missing mode
+
+        // 9. Time Constant (#37)
+        val tc = expectSuccess("time_constant", mapOf("resistance" to "10", "compliance_l" to "0.05"))
+        assertEquals("0.5", tc.primaryValueFormatted)
+        val tcText = tc.breakdownEn.joinToString(" ")
+        assertTrue(tcText.contains("63%") && tcText.contains("86%") && tcText.contains("95%") && tcText.contains("98%") && tcText.contains("99%"))
+
+        // 10. Lung Volumes & Capacities (#38)
+        val lvFull = expectSuccess(
+            "lung_volumes_capacities",
+            mapOf("vt_ml" to "500", "irv_ml" to "3000", "erv_ml" to "1100", "rv_ml" to "1200")
+        )
+        assertEquals("5800", lvFull.primaryValueFormatted) // TLC
+        assertTrue(lvFull.breakdownEn.any { it.contains("IC") && it.contains("3500") })
+        assertTrue(lvFull.breakdownEn.any { it.contains("FRC") && it.contains("2300") })
+        assertTrue(lvFull.breakdownEn.any { it.contains("VC") && it.contains("4600") })
+        assertTrue(lvFull.breakdownEn.any { it.contains("TLC") && it.contains("5800") })
+
+        // Partial capacity: only VT and IRV entered -> computes IC only, does not invent 0 for missing volumes
+        val lvPartial = expectSuccess("lung_volumes_capacities", mapOf("vt_ml" to "500", "irv_ml" to "3000"))
+        assertEquals("3500", lvPartial.primaryValueFormatted)
+        assertTrue(lvPartial.breakdownEn.any { it.contains("FRC: not computed") })
+        assertTrue(lvPartial.breakdownEn.any { it.contains("VC: not computed") })
+        assertTrue(lvPartial.breakdownEn.any { it.contains("TLC: not computed") })
+        expectError("lung_volumes_capacities", mapOf("vt_ml" to "500")) // insufficient components
+
+        // 11. O2 Cylinder E (#39)
+        val cylE = expectSuccess("o2_cylinder_e", mapOf("pressure" to "2000", "flow" to "2"))
+        assertEquals("280.0", cylE.primaryValueFormatted)
+        val cylESi = expectSuccess("o2_cylinder_e", mapOf("pressure" to "13789.514", "flow" to "0.0333333"), UnitSystem.SI)
+        assertEquals("280.0", cylESi.primaryValueFormatted)
+
+        // 12. O2 Cylinder H/K (#40)
+        val cylHk = expectSuccess("o2_cylinder_hk", mapOf("pressure" to "2200", "flow" to "10"))
+        assertEquals("690.8", cylHk.primaryValueFormatted)
+        val cylHkSi = expectSuccess("o2_cylinder_hk", mapOf("pressure" to "15168.4654", "flow" to "0.1666667"), UnitSystem.SI)
+        assertEquals("690.8", cylHkSi.primaryValueFormatted)
+    }
+
+    @Test
+    fun unitConverters_roundTrips_flowAndCylinderPressureAndBloodGas() {
+        // L/min <-> L/s
+        val flowLs = UnitConverters.FLOW_LMIN_LS.toSi(60.0)
+        assertEquals(1.0, flowLs, 1e-6)
+        assertEquals(60.0, UnitConverters.FLOW_LMIN_LS.toConventional(flowLs), 1e-6)
+
+        // psi <-> kPa (1 psi = 6.894757 kPa)
+        val kpa = UnitConverters.CYLINDER_PRESSURE_PSI_KPA.toSi(2000.0)
+        assertEquals(13789.514, kpa, 1e-4)
+        assertEquals(2000.0, UnitConverters.CYLINDER_PRESSURE_PSI_KPA.toConventional(kpa), 1e-4)
+
+        // mmHg <-> kPa
+        val gasKpa = UnitConverters.PRESSURE_MMHG_KPA.toSi(75.0)
+        assertEquals(75.0, UnitConverters.PRESSURE_MMHG_KPA.toConventional(gasKpa), 1e-4)
+    }
+
+    @Test
     fun calculators_rejectMissingOrImpossibleInputsAndEmitZeroTreatmentOrders() {
         // Missing required fields
         expectError("pf_ratio", emptyMap())
         expectError("bmi_bsa", mapOf("weight_kg" to "", "height_cm" to "175"))
+        expectError("airway_resistance", emptyMap())
+        expectError("o2_cylinder_e", mapOf("pressure" to "2000"))
+        expectError("o2_cylinder_hk", mapOf("pressure" to "-100", "flow" to "10"))
+        expectError("static_compliance", mapOf("vt_ml" to "400", "pplat" to "10", "peep" to "10"))
+        expectError("dynamic_compliance", mapOf("vt_ml" to "400", "pip" to "10", "peep" to "10"))
 
         // Impossible physiological relationships
         expectError("compliance", mapOf("vt_ml" to "400", "pplat" to "10", "pip" to "20", "peep" to "10")) // pplat == peep
@@ -299,9 +468,11 @@ class MedicalCalculatorsTest {
         expectError("map", mapOf("sbp" to "80", "dbp" to "100")) // sbp < dbp
         expectError("pf_ratio", mapOf("pao2" to "80", "fio2" to "1.5")) // fio2 > 1.0
         expectError("sf_ratio", mapOf("spo2" to "105", "fio2" to "0.40")) // spo2 > 100
+        expectError("time_constant", mapOf("resistance" to "0", "compliance_l" to "0.05"))
+        expectError("desired_paco2_rate", mapOf("current_rate" to "12", "current_paco2" to "60", "desired_paco2" to "0"))
 
         // Ensure no calculator metadata prescribes individual drug doses or ventilator settings
-        val forbiddenTerms = listOf("prescribe", "administer", "give dose", "infuse ", "mg/kg/day")
+        val forbiddenTerms = listOf("prescribe", "administer", "give dose", "infuse ", "mg/kg/day", "should set", "recommended setting")
         MedicalCalculatorRegistry.allCalculators.forEach { def ->
             val blob = "${def.purposeEn} ${def.limitationsEn}".lowercase()
             forbiddenTerms.forEach { term ->

@@ -3,7 +3,9 @@ package com.example.domain.calculators
 object MedicalCalculatorRegistry {
 
     val allCalculators: List<CalculatorDefinition> =
-        (RespiratoryAbgCalculators.definitions + GeneralAndSeverityCalculators.definitions)
+        (RespiratoryAbgCalculators.definitions +
+            RespiratoryBatchR1Calculators.definitions +
+            GeneralAndSeverityCalculators.definitions)
             .sortedBy { it.number }
 
     fun getById(id: String): CalculatorDefinition? = allCalculators.firstOrNull { it.id == id }
@@ -17,6 +19,7 @@ object MedicalCalculatorRegistry {
         unitSystem: UnitSystem
     ): CalculatorEvaluation {
         return RespiratoryAbgCalculators.evaluate(calculatorId, inputs, unitSystem)
+            ?: RespiratoryBatchR1Calculators.evaluate(calculatorId, inputs, unitSystem)
             ?: GeneralAndSeverityCalculators.evaluate(calculatorId, inputs, unitSystem)
             ?: CalculatorEvaluation.ValidationError(
                 messageEn = "Unknown calculator: $calculatorId",
