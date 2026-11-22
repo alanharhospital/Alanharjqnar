@@ -12,6 +12,42 @@ enum class SafetyAlertLevel {
     URGENT
 }
 
+enum class TriStateFinding {
+    NOT_PROVIDED,
+    NOT_ASSESSED,
+    NEGATIVE;
+
+    fun label(isArabic: Boolean): String = when (this) {
+        NOT_PROVIDED -> if (isArabic) "غير مذكور" else "Not provided"
+        NOT_ASSESSED -> if (isArabic) "لم يُفحص" else "Not assessed"
+        NEGATIVE -> if (isArabic) "سلبي" else "Negative"
+    }
+}
+
+enum class PatientSex {
+    NOT_PROVIDED,
+    MALE,
+    FEMALE;
+
+    fun label(isArabic: Boolean): String = when (this) {
+        NOT_PROVIDED -> if (isArabic) "غير مذكور" else "Not provided"
+        MALE -> if (isArabic) "ذكر" else "Male"
+        FEMALE -> if (isArabic) "أنثى" else "Female"
+    }
+}
+
+enum class LabGroupKey {
+    CBC,
+    ELECTROLYTES,
+    RENAL,
+    LIVER,
+    INFLAMMATORY,
+    COAGULATION,
+    CARDIAC,
+    METABOLIC,
+    MICROBIOLOGY
+}
+
 data class SafetyFlag(
     val parameter: String,
     val observedValue: String,
@@ -22,23 +58,33 @@ data class SafetyFlag(
 data class SafetyScreenResult(
     val overallLevel: SafetyAlertLevel,
     val flags: List<SafetyFlag>,
-    val escalationMessage: String
+    val escalationMessage: String,
+    val plausibilityWarnings: List<String> = emptyList()
 )
 
 data class ClinicalCaseInput(
     // A. Basic Patient Info (Zero PII - no name, MRN, or phone)
     val ageYears: String = "",
+    val sex: PatientSex = PatientSex.NOT_PROVIDED,
     val demographicsNote: String = "",
     val chiefComplaint: String = "",
     val preliminaryDiagnosis: String = "",
     val medicalHistory: String = "",
     val comorbidities: String = "",
+    val currentMedications: String = "",
+    // Tri-state pertinent clinical background items (never default empty to "negative")
+    val allergyStatus: TriStateFinding = TriStateFinding.NOT_PROVIDED,
+    val smokingStatus: TriStateFinding = TriStateFinding.NOT_PROVIDED,
+    val anticoagulationStatus: TriStateFinding = TriStateFinding.NOT_PROVIDED,
+    val pregnancyStatus: TriStateFinding = TriStateFinding.NOT_PROVIDED,
     // B. Clinical Assessment
     val heartRateBpm: String = "",
     val respiratoryRateBpm: String = "",
     val bloodPressureMmHg: String = "",
+    val mapMmHg: String = "",
     val temperatureCelsius: String = "",
     val spo2Percent: String = "",
+    val gcsScore: String = "",
     val consciousnessLevel: String = "",
     val physicalExamFindings: String = "",
     // C. Respiratory & ABG Assessment
@@ -54,12 +100,54 @@ data class ClinicalCaseInput(
     val ventilatorMode: String = "",
     val airwayStatus: String = "",
     val oxygenDeliveryMethod: String = "",
-    // D. Laboratory Investigations
+    // D. Laboratory Investigations (9 Structured Groups + Optional Narrative Notes)
+    // 1. CBC
+    val labHbGdL: String = "",
+    val labHematocritPct: String = "",
+    val labWbcKUl: String = "",
+    val labPlateletsKUl: String = "",
     val cbc: String = "",
+    // 2. Electrolytes
+    val labSodiumMeqL: String = "",
+    val labPotassiumMeqL: String = "",
+    val labChlorideMeqL: String = "",
+    val labCalciumMgDl: String = "",
+    val labIonizedCalciumMmolL: String = "",
+    val labMagnesiumMgDl: String = "",
+    val labPhosphateMgDl: String = "",
     val electrolytes: String = "",
+    // 3. Renal Function
+    val labCreatinineMgDl: String = "",
+    val labBunMgDl: String = "",
     val renalFunction: String = "",
+    // 4. Liver Function
+    val labAltUL: String = "",
+    val labAstUL: String = "",
+    val labAlpUL: String = "",
+    val labBilirubinMgDl: String = "",
+    val labAlbuminGDl: String = "",
     val liverFunction: String = "",
+    // 5. Inflammatory / Infection
+    val labCrpMgL: String = "",
+    val labProcalcitoninNgMl: String = "",
+    val labEsrMmHr: String = "",
+    val labFerritinNgMl: String = "",
     val inflammatoryMarkers: String = "",
+    // 6. Coagulation
+    val labPtSec: String = "",
+    val labInr: String = "",
+    val labApttSec: String = "",
+    val labDdimerMgL: String = "",
+    // 7. Cardiac Biomarkers
+    val labTroponinNgL: String = "",
+    val labBnpPgMl: String = "",
+    // 8. Metabolic / Glucose
+    val labGlucoseMgDl: String = "",
+    val labHba1cPct: String = "",
+    // 9. Microbiology & Other
+    val labBloodCulture: String = "",
+    val labSputumCulture: String = "",
+    val labUrineCulture: String = "",
     val microbiology: String = "",
     val otherLabs: String = "",
     // E. Imaging & Additional Reports
@@ -69,58 +157,151 @@ data class ClinicalCaseInput(
     val echoFindings: String = "",
     val otherReports: String = ""
 ) {
-    fun buildDeidentifiedSummaryText(): String = buildString {
-        if (ageYears.isNotBlank() || demographicsNote.isNotBlank()) {
-            appendLine("Demographics (De-identified): Age=${ageYears.ifBlank { "Not provided" }}, Notes=${demographicsNote.ifBlank { "None" }}")
+    fun labGroupFilledCounts(): Map<LabGroupKey, Int> = mapOf(
+        LabGroupKey.CBC to listOf(labHbGdL, labHematocritPct, labWbcKUl, labPlateletsKUl, cbc).count { it.isNotBlank() },
+        LabGroupKey.ELECTROLYTES to listOf(labSodiumMeqL, labPotassiumMeqL, labChlorideMeqL, labCalciumMgDl, labIonizedCalciumMmolL, labMagnesiumMgDl, labPhosphateMgDl, electrolytes).count { it.isNotBlank() },
+        LabGroupKey.RENAL to listOf(labCreatinineMgDl, labBunMgDl, renalFunction).count { it.isNotBlank() },
+        LabGroupKey.LIVER to listOf(labAltUL, labAstUL, labAlpUL, labBilirubinMgDl, labAlbuminGDl, liverFunction).count { it.isNotBlank() },
+        LabGroupKey.INFLAMMATORY to listOf(labCrpMgL, labProcalcitoninNgMl, labEsrMmHr, labFerritinNgMl, inflammatoryMarkers).count { it.isNotBlank() },
+        LabGroupKey.COAGULATION to listOf(labPtSec, labInr, labApttSec, labDdimerMgL).count { it.isNotBlank() },
+        LabGroupKey.CARDIAC to listOf(labTroponinNgL, labBnpPgMl).count { it.isNotBlank() },
+        LabGroupKey.METABOLIC to listOf(labGlucoseMgDl, labHba1cPct).count { it.isNotBlank() },
+        LabGroupKey.MICROBIOLOGY to listOf(labBloodCulture, labSputumCulture, labUrineCulture, microbiology, otherLabs).count { it.isNotBlank() }
+    )
+
+    fun hasMeaningfulInput(): Boolean {
+        val allTextFields = listOf(
+            ageYears, demographicsNote, chiefComplaint, preliminaryDiagnosis, medicalHistory,
+            comorbidities, currentMedications, heartRateBpm, respiratoryRateBpm,
+            bloodPressureMmHg, mapMmHg, temperatureCelsius, spo2Percent, gcsScore,
+            consciousnessLevel, physicalExamFindings, abgPh, paco2MmHg, pao2MmHg, hco3MeqL,
+            sao2Percent, lactateMmolL, fio2Fraction, peepCmH2o, tidalVolumeMl,
+            ventilatorMode, airwayStatus, oxygenDeliveryMethod,
+            labHbGdL, labHematocritPct, labWbcKUl, labPlateletsKUl, cbc,
+            labSodiumMeqL, labPotassiumMeqL, labChlorideMeqL, labCalciumMgDl,
+            labIonizedCalciumMmolL, labMagnesiumMgDl, labPhosphateMgDl, electrolytes,
+            labCreatinineMgDl, labBunMgDl, renalFunction,
+            labAltUL, labAstUL, labAlpUL, labBilirubinMgDl, labAlbuminGDl, liverFunction,
+            labCrpMgL, labProcalcitoninNgMl, labEsrMmHr, labFerritinNgMl, inflammatoryMarkers,
+            labPtSec, labInr, labApttSec, labDdimerMgL,
+            labTroponinNgL, labBnpPgMl, labGlucoseMgDl, labHba1cPct,
+            labBloodCulture, labSputumCulture, labUrineCulture, microbiology, otherLabs,
+            chestXray, ctFindings, ultrasoundFindings, echoFindings, otherReports
+        )
+        return allTextFields.any { it.isNotBlank() } ||
+            sex != PatientSex.NOT_PROVIDED ||
+            allergyStatus != TriStateFinding.NOT_PROVIDED ||
+            smokingStatus != TriStateFinding.NOT_PROVIDED ||
+            anticoagulationStatus != TriStateFinding.NOT_PROVIDED ||
+            pregnancyStatus != TriStateFinding.NOT_PROVIDED
+    }
+
+    fun buildFilledLabsSummary(isArabic: Boolean = false): String {
+        val items = listOfNotNull(
+            labHbGdL.trim().takeIf { it.isNotBlank() }?.let { "Hb: $it g/dL" },
+            labHematocritPct.trim().takeIf { it.isNotBlank() }?.let { "Hct: $it%" },
+            labWbcKUl.trim().takeIf { it.isNotBlank() }?.let { "WBC: $it x10^3/uL" },
+            labPlateletsKUl.trim().takeIf { it.isNotBlank() }?.let { "Platelets: $it x10^3/uL" },
+            cbc.trim().takeIf { it.isNotBlank() }?.let { "CBC Note: $it" },
+            labSodiumMeqL.trim().takeIf { it.isNotBlank() }?.let { "Na+: $it mEq/L" },
+            labPotassiumMeqL.trim().takeIf { it.isNotBlank() }?.let { "K+: $it mEq/L" },
+            labChlorideMeqL.trim().takeIf { it.isNotBlank() }?.let { "Cl-: $it mEq/L" },
+            labCalciumMgDl.trim().takeIf { it.isNotBlank() }?.let { "Total Ca: $it mg/dL" },
+            labIonizedCalciumMmolL.trim().takeIf { it.isNotBlank() }?.let { "iCa2+: $it mmol/L" },
+            labMagnesiumMgDl.trim().takeIf { it.isNotBlank() }?.let { "Mg2+: $it mg/dL" },
+            labPhosphateMgDl.trim().takeIf { it.isNotBlank() }?.let { "Phosphate: $it mg/dL" },
+            electrolytes.trim().takeIf { it.isNotBlank() }?.let { "Electrolytes Note: $it" },
+            labCreatinineMgDl.trim().takeIf { it.isNotBlank() }?.let { "Creatinine: $it mg/dL" },
+            labBunMgDl.trim().takeIf { it.isNotBlank() }?.let { "BUN: $it mg/dL" },
+            renalFunction.trim().takeIf { it.isNotBlank() }?.let { "Renal Note: $it" },
+            labAltUL.trim().takeIf { it.isNotBlank() }?.let { "ALT: $it U/L" },
+            labAstUL.trim().takeIf { it.isNotBlank() }?.let { "AST: $it U/L" },
+            labAlpUL.trim().takeIf { it.isNotBlank() }?.let { "ALP: $it U/L" },
+            labBilirubinMgDl.trim().takeIf { it.isNotBlank() }?.let { "Total Bilirubin: $it mg/dL" },
+            labAlbuminGDl.trim().takeIf { it.isNotBlank() }?.let { "Albumin: $it g/dL" },
+            liverFunction.trim().takeIf { it.isNotBlank() }?.let { "Liver Note: $it" },
+            labCrpMgL.trim().takeIf { it.isNotBlank() }?.let { "CRP: $it mg/L" },
+            labProcalcitoninNgMl.trim().takeIf { it.isNotBlank() }?.let { "PCT: $it ng/mL" },
+            labEsrMmHr.trim().takeIf { it.isNotBlank() }?.let { "ESR: $it mm/hr" },
+            labFerritinNgMl.trim().takeIf { it.isNotBlank() }?.let { "Ferritin: $it ng/mL" },
+            inflammatoryMarkers.trim().takeIf { it.isNotBlank() }?.let { "Inflammatory Note: $it" },
+            labPtSec.trim().takeIf { it.isNotBlank() }?.let { "PT: $it s" },
+            labInr.trim().takeIf { it.isNotBlank() }?.let { "INR: $it" },
+            labApttSec.trim().takeIf { it.isNotBlank() }?.let { "aPTT: $it s" },
+            labDdimerMgL.trim().takeIf { it.isNotBlank() }?.let { "D-dimer: $it mg/L FEU" },
+            labTroponinNgL.trim().takeIf { it.isNotBlank() }?.let { "Troponin: $it ng/L" },
+            labBnpPgMl.trim().takeIf { it.isNotBlank() }?.let { "BNP/NT-proBNP: $it pg/mL" },
+            labGlucoseMgDl.trim().takeIf { it.isNotBlank() }?.let { "Glucose: $it mg/dL" },
+            labHba1cPct.trim().takeIf { it.isNotBlank() }?.let { "HbA1c: $it%" },
+            labBloodCulture.trim().takeIf { it.isNotBlank() }?.let { "Blood Culture: $it" },
+            labSputumCulture.trim().takeIf { it.isNotBlank() }?.let { "Respiratory/Sputum Culture: $it" },
+            labUrineCulture.trim().takeIf { it.isNotBlank() }?.let { "Urine Culture: $it" },
+            microbiology.trim().takeIf { it.isNotBlank() }?.let { "Microbiology Note: $it" },
+            otherLabs.trim().takeIf { it.isNotBlank() }?.let { "Other Labs: $it" }
+        )
+        return if (items.isEmpty()) "" else if (isArabic) items.joinToString("؛ ") else items.joinToString("; ")
+    }
+
+    fun buildDeidentifiedSummaryText(isArabic: Boolean = false): String = buildString {
+        val notProvidedLabel = if (isArabic) "غير مذكور" else "Not provided"
+        if (ageYears.isNotBlank() || sex != PatientSex.NOT_PROVIDED || demographicsNote.isNotBlank()) {
+            val ageText = ageYears.trim().ifBlank { notProvidedLabel }
+            val sexText = sex.label(isArabic)
+            val notePart = demographicsNote.trim().takeIf { it.isNotBlank() }?.let { ", Notes=$it" }.orEmpty()
+            appendLine("Demographics (De-identified): Age=$ageText, Sex=$sexText$notePart")
         }
-        if (chiefComplaint.isNotBlank()) appendLine("Chief Complaint: $chiefComplaint")
-        if (preliminaryDiagnosis.isNotBlank()) appendLine("Preliminary Clinical Impression: $preliminaryDiagnosis")
-        if (medicalHistory.isNotBlank()) appendLine("Medical History: $medicalHistory")
-        if (comorbidities.isNotBlank()) appendLine("Comorbidities: $comorbidities")
+        if (chiefComplaint.isNotBlank()) appendLine("Chief Complaint: ${chiefComplaint.trim()}")
+        if (preliminaryDiagnosis.isNotBlank()) appendLine("Preliminary Clinical Impression: ${preliminaryDiagnosis.trim()}")
+        if (medicalHistory.isNotBlank()) appendLine("Medical History: ${medicalHistory.trim()}")
+        if (comorbidities.isNotBlank()) appendLine("Comorbidities: ${comorbidities.trim()}")
+        if (currentMedications.isNotBlank()) appendLine("Current Medications: ${currentMedications.trim()}")
+
+        val triStates = listOfNotNull(
+            allergyStatus.takeIf { it != TriStateFinding.NOT_PROVIDED }?.let { "Drug Allergies: ${it.label(isArabic)}" },
+            smokingStatus.takeIf { it != TriStateFinding.NOT_PROVIDED }?.let { "Smoking/Exposure: ${it.label(isArabic)}" },
+            anticoagulationStatus.takeIf { it != TriStateFinding.NOT_PROVIDED }?.let { "Anticoagulation: ${it.label(isArabic)}" },
+            pregnancyStatus.takeIf { it != TriStateFinding.NOT_PROVIDED }?.let { "Pregnancy Status: ${it.label(isArabic)}" }
+        )
+        if (triStates.isNotEmpty()) appendLine("Pertinent Screening Status: ${triStates.joinToString(", ")}")
+
         val vitals = listOfNotNull(
-            heartRateBpm.takeIf { it.isNotBlank() }?.let { "HR $it bpm" },
-            respiratoryRateBpm.takeIf { it.isNotBlank() }?.let { "RR $it /min" },
-            bloodPressureMmHg.takeIf { it.isNotBlank() }?.let { "BP $it mmHg" },
-            temperatureCelsius.takeIf { it.isNotBlank() }?.let { "Temp $it °C" },
-            spo2Percent.takeIf { it.isNotBlank() }?.let { "SpO2 $it%" },
-            consciousnessLevel.takeIf { it.isNotBlank() }?.let { "Consciousness: $it" }
+            heartRateBpm.trim().takeIf { it.isNotBlank() }?.let { "HR $it bpm" },
+            respiratoryRateBpm.trim().takeIf { it.isNotBlank() }?.let { "RR $it /min" },
+            bloodPressureMmHg.trim().takeIf { it.isNotBlank() }?.let { "BP $it mmHg" },
+            mapMmHg.trim().takeIf { it.isNotBlank() }?.let { "MAP $it mmHg" },
+            temperatureCelsius.trim().takeIf { it.isNotBlank() }?.let { "Temp $it °C" },
+            spo2Percent.trim().takeIf { it.isNotBlank() }?.let { "SpO2 $it%" },
+            gcsScore.trim().takeIf { it.isNotBlank() }?.let { "GCS $it/15" },
+            consciousnessLevel.trim().takeIf { it.isNotBlank() }?.let { "Consciousness: $it" }
         )
         if (vitals.isNotEmpty()) appendLine("Vitals & Consciousness: ${vitals.joinToString(", ")}")
-        if (physicalExamFindings.isNotBlank()) appendLine("Physical Exam: $physicalExamFindings")
+        if (physicalExamFindings.isNotBlank()) appendLine("Physical Exam: ${physicalExamFindings.trim()}")
 
         val resp = listOfNotNull(
-            abgPh.takeIf { it.isNotBlank() }?.let { "pH $it" },
-            paco2MmHg.takeIf { it.isNotBlank() }?.let { "PaCO2 $it mmHg" },
-            pao2MmHg.takeIf { it.isNotBlank() }?.let { "PaO2 $it mmHg" },
-            hco3MeqL.takeIf { it.isNotBlank() }?.let { "HCO3 $it mEq/L" },
-            sao2Percent.takeIf { it.isNotBlank() }?.let { "SaO2 $it%" },
-            lactateMmolL.takeIf { it.isNotBlank() }?.let { "Lactate $it mmol/L" },
-            fio2Fraction.takeIf { it.isNotBlank() }?.let { "FiO2 $it" },
-            peepCmH2o.takeIf { it.isNotBlank() }?.let { "PEEP $it cmH2O" },
-            tidalVolumeMl.takeIf { it.isNotBlank() }?.let { "Vt $it mL" },
-            ventilatorMode.takeIf { it.isNotBlank() }?.let { "Vent Mode: $it" },
-            airwayStatus.takeIf { it.isNotBlank() }?.let { "Airway: $it" },
-            oxygenDeliveryMethod.takeIf { it.isNotBlank() }?.let { "O2 Delivery: $it" }
+            abgPh.trim().takeIf { it.isNotBlank() }?.let { "pH $it" },
+            paco2MmHg.trim().takeIf { it.isNotBlank() }?.let { "PaCO2 $it mmHg" },
+            pao2MmHg.trim().takeIf { it.isNotBlank() }?.let { "PaO2 $it mmHg" },
+            hco3MeqL.trim().takeIf { it.isNotBlank() }?.let { "HCO3 $it mEq/L" },
+            sao2Percent.trim().takeIf { it.isNotBlank() }?.let { "SaO2 $it%" },
+            lactateMmolL.trim().takeIf { it.isNotBlank() }?.let { "Lactate $it mmol/L" },
+            fio2Fraction.trim().takeIf { it.isNotBlank() }?.let { "FiO2 $it" },
+            peepCmH2o.trim().takeIf { it.isNotBlank() }?.let { "PEEP $it cmH2O" },
+            tidalVolumeMl.trim().takeIf { it.isNotBlank() }?.let { "Vt $it mL" },
+            ventilatorMode.trim().takeIf { it.isNotBlank() }?.let { "Vent Mode: $it" },
+            airwayStatus.trim().takeIf { it.isNotBlank() }?.let { "Airway: $it" },
+            oxygenDeliveryMethod.trim().takeIf { it.isNotBlank() }?.let { "O2 Delivery: $it" }
         )
         if (resp.isNotEmpty()) appendLine("Respiratory & ABG: ${resp.joinToString(", ")}")
 
-        val labs = listOfNotNull(
-            cbc.takeIf { it.isNotBlank() }?.let { "CBC: $it" },
-            electrolytes.takeIf { it.isNotBlank() }?.let { "Electrolytes: $it" },
-            renalFunction.takeIf { it.isNotBlank() }?.let { "Renal: $it" },
-            liverFunction.takeIf { it.isNotBlank() }?.let { "Liver: $it" },
-            inflammatoryMarkers.takeIf { it.isNotBlank() }?.let { "Inflammatory: $it" },
-            microbiology.takeIf { it.isNotBlank() }?.let { "Microbiology: $it" },
-            otherLabs.takeIf { it.isNotBlank() }?.let { "Other Labs: $it" }
-        )
-        if (labs.isNotEmpty()) appendLine("Labs: ${labs.joinToString("; ")}")
+        val labsSummaryText = buildFilledLabsSummary(isArabic)
+        if (labsSummaryText.isNotEmpty()) appendLine("Labs: $labsSummaryText")
 
         val img = listOfNotNull(
-            chestXray.takeIf { it.isNotBlank() }?.let { "CXR: $it" },
-            ctFindings.takeIf { it.isNotBlank() }?.let { "CT: $it" },
-            ultrasoundFindings.takeIf { it.isNotBlank() }?.let { "US: $it" },
-            echoFindings.takeIf { it.isNotBlank() }?.let { "Echo: $it" },
-            otherReports.takeIf { it.isNotBlank() }?.let { "Other: $it" }
+            chestXray.trim().takeIf { it.isNotBlank() }?.let { "CXR: $it" },
+            ctFindings.trim().takeIf { it.isNotBlank() }?.let { "CT: $it" },
+            ultrasoundFindings.trim().takeIf { it.isNotBlank() }?.let { "US: $it" },
+            echoFindings.trim().takeIf { it.isNotBlank() }?.let { "Echo: $it" },
+            otherReports.trim().takeIf { it.isNotBlank() }?.let { "Other: $it" }
         )
         if (img.isNotEmpty()) appendLine("Imaging: ${img.joinToString("; ")}")
     }.trim()

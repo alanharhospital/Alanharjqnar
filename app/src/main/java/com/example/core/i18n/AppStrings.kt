@@ -81,7 +81,7 @@ val EnglishStrings = AppStrings(
     refresh = "Refresh",
     loading = "Loading...",
     copyrightNotice = "«حقوق الطبع والتنسيق محفوظة لدى الدكتور عمار القحوي»",
-    copyrightDisclaimer = "Notice: Copyright covers the app's original preparation and formatting only, not ownership of external articles, guidelines, or references."
+    copyrightDisclaimer = "Notice: Copyright covers the app's original content, preparation, and formatting only, not ownership of external articles, guidelines, or references."
 )
 
 val ArabicStrings = AppStrings(

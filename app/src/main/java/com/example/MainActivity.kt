@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MedicalServices
@@ -89,6 +90,7 @@ import com.example.domain.model.UiState
 import com.example.ui.components.HospitalLogoBadge
 import com.example.ui.screens.ArticleDetailScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CalculatorsScreen
 import com.example.ui.screens.ClinicalIntelligenceScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.HomeScreen
@@ -113,6 +115,7 @@ const val ROUTE_LIBRARY = "library"
 const val ROUTE_ARTICLE_DETAIL = "article_detail"
 const val ROUTE_NOTIFICATIONS = "notifications"
 const val ROUTE_PROFILE = "profile_admin"
+const val ROUTE_CALCULATORS = "medical_calculators"
 
 private data class MainTabItem(
     val route: String,
@@ -274,6 +277,7 @@ private fun AuthenticatedJournalShell(
     val safetyScreen by clinicalVm.safetyScreen.collectAsStateWithLifecycle()
     val caseAnalysisState by clinicalVm.caseAnalysisState.collectAsStateWithLifecycle()
     val caseSupportingStudies by clinicalVm.caseSupportingStudies.collectAsStateWithLifecycle()
+    val caseSaveError by clinicalVm.caseSaveError.collectAsStateWithLifecycle()
     val diagnosisReportState by clinicalVm.diagnosisReportState.collectAsStateWithLifecycle()
     val diagnosisStudies by clinicalVm.diagnosisStudies.collectAsStateWithLifecycle()
     val evidenceComparisonState by clinicalVm.evidenceComparisonState.collectAsStateWithLifecycle()
@@ -367,6 +371,17 @@ private fun AuthenticatedJournalShell(
                         },
                         actions = {
                             IconButton(
+                                onClick = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("topbar_calculators_btn")
+                            ) {
+                                Icon(
+                                    Icons.Filled.Calculate,
+                                    contentDescription = if (strings.isArabic) "الحاسبات الطبية" else "Medical Calculators"
+                                )
+                            }
+                            IconButton(
                                 onClick = { navController.navigate(ROUTE_NOTIFICATIONS) { launchSingleTop = true } },
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -454,6 +469,7 @@ private fun AuthenticatedJournalShell(
                                 onRefresh = { journalVm.refreshHomeFeeds() },
                                 onOpenDiscover = { navigateToTab(ROUTE_DISCOVER) },
                                 onOpenClinicalIntel = { navigateToTab(ROUTE_CLINICAL_INTEL) },
+                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } },
                                 onOpenLibrary = { navigateToTab(ROUTE_LIBRARY) },
                                 onOpenAdminPanel = { navController.navigate(ROUTE_PROFILE) { launchSingleTop = true } },
                                 onOpenArticle = ::openArticle,
@@ -485,6 +501,7 @@ private fun AuthenticatedJournalShell(
                                 caseInput = caseInput,
                                 safetyScreen = safetyScreen,
                                 caseAnalysisState = caseAnalysisState,
+                                caseSaveError = caseSaveError,
                                 caseSupportingStudies = caseSupportingStudies,
                                 diagnosisReportState = diagnosisReportState,
                                 diagnosisStudies = diagnosisStudies,
@@ -495,8 +512,9 @@ private fun AuthenticatedJournalShell(
                                 guidelines = guidelines,
                                 libraryItems = libraryItems,
                                 reportExportMessage = reportExportMessage,
-                                onUpdateCaseInput = { clinicalVm.updateCaseInput(it) },
+                                onUpdateCaseInput = { clinicalVm.updateCaseInput(strings.isArabic, it) },
                                 onClearCaseInput = { clinicalVm.clearCaseInput() },
+                                onClearCaseSaveError = { clinicalVm.clearCaseSaveError() },
                                 onAnalyzeCase = { clinicalVm.analyzeClinicalCase(strings.isArabic) },
                                 onDeleteSavedCase = { id -> clinicalVm.deleteSavedCase(id) },
                                 onExploreDiagnosis = { q, bm -> clinicalVm.exploreDiagnosis(q, strings.isArabic, bm) },
@@ -507,7 +525,8 @@ private fun AuthenticatedJournalShell(
                                 onPrintReportPdf = { clinicalVm.printClinicalReportPdf(context, strings.isArabic) },
                                 onClearExportMessage = { clinicalVm.clearReportExportMessage() },
                                 onOpenArticle = ::openArticle,
-                                onToggleArticleBookmark = { art, lib -> libraryAdminVm.toggleBookmark(art, lib) }
+                                onToggleArticleBookmark = { art, lib -> libraryAdminVm.toggleBookmark(art, lib) },
+                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } }
                             )
                         }
 
@@ -614,6 +633,27 @@ private fun AuthenticatedJournalShell(
                                 onUpsertCategory = { cat -> libraryAdminVm.upsertAdminCategory(cat) },
                                 onUpsertGuideline = { rec -> libraryAdminVm.upsertAdminGuideline(rec) },
                                 onClearSyncLogs = { libraryAdminVm.clearSyncLogs() }
+                            )
+                        }
+
+                        composable(ROUTE_CALCULATORS) {
+                            CalculatorsScreen(
+                                unitSystemName = localPrefs.calculatorUnitSystem,
+                                favoriteIds = localPrefs.favoriteCalculatorIds,
+                                history = localPrefs.calculatorHistory,
+                                onBack = { navController.popBackStack() },
+                                onSetUnitSystem = { sys ->
+                                    scope.launch { prefsManager.setCalculatorUnitSystem(sys.name) }
+                                },
+                                onToggleFavorite = { calcId ->
+                                    scope.launch { prefsManager.toggleFavoriteCalculator(calcId) }
+                                },
+                                onRecordHistory = { entry ->
+                                    scope.launch { prefsManager.addCalculatorHistory(entry) }
+                                },
+                                onClearHistory = {
+                                    scope.launch { prefsManager.clearCalculatorHistory() }
+                                }
                             )
                         }
                     }

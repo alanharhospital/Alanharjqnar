@@ -1,22 +1,22 @@
 package com.example.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import com.example.core.i18n.AppStrings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -71,8 +71,9 @@ import com.example.ui.theme.OpenAccessEmeraldBg
 import com.example.ui.theme.PreprintAmber
 import com.example.ui.theme.PreprintAmberBg
 
-@Composable
-fun DiagnosisExplorerTab(
+internal fun LazyListScope.diagnosisExplorerTabItems(
+    strings: AppStrings,
+    context: Context,
     query: String,
     onQueryChange: (String) -> Unit,
     diagnosisReportState: UiState<DiagnosisKnowledgeReport>?,
@@ -82,15 +83,7 @@ fun DiagnosisExplorerTab(
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
 ) {
-    val strings = LocalAppStrings.current
-    val context = LocalContext.current
-    val bookmarkedMap = remember(libraryItems) { libraryItems.associateBy { it.articleKey } }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val bookmarkedMap = libraryItems.associateBy { it.articleKey }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -220,30 +213,23 @@ fun DiagnosisExplorerTab(
                 }
             }
         }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun GuidelinesAndProtocolsTab(guidelines: List<GuidelineRecord>) {
-    val strings = LocalAppStrings.current
-    val context = LocalContext.current
-    var selectedSociety by remember { mutableStateOf("ALL") }
-    var selectedScope by remember { mutableStateOf("ALL") }
-
-    val filtered = remember(guidelines, selectedSociety, selectedScope) {
-        guidelines.filter { g ->
-            val matchSoc = selectedSociety == "ALL" || g.organization.contains(selectedSociety, ignoreCase = true)
-            val matchScope = selectedScope == "ALL" || g.protocolScope == selectedScope
-            matchSoc && matchScope
-        }
+internal fun LazyListScope.guidelinesAndProtocolsTabItems(
+    strings: AppStrings,
+    context: Context,
+    guidelines: List<GuidelineRecord>,
+    selectedSociety: String,
+    selectedScope: String,
+    onSelectSociety: (String) -> Unit,
+    onSelectScope: (String) -> Unit
+) {
+    val filtered = guidelines.filter { g ->
+        val matchSoc = selectedSociety == "ALL" || g.organization.contains(selectedSociety, ignoreCase = true)
+        val matchScope = selectedScope == "ALL" || g.protocolScope == selectedScope
+        matchSoc && matchScope
     }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
         item {
             Text(
                 text = if (strings.isArabic) "الإرشادات السريرية الدولية وبروتوكولات المستشفى" else "International Clinical Guidelines & Medical Protocol Library",
@@ -254,14 +240,14 @@ fun GuidelinesAndProtocolsTab(guidelines: List<GuidelineRecord>) {
                 item {
                     FilterChip(
                         selected = selectedSociety == "ALL",
-                        onClick = { selectedSociety = "ALL" },
+                        onClick = { onSelectSociety("ALL") },
                         label = { Text(if (strings.isArabic) "الكل" else "All Societies") }
                     )
                 }
                 items(MedicalTaxonomy.guidelineSocieties) { soc ->
                     FilterChip(
                         selected = selectedSociety == soc,
-                        onClick = { selectedSociety = soc },
+                        onClick = { onSelectSociety(soc) },
                         label = { Text(soc) }
                     )
                 }
@@ -277,7 +263,7 @@ fun GuidelinesAndProtocolsTab(guidelines: List<GuidelineRecord>) {
                 scopes.forEach { (key, label) ->
                     FilterChip(
                         selected = selectedScope == key,
-                        onClick = { selectedScope = key },
+                        onClick = { onSelectScope(key) },
                         label = { Text(label) }
                     )
                 }
@@ -330,12 +316,16 @@ fun GuidelinesAndProtocolsTab(guidelines: List<GuidelineRecord>) {
                 }
             }
         }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun LatestEvidenceAndComparisonTab(
+internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
+    strings: AppStrings,
+    context: Context,
+    topicQuery: String,
+    onTopicQueryChange: (String) -> Unit,
+    selectedWindow: TimeFilter,
+    onSelectWindow: (TimeFilter) -> Unit,
     latestStudiesState: UiState<List<ResearchArticle>>?,
     evidenceComparisonState: UiState<EvidenceComparisonResult>?,
     libraryItems: List<LibraryItem>,
@@ -344,12 +334,7 @@ fun LatestEvidenceAndComparisonTab(
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
 ) {
-    val strings = LocalAppStrings.current
-    val context = LocalContext.current
-    val bookmarkedMap = remember(libraryItems) { libraryItems.associateBy { it.articleKey } }
-    var topicQuery by remember { mutableStateOf("ARDS mechanical ventilation sepsis") }
-    var selectedWindow by remember { mutableStateOf(TimeFilter.LAST_3_MONTHS) }
-
+    val bookmarkedMap = libraryItems.associateBy { it.articleKey }
     val windows = listOf(
         TimeFilter.LAST_30_DAYS,
         TimeFilter.LAST_3_MONTHS,
@@ -358,33 +343,28 @@ fun LatestEvidenceAndComparisonTab(
         TimeFilter.LAST_5_YEARS
     )
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (strings.isArabic) "أحدث الأدلة السريرية ومقارنة التحديثات" else "Latest Clinical Evidence & Guideline Comparison",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    OutlinedTextField(
-                        value = topicQuery,
-                        onValueChange = { topicQuery = it },
-                        label = { Text(if (strings.isArabic) "الموضوع السريري" else "Clinical Topic (e.g., ARDS, Sepsis, NIV, Weaning)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        windows.forEach { tf ->
-                            FilterChip(
-                                selected = selectedWindow == tf,
-                                onClick = { selectedWindow = tf },
-                                label = { Text(if (strings.isArabic) tf.labelAr else tf.labelEn) }
-                            )
-                        }
+    item {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (strings.isArabic) "أحدث الأدلة السريرية ومقارنة التحديثات" else "Latest Clinical Evidence & Guideline Comparison",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                OutlinedTextField(
+                    value = topicQuery,
+                    onValueChange = onTopicQueryChange,
+                    label = { Text(if (strings.isArabic) "الموضوع السريري" else "Clinical Topic (e.g., ARDS, Sepsis, NIV, Weaning)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    windows.forEach { tf ->
+                        FilterChip(
+                            selected = selectedWindow == tf,
+                            onClick = { onSelectWindow(tf) },
+                            label = { Text(if (strings.isArabic) tf.labelAr else tf.labelEn) }
+                        )
                     }
+                }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { onFetchEvidence(topicQuery, selectedWindow) },
@@ -475,22 +455,15 @@ fun LatestEvidenceAndComparisonTab(
                 }
             }
         }
-    }
 }
 
-@Composable
-fun DifferentialAndChecklistTab(
+internal fun LazyListScope.differentialAndChecklistTabItems(
+    strings: AppStrings,
     caseAnalysisState: UiState<ClinicalCaseAnalysisResult>?,
     onGoToCaseAnalyzer: () -> Unit,
     onExportReportPdf: () -> Unit,
     onPrintReportPdf: () -> Unit = {}
 ) {
-    val strings = LocalAppStrings.current
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
         when (caseAnalysisState) {
             is UiState.Success -> {
                 val res = caseAnalysisState.data
@@ -585,5 +558,4 @@ fun DifferentialAndChecklistTab(
                 }
             }
         }
-    }
 }

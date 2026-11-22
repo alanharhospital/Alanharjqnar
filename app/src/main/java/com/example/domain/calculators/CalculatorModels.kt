@@ -1,0 +1,120 @@
+package com.example.domain.calculators
+
+enum class CalculatorCategory(
+    val titleEn: String,
+    val titleAr: String
+) {
+    RESPIRATORY_VENTILATION(
+        titleEn = "A. Respiratory & Ventilation",
+        titleAr = "أ. الرعاية التنفسية والتهوية"
+    ),
+    ABG_ACID_BASE_ELECTROLYTES(
+        titleEn = "B. ABG, Acid-Base & Electrolytes",
+        titleAr = "ب. غازات الدم والحموضة والشوارد"
+    ),
+    GENERAL(
+        titleEn = "C. General Physiological Scores",
+        titleAr = "ج. المؤشرات الفسيولوجية العامة"
+    ),
+    ADDITIONAL_CLINICAL(
+        titleEn = "D. Severity, Renal & Cardiac",
+        titleAr = "د. الشدة السريرية والكلى والقلب"
+    )
+}
+
+enum class UnitSystem(val labelEn: String, val labelAr: String) {
+    CONVENTIONAL("Conventional", "التقليدية"),
+    SI("SI Units", "الوحدات الدولية SI")
+}
+
+enum class CalculatorInputType {
+    DECIMAL,
+    INTEGER,
+    BOOLEAN,
+    CHOICE
+}
+
+data class ChoiceOption(
+    val value: String,
+    val labelEn: String,
+    val labelAr: String
+)
+
+data class UnitConversionSpec(
+    val conventionalUnit: String,
+    val siUnit: String,
+    val toConventional: (Double) -> Double = { it },
+    val toSi: (Double) -> Double = { it },
+    val conversionNote: String = ""
+) {
+    fun unitFor(system: UnitSystem): String =
+        if (system == UnitSystem.SI) siUnit else conventionalUnit
+}
+
+data class CalculatorInputFieldSpec(
+    val id: String,
+    val labelEn: String,
+    val labelAr: String,
+    val type: CalculatorInputType = CalculatorInputType.DECIMAL,
+    val unitSpec: UnitConversionSpec? = null,
+    val choices: List<ChoiceOption> = emptyList(),
+    val required: Boolean = true,
+    val minConventional: Double? = null,
+    val maxConventional: Double? = null,
+    val allowEqualityAtMin: Boolean = true,
+    val allowEqualityAtMax: Boolean = true,
+    val defaultValue: String = ""
+)
+
+data class CalculatorDefinition(
+    val id: String,
+    val number: Int,
+    val abbreviation: String,
+    val nameEn: String,
+    val nameAr: String,
+    val category: CalculatorCategory,
+    val purposeEn: String,
+    val purposeAr: String,
+    val formulaEn: String,
+    val formulaAr: String,
+    val workedExampleEn: String,
+    val workedExampleAr: String,
+    val limitationsEn: String,
+    val limitationsAr: String,
+    val primaryReference: String,
+    val lastReviewedDate: String = "2026-11-22",
+    val supportsUnitToggle: Boolean = false,
+    val inputs: List<CalculatorInputFieldSpec>
+)
+
+data class CalculatorResult(
+    val primaryValueFormatted: String,
+    val primaryUnit: String,
+    val secondaryValueFormatted: String = "",
+    val secondaryUnit: String = "",
+    val breakdownEn: List<String> = emptyList(),
+    val breakdownAr: List<String> = emptyList(),
+    val interpretationEn: String,
+    val interpretationAr: String
+)
+
+sealed interface CalculatorEvaluation {
+    data class ValidationError(
+        val messageEn: String,
+        val messageAr: String
+    ) : CalculatorEvaluation
+
+    data class Success(
+        val result: CalculatorResult
+    ) : CalculatorEvaluation
+}
+
+data class CalculatorHistoryEntry(
+    val calculatorId: String,
+    val abbreviation: String,
+    val nameEn: String,
+    val nameAr: String,
+    val resultSummary: String,
+    val unitSystem: String,
+    val timestampMillis: Long
+)

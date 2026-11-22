@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -73,6 +76,7 @@ import com.example.ui.theme.MedicalNavy
 import com.example.ui.theme.PureWhite
 import com.example.ui.viewmodel.HomeJournalFeed
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     hospitalConfig: HospitalConfig,
@@ -85,6 +89,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenDiscover: () -> Unit,
     onOpenClinicalIntel: () -> Unit,
+    onOpenCalculators: () -> Unit = {},
     onOpenLibrary: () -> Unit,
     onOpenAdminPanel: () -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
@@ -169,7 +174,10 @@ fun HomeScreen(
                             color = PureWhite.copy(alpha = 0.92f)
                         )
                         Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = onOpenDiscover,
                                 colors = ButtonDefaults.buttonColors(
@@ -190,6 +198,15 @@ fun HomeScreen(
                                 Icon(Icons.Filled.MedicalServices, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(strings.navClinicalAi)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenCalculators,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite),
+                                modifier = Modifier.testTag("home_calculators_cta")
+                            ) {
+                                Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (strings.isArabic) "الحاسبات" else "Calculators")
                             }
                         }
                     }

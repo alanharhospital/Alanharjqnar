@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.ExportedReportDao
 import com.example.data.local.ExportedReportEntity
 import com.example.data.remote.MultiDatabaseSearchService
+import com.example.data.repository.ClinicalErrorMapper
 import com.example.data.repository.ClinicalReportPdfExporter
 import com.example.data.repository.ClinicalSafetyScreener
 import com.example.data.repository.FirestoreJournalRepository
@@ -57,6 +58,9 @@ class ClinicalIntelligenceViewModel(
     private val _caseSupportingStudies = MutableStateFlow<List<ResearchArticle>>(emptyList())
     val caseSupportingStudies: StateFlow<List<ResearchArticle>> = _caseSupportingStudies.asStateFlow()
 
+    private val _caseSaveError = MutableStateFlow<String?>(null)
+    val caseSaveError: StateFlow<String?> = _caseSaveError.asStateFlow()
+
     private val _diagnosisReportState = MutableStateFlow<UiState<DiagnosisKnowledgeReport>?>(null)
     val diagnosisReportState: StateFlow<UiState<DiagnosisKnowledgeReport>?> = _diagnosisReportState.asStateFlow()
 
@@ -71,6 +75,8 @@ class ClinicalIntelligenceViewModel(
 
     private val _reportExportMessage = MutableStateFlow<String?>(null)
     val reportExportMessage: StateFlow<String?> = _reportExportMessage.asStateFlow()
+
+    private var lastAnalyzeTriggerMs: Long = 0L
 
     val savedCasesState: StateFlow<UiState<List<ClinicalCaseSession>>> =
         firestoreRepo.observeClinicalCases(currentUserId)
@@ -89,31 +95,53 @@ class ClinicalIntelligenceViewModel(
             .catch { emit(MedicalTaxonomy.referenceGuidelinesAndProtocols) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), MedicalTaxonomy.referenceGuidelinesAndProtocols)
 
-    fun updateCaseInput(transform: (ClinicalCaseInput) -> ClinicalCaseInput) {
+    fun updateCaseInput(isArabic: Boolean = false, transform: (ClinicalCaseInput) -> ClinicalCaseInput) {
         _caseInput.update { old ->
             val next = transform(old)
-            _safetyScreen.value = ClinicalSafetyScreener.screen(next)
+            _safetyScreen.value = ClinicalSafetyScreener.screen(next, isArabic)
             next
         }
+    }
+
+    fun updateCaseInput(transform: (ClinicalCaseInput) -> ClinicalCaseInput) {
+        updateCaseInput(isArabic = false, transform = transform)
     }
 
     fun clearCaseInput() {
         _caseInput.value = ClinicalCaseInput()
         _safetyScreen.value = ClinicalSafetyScreener.screen(ClinicalCaseInput())
         _caseAnalysisState.value = null
+        _caseSaveError.value = null
         _caseSupportingStudies.value = emptyList()
     }
 
+    fun clearCaseSaveError() {
+        _caseSaveError.value = null
+    }
+
     fun analyzeClinicalCase(isArabic: Boolean, saveSession: Boolean = true) {
+        if (_caseAnalysisState.value is UiState.Loading) return
+        val now = System.currentTimeMillis()
+        if (now - lastAnalyzeTriggerMs < 800L) return
+
         val input = _caseInput.value
-        val summary = input.buildDeidentifiedSummaryText()
-        if (summary.isBlank()) {
-            _caseAnalysisState.value = UiState.Error("Please enter at least a chief complaint, preliminary diagnosis, or clinical observation.")
+        if (!input.hasMeaningfulInput() || input.buildDeidentifiedSummaryText(isArabic).isBlank()) {
+            _caseAnalysisState.value = UiState.Error(
+                if (isArabic) {
+                    "يرجى إدخال معلومة سريرية واحدة على الأقل (شكوى أو علامة حيوية أو فحص) قبل التحليل."
+                } else {
+                    "Please enter at least one meaningful clinical field (complaint, vital sign, or lab finding) before running analysis."
+                }
+            )
             return
         }
+
+        lastAnalyzeTriggerMs = now
+        _caseSaveError.value = null
         viewModelScope.launch {
             _caseAnalysisState.value = UiState.Loading
-            val querySeed = listOf(input.preliminaryDiagnosis, input.chiefComplaint)
+            val querySeed = listOf(input.preliminaryDiagnosis, input.chiefComplaint, input.medicalHistory)
+                .map { it.trim() }
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
                 .ifBlank { "acute respiratory failure critical care" }
@@ -128,29 +156,61 @@ class ClinicalIntelligenceViewModel(
             ).getOrDefault(emptyList())
             _caseSupportingStudies.value = studies
 
+            // Single request only — no automatic retries on quota/network errors
             val result = geminiAssistant.analyzeClinicalCase(input, studies, isArabic)
             result.fold(
                 onSuccess = { analysis ->
                     _caseAnalysisState.value = UiState.Success(analysis)
                     if (saveSession) {
+                        val demographicsText = listOfNotNull(
+                            input.ageYears.trim().takeIf { it.isNotBlank() }?.let { "Age $it" },
+                            input.sex.takeIf { it.name != "NOT_PROVIDED" }?.label(isArabic),
+                            input.demographicsNote.trim().takeIf { it.isNotBlank() }
+                        ).joinToString(" • ").take(1000)
+
+                        val vitalsText = listOfNotNull(
+                            input.heartRateBpm.trim().takeIf { it.isNotBlank() }?.let { "HR $it" },
+                            input.respiratoryRateBpm.trim().takeIf { it.isNotBlank() }?.let { "RR $it" },
+                            input.bloodPressureMmHg.trim().takeIf { it.isNotBlank() }?.let { "BP $it" },
+                            input.mapMmHg.trim().takeIf { it.isNotBlank() }?.let { "MAP $it" },
+                            input.temperatureCelsius.trim().takeIf { it.isNotBlank() }?.let { "Temp $it°C" },
+                            input.spo2Percent.trim().takeIf { it.isNotBlank() }?.let { "SpO2 $it%" },
+                            input.gcsScore.trim().takeIf { it.isNotBlank() }?.let { "GCS $it/15" }
+                        ).joinToString(" / ").take(1500)
+
+                        val respText = listOfNotNull(
+                            input.abgPh.trim().takeIf { it.isNotBlank() }?.let { "pH $it" },
+                            input.paco2MmHg.trim().takeIf { it.isNotBlank() }?.let { "PaCO2 $it" },
+                            input.pao2MmHg.trim().takeIf { it.isNotBlank() }?.let { "PaO2 $it" },
+                            input.hco3MeqL.trim().takeIf { it.isNotBlank() }?.let { "HCO3 $it" },
+                            input.lactateMmolL.trim().takeIf { it.isNotBlank() }?.let { "Lac $it" },
+                            input.fio2Fraction.trim().takeIf { it.isNotBlank() }?.let { "FiO2 $it" },
+                            input.peepCmH2o.trim().takeIf { it.isNotBlank() }?.let { "PEEP $it" }
+                        ).joinToString(" / ").take(2000)
+
                         val session = ClinicalCaseSession(
-                            caseTitle = analysis.identifiedTopic.ifBlank { querySeed.take(120) },
-                            preliminaryDiagnosis = input.preliminaryDiagnosis.ifBlank { "Preliminary Assessment" },
+                            caseTitle = analysis.identifiedTopic.trim().ifBlank { querySeed }.take(250),
+                            preliminaryDiagnosis = input.preliminaryDiagnosis.trim().ifBlank { "Preliminary Assessment" }.take(300),
                             specialtyTrack = if (querySeed.contains("sepsis", true) || querySeed.contains("shock", true)) "CRITICAL_CARE" else "RESPIRATORY_CARE",
-                            demographicsSummary = "${input.ageYears} ${input.demographicsNote}".trim(),
-                            vitalsSummary = listOf(input.heartRateBpm, input.respiratoryRateBpm, input.bloodPressureMmHg, input.spo2Percent).filter { it.isNotBlank() }.joinToString(" / "),
-                            respiratoryAbgSummary = listOf(input.abgPh, input.paco2MmHg, input.pao2MmHg, input.fio2Fraction, input.peepCmH2o).filter { it.isNotBlank() }.joinToString(" / "),
-                            labsSummary = listOf(input.lactateMmolL, input.cbc, input.renalFunction, input.inflammatoryMarkers).filter { it.isNotBlank() }.joinToString("; "),
-                            imagingSummary = listOf(input.chestXray, input.ctFindings, input.ultrasoundFindings).filter { it.isNotBlank() }.joinToString("; "),
+                            demographicsSummary = demographicsText,
+                            vitalsSummary = vitalsText,
+                            respiratoryAbgSummary = respText,
+                            labsSummary = input.buildFilledLabsSummary(isArabic).take(2000),
+                            imagingSummary = listOf(input.chestXray, input.ctFindings, input.ultrasoundFindings, input.echoFindings, input.otherReports)
+                                .map { it.trim() }.filter { it.isNotBlank() }.joinToString("; ").take(2000),
                             safetyAlertLevel = _safetyScreen.value.overallLevel.name,
-                            aiReportSummary = analysis.aiEducationalInterpretation,
-                            missingChecklistSummary = analysis.missingInformation.joinToString("\n") { "[${it.priority.name}] ${it.fieldName}" }
+                            aiReportSummary = analysis.aiEducationalInterpretation.take(25000),
+                            missingChecklistSummary = analysis.missingInformation
+                                .joinToString("\n") { "[${it.priority.name}] ${it.fieldName}" }
+                                .take(5000)
                         )
-                        firestoreRepo.saveClinicalCase(currentUserId, session)
+                        firestoreRepo.saveClinicalCase(currentUserId, session).onFailure { err ->
+                            _caseSaveError.value = ClinicalErrorMapper.mapSaveError(err, isArabic)
+                        }
                     }
                 },
                 onFailure = { err ->
-                    _caseAnalysisState.value = UiState.Error(err.localizedMessage ?: "Case analysis failed")
+                    _caseAnalysisState.value = UiState.Error(ClinicalErrorMapper.mapAiError(err, isArabic))
                 }
             )
         }

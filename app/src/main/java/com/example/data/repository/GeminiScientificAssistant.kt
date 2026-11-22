@@ -312,7 +312,7 @@ class GeminiScientificAssistant {
             6. $langNote
 
             DE-IDENTIFIED CASE DATA ENTERED BY CLINICIAN:
-            ${caseInput.buildDeidentifiedSummaryText()}
+            ${caseInput.buildDeidentifiedSummaryText(isArabic)}
 
             VERIFIED INDEXED STUDIES RETRIEVED FOR THIS CASE:
             $refContext

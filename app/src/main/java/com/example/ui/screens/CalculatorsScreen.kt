@@ -1,0 +1,1096 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.core.i18n.AppStrings
+import com.example.core.i18n.LocalAppStrings
+import com.example.domain.calculators.CalculatorCategory
+import com.example.domain.calculators.CalculatorDefinition
+import com.example.domain.calculators.CalculatorEvaluation
+import com.example.domain.calculators.CalculatorHistoryEntry
+import com.example.domain.calculators.CalculatorInputFieldSpec
+import com.example.domain.calculators.CalculatorInputType
+import com.example.domain.calculators.MedicalCalculatorRegistry
+import com.example.domain.calculators.UnitSystem
+import com.example.ui.components.CopyrightFooter
+import com.example.ui.components.StatusPill
+import com.example.ui.theme.ClinicalMonoFamily
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CalculatorsScreen(
+    unitSystemName: String,
+    favoriteIds: Set<String>,
+    history: List<CalculatorHistoryEntry>,
+    onBack: () -> Unit,
+    onSetUnitSystem: (UnitSystem) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onRecordHistory: (CalculatorHistoryEntry) -> Unit,
+    onClearHistory: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val isArabic = strings.isArabic
+    val unitSystem = if (unitSystemName == UnitSystem.SI.name) UnitSystem.SI else UnitSystem.CONVENTIONAL
+
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedFilter by rememberSaveable { mutableStateOf("ALL") }
+    var selectedCalculatorId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
+
+    val activeCalculator = remember(selectedCalculatorId) {
+        selectedCalculatorId?.let { MedicalCalculatorRegistry.getById(it) }
+    }
+
+    val filteredCalculators = remember(searchQuery, selectedFilter, favoriteIds) {
+        val q = searchQuery.trim().lowercase(Locale.ROOT)
+        MedicalCalculatorRegistry.allCalculators.filter { calc ->
+            val matchesFilter = when (selectedFilter) {
+                "ALL" -> true
+                "FAVORITES" -> calc.id in favoriteIds
+                else -> calc.category.name == selectedFilter
+            }
+            val matchesQuery = q.isBlank() ||
+                calc.nameEn.lowercase(Locale.ROOT).contains(q) ||
+                calc.nameAr.lowercase(Locale.ROOT).contains(q) ||
+                calc.abbreviation.lowercase(Locale.ROOT).contains(q) ||
+                calc.purposeEn.lowercase(Locale.ROOT).contains(q) ||
+                calc.purposeAr.lowercase(Locale.ROOT).contains(q)
+            matchesFilter && matchesQuery
+        }
+    }
+
+    val groupedCalculators = remember(filteredCalculators) {
+        CalculatorCategory.entries.mapNotNull { cat ->
+            val items = filteredCalculators.filter { it.category == cat }
+            if (items.isEmpty()) null else cat to items
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isTabletWide = maxWidth >= 760.dp
+
+        if (!isTabletWide && activeCalculator != null) {
+            BackHandler { selectedCalculatorId = null }
+        }
+
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                if (!isTabletWide && activeCalculator != null) {
+                                    selectedCalculatorId = null
+                                } else {
+                                    onBack()
+                                }
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("calculators_back_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = if (isArabic) "رجوع" else "Back"
+                            )
+                        }
+                    },
+                    title = {
+                        Column {
+                            Text(
+                                text = if (!isTabletWide && activeCalculator != null) {
+                                    if (isArabic) activeCalculator.nameAr else activeCalculator.nameEn
+                                } else {
+                                    if (isArabic) "الحاسبات الطبية السريرية" else "Clinical Medical Calculators"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isArabic) "26 حاسبة موثقة • تعمل بالكامل دون إنترنت"
+                                else "26 Evidence-Based Tools • 100% Offline",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { showHistoryDialog = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("calculators_history_btn")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (history.isNotEmpty()) {
+                                        Badge { Text(history.size.toString()) }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.History,
+                                    contentDescription = if (isArabic) "سجل الحسابات" else "Calculation History"
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
+            if (isTabletWide) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    CalculatorCatalogPane(
+                        modifier = Modifier
+                            .weight(0.45f)
+                            .fillMaxHeight(),
+                        strings = strings,
+                        unitSystem = unitSystem,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        selectedFilter = selectedFilter,
+                        onSelectFilter = { selectedFilter = it },
+                        favoriteIds = favoriteIds,
+                        groupedCalculators = groupedCalculators,
+                        selectedCalculatorId = activeCalculator?.id,
+                        onSetUnitSystem = onSetUnitSystem,
+                        onSelectCalculator = { selectedCalculatorId = it.id },
+                        onToggleFavorite = onToggleFavorite,
+                        showFooterAtBottom = true
+                    )
+                    HorizontalDivider(modifier = Modifier.width(1.dp).fillMaxHeight())
+                    Box(
+                        modifier = Modifier
+                            .weight(0.55f)
+                            .fillMaxHeight()
+                    ) {
+                        val shownCalc = activeCalculator ?: filteredCalculators.firstOrNull()
+                            ?: MedicalCalculatorRegistry.allCalculators.first()
+                        CalculatorWorkspacePane(
+                            calculator = shownCalc,
+                            strings = strings,
+                            unitSystem = unitSystem,
+                            isFavorite = shownCalc.id in favoriteIds,
+                            onSetUnitSystem = onSetUnitSystem,
+                            onToggleFavorite = { onToggleFavorite(shownCalc.id) },
+                            onRecordHistory = onRecordHistory,
+                            showFooterAtBottom = false
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (activeCalculator == null) {
+                        CalculatorCatalogPane(
+                            modifier = Modifier.fillMaxSize(),
+                            strings = strings,
+                            unitSystem = unitSystem,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            selectedFilter = selectedFilter,
+                            onSelectFilter = { selectedFilter = it },
+                            favoriteIds = favoriteIds,
+                            groupedCalculators = groupedCalculators,
+                            selectedCalculatorId = null,
+                            onSetUnitSystem = onSetUnitSystem,
+                            onSelectCalculator = { selectedCalculatorId = it.id },
+                            onToggleFavorite = onToggleFavorite,
+                            showFooterAtBottom = true
+                        )
+                    } else {
+                        CalculatorWorkspacePane(
+                            calculator = activeCalculator,
+                            strings = strings,
+                            unitSystem = unitSystem,
+                            isFavorite = activeCalculator.id in favoriteIds,
+                            onSetUnitSystem = onSetUnitSystem,
+                            onToggleFavorite = { onToggleFavorite(activeCalculator.id) },
+                            onRecordHistory = onRecordHistory,
+                            showFooterAtBottom = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showHistoryDialog) {
+        val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
+        AlertDialog(
+            onDismissRequest = { showHistoryDialog = false },
+            title = {
+                Text(
+                    if (isArabic) "آخر 20 عملية حسابية (دون بيانات مرضى)"
+                    else "Recent 20 Calculations (De-Identified)"
+                )
+            },
+            text = {
+                if (history.isEmpty()) {
+                    Text(
+                        text = if (isArabic) "لا توجد عمليات حسابية محفوظة بعد."
+                        else "No saved calculations yet. Computed results appear here automatically.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        history.forEach { entry ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedCalculatorId = entry.calculatorId
+                                        showHistoryDialog = false
+                                    },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${entry.abbreviation} • ${if (isArabic) entry.nameAr else entry.nameEn}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = entry.unitSystem,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.resultSummary,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = ClinicalMonoFamily),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = dateFmt.format(Date(entry.timestampMillis)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistoryDialog = false }) {
+                    Text(if (isArabic) "إغلاق" else "Close")
+                }
+            },
+            dismissButton = {
+                if (history.isNotEmpty()) {
+                    TextButton(onClick = onClearHistory) {
+                        Text(
+                            text = if (isArabic) "مسح السجل" else "Clear History",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CalculatorCatalogPane(
+    modifier: Modifier,
+    strings: AppStrings,
+    unitSystem: UnitSystem,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    selectedFilter: String,
+    onSelectFilter: (String) -> Unit,
+    favoriteIds: Set<String>,
+    groupedCalculators: List<Pair<CalculatorCategory, List<CalculatorDefinition>>>,
+    selectedCalculatorId: String?,
+    onSetUnitSystem: (UnitSystem) -> Unit,
+    onSelectCalculator: (CalculatorDefinition) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    showFooterAtBottom: Boolean
+) {
+    val isArabic = strings.isArabic
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Offline & Unit System Header Controls
+        item(key = "calc_controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    label = {
+                        Text(
+                            if (isArabic) "ابحث بالاسم أو الاختصار (مثل P/F, APACHE, SOFA...)"
+                            else "Search calculators by name or abbreviation (e.g., P/F, ROX, SOFA)"
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(Icons.Filled.Clear, contentDescription = if (isArabic) "مسح" else "Clear")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calculators_search_input")
+                )
+
+                UnitSystemSegmentedSelector(
+                    unitSystem = unitSystem,
+                    isArabic = isArabic,
+                    onSetUnitSystem = onSetUnitSystem
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == "ALL",
+                            onClick = { onSelectFilter("ALL") },
+                            label = {
+                                Text(if (isArabic) "الكل (${MedicalCalculatorRegistry.allCalculators.size})" else "All (${MedicalCalculatorRegistry.allCalculators.size})")
+                            }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == "FAVORITES",
+                            onClick = { onSelectFilter("FAVORITES") },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(if (isArabic) "المفضلة (${favoriteIds.size})" else "Favorites (${favoriteIds.size})")
+                            }
+                        )
+                    }
+                    items(CalculatorCategory.entries) { cat ->
+                        FilterChip(
+                            selected = selectedFilter == cat.name,
+                            onClick = { onSelectFilter(cat.name) },
+                            label = { Text(if (isArabic) cat.titleAr else cat.titleEn) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Plain Educational Disclaimer
+        item(key = "calc_disclaimer") {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isArabic) {
+                            "تنويه تعليمي: توفر هذه الحاسبات قيماً فسيولوجية وحسابات مرجعية دون اتصال لتيسير الفهم العلمي، ولا تقدم وصفات دوائية أو إعدادات تهوية فردية أو قرارات علاجية."
+                        } else {
+                            "Educational Disclaimer: These offline calculators compute published physiological formulas and score strata only. They do not provide individual treatment advice, drug dosing, or ventilator setting prescriptions."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+        }
+
+        if (groupedCalculators.isEmpty()) {
+            item(key = "calc_empty") {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Text(
+                        text = if (isArabic) "لا توجد حاسبات مطابقة للبحث." else "No calculators match your current filter.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            groupedCalculators.forEach { (category, list) ->
+                item(key = "cat_hdr_${category.name}") {
+                    Text(
+                        text = if (isArabic) category.titleAr else category.titleEn,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                items(list, key = { "calc_${it.id}" }) { calc ->
+                    val isFav = calc.id in favoriteIds
+                    val isSelected = calc.id == selectedCalculatorId
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("calc_card_${calc.id}")
+                            .clickable { onSelectCalculator(calc) },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SurfaceBadgeNumber(number = calc.number, abbreviation = calc.abbreviation)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (isArabic) calc.nameAr else calc.nameEn,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isArabic) calc.purposeAr else calc.purposeEn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = { onToggleFavorite(calc.id) },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                    contentDescription = if (isArabic) "مفضلة" else "Favorite",
+                                    tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showFooterAtBottom) {
+            item(key = "calculators_copyright_footer") {
+                Spacer(Modifier.height(6.dp))
+                CalculatorsScrollFooter()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurfaceBadgeNumber(number: Int, abbreviation: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "#$number",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = ClinicalMonoFamily),
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = abbreviation,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CalculatorWorkspacePane(
+    calculator: CalculatorDefinition,
+    strings: AppStrings,
+    unitSystem: UnitSystem,
+    isFavorite: Boolean,
+    onSetUnitSystem: (UnitSystem) -> Unit,
+    onToggleFavorite: () -> Unit,
+    onRecordHistory: (CalculatorHistoryEntry) -> Unit,
+    showFooterAtBottom: Boolean
+) {
+    val isArabic = strings.isArabic
+    val focusManager = LocalFocusManager.current
+
+    val inputValues = remember(calculator.id) {
+        mutableStateMapOf<String, String>().apply {
+            calculator.inputs.forEach { spec ->
+                if (spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) {
+                    put(spec.id, spec.defaultValue)
+                }
+            }
+        }
+    }
+    var evaluation by remember(calculator.id, unitSystem) { mutableStateOf<CalculatorEvaluation?>(null) }
+    var showMetadataDetails by rememberSaveable(calculator.id) { mutableStateOf(true) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header Card
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusPill(
+                        text = "#${calculator.number} • ${calculator.abbreviation}",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        icon = Icons.Filled.Calculate
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onToggleFavorite, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            contentDescription = if (isArabic) "تثبيت في المفضلة" else "Pin to favorites",
+                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = if (isArabic) calculator.nameAr else calculator.nameEn,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (isArabic) calculator.purposeAr else calculator.purposeEn,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (calculator.supportsUnitToggle) {
+            UnitSystemSegmentedSelector(
+                unitSystem = unitSystem,
+                isArabic = isArabic,
+                onSetUnitSystem = onSetUnitSystem
+            )
+        }
+
+        // Inputs Card
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (isArabic) "المدخلات الفسيولوجية والمخبرية" else "Clinical & Physiological Inputs",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                calculator.inputs.forEachIndexed { idx, spec ->
+                    val isLast = idx == calculator.inputs.lastIndex
+                    CalculatorFieldInput(
+                        spec = spec,
+                        value = inputValues[spec.id].orEmpty(),
+                        unitSystem = unitSystem,
+                        isArabic = isArabic,
+                        imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
+                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onDone = { focusManager.clearFocus() },
+                        onValueChange = { next -> inputValues[spec.id] = next }
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            val eval = MedicalCalculatorRegistry.evaluate(
+                                calculatorId = calculator.id,
+                                inputs = inputValues.toMap(),
+                                unitSystem = unitSystem
+                            )
+                            evaluation = eval
+                            if (eval is CalculatorEvaluation.Success) {
+                                val res = eval.result
+                                val summary = buildString {
+                                    append("${res.primaryValueFormatted} ${res.primaryUnit}")
+                                    if (res.secondaryValueFormatted.isNotBlank()) {
+                                        append(" | ${res.secondaryValueFormatted} ${res.secondaryUnit}")
+                                    }
+                                }
+                                onRecordHistory(
+                                    CalculatorHistoryEntry(
+                                        calculatorId = calculator.id,
+                                        abbreviation = calculator.abbreviation,
+                                        nameEn = calculator.nameEn,
+                                        nameAr = calculator.nameAr,
+                                        resultSummary = summary,
+                                        unitSystem = unitSystem.name,
+                                        timestampMillis = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("calc_calculate_btn")
+                    ) {
+                        Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isArabic) "احسب النتيجة" else "Calculate")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            calculator.inputs.forEach { spec ->
+                                if (spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) {
+                                    inputValues[spec.id] = spec.defaultValue
+                                } else {
+                                    inputValues.remove(spec.id)
+                                }
+                            }
+                            evaluation = null
+                        }
+                    ) {
+                        Text(if (isArabic) "مسح" else "Reset")
+                    }
+                }
+            }
+        }
+
+        // Evaluation Output
+        when (val eval = evaluation) {
+            is CalculatorEvaluation.ValidationError -> {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.testTag("calc_error_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(
+                            text = if (isArabic) eval.messageAr else eval.messageEn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
+            is CalculatorEvaluation.Success -> {
+                val r = eval.result
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.testTag("calc_result_card")
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (isArabic) "النتيجة المحسوبة" else "Calculated Result",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = r.primaryValueFormatted,
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = ClinicalMonoFamily),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = r.primaryUnit,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        if (r.secondaryValueFormatted.isNotBlank()) {
+                            Text(
+                                text = "${r.secondaryValueFormatted} ${r.secondaryUnit}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = ClinicalMonoFamily),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        val breakdown = if (isArabic) r.breakdownAr else r.breakdownEn
+                        if (breakdown.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
+                            breakdown.forEach { line ->
+                                Text(
+                                    text = "• $line",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
+                        Text(
+                            text = if (isArabic) r.interpretationAr else r.interpretationEn,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            null -> Unit
+        }
+
+        // Plain Educational Disclaimer
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            Text(
+                text = if (isArabic) {
+                    "تنويه: التفسير أعلاه وصفي معرفي فقط، ولا يُعد تشخيصاً مستقلاً أو وصفة دوائية أو توصية لضبط جهاز التنفس."
+                } else {
+                    "Educational Note: Interpretation is strictly descriptive of published physiological strata and never constitutes an individual treatment order, drug dose, or ventilator setting recommendation."
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(12.dp)
+            )
+        }
+
+        // Full Published Metadata Card (Formula, Worked Example, Limitations, Reference, Review Date)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showMetadataDetails = !showMetadataDetails },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isArabic) "المعادلة والمثال المرجعي والقيود والمصادر" else "Formula, Worked Example, Limitations & Reference",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (showMetadataDetails) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null
+                    )
+                }
+
+                if (showMetadataDetails) {
+                    HorizontalDivider()
+                    MetadataRow(
+                        title = if (isArabic) "المعادلة العلمية" else "Published Formula",
+                        body = if (isArabic) calculator.formulaAr else calculator.formulaEn,
+                        monospace = true
+                    )
+                    MetadataRow(
+                        title = if (isArabic) "مثال تطبيقي" else "Worked Example",
+                        body = if (isArabic) calculator.workedExampleAr else calculator.workedExampleEn
+                    )
+                    MetadataRow(
+                        title = if (isArabic) "القيود والمحددات" else "Limitations & Clinical Caveats",
+                        body = if (isArabic) calculator.limitationsAr else calculator.limitationsEn
+                    )
+                    MetadataRow(
+                        title = if (isArabic) "المرجع العلمي الأصلي" else "Primary Reference",
+                        body = calculator.primaryReference
+                    )
+                    MetadataRow(
+                        title = if (isArabic) "تاريخ آخر مراجعة" else "Last Reviewed",
+                        body = calculator.lastReviewedDate,
+                        monospace = true
+                    )
+                }
+            }
+        }
+
+        if (showFooterAtBottom) {
+            Spacer(Modifier.height(4.dp))
+            CalculatorsScrollFooter()
+        }
+    }
+}
+
+@Composable
+private fun CalculatorsScrollFooter() {
+    CopyrightFooter(
+        compact = true,
+        testTag = "calculators_copyright_footer"
+    )
+}
+
+@Composable
+private fun MetadataRow(title: String, body: String, monospace: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = body,
+            style = if (monospace) {
+                MaterialTheme.typography.bodySmall.copy(fontFamily = ClinicalMonoFamily)
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CalculatorFieldInput(
+    spec: CalculatorInputFieldSpec,
+    value: String,
+    unitSystem: UnitSystem,
+    isArabic: Boolean,
+    imeAction: ImeAction,
+    onNext: () -> Unit,
+    onDone: () -> Unit,
+    onValueChange: (String) -> Unit
+) {
+    val label = if (isArabic) spec.labelAr else spec.labelEn
+    val unitLabel = spec.unitSpec?.unitFor(unitSystem).orEmpty()
+
+    when (spec.type) {
+        CalculatorInputType.BOOLEAN -> {
+            val checked = value == "true"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onValueChange((!checked).toString()) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = checked,
+                    onCheckedChange = { onValueChange(it.toString()) }
+                )
+            }
+        }
+
+        CalculatorInputType.CHOICE -> {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    spec.choices.forEach { opt ->
+                        FilterChip(
+                            selected = (value.ifBlank { spec.defaultValue }) == opt.value,
+                            onClick = { onValueChange(opt.value) },
+                            label = { Text(if (isArabic) opt.labelAr else opt.labelEn) }
+                        )
+                    }
+                }
+            }
+        }
+
+        CalculatorInputType.DECIMAL, CalculatorInputType.INTEGER -> {
+            val placeholderHint = remember(spec.id, unitSystem) {
+                if (spec.defaultValue.isNotBlank() && spec.unitSpec != null) {
+                    val base = spec.defaultValue.toDoubleOrNull()
+                    if (base != null && unitSystem == UnitSystem.SI) {
+                        val siVal = spec.unitSpec.toSi(base)
+                        if (isArabic) "الافتراضي ≈ ${String.format(Locale.US, "%.1f", siVal)}"
+                        else "Default ≈ ${String.format(Locale.US, "%.1f", siVal)}"
+                    } else {
+                        if (isArabic) "الافتراضي ${spec.defaultValue}" else "Default ${spec.defaultValue}"
+                    }
+                } else {
+                    ""
+                }
+            }
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = {
+                    val reqSuffix = if (!spec.required) {
+                        if (isArabic) " (اختياري)" else " (optional)"
+                    } else {
+                        ""
+                    }
+                    Text("$label$reqSuffix")
+                },
+                placeholder = if (placeholderHint.isNotBlank()) {
+                    { Text(placeholderHint, style = MaterialTheme.typography.bodySmall) }
+                } else null,
+                suffix = if (unitLabel.isNotBlank()) {
+                    { Text(unitLabel, style = MaterialTheme.typography.labelSmall) }
+                } else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (spec.type == CalculatorInputType.INTEGER) KeyboardType.Number else KeyboardType.Decimal,
+                    imeAction = imeAction
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { onNext() },
+                    onDone = { onDone() }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calc_input_${spec.id}")
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UnitSystemSegmentedSelector(
+    unitSystem: UnitSystem,
+    isArabic: Boolean,
+    onSetUnitSystem: (UnitSystem) -> Unit
+) {
+    val options = UnitSystem.entries
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("calculators_unit_toggle")
+    ) {
+        options.forEachIndexed { index, sys ->
+            SegmentedButton(
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                selected = unitSystem == sys,
+                onClick = { onSetUnitSystem(sys) },
+                label = { Text(if (isArabic) sys.labelAr else sys.labelEn) }
+            )
+        }
+    }
+}

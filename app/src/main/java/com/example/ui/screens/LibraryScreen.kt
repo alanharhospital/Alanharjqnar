@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -43,12 +44,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocalAppStrings
 import com.example.domain.model.LibraryItem
 import com.example.domain.model.ResearchArticle
@@ -75,15 +79,33 @@ fun LibraryScreen(
     val strings = LocalAppStrings.current
     val context = LocalContext.current
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var filterMode by remember { mutableStateOf("ALL_SAVED") }
-    var selectedCollectionId by remember { mutableStateOf<String?>(null) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var filterMode by rememberSaveable { mutableStateOf("ALL_SAVED") }
+    var selectedCollectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateColDialog by remember { mutableStateOf(false) }
     var newColName by remember { mutableStateOf("") }
     var newColDesc by remember { mutableStateOf("") }
 
     val items = (libraryState as? UiState.Success)?.data.orEmpty()
     val collections = (collectionsState as? UiState.Success)?.data.orEmpty()
+    val filteredSaved = remember(items, filterMode) {
+        items.filter { item ->
+            when (filterMode) {
+                "BOOKMARKED" -> item.bookmarked
+                "FAVORITES" -> item.favorite
+                "UNREAD" -> item.saved && item.readingStatus == "UNREAD"
+                "READING" -> item.saved && item.readingStatus == "READING"
+                "READ" -> item.saved && item.readingStatus == "READ"
+                else -> item.saved || item.bookmarked || item.favorite
+            }
+        }
+    }
+    val historyItems = remember(items) {
+        items.filter { it.lastOpenedMillis > 0L }.sortedByDescending { it.lastOpenedMillis }
+    }
+    val downloadedPdfs = remember(items) {
+        items.filter { it.localPdfPath.isNotBlank() && File(it.localPdfPath).exists() }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = selectedTab) {
@@ -117,225 +139,61 @@ fun LibraryScreen(
             )
         }
 
-        Box(modifier = Modifier.weight(1f)) {
-            if (libraryState is UiState.Loading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else {
+        if (libraryState is UiState.Loading) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 when (selectedTab) {
-                0 -> {
-                    val filterOptions = listOf(
-                        "ALL_SAVED" to (if (strings.isArabic) "الكل" else "All Saved"),
-                        "BOOKMARKED" to (if (strings.isArabic) "الإشارات" else "Bookmarks"),
-                        "FAVORITES" to (if (strings.isArabic) "المفضلة" else "Favorites"),
-                        "UNREAD" to (if (strings.isArabic) "غير مقروء" else "Unread"),
-                        "READING" to (if (strings.isArabic) "قيد القراءة" else "Reading"),
-                        "READ" to (if (strings.isArabic) "مقروء" else "Read")
+                    0 -> librarySavedTabItems(
+                        strings = strings,
+                        context = context,
+                        filterMode = filterMode,
+                        filtered = filteredSaved,
+                        onSelectFilter = { filterMode = it },
+                        onOpenArticle = onOpenArticle,
+                        onToggleBookmark = onToggleBookmark
                     )
-                    val filtered = remember(items, filterMode) {
-                        items.filter { item ->
-                            when (filterMode) {
-                                "BOOKMARKED" -> item.bookmarked
-                                "FAVORITES" -> item.favorite
-                                "UNREAD" -> item.saved && item.readingStatus == "UNREAD"
-                                "READING" -> item.saved && item.readingStatus == "READING"
-                                "READ" -> item.saved && item.readingStatus == "READ"
-                                else -> item.saved || item.bookmarked || item.favorite
-                            }
-                        }
-                    }
+                    1 -> libraryCollectionsTabItems(
+                        strings = strings,
+                        collections = collections,
+                        items = items,
+                        selectedCollectionId = selectedCollectionId,
+                        onToggleCollection = { colId ->
+                            selectedCollectionId = if (selectedCollectionId == colId) null else colId
+                        },
+                        onShowCreateDialog = { showCreateColDialog = true },
+                        onOpenArticle = onOpenArticle
+                    )
+                    2 -> libraryHistoryTabItems(
+                        strings = strings,
+                        context = context,
+                        history = historyItems,
+                        onOpenArticle = onOpenArticle,
+                        onToggleBookmark = onToggleBookmark
+                    )
+                    else -> libraryDevicePdfTabItems(
+                        strings = strings,
+                        downloaded = downloadedPdfs,
+                        onOpenLocalPdf = onOpenLocalPdf,
+                        onDeleteLocalPdf = onDeleteLocalPdf
+                    )
+                }
 
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(filterOptions) { (code, label) ->
-                                    FilterChip(
-                                        selected = filterMode == code,
-                                        onClick = { filterMode = code },
-                                        label = { Text(label) }
-                                    )
-                                }
-                            }
-                        }
-                        if (filtered.isEmpty()) {
-                            item {
-                                EmptyLibraryNote(
-                                    if (strings.isArabic) "مكتبتك فارغة حالياً. احفظ الأبحاث من الرئيسية أو البحث لتظهر هنا حتى بدون إنترنت."
-                                    else "No saved articles in this filter yet. Bookmark or save publications from Home or Discover."
-                                )
-                            }
-                        } else {
-                            items(filtered, key = { "lib_${it.articleKey}" }) { item ->
-                                val art = item.toResearchArticle()
-                                ResearchArticleCard(
-                                    article = art,
-                                    isBookmarked = item.bookmarked,
-                                    onClick = { onOpenArticle(art) },
-                                    onToggleBookmark = { onToggleBookmark(art, item) },
-                                    onShare = { shareArticleText(context, art) }
-                                )
-                            }
-                        }
-                    }
-                }
-                1 -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item {
-                            Button(
-                                onClick = { showCreateColDialog = true },
-                                modifier = Modifier.fillMaxWidth().testTag("create_collection_button")
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (strings.isArabic) "إنشاء مجلد جديد" else "Create New Collection")
-                            }
-                        }
-                        items(collections, key = { it.id.ifBlank { it.name } }) { col ->
-                            val count = items.count { col.id in it.collectionIds }
-                            val expanded = selectedCollectionId == col.id
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedCollectionId = if (expanded) null else col.id },
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(col.name, style = MaterialTheme.typography.titleSmall)
-                                            if (col.description.isNotBlank()) {
-                                                Text(col.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                        StatusPill("$count", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-                                    }
-                                    if (expanded) {
-                                        val colArticles = items.filter { col.id in it.collectionIds }
-                                        Spacer(Modifier.height(10.dp))
-                                        if (colArticles.isEmpty()) {
-                                            Text(
-                                                text = if (strings.isArabic) "لا توجد أبحاث في هذا المجلد." else "No articles assigned to this folder yet.",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                        } else {
-                                            colArticles.forEach { libItem ->
-                                                Text(
-                                                    text = "• ${libItem.title}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable { onOpenArticle(libItem.toResearchArticle()) }
-                                                        .padding(vertical = 6.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                2 -> {
-                    val history = items.filter { it.lastOpenedMillis > 0L }.sortedByDescending { it.lastOpenedMillis }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (history.isEmpty()) {
-                            item {
-                                EmptyLibraryNote(
-                                    if (strings.isArabic) "سجل القراءة فارغ." else "Your reading history will appear here automatically as you open publications."
-                                )
-                            }
-                        } else {
-                            items(history, key = { "hist_${it.articleKey}" }) { item ->
-                                val art = item.toResearchArticle()
-                                ResearchArticleCard(
-                                    article = art,
-                                    isBookmarked = item.bookmarked,
-                                    onClick = { onOpenArticle(art) },
-                                    onToggleBookmark = { onToggleBookmark(art, item) },
-                                    onShare = { shareArticleText(context, art) }
-                                )
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    val downloaded = items.filter { it.localPdfPath.isNotBlank() && File(it.localPdfPath).exists() }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item {
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                                Text(
-                                    text = if (strings.isArabic)
-                                        "مكتبة PDF المحلية: الملفات هنا محفوظة فعلياً على جهازك للوصول دون اتصال، بخلاف الإشارات المرجعية عبر الإنترنت."
-                                    else
-                                        "On-Device PDF Library: Files listed here are legally downloaded and stored on your device for offline reading (distinct from online bookmarks).",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(14.dp)
-                                )
-                            }
-                        }
-                        if (downloaded.isEmpty()) {
-                            item {
-                                EmptyLibraryNote(
-                                    if (strings.isArabic) "لم تقم بتنزيل أي ملفات PDF قانونية بعد."
-                                    else "No downloaded PDFs on device yet. Open an Open Access article with a verified PDF link to download."
-                                )
-                            }
-                        } else {
-                            items(downloaded, key = { "pdf_${it.articleKey}" }) { item ->
-                                val file = File(item.localPdfPath)
-                                val sizeKb = (file.length() / 1024L).coerceAtLeast(1L)
-                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                                            Spacer(Modifier.height(4.dp))
-                                            StatusPill("Stored on Device • ${sizeKb} KB", OpenAccessEmeraldBg, OpenAccessEmerald)
-                                        }
-                                        IconButton(onClick = { onOpenLocalPdf(item.localPdfPath) }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                                            Icon(Icons.Filled.PictureAsPdf, contentDescription = "Open PDF", tint = MaterialTheme.colorScheme.primary)
-                                        }
-                                        IconButton(onClick = { onDeleteLocalPdf(item) }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Delete PDF", tint = MaterialTheme.colorScheme.error)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                item(key = "library_copyright_footer") {
+                    Spacer(Modifier.height(4.dp))
+                    CopyrightFooter(
+                        compact = true,
+                        testTag = "library_copyright_footer"
+                    )
                 }
             }
         }
-        }
-
-        CopyrightFooter(
-            compact = true,
-            testTag = "library_copyright_footer"
-        )
     }
 
     if (showCreateColDialog) {
@@ -376,6 +234,202 @@ fun LibraryScreen(
                 }
             }
         )
+    }
+}
+
+private fun LazyListScope.librarySavedTabItems(
+    strings: AppStrings,
+    context: Context,
+    filterMode: String,
+    filtered: List<LibraryItem>,
+    onSelectFilter: (String) -> Unit,
+    onOpenArticle: (ResearchArticle) -> Unit,
+    onToggleBookmark: (ResearchArticle, LibraryItem?) -> Unit
+) {
+    val filterOptions = listOf(
+        "ALL_SAVED" to (if (strings.isArabic) "الكل" else "All Saved"),
+        "BOOKMARKED" to (if (strings.isArabic) "الإشارات" else "Bookmarks"),
+        "FAVORITES" to (if (strings.isArabic) "المفضلة" else "Favorites"),
+        "UNREAD" to (if (strings.isArabic) "غير مقروء" else "Unread"),
+        "READING" to (if (strings.isArabic) "قيد القراءة" else "Reading"),
+        "READ" to (if (strings.isArabic) "مقروء" else "Read")
+    )
+    item(key = "lib_saved_filters") {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(filterOptions) { (code, label) ->
+                FilterChip(
+                    selected = filterMode == code,
+                    onClick = { onSelectFilter(code) },
+                    label = { Text(label) }
+                )
+            }
+        }
+    }
+    if (filtered.isEmpty()) {
+        item(key = "lib_saved_empty") {
+            EmptyLibraryNote(
+                if (strings.isArabic) "مكتبتك فارغة حالياً. احفظ الأبحاث من الرئيسية أو البحث لتظهر هنا حتى بدون إنترنت."
+                else "No saved articles in this filter yet. Bookmark or save publications from Home or Discover."
+            )
+        }
+    } else {
+        items(filtered, key = { "lib_${it.articleKey}" }) { item ->
+            val art = item.toResearchArticle()
+            ResearchArticleCard(
+                article = art,
+                isBookmarked = item.bookmarked,
+                onClick = { onOpenArticle(art) },
+                onToggleBookmark = { onToggleBookmark(art, item) },
+                onShare = { shareArticleText(context, art) }
+            )
+        }
+    }
+}
+
+private fun LazyListScope.libraryCollectionsTabItems(
+    strings: AppStrings,
+    collections: List<UserCollection>,
+    items: List<LibraryItem>,
+    selectedCollectionId: String?,
+    onToggleCollection: (String) -> Unit,
+    onShowCreateDialog: () -> Unit,
+    onOpenArticle: (ResearchArticle) -> Unit
+) {
+    item(key = "lib_create_collection") {
+        Button(
+            onClick = onShowCreateDialog,
+            modifier = Modifier.fillMaxWidth().testTag("create_collection_button")
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (strings.isArabic) "إنشاء مجلد جديد" else "Create New Collection")
+        }
+    }
+    items(collections, key = { it.id.ifBlank { it.name } }) { col ->
+        val count = items.count { col.id in it.collectionIds }
+        val expanded = selectedCollectionId == col.id
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggleCollection(col.id) },
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(col.name, style = MaterialTheme.typography.titleSmall)
+                        if (col.description.isNotBlank()) {
+                            Text(col.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    StatusPill("$count", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                if (expanded) {
+                    val colArticles = items.filter { col.id in it.collectionIds }
+                    Spacer(Modifier.height(10.dp))
+                    if (colArticles.isEmpty()) {
+                        Text(
+                            text = if (strings.isArabic) "لا توجد أبحاث في هذا المجلد." else "No articles assigned to this folder yet.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        colArticles.forEach { libItem ->
+                            Text(
+                                text = "• ${libItem.title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenArticle(libItem.toResearchArticle()) }
+                                    .padding(vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.libraryHistoryTabItems(
+    strings: AppStrings,
+    context: Context,
+    history: List<LibraryItem>,
+    onOpenArticle: (ResearchArticle) -> Unit,
+    onToggleBookmark: (ResearchArticle, LibraryItem?) -> Unit
+) {
+    if (history.isEmpty()) {
+        item(key = "lib_history_empty") {
+            EmptyLibraryNote(
+                if (strings.isArabic) "سجل القراءة فارغ." else "Your reading history will appear here automatically as you open publications."
+            )
+        }
+    } else {
+        items(history, key = { "hist_${it.articleKey}" }) { item ->
+            val art = item.toResearchArticle()
+            ResearchArticleCard(
+                article = art,
+                isBookmarked = item.bookmarked,
+                onClick = { onOpenArticle(art) },
+                onToggleBookmark = { onToggleBookmark(art, item) },
+                onShare = { shareArticleText(context, art) }
+            )
+        }
+    }
+}
+
+private fun LazyListScope.libraryDevicePdfTabItems(
+    strings: AppStrings,
+    downloaded: List<LibraryItem>,
+    onOpenLocalPdf: (String) -> Unit,
+    onDeleteLocalPdf: (LibraryItem) -> Unit
+) {
+    item(key = "lib_pdf_banner") {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            Text(
+                text = if (strings.isArabic)
+                    "مكتبة PDF المحلية: الملفات هنا محفوظة فعلياً على جهازك للوصول دون اتصال، بخلاف الإشارات المرجعية عبر الإنترنت."
+                else
+                    "On-Device PDF Library: Files listed here are legally downloaded and stored on your device for offline reading (distinct from online bookmarks).",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+    }
+    if (downloaded.isEmpty()) {
+        item(key = "lib_pdf_empty") {
+            EmptyLibraryNote(
+                if (strings.isArabic) "لم تقم بتنزيل أي ملفات PDF قانونية بعد."
+                else "No downloaded PDFs on device yet. Open an Open Access article with a verified PDF link to download."
+            )
+        }
+    } else {
+        items(downloaded, key = { "pdf_${it.articleKey}" }) { item ->
+            val file = File(item.localPdfPath)
+            val sizeKb = (file.length() / 1024L).coerceAtLeast(1L)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                        Spacer(Modifier.height(4.dp))
+                        StatusPill("Stored on Device • ${sizeKb} KB", OpenAccessEmeraldBg, OpenAccessEmerald)
+                    }
+                    IconButton(onClick = { onOpenLocalPdf(item.localPdfPath) }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(Icons.Filled.PictureAsPdf, contentDescription = "Open PDF", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    IconButton(onClick = { onDeleteLocalPdf(item) }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete PDF", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
     }
 }
 

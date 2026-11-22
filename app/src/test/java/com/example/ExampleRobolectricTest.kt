@@ -40,4 +40,16 @@ class ExampleRobolectricTest {
       .performScrollTo()
       .assertIsDisplayed()
   }
+
+  @Test
+  fun `clinicalErrorMapper classifies real FirebaseFirestoreException under Android runtime`() {
+    val fsErr = com.google.firebase.firestore.FirebaseFirestoreException(
+      "Missing or insufficient permissions.",
+      com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+    )
+    assertEquals(
+      com.example.data.repository.ClinicalErrorMapper.ErrorCategory.PERMISSION_AUTH,
+      com.example.data.repository.ClinicalErrorMapper.classify(fsErr)
+    )
+  }
 }

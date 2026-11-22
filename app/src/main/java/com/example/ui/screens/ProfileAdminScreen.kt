@@ -447,7 +447,12 @@ fun ProfileAdminScreen(
             }
 
             item(key = "profile_copyright_footer") {
-                CopyrightFooter(testTag = "profile_copyright_footer")
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    CopyrightFooter(testTag = "profile_copyright_footer")
+                }
             }
         }
     }

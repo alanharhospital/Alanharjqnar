@@ -51,7 +51,7 @@ class ClinicalReportPdfExporter(private val context: Context) {
         private const val DISCLAIMER_AR =
             "تنويه: الحقوق تخص إعداد وتنسيق التطبيق ومحتواه الأصلي فقط، ولا تعني ملكية الأبحاث أو الإرشادات الخارجية."
         private const val DISCLAIMER_EN =
-            "Notice: Copyright covers the app's original preparation and formatting only, not external articles or guidelines."
+            "Notice: Copyright covers the app's original content, preparation, and formatting only, not ownership of external articles, guidelines, or references."
 
         const val PAGE_WIDTH = 595
         const val PAGE_HEIGHT = 842
@@ -385,7 +385,7 @@ class ClinicalReportPdfExporter(private val context: Context) {
         addSection(
             "4. البيانات السريرية المتوفرة",
             "4. Available Patient Information",
-            analysis.availableInformationSummary.ifBlank { caseInput.buildDeidentifiedSummaryText() }
+            analysis.availableInformationSummary.ifBlank { caseInput.buildDeidentifiedSummaryText(isArabic) }
         )
         addSection(
             "5. البيانات السريرية المفقودة ذات الأولوية",
