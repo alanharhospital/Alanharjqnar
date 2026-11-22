@@ -26,6 +26,12 @@ object UnitConverters {
         conversionNote = "Inspired oxygen fraction (e.g., 0.21 to 1.00)"
     )
 
+    val FIO2_FRACTION_OPEN = UnitConversionSpec(
+        conventionalUnit = "fraction (0 < x <= 1.0)",
+        siUnit = "fraction (0 < x <= 1.0)",
+        conversionNote = "Decimal fraction (e.g., 0.21 for 21%; do not enter 21)"
+    )
+
     val CMH2O_UNIT = UnitConversionSpec(
         conventionalUnit = "cmH2O",
         siUnit = "cmH2O",
@@ -207,6 +213,10 @@ object UnitConverters {
     val L_PER_CMH2O_UNIT = UnitConversionSpec("L/cmH2O", "L/cmH2O")
     val CMH2O_PER_LS_UNIT = UnitConversionSpec("cmH2O/L/s", "cmH2O/L/s")
     val RATIO_E_PART_UNIT = UnitConversionSpec("E part (in 1:x)", "E part (in 1:x)")
+    val L_PER_MIN_UNIT = UnitConversionSpec("L/min", "L/min")
+    val OXYGEN_CONTENT_MLDL = UnitConversionSpec("mL/dL", "mL/dL")
+    val MM_UNIT = UnitConversionSpec("mm", "mm")
+    val LUMEN_FRACTION_UNIT = UnitConversionSpec("fraction (0 < f <= 1)", "fraction (0 < f <= 1)")
 
     fun parseNumber(raw: String?): Double? {
         val cleaned = raw?.trim()?.replace(',', '.') ?: return null

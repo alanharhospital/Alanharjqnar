@@ -35,21 +35,33 @@ class MedicalCalculatorsTest {
     }
 
     @Test
-    fun registry_containsAll40CalculatorsAcrossAllFourCategoriesWithCompleteMetadata() {
+    fun registry_containsAll57CalculatorsAcrossAllFourCategoriesWithCompleteMetadata() {
         val all = MedicalCalculatorRegistry.allCalculators
-        assertEquals(40, all.size)
-        assertEquals((1..40).toList(), all.map { it.number })
-        assertEquals(40, all.map { it.id }.distinct().size)
+        assertEquals(57, all.size)
+        assertEquals((1..57).toList(), all.map { it.number })
+        assertEquals(57, all.map { it.id }.distinct().size)
 
-        assertEquals(24, MedicalCalculatorRegistry.byCategory(CalculatorCategory.RESPIRATORY_VENTILATION).size)
-        assertEquals(6, MedicalCalculatorRegistry.byCategory(CalculatorCategory.ABG_ACID_BASE_ELECTROLYTES).size)
+        assertEquals(40, MedicalCalculatorRegistry.byCategory(CalculatorCategory.RESPIRATORY_VENTILATION).size)
+        assertEquals(7, MedicalCalculatorRegistry.byCategory(CalculatorCategory.ABG_ACID_BASE_ELECTROLYTES).size)
         assertEquals(3, MedicalCalculatorRegistry.byCategory(CalculatorCategory.GENERAL).size)
         assertEquals(7, MedicalCalculatorRegistry.byCategory(CalculatorCategory.ADDITIONAL_CLINICAL).size)
 
-        // All 4 sub-groups populated in Respiratory & Ventilation
+        // Original 26 calculators unchanged in id and order
+        val original26Ids = listOf(
+            "pf_ratio", "sf_ratio", "aa_gradient", "oxygenation_index", "rox_index",
+            "rsbi", "pbw", "driving_pressure", "compliance", "cao2",
+            "anion_gap", "delta_delta", "winters_formula", "corrected_sodium", "corrected_calcium",
+            "serum_osmolality", "map", "bmi_bsa", "gcs", "cockcroft_gault",
+            "ckd_epi_2021", "curb65", "qsofa", "qtc", "apache_ii", "sofa"
+        )
+        assertEquals(original26Ids, all.take(26).map { it.id })
+
+        // All 5 sub-groups populated in Respiratory & Ventilation
         CalculatorSubGroup.entries.forEach { sg ->
             assertTrue("SubGroup $sg must have >= 1 calculator", all.any { it.subGroup == sg })
         }
+        assertTrue(CalculatorSubGroup.OXYGENATION_AND_CONTENT.titleEn.contains("Oxygenation"))
+        assertTrue(CalculatorSubGroup.OXYGENATION_AND_CONTENT.titleAr.contains("الأكسجة"))
 
         // Batch R1 new calculators (numbers 29..40) carry verified = false and zero CHOICE/DECIMAL defaults
         val r1Ids = setOf(
@@ -64,6 +76,49 @@ class MedicalCalculatorsTest {
             assertTrue("Expected isPureArithmeticRelation=true on $id", def.isPureArithmeticRelation)
             def.inputs.forEach { field ->
                 assertEquals("No default allowed on Batch R1 input ${def.id}.${field.id}", "", field.defaultValue)
+            }
+        }
+
+        // Gate B calculators (numbers 41..49) in exact order, verified = false, zero defaults
+        val gateBIds = listOf(
+            "total_compliance",
+            "resistive_pressure_spontaneous_flow",
+            "pao2_alveolar_gas",
+            "fio2_two_sources",
+            "fio2_for_desired_pao2_proportional",
+            "fio2_for_desired_pao2_copd_rule",
+            "pao2_by_age",
+            "cco2_end_capillary",
+            "cvo2_mixed_venous"
+        )
+        assertEquals(gateBIds, all.subList(40, 49).map { it.id })
+        gateBIds.forEach { id ->
+            val def = MedicalCalculatorRegistry.getById(id)!!
+            assertFalse("Expected verified=false on $id", def.verified)
+            assertTrue("Expected isPureArithmeticRelation=true on $id", def.isPureArithmeticRelation)
+            def.inputs.forEach { field ->
+                assertEquals("No default allowed on Gate B input ${def.id}.${field.id}", "", field.defaultValue)
+            }
+        }
+
+        // Gate C calculators (numbers 50..57) in exact order, verified = false, zero defaults
+        val gateCIds = listOf(
+            "vo2_fick",
+            "o2_extraction_ratio",
+            "o2_air_entrainment_ratio",
+            "dry_gas_partial_pressure",
+            "pco2_to_dissolved_co2",
+            "shunt_fraction",
+            "pediatric_ett_internal_diameter",
+            "suction_catheter_outer_diameter"
+        )
+        assertEquals(gateCIds, all.drop(49).map { it.id })
+        gateCIds.forEach { id ->
+            val def = MedicalCalculatorRegistry.getById(id)!!
+            assertFalse("Expected verified=false on $id", def.verified)
+            assertTrue("Expected isPureArithmeticRelation=true on $id", def.isPureArithmeticRelation)
+            def.inputs.forEach { field ->
+                assertEquals("No default allowed on Gate C input ${def.id}.${field.id}", "", field.defaultValue)
             }
         }
 
@@ -478,6 +533,311 @@ class MedicalCalculatorsTest {
             forbiddenTerms.forEach { term ->
                 assertFalse("Unexpected prescriptive term '$term' in ${def.id}", blob.contains(term))
             }
+        }
+    }
+
+    @Test
+    fun gateB_41to49_happyPathSiConversionsAndRejections() {
+        // 41. Total Compliance (CT)
+        val ct = expectSuccess("total_compliance", mapOf("cl" to "200", "ccw" to "200"))
+        assertEquals("100.0", ct.primaryValueFormatted)
+        assertEquals("mL/cmH2O", ct.primaryUnit)
+        expectError("total_compliance", mapOf("cl" to "200", "ccw" to "0"))
+        expectError("total_compliance", mapOf("cl" to "-10", "ccw" to "200"))
+
+        // 42. Calculated resistive pressure at spontaneous flow
+        val pres = expectSuccess(
+            "resistive_pressure_spontaneous_flow",
+            mapOf("pip" to "35", "pplat" to "25", "vmach" to "60", "vspon" to "30")
+        )
+        assertEquals("5.0", pres.primaryValueFormatted)
+        assertEquals("cmH2O", pres.primaryUnit)
+        assertTrue(pres.breakdownEn.joinToString(" ").contains("constant", ignoreCase = true))
+        expectError("resistive_pressure_spontaneous_flow", mapOf("pip" to "20", "pplat" to "25", "vmach" to "60", "vspon" to "30"))
+        expectError("resistive_pressure_spontaneous_flow", mapOf("pip" to "35", "pplat" to "25", "vmach" to "0", "vspon" to "30"))
+        expectError("resistive_pressure_spontaneous_flow", mapOf("pip" to "35", "pplat" to "25", "vmach" to "60", "vspon" to "0"))
+
+        // 43. Alveolar Gas Equation (PAO2)
+        val pao2 = expectSuccess(
+            "pao2_alveolar_gas",
+            mapOf("fio2" to "0.21", "pb" to "760", "ph2o" to "47", "paco2" to "40", "r" to "0.8")
+        )
+        assertEquals("99.73", pao2.primaryValueFormatted)
+        assertEquals("mmHg", pao2.primaryUnit)
+        val pao2Si = expectSuccess(
+            "pao2_alveolar_gas",
+            mapOf(
+                "fio2" to "0.21",
+                "pb" to (760.0 * 0.133322).toString(),
+                "ph2o" to (47.0 * 0.133322).toString(),
+                "paco2" to (40.0 * 0.133322).toString(),
+                "r" to "0.8"
+            ),
+            UnitSystem.SI
+        )
+        val pao2BackToMmHg = pao2Si.primaryValueFormatted.toDouble() / 0.133322
+        assertEquals(99.73, pao2BackToMmHg, 0.05)
+        assertEquals("99.73", pao2Si.secondaryValueFormatted)
+        expectError("pao2_alveolar_gas", mapOf("fio2" to "0.21", "pb" to "47", "ph2o" to "47", "paco2" to "40", "r" to "0.8"))
+        expectError("pao2_alveolar_gas", mapOf("fio2" to "0.21", "pb" to "760", "ph2o" to "47", "paco2" to "40", "r" to "0"))
+        expectError("pao2_alveolar_gas", mapOf("fio2" to "0.21", "pb" to "760", "ph2o" to "47", "paco2" to "0", "r" to "0.8"))
+        expectError("pao2_alveolar_gas", mapOf("fio2" to "1.5", "pb" to "760", "ph2o" to "47", "paco2" to "40", "r" to "0.8"))
+        expectError("pao2_alveolar_gas", mapOf("fio2" to "0.10", "pb" to "760", "ph2o" to "47", "paco2" to "80", "r" to "0.8")) // negative PAO2
+
+        // 44. FiO2 from two sources
+        val mix = expectSuccess("fio2_two_sources", mapOf("f1" to "1.0", "q1" to "4", "f2" to "0.21", "q2" to "6"))
+        assertEquals("52.6", mix.primaryValueFormatted)
+        assertEquals("%", mix.primaryUnit)
+        assertTrue(mix.breakdownEn.joinToString(" ").contains("ideal", ignoreCase = true))
+        expectError("fio2_two_sources", mapOf("f1" to "1.0", "q1" to "0", "f2" to "0.21", "q2" to "0"))
+        expectError("fio2_two_sources", mapOf("f1" to "1.0", "q1" to "-1", "f2" to "0.21", "q2" to "6"))
+        expectError("fio2_two_sources", mapOf("f1" to "1.2", "q1" to "4", "f2" to "0.21", "q2" to "6"))
+
+        // 45. FiO2 for desired PaO2 (proportional)
+        val prop = expectSuccess(
+            "fio2_for_desired_pao2_proportional",
+            mapOf("fio2_current" to "0.40", "pao2_current" to "60", "pao2_desired" to "90")
+        )
+        assertEquals("0.60", prop.primaryValueFormatted)
+        assertEquals("60.0", prop.secondaryValueFormatted)
+        val propSi = expectSuccess(
+            "fio2_for_desired_pao2_proportional",
+            mapOf(
+                "fio2_current" to "0.40",
+                "pao2_current" to (60.0 * 0.133322).toString(),
+                "pao2_desired" to (90.0 * 0.133322).toString()
+            ),
+            UnitSystem.SI
+        )
+        assertEquals("0.60", propSi.primaryValueFormatted)
+        expectError("fio2_for_desired_pao2_proportional", mapOf("fio2_current" to "0.40", "pao2_current" to "0", "pao2_desired" to "90"))
+        val over100Err = expectError(
+            "fio2_for_desired_pao2_proportional",
+            mapOf("fio2_current" to "0.80", "pao2_current" to "60", "pao2_desired" to "90")
+        )
+        assertTrue(over100Err.messageEn.contains("exceeds 100 %"))
+
+        // 46. FiO2 for desired PaO2 (COPD rule)
+        val copdDef = MedicalCalculatorRegistry.getById("fio2_for_desired_pao2_copd_rule")!!
+        assertEquals("Approximate clinical rule of thumb", copdDef.customResultLabelEn)
+        assertEquals("قاعدة سريرية تقريبية", copdDef.customResultLabelAr)
+        val copd = expectSuccess("fio2_for_desired_pao2_copd_rule", mapOf("pao2_room_air" to "45", "pao2_desired" to "60"))
+        assertEquals("26.0", copd.primaryValueFormatted)
+        assertTrue(copd.breakdownEn.joinToString(" ").contains("Approximate clinical rule of thumb"))
+        assertTrue(copd.breakdownAr.joinToString(" ").contains("قاعدة سريرية تقريبية"))
+        val copdSi = expectSuccess(
+            "fio2_for_desired_pao2_copd_rule",
+            mapOf(
+                "pao2_room_air" to (45.0 * 0.133322).toString(),
+                "pao2_desired" to (60.0 * 0.133322).toString()
+            ),
+            UnitSystem.SI
+        )
+        assertEquals("26.0", copdSi.primaryValueFormatted)
+        expectError("fio2_for_desired_pao2_copd_rule", mapOf("pao2_room_air" to "60", "pao2_desired" to "45")) // < 21 %
+        expectError("fio2_for_desired_pao2_copd_rule", mapOf("pao2_room_air" to "30", "pao2_desired" to "300")) // > 100 %
+        expectError("fio2_for_desired_pao2_copd_rule", mapOf("pao2_room_air" to "0", "pao2_desired" to "60"))
+
+        // 47. PaO2 by age
+        val ageDef = MedicalCalculatorRegistry.getById("pao2_by_age")!!
+        assertEquals("Calculated reference value from the stated regression", ageDef.customResultLabelEn)
+        assertEquals("قيمة مرجعية محسوبة من معادلة الانحدار المذكورة", ageDef.customResultLabelAr)
+        assertEquals("reference to be verified", ageDef.primaryReference)
+        val ageBlob = "${ageDef.nameEn} ${ageDef.purposeEn} ${ageDef.limitationsEn}".lowercase()
+        assertFalse(ageBlob.contains("target"))
+        val supine = expectSuccess("pao2_by_age", mapOf("age" to "60", "position" to "SUPINE"))
+        assertEquals("78.3", supine.primaryValueFormatted)
+        assertEquals("mmHg", supine.primaryUnit)
+        assertEquals("kPa", supine.secondaryUnit)
+        val sitting = expectSuccess("pao2_by_age", mapOf("age" to "60", "position" to "SITTING"))
+        assertEquals("88.0", sitting.primaryValueFormatted)
+        expectError("pao2_by_age", mapOf("age" to "60")) // missing position
+        expectError("pao2_by_age", mapOf("age" to "0", "position" to "SUPINE"))
+
+        // 48. CcO2 End-Capillary
+        val cco2 = expectSuccess("cco2_end_capillary", mapOf("hb" to "15", "sco2" to "100", "pao2" to "100"))
+        assertEquals("20.4", cco2.primaryValueFormatted)
+        assertEquals("mL/dL", cco2.primaryUnit)
+        val cco2Si = expectSuccess(
+            "cco2_end_capillary",
+            mapOf("hb" to "150", "sco2" to "100", "pao2" to (100.0 * 0.133322).toString()),
+            UnitSystem.SI
+        )
+        assertEquals("20.4", cco2Si.primaryValueFormatted)
+        expectError("cco2_end_capillary", mapOf("hb" to "0", "sco2" to "100", "pao2" to "100"))
+        expectError("cco2_end_capillary", mapOf("hb" to "15", "sco2" to "101", "pao2" to "100"))
+        expectError("cco2_end_capillary", mapOf("hb" to "15", "sco2" to "100", "pao2" to "-1"))
+
+        // 49. CvO2 Mixed Venous
+        val cvo2 = expectSuccess("cvo2_mixed_venous", mapOf("hb" to "15", "svo2" to "75", "pvo2" to "40"))
+        assertEquals("15.2", cvo2.primaryValueFormatted)
+        assertTrue(cvo2.breakdownEn.joinToString(" ").contains("15.195"))
+        val cvo2Si = expectSuccess(
+            "cvo2_mixed_venous",
+            mapOf("hb" to "150", "svo2" to "75", "pvo2" to (40.0 * 0.133322).toString()),
+            UnitSystem.SI
+        )
+        assertEquals("15.2", cvo2Si.primaryValueFormatted)
+        expectError("cvo2_mixed_venous", mapOf("hb" to "0", "svo2" to "75", "pvo2" to "40"))
+        expectError("cvo2_mixed_venous", mapOf("hb" to "15", "svo2" to "-5", "pvo2" to "40"))
+        expectError("cvo2_mixed_venous", mapOf("hb" to "15", "svo2" to "75", "pvo2" to "-1"))
+    }
+
+    @Test
+    fun gateC_50to57_happyPathSiConversionsAndRejections() {
+        // 50. VO2 Fick
+        val vo2 = expectSuccess("vo2_fick", mapOf("co" to "5", "cao2" to "20", "cvo2" to "15"))
+        assertEquals("250.0", vo2.primaryValueFormatted)
+        assertEquals("mL/min", vo2.primaryUnit)
+        assertTrue(vo2.breakdownEn.joinToString(" ").contains("10 converts mL/dL to mL/L"))
+        expectError("vo2_fick", mapOf("co" to "0", "cao2" to "20", "cvo2" to "15"))
+        expectError("vo2_fick", mapOf("co" to "5", "cao2" to "14", "cvo2" to "15"))
+        expectError("vo2_fick", mapOf("co" to "5", "cao2" to "-1", "cvo2" to "0"))
+        expectError("vo2_fick", mapOf("co" to "5", "cao2" to "20", "cvo2" to "-1"))
+
+        // 51. O2 Extraction Ratio
+        val o2er = expectSuccess("o2_extraction_ratio", mapOf("cao2" to "20", "cvo2" to "15"))
+        assertEquals("25.0", o2er.primaryValueFormatted)
+        assertEquals("%", o2er.primaryUnit)
+        expectError("o2_extraction_ratio", mapOf("cao2" to "0", "cvo2" to "15"))
+        expectError("o2_extraction_ratio", mapOf("cao2" to "15", "cvo2" to "18"))
+        expectError("o2_extraction_ratio", mapOf("cao2" to "15", "cvo2" to "-1"))
+
+        // 52. Air-to-Oxygen Entrainment Ratio & Total Flow
+        val entrain = expectSuccess("o2_air_entrainment_ratio", mapOf("fio2_pct" to "40", "o2_flow" to "6"))
+        assertEquals("3.16 : 1", entrain.primaryValueFormatted)
+        assertEquals("24.9", entrain.secondaryValueFormatted)
+        assertEquals("L/min (total flow)", entrain.secondaryUnit)
+        assertTrue(entrain.breakdownEn.joinToString(" ").contains("100 % oxygen"))
+        expectError("o2_air_entrainment_ratio", mapOf("fio2_pct" to "21", "o2_flow" to "6"))
+        expectError("o2_air_entrainment_ratio", mapOf("fio2_pct" to "105", "o2_flow" to "6"))
+        expectError("o2_air_entrainment_ratio", mapOf("fio2_pct" to "40", "o2_flow" to "0"))
+
+        // 53. Gas Partial Pressure from Dry Gas Fraction
+        val pgasConv = expectSuccess("dry_gas_partial_pressure", mapOf("f_dry" to "0.21", "pb" to "760", "ph2o" to "47"))
+        assertEquals("149.73", pgasConv.primaryValueFormatted)
+        assertEquals("mmHg", pgasConv.primaryUnit)
+        assertTrue(pgasConv.breakdownEn.joinToString(" ").contains("saturated with water vapor"))
+        val pgasSi = expectSuccess(
+            "dry_gas_partial_pressure",
+            mapOf("f_dry" to "0.21", "pb" to "101.325", "ph2o" to "6.266"),
+            UnitSystem.SI
+        )
+        assertEquals(149.73, pgasSi.primaryValueFormatted.toDouble() / 0.133322, 0.05)
+        assertEquals(149.73, pgasSi.secondaryValueFormatted.toDouble(), 0.05)
+        expectError("dry_gas_partial_pressure", mapOf("f_dry" to "0.21", "pb" to "47", "ph2o" to "47"))
+        expectError("dry_gas_partial_pressure", mapOf("f_dry" to "0.21", "pb" to "760", "ph2o" to "-1"))
+        expectError("dry_gas_partial_pressure", mapOf("f_dry" to "1.2", "pb" to "760", "ph2o" to "47"))
+
+        // 54. PaCO2 to Dissolved CO2
+        val dco2Def = MedicalCalculatorRegistry.getById("pco2_to_dissolved_co2")!!
+        assertEquals("reference to be verified", dco2Def.primaryReference)
+        val dco2Conv = expectSuccess("pco2_to_dissolved_co2", mapOf("pco2" to "40"))
+        assertEquals("1.2", dco2Conv.primaryValueFormatted)
+        assertEquals("mmol/L", dco2Conv.primaryUnit)
+        assertTrue(dco2Conv.breakdownEn.joinToString(" ").contains("0.03 mmol/L per mmHg at 37 C"))
+        val dco2Si = expectSuccess("pco2_to_dissolved_co2", mapOf("pco2" to "5.333"), UnitSystem.SI)
+        assertEquals(1.2, dco2Si.primaryValueFormatted.toDouble(), 0.01)
+        expectError("pco2_to_dissolved_co2", mapOf("pco2" to "0"))
+        expectError("pco2_to_dissolved_co2", mapOf("pco2" to "-5"))
+
+        // 55. Physiologic Shunt Fraction (Qs/Qt)
+        val shunt = expectSuccess("shunt_fraction", mapOf("cco2" to "20.4", "cao2" to "19.4", "cvo2" to "15.4"))
+        assertEquals("0.200", shunt.primaryValueFormatted)
+        assertEquals("fraction", shunt.primaryUnit)
+        assertEquals("20.0", shunt.secondaryValueFormatted)
+        assertTrue(shunt.breakdownEn.joinToString(" ").contains("same units and the same time point"))
+        expectError("shunt_fraction", mapOf("cco2" to "15.4", "cao2" to "14.4", "cvo2" to "15.4")) // zero denom
+        expectError("shunt_fraction", mapOf("cco2" to "20.4", "cao2" to "21.0", "cvo2" to "15.4")) // CaO2 > CcO2
+        expectError("shunt_fraction", mapOf("cco2" to "20.4", "cao2" to "14.0", "cvo2" to "15.4")) // result > 1
+
+        // 56. Calculated Tube Internal Diameter from Age Relation
+        val ettDef = MedicalCalculatorRegistry.getById("pediatric_ett_internal_diameter")!!
+        assertEquals("reference to be verified", ettDef.primaryReference)
+        assertEquals(CalculatorSubGroup.AIRWAY_EQUIPMENT_SIZING, ettDef.subGroup)
+        val ettUncuffed = expectSuccess("pediatric_ett_internal_diameter", mapOf("age" to "8", "tube_type" to "UNCUFFED"))
+        assertEquals("6.0", ettUncuffed.primaryValueFormatted)
+        assertTrue(ettUncuffed.breakdownEn.joinToString(" ").contains("approximate relation"))
+        val ettCuffed = expectSuccess("pediatric_ett_internal_diameter", mapOf("age" to "8", "tube_type" to "CUFFED"))
+        assertEquals("5.5", ettCuffed.primaryValueFormatted)
+        expectError("pediatric_ett_internal_diameter", mapOf("age" to "8")) // missing choice
+        expectError("pediatric_ett_internal_diameter", mapOf("age" to "1", "tube_type" to "UNCUFFED")) // < 2
+        expectError("pediatric_ett_internal_diameter", mapOf("age" to "13", "tube_type" to "UNCUFFED")) // > 12
+        expectError("pediatric_ett_internal_diameter", mapOf("age" to "0", "tube_type" to "UNCUFFED")) // <= 0
+
+        // 57. Suction Catheter Outer Diameter & French Relation
+        val sucDef = MedicalCalculatorRegistry.getById("suction_catheter_outer_diameter")!!
+        assertEquals(CalculatorSubGroup.AIRWAY_EQUIPMENT_SIZING, sucDef.subGroup)
+        assertEquals("reference to be verified", sucDef.primaryReference)
+        val suc = expectSuccess("suction_catheter_outer_diameter", mapOf("ett_id_mm" to "7.0", "lumen_fraction" to "0.5"))
+        assertEquals("3.5", suc.primaryValueFormatted)
+        assertEquals("mm OD", suc.primaryUnit)
+        assertEquals("10.5", suc.secondaryValueFormatted)
+        assertEquals("Fr", suc.secondaryUnit)
+        assertTrue(suc.breakdownEn.joinToString(" ").contains("1 Fr = 1/3 mm"))
+        assertTrue(suc.breakdownEn.joinToString(" ").contains("approximate relation"))
+        expectError("suction_catheter_outer_diameter", mapOf("ett_id_mm" to "1.5", "lumen_fraction" to "0.5")) // ID < 2
+        expectError("suction_catheter_outer_diameter", mapOf("ett_id_mm" to "11", "lumen_fraction" to "0.5")) // ID > 10
+        expectError("suction_catheter_outer_diameter", mapOf("ett_id_mm" to "7.0", "lumen_fraction" to "0")) // f <= 0
+        expectError("suction_catheter_outer_diameter", mapOf("ett_id_mm" to "7.0", "lumen_fraction" to "1.2")) // f > 1
+        expectError("suction_catheter_outer_diameter", mapOf("ett_id_mm" to "7.0")) // missing fraction
+    }
+
+    @Test
+    fun noUiStringOrCalculatorSourceContainsForbiddenPhrases() {
+        val allTextChunks = mutableListOf<String>()
+        MedicalCalculatorRegistry.allCalculators.forEach { def ->
+            allTextChunks += listOf(
+                def.nameEn, def.nameAr, def.abbreviation,
+                def.purposeEn, def.purposeAr,
+                def.formulaEn, def.formulaAr,
+                def.workedExampleEn, def.workedExampleAr,
+                def.limitationsEn, def.limitationsAr,
+                def.primaryReference, def.secondaryReference,
+                def.customResultLabelEn, def.customResultLabelAr
+            )
+            def.inputs.forEach { field ->
+                allTextChunks += listOf(field.labelEn, field.labelAr)
+                field.unitSpec?.let { u -> allTextChunks += listOf(u.conventionalUnit, u.siUnit, u.conversionNote) }
+                field.choices.forEach { c -> allTextChunks += listOf(c.labelEn, c.labelAr) }
+            }
+        }
+        CalculatorSubGroup.entries.forEach { sg -> allTextChunks += listOf(sg.titleEn, sg.titleAr) }
+        CalculatorCategory.entries.forEach { cat -> allTextChunks += listOf(cat.titleEn, cat.titleAr) }
+
+        val sourceAndUiPaths = listOf(
+            "src/main/java/com/example/ui/screens/CalculatorsScreen.kt",
+            "src/main/java/com/example/core/i18n/AppStrings.kt",
+            "src/main/java/com/example/domain/calculators/CalculatorModels.kt",
+            "src/main/java/com/example/domain/calculators/UnitConverters.kt",
+            "src/main/java/com/example/domain/calculators/RespiratoryAbgCalculators.kt",
+            "src/main/java/com/example/domain/calculators/RespiratoryBatchR1Calculators.kt",
+            "src/main/java/com/example/domain/calculators/RespiratoryBatchBCalculators.kt",
+            "src/main/java/com/example/domain/calculators/RespiratoryBatchCCalculators.kt",
+            "src/main/java/com/example/domain/calculators/GeneralAndSeverityCalculators.kt"
+        ).flatMap { rel -> listOf(java.io.File(rel), java.io.File("app/$rel")) }
+        sourceAndUiPaths.filter { it.exists() }.forEach { f -> allTextChunks += f.readText() }
+
+        allTextChunks.forEach { chunk ->
+            val lower = chunk.lowercase()
+            assertFalse("Forbidden word 'recommended' found", lower.contains("recommended"))
+            assertFalse("Forbidden phrase 'psv setting' found", lower.contains("psv setting"))
+            assertFalse("Forbidden phrase 'for psv' found", lower.contains("for psv"))
+        }
+
+        // Gate C (#50..#57) strict additions: never contain target or ideal
+        MedicalCalculatorRegistry.allCalculators.filter { it.number in 50..57 }.forEach { def ->
+            val blob = buildString {
+                append(def.nameEn).append(' ').append(def.purposeEn).append(' ')
+                append(def.formulaEn).append(' ').append(def.workedExampleEn).append(' ')
+                append(def.limitationsEn).append(' ').append(def.customResultLabelEn).append(' ')
+                def.inputs.forEach { f ->
+                    append(f.labelEn).append(' ')
+                    f.choices.forEach { c -> append(c.labelEn).append(' ') }
+                }
+            }.lowercase()
+            assertFalse("Gate C ${def.id} contains 'target'", blob.contains("target"))
+            assertFalse("Gate C ${def.id} contains 'ideal'", blob.contains("ideal"))
         }
     }
 }

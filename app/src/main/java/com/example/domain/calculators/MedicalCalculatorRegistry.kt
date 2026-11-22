@@ -5,6 +5,8 @@ object MedicalCalculatorRegistry {
     val allCalculators: List<CalculatorDefinition> =
         (RespiratoryAbgCalculators.definitions +
             RespiratoryBatchR1Calculators.definitions +
+            RespiratoryBatchBCalculators.definitions +
+            RespiratoryBatchCCalculators.definitions +
             GeneralAndSeverityCalculators.definitions)
             .sortedBy { it.number }
 
@@ -20,6 +22,8 @@ object MedicalCalculatorRegistry {
     ): CalculatorEvaluation {
         return RespiratoryAbgCalculators.evaluate(calculatorId, inputs, unitSystem)
             ?: RespiratoryBatchR1Calculators.evaluate(calculatorId, inputs, unitSystem)
+            ?: RespiratoryBatchBCalculators.evaluate(calculatorId, inputs, unitSystem)
+            ?: RespiratoryBatchCCalculators.evaluate(calculatorId, inputs, unitSystem)
             ?: GeneralAndSeverityCalculators.evaluate(calculatorId, inputs, unitSystem)
             ?: CalculatorEvaluation.ValidationError(
                 messageEn = "Unknown calculator: $calculatorId",

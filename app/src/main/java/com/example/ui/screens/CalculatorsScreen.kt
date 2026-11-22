@@ -888,12 +888,17 @@ private fun CalculatorWorkspacePane(
                     modifier = Modifier.testTag("calc_result_card")
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = if (calculator.isPureArithmeticRelation) {
+                        val resultHeader = when {
+                            calculator.customResultLabelEn.isNotBlank() || calculator.customResultLabelAr.isNotBlank() ->
+                                if (isArabic) calculator.customResultLabelAr.ifBlank { calculator.customResultLabelEn }
+                                else calculator.customResultLabelEn.ifBlank { calculator.customResultLabelAr }
+                            calculator.isPureArithmeticRelation ->
                                 if (isArabic) "القيمة المحسوبة (علاقة حسابية)" else "Calculated value (arithmetic relation)"
-                            } else {
+                            else ->
                                 if (isArabic) "النتيجة المحسوبة" else "Calculated Result"
-                            },
+                        }
+                        Text(
+                            text = resultHeader,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )

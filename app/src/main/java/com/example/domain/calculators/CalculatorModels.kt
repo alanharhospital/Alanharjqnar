@@ -41,6 +41,14 @@ enum class CalculatorSubGroup(
     OXYGEN_SUPPLY(
         titleEn = "Oxygen supply",
         titleAr = "إمدادات الأكسجين"
+    ),
+    OXYGENATION_AND_CONTENT(
+        titleEn = "Oxygenation & oxygen content",
+        titleAr = "الأكسجة ومحتوى الأكسجين"
+    ),
+    AIRWAY_EQUIPMENT_SIZING(
+        titleEn = "Airway & suction sizing",
+        titleAr = "مقاسات مجرى الهواء والشفط"
     )
 }
 
@@ -111,6 +119,8 @@ data class CalculatorDefinition(
     val supportsUnitToggle: Boolean = false,
     val verified: Boolean = true,
     val isPureArithmeticRelation: Boolean = false,
+    val customResultLabelEn: String = "",
+    val customResultLabelAr: String = "",
     val inputs: List<CalculatorInputFieldSpec>
 )
 
