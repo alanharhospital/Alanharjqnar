@@ -203,6 +203,12 @@ class ClinicalIntelligenceViewModel(
 
     fun selectProviderModel(providerId: AiProviderId, modelId: String) {
         providerPrefsStore?.setSelectedModelId(providerId, modelId)
+        providerUiStatusOverrides[providerId]?.let { cur ->
+            providerUiStatusOverrides[providerId] = cur.copy(
+                testStatusMessage = null,
+                testSucceeded = null
+            )
+        }
         refreshProvidersSnapshot()
     }
 

@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import com.example.domain.model.ResearchArticle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
@@ -212,6 +214,15 @@ fun MedicalUpdatesScreen(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedTopicFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var discussionArticle by remember { mutableStateOf<ResearchArticle?>(null) }
+
+    if (discussionArticle != null) {
+        PaperDiscussionScreen(
+            article = discussionArticle!!,
+            onBack = { discussionArticle = null }
+        )
+        return
+    }
 
     var customLabel by rememberSaveable { mutableStateOf("") }
     var customQuery by rememberSaveable { mutableStateOf("") }
@@ -384,7 +395,8 @@ fun MedicalUpdatesScreen(
                                     controller.markOpened(item.id)
                                     val url = resolveItemUrl(item)
                                     if (url.isNotBlank()) openExternalUrl(context, url)
-                                }
+                                },
+                                onOpenDiscussion = { discussionArticle = it }
                             )
                         }
                     }
@@ -412,7 +424,8 @@ fun MedicalUpdatesScreen(
                                     controller.markOpened(item.id)
                                     val url = resolveItemUrl(item)
                                     if (url.isNotBlank()) openExternalUrl(context, url)
-                                }
+                                },
+                                onOpenDiscussion = { discussionArticle = it }
                             )
                         }
                     }
@@ -457,7 +470,8 @@ fun MedicalUpdatesScreen(
                                     controller.markOpened(item.id)
                                     val url = resolveItemUrl(item)
                                     if (url.isNotBlank()) openExternalUrl(context, url)
-                                }
+                                },
+                                onOpenDiscussion = { discussionArticle = it }
                             )
                         }
                     }
@@ -589,9 +603,14 @@ private fun SourceStatusCard(
                             SourceFetchStatus.EMPTY -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
                             SourceFetchStatus.FAILED -> UrgentCrimsonBg to UrgentCrimson
                         }
+                        val labelStatus = if (src.status == SourceFetchStatus.EMPTY && src.reason.contains("NOT VERIFIED", ignoreCase = true)) {
+                            copy.notVerifiedStatusLabel
+                        } else {
+                            src.status.name
+                        }
                         val countSuffix = if (src.itemCount > 0) " (${src.itemCount})" else ""
                         StatusPill(
-                            text = "${src.displayName}: ${src.status.name}$countSuffix",
+                            text = "${src.displayName}: $labelStatus$countSuffix",
                             containerColor = bg,
                             contentColor = fg
                         )
@@ -675,7 +694,8 @@ private fun EmptyUpdatesCard(
 private fun MedicalUpdateCard(
     item: MedicalUpdateEntity,
     copy: MedicalUpdatesCopy,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    onOpenDiscussion: (ResearchArticle) -> Unit
 ) {
     val studyType = remember(item.studyType) { MedicalUpdateStudyType.fromStorage(item.studyType) }
     val resolvedUrl = remember(item) { resolveItemUrl(item) }
@@ -753,16 +773,42 @@ private fun MedicalUpdateCard(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
-                if (resolvedUrl.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(
-                        onClick = onOpen,
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        onClick = {
+                            val art = ResearchArticle(
+                                articleKey = item.id,
+                                title = item.title,
+                                authors = item.authors,
+                                journal = item.journalOrSource,
+                                publicationDate = item.publishedDate,
+                                abstractText = "",
+                                doi = item.doi,
+                                pmid = item.pmid,
+                                publisherUrl = item.url,
+                                sourceDatabase = item.sourceId
+                            )
+                            onOpenDiscussion(art)
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("medical_update_discuss_${item.id.take(8)}")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = copy.openSourceAction,
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = if (copy.isArabic) "مناقشة بالذكاء الاصطناعي" else "AI Discussion",
                             tint = MaterialTheme.colorScheme.primary
                         )
+                    }
+                    if (resolvedUrl.isNotBlank()) {
+                        IconButton(
+                            onClick = onOpen,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = copy.openSourceAction,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

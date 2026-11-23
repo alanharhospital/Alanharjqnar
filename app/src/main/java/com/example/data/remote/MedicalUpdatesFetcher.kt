@@ -62,7 +62,8 @@ data class UpdatesSourceFetchOutput(
 class MedicalUpdatesFetcher(
     private val httpClient: OkHttpClient = defaultClient(),
     private val rateLimiter: HostRateLimiter = HostRateLimiter(),
-    private val nowMillis: () -> Long = { System.currentTimeMillis() }
+    private val nowMillis: () -> Long = { System.currentTimeMillis() },
+    private val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
 ) {
 
     @Volatile
@@ -145,7 +146,7 @@ class MedicalUpdatesFetcher(
      * Retries at most once on HTTP 5xx or timeout/transient IO error.
      * Zero retries on HTTP 4xx.
      */
-    suspend fun executeGetWithRetry(url: String): String {
+    suspend fun executeGetWithRetry(url: String): String = kotlinx.coroutines.withContext(ioDispatcher) {
         val parsedUrl = url.toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Invalid HTTP URL")
         val host = parsedUrl.host
@@ -158,7 +159,7 @@ class MedicalUpdatesFetcher(
                 httpClient.newCall(request).execute().use { response ->
                     val code = response.code
                     if (code in 200..299) {
-                        return response.body?.string().orEmpty()
+                        return@withContext response.body?.string().orEmpty()
                     }
                     val err = MedicalUpdatesHttpException(
                         statusCode = code,
@@ -191,8 +192,8 @@ class MedicalUpdatesFetcher(
     /**
      * Runtime probe verifying whether Europe PMC supports PUB_TYPE guideline filtering cleanly.
      */
-    suspend fun verifyEuropePmcGuidelineQuery(topicQuery: String): Boolean {
-        return try {
+    suspend fun verifyEuropePmcGuidelineQuery(topicQuery: String): Boolean = kotlinx.coroutines.withContext(ioDispatcher) {
+        try {
             val probeUrl = buildEuropePmcGuidelineVariantUrl(topicQuery, pageSize = 3)
             val body = executeGetWithRetry(probeUrl)
             val parsed = MedicalUpdatesParser.parseEuropePmcJson(
@@ -453,7 +454,7 @@ class MedicalUpdatesFetcher(
                     sourceId = MedicalUpdatesSourceRegistry.SOURCE_EUROPE_PMC_GUIDELINES,
                     displayName = "Europe PMC Guidelines",
                     status = SourceFetchStatus.EMPTY,
-                    reason = "Skipped: PUB_TYPE guideline filter not verified at runtime"
+                    reason = "NOT VERIFIED / غير متحقق: Skipped PUB_TYPE guideline filter"
                 )
             )
         }
@@ -466,11 +467,13 @@ class MedicalUpdatesFetcher(
     }
 
     private fun shortErrorReason(e: Exception): String {
-        return when (e) {
+        val detail = when (e) {
             is MedicalUpdatesHttpException -> "HTTP ${e.statusCode}"
             is SocketTimeoutException -> "Request timed out"
             else -> (e.message ?: e::class.java.simpleName).take(80)
         }
+        val exName = e::class.java.simpleName
+        return "تعذر استرداد البيانات • Network retrieval failed [$exName]: $detail"
     }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")

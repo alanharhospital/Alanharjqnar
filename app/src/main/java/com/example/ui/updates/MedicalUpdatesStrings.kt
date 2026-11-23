@@ -43,7 +43,8 @@ data class MedicalUpdatesCopy(
     val deleteTopicDesc: String,
     val quickAddHeader: String,
     val quickAddSubtitle: String,
-    val addedLabel: String
+    val addedLabel: String,
+    val notVerifiedStatusLabel: String
 )
 
 fun medicalUpdatesCopy(isArabic: Boolean): MedicalUpdatesCopy {
@@ -89,7 +90,8 @@ fun medicalUpdatesCopy(isArabic: Boolean): MedicalUpdatesCopy {
             deleteTopicDesc = "حذف الموضوع",
             quickAddHeader = "إضافة سريعة من تخصصات العناية المركزة والتنفسية",
             quickAddSubtitle = "اضغط لإضافة أي تخصص مباشرة إلى قائمة المتابعة.",
-            addedLabel = "مضاف"
+            addedLabel = "مضاف",
+            notVerifiedStatusLabel = "غير متحقق / NOT VERIFIED"
         )
     } else {
         MedicalUpdatesCopy(
@@ -133,7 +135,8 @@ fun medicalUpdatesCopy(isArabic: Boolean): MedicalUpdatesCopy {
             deleteTopicDesc = "Remove topic",
             quickAddHeader = "Quick-Add ICU & Respiratory Specialties",
             quickAddSubtitle = "Tap a specialty to follow its search query automatically.",
-            addedLabel = "Following"
+            addedLabel = "Following",
+            notVerifiedStatusLabel = "NOT VERIFIED / غير متحقق"
         )
     }
 }

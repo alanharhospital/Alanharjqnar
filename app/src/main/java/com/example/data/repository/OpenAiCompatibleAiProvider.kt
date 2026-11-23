@@ -7,6 +7,9 @@ import com.example.domain.model.AiProviderId
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.ResearchArticle
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -147,66 +150,161 @@ class OpenAiCompatibleAiProvider(
         isArabic: Boolean
     ): Result<String> = withContext(Dispatchers.IO) {
         val cleanKey = apiKey?.trim().orEmpty()
+        val requestedModel = modelId?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanKey.isEmpty()) {
+            val modelSuffix = requestedModel?.let { " ($it)" } ?: " (no model selected)"
+            val modelSuffixAr = requestedModel?.let { " ($it)" } ?: " (لم يُختر نموذج)"
             return@withContext Result.failure(
                 AiProviderCallException(
                     providerId = providerId,
                     kind = AiFailureKind.INVALID_KEY_401_403,
-                    shortReasonEn = "${providerId.displayNameEn}: enter and save an API key first.",
-                    shortReasonAr = "${providerId.displayNameAr}: أدخل مفتاح API واحفظه أولاً."
+                    shortReasonEn = "${providerId.displayNameEn}$modelSuffix: enter and save an API key first.",
+                    shortReasonAr = "${providerId.displayNameAr}$modelSuffixAr: أدخل مفتاح API واحفظه أولاً."
                 )
             )
         }
         runCatching {
-            val targetModel = if (!modelId.isNullOrBlank()) {
-                modelId.trim()
-            } else {
-                val fetched = fetchAvailableModels(cleanKey).getOrThrow()
+            val targetModel = requestedModel ?: run {
+                val fetched = try {
+                    fetchAvailableModels(cleanKey).getOrThrow()
+                } catch (ex: AiProviderCallException) {
+                    throw withTestModelId(ex, "auto")
+                }
                 pickDeterministicDefaultModel(fetched)?.id
                     ?: throw AiProviderCallException(
                         providerId = providerId,
                         kind = AiFailureKind.CONTENT_OR_VALIDATION,
-                        shortReasonEn = "${providerId.displayNameEn}: no free models available.",
-                        shortReasonAr = "${providerId.displayNameAr}: لا توجد نماذج مجانية متاحة."
+                        shortReasonEn = "${providerId.displayNameEn} (auto): no free models available.",
+                        shortReasonAr = "${providerId.displayNameAr} (auto): لا توجد نماذج مجانية متاحة."
                     )
             }
 
             // Fixed synthetic probe — never includes user case data
-            val payload = JSONObject()
-                .put("model", targetModel)
-                .put("temperature", 0.0)
-                .put("max_tokens", 12)
-                .put(
-                    "messages",
-                    JSONArray()
-                        .put(
-                            JSONObject()
-                                .put("role", "system")
-                                .put("content", "Connectivity diagnostic check. Reply with OK only.")
-                        )
-                        .put(
-                            JSONObject()
-                                .put("role", "user")
-                                .put("content", "OK")
-                        )
-                )
+            val payloadJson = buildTestConnectionPayloadJson(targetModel)
 
-            val responseBody = executePostJson("${providerId.baseUrl}/chat/completions", cleanKey, payload)
-            val content = extractAssistantMessageContent(responseBody)
-            if (content.isBlank()) {
-                throw AiProviderCallException(
-                    providerId = providerId,
-                    kind = AiFailureKind.CONTENT_OR_VALIDATION,
-                    shortReasonEn = "${providerId.displayNameEn}: empty test response.",
-                    shortReasonAr = "${providerId.displayNameAr}: استجابة اختبار فارغة."
-                )
+            val responseBody = try {
+                executePostRawJson("${providerId.baseUrl}/chat/completions", cleanKey, payloadJson)
+            } catch (ex: AiProviderCallException) {
+                throw withTestModelId(ex, targetModel)
             }
-            if (isArabic) {
-                "${providerId.displayNameAr} ($targetModel): الاتصال ناجح."
+            parseTestConnectionResponse(responseBody, targetModel, isArabic)
+        }
+    }
+
+    internal fun buildTestConnectionPayloadJson(targetModel: String): String {
+        val payloadMap: Map<String, Any?> = mapOf(
+            "model" to targetModel,
+            "temperature" to 0.0,
+            "max_tokens" to TEST_CONNECTION_MAX_TOKENS,
+            "messages" to listOf(
+                mapOf(
+                    "role" to "system",
+                    "content" to "Connectivity diagnostic check. Reply with OK only."
+                ),
+                mapOf(
+                    "role" to "user",
+                    "content" to "OK"
+                )
+            )
+        )
+        return testJsonAdapter.toJson(payloadMap)
+    }
+
+    internal fun parseTestConnectionResponse(
+        rawJson: String,
+        modelId: String,
+        isArabic: Boolean
+    ): String {
+        val root = runCatching {
+            if (rawJson.isBlank()) null else testJsonAdapter.fromJson(rawJson)
+        }.getOrElse { ex ->
+            throw AiProviderCallException(
+                providerId = providerId,
+                kind = AiFailureKind.CONTENT_OR_VALIDATION,
+                shortReasonEn = "${providerId.displayNameEn}: malformed provider JSON envelope ($modelId).",
+                shortReasonAr = "${providerId.displayNameAr}: استجابة المزود ليست JSON صالحاً ($modelId).",
+                cause = ex
+            )
+        } ?: throw AiProviderCallException(
+            providerId = providerId,
+            kind = AiFailureKind.CONTENT_OR_VALIDATION,
+            shortReasonEn = "${providerId.displayNameEn}: malformed provider JSON envelope ($modelId).",
+            shortReasonAr = "${providerId.displayNameAr}: استجابة المزود ليست JSON صالحاً ($modelId)."
+        )
+
+        val choices = root["choices"] as? List<*>
+        val firstChoice = choices?.firstOrNull() as? Map<*, *>
+        val message = firstChoice?.get("message") as? Map<*, *>
+        val content = message?.get("content")
+        val extracted = when (content) {
+            is String -> content
+            is List<*> -> buildString {
+                for (item in content) {
+                    val part = item as? Map<*, *>
+                    append((part?.get("text") as? String).orEmpty())
+                }
+            }
+            else -> ""
+        }.trim()
+
+        if (extracted.isNotEmpty()) {
+            return if (isArabic) {
+                "${providerId.displayNameAr} ($modelId): الاتصال ناجح."
             } else {
-                "${providerId.displayNameEn} ($targetModel): Connection OK."
+                "${providerId.displayNameEn} ($modelId): Connection OK."
             }
         }
+
+        val finishReason = (firstChoice?.get("finish_reason") as? String)?.trim().orEmpty()
+        val hasReasoning = (message?.get("reasoning") as? String)?.isNotBlank() == true ||
+            (message?.get("reasoning_content") as? String)?.isNotBlank() == true
+
+        if (finishReason.equals("length", ignoreCase = true)) {
+            throw AiProviderCallException(
+                providerId = providerId,
+                kind = AiFailureKind.CONTENT_OR_VALIDATION,
+                shortReasonEn = "${providerId.displayNameEn}: model $modelId used its token budget before answering (finish_reason=length).",
+                shortReasonAr = "${providerId.displayNameAr}: استهلك النموذج $modelId حد الرموز قبل الإجابة (finish_reason=length)."
+            )
+        }
+
+        val enReason = if (hasReasoning) {
+            "${providerId.displayNameEn}: empty completion message ($modelId, reasoning only)."
+        } else {
+            "${providerId.displayNameEn}: empty completion message ($modelId)."
+        }
+        val arReason = if (hasReasoning) {
+            "${providerId.displayNameAr}: أعاد المزود رسالة فارغة ($modelId، تفكير فقط)."
+        } else {
+            "${providerId.displayNameAr}: أعاد المزود رسالة فارغة ($modelId)."
+        }
+        throw AiProviderCallException(
+            providerId = providerId,
+            kind = AiFailureKind.CONTENT_OR_VALIDATION,
+            shortReasonEn = enReason,
+            shortReasonAr = arReason
+        )
+    }
+
+    private fun withTestModelId(ex: AiProviderCallException, modelId: String): AiProviderCallException {
+        val reasonEn = if (modelId in ex.shortReasonEn) {
+            ex.shortReasonEn
+        } else {
+            "${ex.shortReasonEn.removeSuffix(".")} ($modelId)."
+        }
+        val reasonAr = if (modelId in ex.shortReasonAr) {
+            ex.shortReasonAr
+        } else {
+            "${ex.shortReasonAr.removeSuffix(".")} ($modelId)."
+        }
+        return AiProviderCallException(
+            providerId = ex.providerId,
+            kind = ex.kind,
+            retryAfterSeconds = ex.retryAfterSeconds,
+            shortReasonEn = reasonEn,
+            shortReasonAr = reasonAr,
+            cause = ex.cause ?: ex
+        )
     }
 
     private fun executeGet(url: String, apiKey: String): String {
@@ -222,9 +320,12 @@ class OpenAiCompatibleAiProvider(
         return executeCall(reqBuilder.build())
     }
 
-    private fun executePostJson(url: String, apiKey: String, jsonBody: JSONObject): String {
+    private fun executePostJson(url: String, apiKey: String, jsonBody: JSONObject): String =
+        executePostRawJson(url, apiKey, jsonBody.toString())
+
+    private fun executePostRawJson(url: String, apiKey: String, rawJsonBody: String): String {
         require(url.startsWith("https://")) { "HTTPS is required" }
-        val body = jsonBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val body = rawJsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
         val reqBuilder = Request.Builder()
             .url(url)
             .post(body)
@@ -402,6 +503,16 @@ class OpenAiCompatibleAiProvider(
     companion object {
         const val TIMEOUT_SECONDS = 30L
         const val MAX_RESPONSE_BYTES = 2L * 1024L * 1024L
+        // Reasoning models spend tokens before content
+        private const val TEST_CONNECTION_MAX_TOKENS = 512
+
+        private val testMoshi: Moshi = Moshi.Builder()
+            .addLast(KotlinJsonAdapterFactory())
+            .build()
+
+        private val testJsonAdapter = testMoshi.adapter<Map<String, Any?>>(
+            Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java)
+        )
 
         fun buildDefaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
