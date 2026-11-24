@@ -229,7 +229,8 @@ fun MedicalUpdatesScreen(
     var customGuidelinesOnly by rememberSaveable { mutableStateOf(false) }
     var showSocietiesPanel by rememberSaveable { mutableStateOf(true) }
 
-    val tabs = listOf(copy.tabLatest, copy.tabGuidelines, copy.tabEvidence, copy.tabMyTopics)
+    val tabs = listOf(copy.tabLatest, copy.tabEvidence, copy.tabMyTopics)
+    val safeTab = selectedTab.coerceIn(0, tabs.lastIndex)
 
     Column(modifier = Modifier.fillMaxSize().testTag("medical_updates_screen")) {
         // Header bar
@@ -282,12 +283,12 @@ fun MedicalUpdatesScreen(
         }
 
         ScrollableTabRow(
-            selectedTabIndex = selectedTab,
+            selectedTabIndex = safeTab,
             edgePadding = 12.dp
         ) {
             tabs.forEachIndexed { idx, label ->
                 Tab(
-                    selected = selectedTab == idx,
+                    selected = safeTab == idx,
                     onClick = { selectedTab = idx },
                     text = { Text(label) },
                     modifier = Modifier.testTag("medical_updates_tab_$idx")
@@ -340,7 +341,7 @@ fun MedicalUpdatesScreen(
                 )
             }
 
-            if (selectedTab in 0..2 && topics.isNotEmpty()) {
+            if (safeTab in 0..1 && topics.isNotEmpty()) {
                 item(key = "topic_filter_row") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
@@ -364,7 +365,7 @@ fun MedicalUpdatesScreen(
                 }
             }
 
-            when (selectedTab) {
+            when (safeTab) {
                 0 -> {
                     val filtered = filterByTopic(allUpdates, selectedTopicFilter)
                     if (topics.isEmpty() && filtered.isEmpty()) {
@@ -373,7 +374,7 @@ fun MedicalUpdatesScreen(
                                 title = copy.emptyNoTopicsTitle,
                                 body = copy.emptyNoTopicsBody,
                                 buttonText = copy.goToMyTopics,
-                                onAction = { selectedTab = 3 }
+                                onAction = { selectedTab = 2 }
                             )
                         }
                     } else if (filtered.isEmpty()) {
@@ -402,45 +403,6 @@ fun MedicalUpdatesScreen(
                     }
                 }
                 1 -> {
-                    val filtered = filterByTopic(guidelineUpdates, selectedTopicFilter)
-                    if (filtered.isEmpty()) {
-                        item(key = "empty_guidelines") {
-                            EmptyUpdatesCard(
-                                title = if (topics.isEmpty()) copy.emptyNoTopicsTitle else copy.emptyNoItemsTitle,
-                                body = if (topics.isEmpty()) copy.emptyNoTopicsBody else copy.emptyNoItemsBody,
-                                buttonText = if (topics.isEmpty()) copy.goToMyTopics else copy.refresh,
-                                onAction = {
-                                    if (topics.isEmpty()) selectedTab = 3 else controller.triggerSync()
-                                },
-                                actionEnabled = topics.isEmpty() || (topics.any { it.enabled } && !isSyncing)
-                            )
-                        }
-                    } else {
-                        items(filtered, key = { "guide_${it.id}" }) { item ->
-                            MedicalUpdateCard(
-                                item = item,
-                                copy = copy,
-                                onOpen = {
-                                    controller.markOpened(item.id)
-                                    val url = resolveItemUrl(item)
-                                    if (url.isNotBlank()) openExternalUrl(context, url)
-                                },
-                                onOpenDiscussion = { discussionArticle = it }
-                            )
-                        }
-                    }
-
-                    // Link-only Societies (16) and Clinical Portals (4)
-                    item(key = "societies_and_portals") {
-                        LinkOnlyDirectoryCard(
-                            copy = copy,
-                            expanded = showSocietiesPanel,
-                            onToggleExpand = { showSocietiesPanel = !showSocietiesPanel },
-                            onOpenLink = { source -> openExternalUrl(context, source.baseUrl) }
-                        )
-                    }
-                }
-                2 -> {
                     val filtered = filterByTopic(evidenceUpdates, selectedTopicFilter)
                     if (topics.isEmpty() && filtered.isEmpty()) {
                         item(key = "empty_evidence_no_topics") {
@@ -448,7 +410,7 @@ fun MedicalUpdatesScreen(
                                 title = copy.emptyNoTopicsTitle,
                                 body = copy.emptyNoTopicsBody,
                                 buttonText = copy.goToMyTopics,
-                                onAction = { selectedTab = 3 }
+                                onAction = { selectedTab = 2 }
                             )
                         }
                     } else if (filtered.isEmpty()) {
@@ -476,7 +438,7 @@ fun MedicalUpdatesScreen(
                         }
                     }
                 }
-                3 -> {
+                2 -> {
                     item(key = "topics_header_and_form") {
                         MyTopicsAddFormCard(
                             copy = copy,

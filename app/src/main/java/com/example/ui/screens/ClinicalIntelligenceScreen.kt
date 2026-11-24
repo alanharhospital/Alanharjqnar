@@ -144,7 +144,8 @@ fun ClinicalIntelligenceScreen(
     onClearExportMessage: () -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
-    onOpenCalculators: () -> Unit = {}
+    onOpenCalculators: () -> Unit = {},
+    onOpenGuidelines: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -162,7 +163,6 @@ fun ClinicalIntelligenceScreen(
             "اللوحة السريرية",
             "محلل الحالات",
             "مستكشف التشخيص",
-            "الإرشادات والبروتوكولات",
             "أحدث الأدلة والمقارنة",
             "التشخيص التفريقي وقائمة التقييم"
         )
@@ -171,20 +171,21 @@ fun ClinicalIntelligenceScreen(
             "Dashboard",
             "Case Analyzer",
             "Diagnosis Explorer",
-            "Guidelines & Protocols",
             "Evidence & Compare",
             "Differential & Checklist"
         )
     }
 
+    val safeSubTab = selectedSubTab.coerceIn(0, subTabs.lastIndex)
+
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
-            selectedTabIndex = selectedSubTab,
+            selectedTabIndex = safeSubTab,
             edgePadding = 12.dp
         ) {
             subTabs.forEachIndexed { idx, label ->
                 Tab(
-                    selected = selectedSubTab == idx,
+                    selected = safeSubTab == idx,
                     onClick = { selectedSubTab = idx },
                     text = { Text(label) },
                     modifier = Modifier.testTag("clinical_subtab_$idx")
@@ -223,7 +224,7 @@ fun ClinicalIntelligenceScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            when (selectedSubTab) {
+            when (safeSubTab) {
                 0 -> clinicalDashboardTabItems(
                     strings = strings,
                     quickQuery = quickQuery,
@@ -236,8 +237,8 @@ fun ClinicalIntelligenceScreen(
                         selectedSubTab = 2
                     },
                     onOpenCaseAnalyzer = { selectedSubTab = 1 },
-                    onOpenGuidelines = { selectedSubTab = 3 },
-                    onOpenLatestEvidence = { selectedSubTab = 4 },
+                    onOpenGuidelines = onOpenGuidelines,
+                    onOpenLatestEvidence = { selectedSubTab = 3 },
                     onOpenCalculators = onOpenCalculators,
                     onDeleteSavedCase = onDeleteSavedCase,
                     onToggleTopicBookmark = onToggleTopicBookmark
@@ -258,7 +259,7 @@ fun ClinicalIntelligenceScreen(
                     onAnalyzeCase = onAnalyzeCase,
                     onExportReportPdf = onExportReportPdf,
                     onPrintReportPdf = onPrintReportPdf,
-                    onOpenDifferentialTab = { selectedSubTab = 5 },
+                    onOpenDifferentialTab = { selectedSubTab = 4 },
                     onOpenArticle = onOpenArticle,
                     onToggleArticleBookmark = onToggleArticleBookmark
                 )
@@ -274,16 +275,7 @@ fun ClinicalIntelligenceScreen(
                     onOpenArticle = onOpenArticle,
                     onToggleArticleBookmark = onToggleArticleBookmark
                 )
-                3 -> guidelinesAndProtocolsTabItems(
-                    strings = strings,
-                    context = context,
-                    guidelines = guidelines,
-                    selectedSociety = selectedSociety,
-                    selectedScope = selectedScope,
-                    onSelectSociety = { selectedSociety = it },
-                    onSelectScope = { selectedScope = it }
-                )
-                4 -> latestEvidenceAndComparisonTabItems(
+                3 -> latestEvidenceAndComparisonTabItems(
                     strings = strings,
                     context = context,
                     topicQuery = evidenceTopicQuery,
@@ -298,7 +290,7 @@ fun ClinicalIntelligenceScreen(
                     onOpenArticle = onOpenArticle,
                     onToggleArticleBookmark = onToggleArticleBookmark
                 )
-                5 -> differentialAndChecklistTabItems(
+                4 -> differentialAndChecklistTabItems(
                     strings = strings,
                     caseAnalysisState = caseAnalysisState,
                     onGoToCaseAnalyzer = { selectedSubTab = 1 },

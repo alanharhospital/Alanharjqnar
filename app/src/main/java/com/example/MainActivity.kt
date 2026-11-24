@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
@@ -78,10 +79,12 @@ import com.example.core.i18n.EnglishStrings
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.security.AiKeyVault
 import com.example.core.security.SharedPreferencesAiProviderStore
+import com.example.data.local.GuidelinesFollowStore
 import com.example.data.local.JournalDatabase
 import com.example.data.local.LocalAppPreferences
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.AcademicNetworkClients
+import com.example.data.remote.LiveGuidelineSearchService
 import com.example.data.remote.MultiDatabaseSearchService
 import com.example.data.remote.PdfDownloadService
 import com.example.data.repository.AiCaseFailoverOrchestrator
@@ -93,7 +96,12 @@ import com.example.data.repository.OpenAiCompatibleAiProvider
 import com.example.domain.model.AiProviderId
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.UiState
+import com.example.domain.registry.ProtocolLibraryStore
+import com.example.domain.registry.SourceRegistryLoader
 import com.example.ui.components.HospitalLogoBadge
+import com.example.ui.guidelines.GuidelinesRegistryScreen
+import com.example.ui.guidelines.GuidelinesRegistryViewModel
+import com.example.ui.guidelines.guidelinesCopy
 import com.example.ui.screens.ArticleDetailScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CalculatorsScreen
@@ -111,12 +119,14 @@ import com.example.ui.viewmodel.LibraryAdminViewModel
 import com.example.worker.ResearchMonitorWorker
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 const val ROUTE_HOME = "home"
 const val ROUTE_DISCOVER = "discover"
 const val ROUTE_CLINICAL_INTEL = "clinical_intelligence"
 const val ROUTE_SPECIALTIES = "specialties"
+const val ROUTE_GUIDELINES = "guidelines_registry"
 const val ROUTE_LIBRARY = "library"
 const val ROUTE_ARTICLE_DETAIL = "article_detail"
 const val ROUTE_NOTIFICATIONS = "notifications"
@@ -254,6 +264,21 @@ private fun AuthenticatedJournalShell(
                         providerPrefsStore = aiPrefsStore,
                         aiFailoverOrchestrator = aiFailoverOrchestrator
                     ) as T
+                    GuidelinesRegistryViewModel::class.java -> {
+                        val followStore = GuidelinesFollowStore.create(appContext)
+                        val protocolStore = ProtocolLibraryStore.create(appContext)
+                        val liveGuidelineSearch = LiveGuidelineSearchService(clients)
+                        GuidelinesRegistryViewModel(
+                            loader = { SourceRegistryLoader.loadFromAssets(appContext) },
+                            asyncDispatcher = Dispatchers.IO,
+                            userId = userId,
+                            followStore = followStore,
+                            legacyTopicsProvider = { GuidelinesFollowStore.readLegacyMedicalUpdateTopics(appContext, userId) },
+                            protocolStore = protocolStore,
+                            bundledProtocolsLoader = { ProtocolLibraryStore.loadBundledFromAssets(appContext, protocolStore) },
+                            liveSearchRunner = { topic -> liveGuidelineSearch.searchGuidelinesForTopic(topic) }
+                        ) as T
+                    }
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
             }
@@ -263,6 +288,7 @@ private fun AuthenticatedJournalShell(
     val journalVm: JournalViewModel = viewModel(key = "journal_$userId", factory = factory)
     val libraryAdminVm: LibraryAdminViewModel = viewModel(key = "lib_$userId", factory = factory)
     val clinicalVm: ClinicalIntelligenceViewModel = viewModel(key = "clinical_$userId", factory = factory)
+    val guidelinesVm: GuidelinesRegistryViewModel = viewModel(key = "guidelines_$userId", factory = factory)
 
     LaunchedEffect(userId, localPrefs.syncFrequencyHours) {
         ResearchMonitorWorker.schedulePeriodicSync(appContext, localPrefs.syncFrequencyHours.toLong())
@@ -310,6 +336,8 @@ private fun AuthenticatedJournalShell(
     val reportExportMessage by clinicalVm.reportExportMessage.collectAsStateWithLifecycle()
     val pendingPiiWarning by clinicalVm.pendingPiiWarning.collectAsStateWithLifecycle()
     val aiProvidersState by clinicalVm.aiProvidersState.collectAsStateWithLifecycle()
+    val guidelinesUiState by guidelinesVm.uiState.collectAsStateWithLifecycle()
+    val guidelinesStrings = remember(strings.isArabic) { guidelinesCopy(strings.isArabic) }
 
     val libraryItems = (libraryState as? UiState.Success)?.data.orEmpty()
     val collections = (collectionsState as? UiState.Success)?.data.orEmpty()
@@ -330,11 +358,12 @@ private fun AuthenticatedJournalShell(
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
 
-    val tabs = remember(strings) {
+    val tabs = remember(strings, guidelinesStrings) {
         listOf(
             MainTabItem(ROUTE_HOME, strings.navHome, Icons.Filled.Home, "nav_home"),
             MainTabItem(ROUTE_DISCOVER, strings.navDiscover, Icons.Filled.Search, "nav_discover"),
             MainTabItem(ROUTE_CLINICAL_INTEL, strings.navClinicalAi, Icons.Filled.MedicalServices, "nav_clinical"),
+            MainTabItem(ROUTE_GUIDELINES, guidelinesStrings.navTabLabel, Icons.Filled.MenuBook, "nav_guidelines"),
             MainTabItem(ROUTE_SPECIALTIES, strings.navSpecialties, Icons.Filled.Category, "nav_specialties"),
             MainTabItem(ROUTE_LIBRARY, strings.navLibrary, Icons.Filled.Bookmark, "nav_library")
         )
@@ -553,7 +582,8 @@ private fun AuthenticatedJournalShell(
                                 onClearExportMessage = { clinicalVm.clearReportExportMessage() },
                                 onOpenArticle = ::openArticle,
                                 onToggleArticleBookmark = { art, lib -> libraryAdminVm.toggleBookmark(art, lib) },
-                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } }
+                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } },
+                                onOpenGuidelines = { navigateToTab(ROUTE_GUIDELINES) }
                             )
                         }
 
@@ -571,6 +601,26 @@ private fun AuthenticatedJournalShell(
                                         userProfile?.subscribedTopics.orEmpty()
                                     )
                                 }
+                            )
+                        }
+
+                        composable(ROUTE_GUIDELINES) {
+                            GuidelinesRegistryScreen(
+                                uiState = guidelinesUiState,
+                                onSelectMode = guidelinesVm::selectMode,
+                                onQueryChange = guidelinesVm::updateQuery,
+                                onFilterChange = guidelinesVm::selectFilter,
+                                onResetFilters = guidelinesVm::clearFilters,
+                                onToggleSourceFollow = guidelinesVm::toggleSourceFollow,
+                                onFollowTopic = guidelinesVm::followTopic,
+                                onToggleTopicFollow = guidelinesVm::toggleTopicFollow,
+                                onSelectAndSearchTopic = guidelinesVm::selectAndSearchTopic,
+                                onRetryLiveTopicSearch = guidelinesVm::retryLiveTopicSearch,
+                                onProtocolQueryChange = guidelinesVm::updateProtocolQuery,
+                                onSelectProtocolSpecialty = guidelinesVm::selectProtocolSpecialty,
+                                onAddUserProtocol = guidelinesVm::addUserProtocol,
+                                onDeleteUserProtocol = guidelinesVm::deleteUserProtocol,
+                                onClearProtocolError = guidelinesVm::clearProtocolActionError
                             )
                         }
 
