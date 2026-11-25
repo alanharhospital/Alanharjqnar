@@ -2,7 +2,6 @@ package com.example.ui.guidelines
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,11 +25,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -50,14 +49,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -79,41 +74,24 @@ import com.example.ui.theme.PreprintAmber
 import com.example.ui.theme.PreprintAmberBg
 import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
-import java.util.Locale
 
 @Composable
 fun GuidelinesRegistryScreen(
     uiState: GuidelinesRegistryUiState,
-    onSelectMode: (GuidelinesSectionMode) -> Unit,
     onQueryChange: (String) -> Unit,
     onFilterChange: (RegistryFilter) -> Unit,
     onResetFilters: () -> Unit,
-    onToggleSourceFollow: (String) -> Unit,
-    onFollowTopic: (String) -> Unit,
-    onToggleTopicFollow: (String) -> Unit,
-    onSelectAndSearchTopic: (String) -> Unit,
-    onRetryLiveTopicSearch: () -> Unit,
-    onProtocolQueryChange: (String) -> Unit,
-    onSelectProtocolSpecialty: (String?) -> Unit,
-    onAddUserProtocol: (
-        titleEn: String,
-        titleAr: String?,
-        specialty: String,
-        organizationName: String,
-        sourceUrl: String,
-        summaryNote: String,
-        updatedYear: Int?
-    ) -> Boolean,
-    onDeleteUserProtocol: (String) -> Unit,
-    onClearProtocolError: () -> Unit,
+    onToggleFollow: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val appStrings = LocalAppStrings.current
     val copy = remember(appStrings.isArabic) { guidelinesCopy(appStrings.isArabic) }
     val context = LocalContext.current
+    val toggleFollow = onToggleFollow ?: uiState.onToggleFollowAction
 
-    var customTopicInput by rememberSaveable { mutableStateOf("") }
-    var showAddProtocolDialog by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(context, uiState.onBindContextAction) {
+        uiState.onBindContextAction(context)
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -133,244 +111,214 @@ fun GuidelinesRegistryScreen(
                 RegistryHeaderCard(copy = copy, uiState = uiState)
             }
 
-            item(span = { GridItemSpan(columns) }, key = "guidelines_mode_selector") {
-                GuidelinesModeSelector(
-                    selectedMode = uiState.selectedMode,
-                    totalSources = uiState.totalCount,
-                    copy = copy,
-                    onSelectMode = onSelectMode
-                )
-            }
-
-            when (uiState.selectedMode) {
-                GuidelinesSectionMode.SOURCE_REGISTRY -> {
-                    item(span = { GridItemSpan(columns) }, key = "registry_search_and_filters") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = uiState.query,
-                                onValueChange = onQueryChange,
-                                label = {
-                                    Text(
-                                        text = copy.searchLabel,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                trailingIcon = {
-                                    if (uiState.query.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = { onQueryChange("") },
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("guidelines_search_clear")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Clear,
-                                                contentDescription = copy.clearSearchDesc
-                                            )
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("guidelines_search_input")
+            item(span = { GridItemSpan(columns) }, key = "registry_search_and_filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = uiState.query,
+                        onValueChange = onQueryChange,
+                        label = {
+                            Text(
+                                text = copy.searchLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                RegistryFilterChipItem(
-                                    label = filterChipText(copy.filterAll, uiState.filterCounts[RegistryFilter.ALL]),
-                                    selected = uiState.selectedFilter == RegistryFilter.ALL,
-                                    onClick = { onFilterChange(RegistryFilter.ALL) },
-                                    testTag = "guidelines_filter_all"
-                                )
-                                RegistryFilterChipItem(
-                                    label = filterChipText(copy.filterFollowed, uiState.filterCounts[RegistryFilter.FOLLOWED]),
-                                    selected = uiState.selectedFilter == RegistryFilter.FOLLOWED,
-                                    onClick = { onFilterChange(RegistryFilter.FOLLOWED) },
-                                    testTag = "guidelines_filter_followed"
-                                )
-                                RegistryFilterChipItem(
-                                    label = filterChipText(copy.filterOpenAccess, uiState.filterCounts[RegistryFilter.OPEN_ACCESS]),
-                                    selected = uiState.selectedFilter == RegistryFilter.OPEN_ACCESS,
-                                    onClick = { onFilterChange(RegistryFilter.OPEN_ACCESS) },
-                                    testTag = "guidelines_filter_oa"
-                                )
-                                RegistryFilterChipItem(
-                                    label = filterChipText(copy.filterMixed, uiState.filterCounts[RegistryFilter.MIXED]),
-                                    selected = uiState.selectedFilter == RegistryFilter.MIXED,
-                                    onClick = { onFilterChange(RegistryFilter.MIXED) },
-                                    testTag = "guidelines_filter_mix"
-                                )
-                                RegistryFilterChipItem(
-                                    label = filterChipText(copy.filterSubscription, uiState.filterCounts[RegistryFilter.SUBSCRIPTION]),
-                                    selected = uiState.selectedFilter == RegistryFilter.SUBSCRIPTION,
-                                    onClick = { onFilterChange(RegistryFilter.SUBSCRIPTION) },
-                                    testTag = "guidelines_filter_sub"
-                                )
-                                RegistryFilterChipItem(
-                                    label = filterChipText(copy.filterReported2026, uiState.filterCounts[RegistryFilter.REPORTED_2026]),
-                                    selected = uiState.selectedFilter == RegistryFilter.REPORTED_2026,
-                                    onClick = { onFilterChange(RegistryFilter.REPORTED_2026) },
-                                    testTag = "guidelines_filter_reported"
-                                )
-                            }
-                        }
-                    }
-
-                    if (uiState.isLoading) {
-                        item(span = { GridItemSpan(columns) }, key = "registry_loading") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 32.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                CircularProgressIndicator()
-                                Text(
-                                    text = copy.loadingLabel,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    } else if (uiState.filteredRecords.isEmpty()) {
-                        item(span = { GridItemSpan(columns) }, key = "registry_empty") {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("guidelines_empty_state"),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                ),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Column(
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (uiState.query.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onQueryChange("") },
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("guidelines_search_clear")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.MenuBook,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(34.dp)
+                                        imageVector = Icons.Filled.Clear,
+                                        contentDescription = copy.clearSearchDesc
                                     )
-                                    Text(
-                                        text = copy.emptyTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = uiState.errorMessage ?: copy.emptyBody,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    OutlinedButton(
-                                        onClick = onResetFilters,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("guidelines_reset_filters_btn")
-                                    ) {
-                                        Text(copy.resetFiltersButton)
-                                    }
                                 }
                             }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_search_input")
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RegistryFilterChipItem(
+                            label = filterChipText(copy.filterAll, uiState.filterCounts[RegistryFilter.ALL]),
+                            selected = uiState.selectedFilter == RegistryFilter.ALL,
+                            onClick = { onFilterChange(RegistryFilter.ALL) },
+                            testTag = "guidelines_filter_all"
+                        )
+                        RegistryFilterChipItem(
+                            label = filterChipText(copy.filterFollowed, uiState.filterCounts[RegistryFilter.FOLLOWED]),
+                            selected = uiState.selectedFilter == RegistryFilter.FOLLOWED,
+                            onClick = { onFilterChange(RegistryFilter.FOLLOWED) },
+                            testTag = "guidelines_filter_followed"
+                        )
+                        RegistryFilterChipItem(
+                            label = filterChipText(copy.filterFullText, uiState.filterCounts[RegistryFilter.FULL_TEXT]),
+                            selected = uiState.selectedFilter == RegistryFilter.FULL_TEXT,
+                            onClick = { onFilterChange(RegistryFilter.FULL_TEXT) },
+                            testTag = "guidelines_filter_ft"
+                        )
+                        RegistryFilterChipItem(
+                            label = filterChipText(copy.filterOpenAccess, uiState.filterCounts[RegistryFilter.OPEN_ACCESS]),
+                            selected = uiState.selectedFilter == RegistryFilter.OPEN_ACCESS,
+                            onClick = { onFilterChange(RegistryFilter.OPEN_ACCESS) },
+                            testTag = "guidelines_filter_oa"
+                        )
+                        RegistryFilterChipItem(
+                            label = filterChipText(copy.filterMixed, uiState.filterCounts[RegistryFilter.MIXED]),
+                            selected = uiState.selectedFilter == RegistryFilter.MIXED,
+                            onClick = { onFilterChange(RegistryFilter.MIXED) },
+                            testTag = "guidelines_filter_mix"
+                        )
+                        RegistryFilterChipItem(
+                            label = filterChipText(copy.filterSubscription, uiState.filterCounts[RegistryFilter.SUBSCRIPTION]),
+                            selected = uiState.selectedFilter == RegistryFilter.SUBSCRIPTION,
+                            onClick = { onFilterChange(RegistryFilter.SUBSCRIPTION) },
+                            testTag = "guidelines_filter_sub"
+                        )
+                        RegistryFilterChipItem(
+                            label = filterChipText(copy.filterReported2026, uiState.filterCounts[RegistryFilter.REPORTED_2026]),
+                            selected = uiState.selectedFilter == RegistryFilter.REPORTED_2026,
+                            onClick = { onFilterChange(RegistryFilter.REPORTED_2026) },
+                            testTag = "guidelines_filter_reported"
+                        )
+                    }
+                }
+            }
+
+            if (uiState.isLoading) {
+                item(span = { GridItemSpan(columns) }, key = "registry_loading") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = copy.loadingLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else if (uiState.filteredRecords.isEmpty()) {
+                item(span = { GridItemSpan(columns) }, key = "registry_empty") {
+                    val isEmptyFollowed = uiState.selectedFilter == RegistryFilter.FOLLOWED &&
+                        uiState.query.isBlank() &&
+                        uiState.errorMessage == null
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_empty_state"),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isEmptyFollowed) Icons.Filled.StarBorder else Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Text(
+                                text = if (isEmptyFollowed) copy.filterFollowed else copy.emptyTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = when {
+                                    isEmptyFollowed -> copy.emptyFollowedMessage
+                                    uiState.errorMessage != null -> uiState.errorMessage
+                                    else -> copy.emptyBody
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            OutlinedButton(
+                                onClick = onResetFilters,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("guidelines_reset_filters_btn")
+                            ) {
+                                Text(copy.resetFiltersButton)
+                            }
                         }
-                    } else {
-                        items(
-                            items = uiState.filteredRecords,
-                            key = { it.id }
-                        ) { record ->
-                            val isFollowed = record.id.uppercase(Locale.ROOT) in uiState.followedSourceIds
-                            SourceRegistryCard(
-                                record = record,
-                                isFollowed = isFollowed,
-                                copy = copy,
-                                onToggleFollow = { onToggleSourceFollow(record.id) },
-                                onOpenSource = { url -> openExternalUrl(context, url) }
+                    }
+                }
+            } else {
+                items(
+                    items = uiState.filteredRecords,
+                    key = { it.id }
+                ) { record ->
+                    val isFollowed = record.id in uiState.followedIds
+                    RegistrySourceCard(
+                        record = record,
+                        isFollowed = isFollowed,
+                        copy = copy,
+                        onToggleFollow = { toggleFollow(record.id) },
+                        onOpenSource = { url -> openExternalUrl(context, url) }
+                    )
+                }
+            }
+
+            item(span = { GridItemSpan(columns) }, key = "registry_footer") {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("guidelines_footer_disclaimer"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = copy.showingCountText(uiState.shownCount, uiState.totalCount),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = copy.disclaimerText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-
-                    item(span = { GridItemSpan(columns) }, key = "registry_footer") {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("guidelines_footer_disclaimer"),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = copy.showingCountText(uiState.shownCount, uiState.totalCount),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = copy.disclaimerText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                GuidelinesSectionMode.TOPICS_LIVE -> {
-                    guidelinesTopicsAndLiveItems(
-                        columns = columns,
-                        copy = copy,
-                        uiState = uiState,
-                        customTopicInput = customTopicInput,
-                        onCustomTopicInputChange = { customTopicInput = it },
-                        onFollowTopic = onFollowTopic,
-                        onToggleTopicFollow = onToggleTopicFollow,
-                        onSelectAndSearchTopic = onSelectAndSearchTopic,
-                        onRetryLiveSearch = onRetryLiveTopicSearch,
-                        onToggleSourceFollow = onToggleSourceFollow,
-                        onOpenSource = { url -> openExternalUrl(context, url) }
-                    )
-                }
-
-                GuidelinesSectionMode.PROTOCOLS_LIBRARY -> {
-                    guidelinesProtocolsLibraryItems(
-                        columns = columns,
-                        copy = copy,
-                        uiState = uiState,
-                        onQueryChange = onProtocolQueryChange,
-                        onSelectSpecialty = onSelectProtocolSpecialty,
-                        onOpenAddDialog = {
-                            onClearProtocolError()
-                            showAddProtocolDialog = true
-                        },
-                        onDeleteProtocol = onDeleteUserProtocol,
-                        onOpenSource = { url -> openExternalUrl(context, url) }
-                    )
                 }
             }
 
@@ -379,83 +327,8 @@ fun GuidelinesRegistryScreen(
             }
         }
     }
-
-    if (showAddProtocolDialog) {
-        AddProtocolReferenceDialog(
-            copy = copy,
-            errorText = uiState.protocolActionError,
-            onDismiss = {
-                showAddProtocolDialog = false
-                onClearProtocolError()
-            },
-            onClearError = onClearProtocolError,
-            onSave = onAddUserProtocol
-        )
-    }
 }
 
-@Composable
-private fun GuidelinesModeSelector(
-    selectedMode: GuidelinesSectionMode,
-    totalSources: Int,
-    copy: GuidelinesCopy,
-    onSelectMode: (GuidelinesSectionMode) -> Unit
-) {
-    val items = listOf(
-        Triple(GuidelinesSectionMode.SOURCE_REGISTRY, copy.modeSourceRegistryLabel(totalSources), "guidelines_mode_registry"),
-        Triple(GuidelinesSectionMode.TOPICS_LIVE, copy.modeTopicsLive, "guidelines_mode_topics"),
-        Triple(GuidelinesSectionMode.PROTOCOLS_LIBRARY, copy.modeProtocolsLibrary, "guidelines_mode_protocols")
-    )
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("guidelines_mode_selector"),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items.forEach { (mode, label, tag) ->
-                val active = selectedMode == mode
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelectMode(mode) }
-                        .testTag(tag)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RegistryHeaderCard(
     copy: GuidelinesCopy,
@@ -492,7 +365,7 @@ private fun RegistryHeaderCard(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.MenuBook,
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
@@ -515,39 +388,19 @@ private fun RegistryHeaderCard(
                     }
                 }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-                    ) {
-                        Text(
-                            text = copy.showingCountText(uiState.shownCount, uiState.totalCount),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("guidelines_live_count")
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-                    ) {
-                        Text(
-                            text = copy.followedStatsText(uiState.followedSourceIds.size, uiState.followedTopics.size),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("guidelines_followed_stats")
-                        )
-                    }
+                    Text(
+                        text = copy.showingCountText(uiState.shownCount, uiState.totalCount),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .testTag("guidelines_live_count")
+                    )
                 }
 
                 Text(
@@ -585,7 +438,7 @@ private fun RegistryFilterChipItem(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SourceRegistryCard(
+private fun RegistrySourceCard(
     record: SourceRegistryRecord,
     isFollowed: Boolean,
     copy: GuidelinesCopy,
@@ -656,10 +509,23 @@ internal fun SourceRegistryCard(
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    IconButton(
+                        onClick = onToggleFollow,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("follow_source_${record.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (isFollowed) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            contentDescription = if (isFollowed) copy.unfollowAction else copy.followAction,
+                            tint = if (isFollowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
@@ -672,18 +538,6 @@ internal fun SourceRegistryCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onToggleFollow,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("follow_source_${record.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (isFollowed) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            contentDescription = if (isFollowed) copy.unfollowSourceDesc else copy.followSourceDesc,
-                            tint = if (isFollowed) PreprintAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
 
@@ -691,13 +545,6 @@ internal fun SourceRegistryCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (isFollowed) {
-                    StatusBadge(
-                        text = copy.followedBadgeLabel,
-                        containerColor = PreprintAmberBg,
-                        contentColor = PreprintAmber
-                    )
-                }
                 if (record.accessCodes.isEmpty()) {
                     StatusBadge(
                         text = copy.unknownAccessBadge,
@@ -778,7 +625,7 @@ internal fun SourceRegistryCard(
 }
 
 @Composable
-internal fun StatusBadge(
+private fun StatusBadge(
     text: String,
     containerColor: Color,
     contentColor: Color
@@ -798,7 +645,7 @@ internal fun StatusBadge(
 }
 
 @Composable
-internal fun NoticeBanner(
+private fun NoticeBanner(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     text: String,
     containerColor: Color,

@@ -79,12 +79,10 @@ import com.example.core.i18n.EnglishStrings
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.security.AiKeyVault
 import com.example.core.security.SharedPreferencesAiProviderStore
-import com.example.data.local.GuidelinesFollowStore
 import com.example.data.local.JournalDatabase
 import com.example.data.local.LocalAppPreferences
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.AcademicNetworkClients
-import com.example.data.remote.LiveGuidelineSearchService
 import com.example.data.remote.MultiDatabaseSearchService
 import com.example.data.remote.PdfDownloadService
 import com.example.data.repository.AiCaseFailoverOrchestrator
@@ -96,7 +94,6 @@ import com.example.data.repository.OpenAiCompatibleAiProvider
 import com.example.domain.model.AiProviderId
 import com.example.domain.model.ResearchArticle
 import com.example.domain.model.UiState
-import com.example.domain.registry.ProtocolLibraryStore
 import com.example.domain.registry.SourceRegistryLoader
 import com.example.ui.components.HospitalLogoBadge
 import com.example.ui.guidelines.GuidelinesRegistryScreen
@@ -264,21 +261,10 @@ private fun AuthenticatedJournalShell(
                         providerPrefsStore = aiPrefsStore,
                         aiFailoverOrchestrator = aiFailoverOrchestrator
                     ) as T
-                    GuidelinesRegistryViewModel::class.java -> {
-                        val followStore = GuidelinesFollowStore.create(appContext)
-                        val protocolStore = ProtocolLibraryStore.create(appContext)
-                        val liveGuidelineSearch = LiveGuidelineSearchService(clients)
-                        GuidelinesRegistryViewModel(
-                            loader = { SourceRegistryLoader.loadFromAssets(appContext) },
-                            asyncDispatcher = Dispatchers.IO,
-                            userId = userId,
-                            followStore = followStore,
-                            legacyTopicsProvider = { GuidelinesFollowStore.readLegacyMedicalUpdateTopics(appContext, userId) },
-                            protocolStore = protocolStore,
-                            bundledProtocolsLoader = { ProtocolLibraryStore.loadBundledFromAssets(appContext, protocolStore) },
-                            liveSearchRunner = { topic -> liveGuidelineSearch.searchGuidelinesForTopic(topic) }
-                        ) as T
-                    }
+                    GuidelinesRegistryViewModel::class.java -> GuidelinesRegistryViewModel(
+                        loader = { SourceRegistryLoader.loadFromAssets(appContext) },
+                        asyncDispatcher = Dispatchers.IO
+                    ) as T
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
             }
@@ -582,8 +568,7 @@ private fun AuthenticatedJournalShell(
                                 onClearExportMessage = { clinicalVm.clearReportExportMessage() },
                                 onOpenArticle = ::openArticle,
                                 onToggleArticleBookmark = { art, lib -> libraryAdminVm.toggleBookmark(art, lib) },
-                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } },
-                                onOpenGuidelines = { navigateToTab(ROUTE_GUIDELINES) }
+                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } }
                             )
                         }
 
@@ -607,20 +592,9 @@ private fun AuthenticatedJournalShell(
                         composable(ROUTE_GUIDELINES) {
                             GuidelinesRegistryScreen(
                                 uiState = guidelinesUiState,
-                                onSelectMode = guidelinesVm::selectMode,
                                 onQueryChange = guidelinesVm::updateQuery,
                                 onFilterChange = guidelinesVm::selectFilter,
-                                onResetFilters = guidelinesVm::clearFilters,
-                                onToggleSourceFollow = guidelinesVm::toggleSourceFollow,
-                                onFollowTopic = guidelinesVm::followTopic,
-                                onToggleTopicFollow = guidelinesVm::toggleTopicFollow,
-                                onSelectAndSearchTopic = guidelinesVm::selectAndSearchTopic,
-                                onRetryLiveTopicSearch = guidelinesVm::retryLiveTopicSearch,
-                                onProtocolQueryChange = guidelinesVm::updateProtocolQuery,
-                                onSelectProtocolSpecialty = guidelinesVm::selectProtocolSpecialty,
-                                onAddUserProtocol = guidelinesVm::addUserProtocol,
-                                onDeleteUserProtocol = guidelinesVm::deleteUserProtocol,
-                                onClearProtocolError = guidelinesVm::clearProtocolActionError
+                                onResetFilters = guidelinesVm::clearFilters
                             )
                         }
 

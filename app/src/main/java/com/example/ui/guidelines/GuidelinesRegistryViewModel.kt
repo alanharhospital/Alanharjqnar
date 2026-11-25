@@ -1,15 +1,10 @@
 package com.example.ui.guidelines
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import com.example.data.local.GuidelinesFollowStore
-import com.example.data.remote.LiveGuidelineSearchOutcome
 import com.example.domain.registry.AccessCode
-import com.example.domain.registry.ClinicalProtocolItem
-import com.example.domain.registry.CuratedClinicalTopicsCatalog
-import com.example.domain.registry.LiveGuidelineResult
-import com.example.domain.registry.ProtocolLibraryStore
 import com.example.domain.registry.SourceRegistryLoadResult
-import com.example.domain.registry.SourceRegistryNormalizer
 import com.example.domain.registry.SourceRegistryRecord
 import com.example.domain.registry.SourceRegistrySearch
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,17 +18,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
-
-enum class GuidelinesSectionMode {
-    SOURCE_REGISTRY,
-    TOPICS_LIVE,
-    PROTOCOLS_LIBRARY
-}
 
 enum class RegistryFilter {
     ALL,
     FOLLOWED,
+    FULL_TEXT,
     OPEN_ACCESS,
     MIXED,
     SUBSCRIPTION,
@@ -41,7 +30,6 @@ enum class RegistryFilter {
 }
 
 data class GuidelinesRegistryUiState(
-    val selectedMode: GuidelinesSectionMode = GuidelinesSectionMode.SOURCE_REGISTRY,
     val isLoading: Boolean = false,
     val allRecords: List<SourceRegistryRecord> = emptyList(),
     val filteredRecords: List<SourceRegistryRecord> = emptyList(),
@@ -50,106 +38,79 @@ data class GuidelinesRegistryUiState(
     val totalCount: Int = 0,
     val shownCount: Int = 0,
     val filterCounts: Map<RegistryFilter, Int> = emptyMap(),
+    val followedIds: Set<String> = emptySet(),
     val rejectionCount: Int = 0,
     val errorMessage: String? = null,
-    // Unlimited following (sources & topics)
-    val followedSourceIds: Set<String> = emptySet(),
-    val followedTopics: List<String> = emptyList(),
-    // Topics & Live Guideline Search (GL-3)
-    val selectedTopic: String = "",
-    val matchingTopicRecords: List<SourceRegistryRecord> = emptyList(),
-    val isLiveSearchLoading: Boolean = false,
-    val liveGuidelineResults: List<LiveGuidelineResult> = emptyList(),
-    val liveSearchError: String? = null,
-    // Protocols Library (GL-4)
-    val allProtocols: List<ClinicalProtocolItem> = emptyList(),
-    val filteredProtocols: List<ClinicalProtocolItem> = emptyList(),
-    val protocolQuery: String = "",
-    val selectedProtocolSpecialty: String? = null,
-    val protocolSpecialtyCounts: Map<String, Int> = emptyMap(),
-    val protocolActionError: String? = null
+    internal val onToggleFollowAction: (String) -> Unit = {},
+    internal val onBindContextAction: (Context) -> Unit = {}
 )
 
 class GuidelinesRegistryViewModel(
     private val loader: () -> SourceRegistryLoadResult,
     private val asyncDispatcher: CoroutineDispatcher? = null,
-    private val userId: String = "local",
-    private val followStore: GuidelinesFollowStore? = null,
-    private val legacyTopicsProvider: (() -> List<String>)? = null,
-    private val protocolStore: ProtocolLibraryStore? = null,
-    private val bundledProtocolsLoader: (() -> List<ClinicalProtocolItem>)? = null,
-    private val liveSearchRunner: (suspend (String) -> LiveGuidelineSearchOutcome)? = null
+    followStore: GuidelinesFollowStore? = null
 ) : ViewModel() {
 
     private val backgroundScope: CoroutineScope? = asyncDispatcher?.let {
         CoroutineScope(SupervisorJob() + it)
     }
-
-    private val liveSearchScope: CoroutineScope = CoroutineScope(
+    private val followScope: CoroutineScope = CoroutineScope(
         SupervisorJob() + (asyncDispatcher ?: Dispatchers.Unconfined)
     )
-    private var liveSearchJob: Job? = null
+    private var followCollectJob: Job? = null
 
-    private var cachedBundledProtocols: List<ClinicalProtocolItem> = emptyList()
+    private val storeLock = Any()
+    @Volatile
+    private var activeFollowStore: GuidelinesFollowStore? = followStore
+    private val fallbackFollowedIds = MutableStateFlow<Set<String>>(emptySet())
 
-    private val _uiState = MutableStateFlow(GuidelinesRegistryUiState(isLoading = asyncDispatcher != null))
+    private val _uiState = MutableStateFlow(
+        GuidelinesRegistryUiState(
+            isLoading = asyncDispatcher != null,
+            followedIds = followStore?.followedSourceIds?.value.orEmpty(),
+            onToggleFollowAction = ::onToggleFollow,
+            onBindContextAction = ::bindContextIfNeeded
+        )
+    )
     val uiState: StateFlow<GuidelinesRegistryUiState> = _uiState.asStateFlow()
 
     init {
+        activeFollowStore?.let(::collectFollowStore)
         reload()
+    }
+
+    fun bindContextIfNeeded(context: Context) {
+        val store = synchronized(storeLock) {
+            activeFollowStore ?: run {
+                val created = GuidelinesFollowStore(context.applicationContext ?: context)
+                val pending = fallbackFollowedIds.value
+                if (pending.isNotEmpty()) {
+                    pending.forEach { created.follow(it) }
+                }
+                activeFollowStore = created
+                created
+            }
+        }
+        applyFollowedIds(store.followedSourceIds.value)
+        if (followCollectJob == null) {
+            collectFollowStore(store)
+        }
     }
 
     fun reload() {
         val scope = backgroundScope
         if (scope == null) {
-            loadInitialDataSync()
+            runCatching(loader)
+                .onSuccess(::applyLoadResult)
+                .onFailure(::applyLoadError)
         } else {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             scope.launch {
-                loadInitialDataSync()
+                runCatching(loader)
+                    .onSuccess(::applyLoadResult)
+                    .onFailure(::applyLoadError)
             }
         }
-    }
-
-    private fun loadInitialDataSync() {
-        val followedSources = followStore?.getFollowedSourceIds(userId).orEmpty()
-        val followedTopics = if (followStore != null) {
-            val legacy = runCatching { legacyTopicsProvider?.invoke().orEmpty() }.getOrDefault(emptyList())
-            if (legacy.isNotEmpty()) {
-                followStore.importLegacyTopics(userId, legacy)
-            } else {
-                followStore.getFollowedTopics(userId)
-            }
-        } else {
-            emptyList()
-        }
-
-        cachedBundledProtocols = runCatching { bundledProtocolsLoader?.invoke().orEmpty() }.getOrDefault(emptyList())
-        val allProtocols = protocolStore?.getAllProtocols(userId, cachedBundledProtocols)
-            ?: cachedBundledProtocols
-
-        _uiState.update { current ->
-            val filteredProtocols = filterProtocolsList(
-                items = allProtocols,
-                query = current.protocolQuery,
-                specialty = current.selectedProtocolSpecialty
-            )
-            current.copy(
-                followedSourceIds = followedSources,
-                followedTopics = followedTopics,
-                allProtocols = allProtocols,
-                filteredProtocols = filteredProtocols,
-                protocolSpecialtyCounts = computeProtocolCounts(allProtocols)
-            )
-        }
-
-        runCatching(loader)
-            .onSuccess(::applyLoadResult)
-            .onFailure(::applyLoadError)
-    }
-
-    fun selectMode(mode: GuidelinesSectionMode) {
-        _uiState.update { it.copy(selectedMode = mode) }
     }
 
     fun updateQuery(query: String) {
@@ -158,7 +119,7 @@ class GuidelinesRegistryViewModel(
                 records = current.allRecords,
                 query = query,
                 filter = current.selectedFilter,
-                followedSourceIds = current.followedSourceIds
+                followedIds = current.followedIds
             )
             current.copy(
                 query = query,
@@ -174,7 +135,7 @@ class GuidelinesRegistryViewModel(
                 records = current.allRecords,
                 query = current.query,
                 filter = filter,
-                followedSourceIds = current.followedSourceIds
+                followedIds = current.followedIds
             )
             current.copy(
                 selectedFilter = filter,
@@ -190,7 +151,7 @@ class GuidelinesRegistryViewModel(
                 records = current.allRecords,
                 query = "",
                 filter = RegistryFilter.ALL,
-                followedSourceIds = current.followedSourceIds
+                followedIds = current.followedIds
             )
             current.copy(
                 query = "",
@@ -201,28 +162,42 @@ class GuidelinesRegistryViewModel(
         }
     }
 
-    // --- Unlimited Following (Sources & Clinical Topics) ---
-
-    fun toggleSourceFollow(sourceId: String) {
-        val canonical = sourceId.trim().uppercase(Locale.ROOT)
-        if (canonical.isEmpty()) return
-
-        val updatedSet = followStore?.toggleSourceFollow(userId, canonical) ?: run {
-            val mutable = _uiState.value.followedSourceIds.toMutableSet()
-            if (!mutable.add(canonical)) mutable.remove(canonical)
-            mutable
+    fun onToggleFollow(sourceId: String) {
+        val store = activeFollowStore
+        if (store != null) {
+            store.toggleFollow(sourceId)
+            applyFollowedIds(store.followedSourceIds.value)
+        } else {
+            val cleanId = sourceId.trim()
+            if (cleanId.isEmpty()) return
+            val updated = fallbackFollowedIds.value.toMutableSet().apply {
+                if (!add(cleanId)) remove(cleanId)
+            }.toSet()
+            fallbackFollowedIds.value = updated
+            applyFollowedIds(updated)
         }
+    }
 
+    private fun collectFollowStore(store: GuidelinesFollowStore) {
+        followCollectJob?.cancel()
+        followCollectJob = followScope.launch {
+            store.followedSourceIds.collect { ids ->
+                applyFollowedIds(ids)
+            }
+        }
+    }
+
+    private fun applyFollowedIds(followedIds: Set<String>) {
         _uiState.update { current ->
-            val filterCounts = computeFilterCounts(current.allRecords, updatedSet)
+            val filterCounts = computeFilterCounts(current.allRecords, followedIds)
             val filtered = computeFiltered(
                 records = current.allRecords,
                 query = current.query,
                 filter = current.selectedFilter,
-                followedSourceIds = updatedSet
+                followedIds = followedIds
             )
             current.copy(
-                followedSourceIds = updatedSet,
+                followedIds = followedIds,
                 filterCounts = filterCounts,
                 filteredRecords = filtered,
                 shownCount = filtered.size
@@ -230,206 +205,16 @@ class GuidelinesRegistryViewModel(
         }
     }
 
-    fun followTopic(topic: String) {
-        val clean = topic.trim().replace(Regex("\\s+"), " ")
-        if (clean.isEmpty()) return
-
-        val updated = followStore?.followTopic(userId, clean) ?: run {
-            val current = _uiState.value.followedTopics
-            if (current.any { it.equals(clean, ignoreCase = true) }) current else current + clean
-        }
-        _uiState.update { it.copy(followedTopics = updated) }
-    }
-
-    fun toggleTopicFollow(topic: String) {
-        val clean = topic.trim().replace(Regex("\\s+"), " ")
-        if (clean.isEmpty()) return
-
-        val updated = followStore?.toggleTopicFollow(userId, clean) ?: run {
-            val current = _uiState.value.followedTopics
-            if (current.any { it.equals(clean, ignoreCase = true) }) {
-                current.filterNot { it.equals(clean, ignoreCase = true) }
-            } else {
-                current + clean
-            }
-        }
-        _uiState.update { it.copy(followedTopics = updated) }
-    }
-
-    // --- Topics Explorer & On-Demand Live Guideline Search (GL-3) ---
-
-    fun selectAndSearchTopic(topic: String) {
-        val clean = topic.trim().replace(Regex("\\s+"), " ")
-        if (clean.isEmpty()) return
-
-        val matchingOrgs = findMatchingOrganizations(_uiState.value.allRecords, clean)
-        val liveQueryTerm = resolveLiveQueryTerm(clean)
-
-        liveSearchJob?.cancel()
-        val runner = liveSearchRunner
-        if (runner == null) {
-            _uiState.update {
-                it.copy(
-                    selectedTopic = clean,
-                    matchingTopicRecords = matchingOrgs,
-                    isLiveSearchLoading = false,
-                    liveGuidelineResults = emptyList(),
-                    liveSearchError = null
-                )
-            }
-            return
-        }
-
-        _uiState.update {
-            it.copy(
-                selectedTopic = clean,
-                matchingTopicRecords = matchingOrgs,
-                isLiveSearchLoading = true,
-                liveGuidelineResults = emptyList(),
-                liveSearchError = null
-            )
-        }
-
-        liveSearchJob = liveSearchScope.launch {
-            val outcome = runCatching { runner(liveQueryTerm) }
-                .getOrElse { err ->
-                    LiveGuidelineSearchOutcome(
-                        results = emptyList(),
-                        errorMessage = err.message ?: "Live guideline search failed"
-                    )
-                }
-            _uiState.update { current ->
-                if (current.selectedTopic != clean) current
-                else current.copy(
-                    isLiveSearchLoading = false,
-                    liveGuidelineResults = outcome.results,
-                    liveSearchError = outcome.errorMessage
-                )
-            }
-        }
-    }
-
-    fun retryLiveTopicSearch() {
-        val currentTopic = _uiState.value.selectedTopic
-        if (currentTopic.isNotBlank()) {
-            selectAndSearchTopic(currentTopic)
-        }
-    }
-
-    // --- Protocols Library (GL-4) ---
-
-    fun updateProtocolQuery(query: String) {
-        _uiState.update { current ->
-            current.copy(
-                protocolQuery = query,
-                filteredProtocols = filterProtocolsList(
-                    items = current.allProtocols,
-                    query = query,
-                    specialty = current.selectedProtocolSpecialty
-                )
-            )
-        }
-    }
-
-    fun selectProtocolSpecialty(specialty: String?) {
-        _uiState.update { current ->
-            current.copy(
-                selectedProtocolSpecialty = specialty,
-                filteredProtocols = filterProtocolsList(
-                    items = current.allProtocols,
-                    query = current.protocolQuery,
-                    specialty = specialty
-                )
-            )
-        }
-    }
-
-    fun addUserProtocol(
-        titleEn: String,
-        titleAr: String? = null,
-        specialty: String,
-        organizationName: String,
-        sourceUrl: String,
-        summaryNote: String = "",
-        updatedYear: Int? = null
-    ): Boolean {
-        val store = protocolStore ?: return false
-        val result = store.addUserProtocol(
-            uid = userId,
-            titleEn = titleEn,
-            titleAr = titleAr,
-            specialty = specialty,
-            organizationName = organizationName,
-            sourceUrl = sourceUrl,
-            summaryNote = summaryNote,
-            updatedYear = updatedYear
-        )
-        return result.fold(
-            onSuccess = {
-                val merged = store.getAllProtocols(userId, cachedBundledProtocols)
-                _uiState.update { current ->
-                    current.copy(
-                        allProtocols = merged,
-                        filteredProtocols = filterProtocolsList(
-                            items = merged,
-                            query = current.protocolQuery,
-                            specialty = current.selectedProtocolSpecialty
-                        ),
-                        protocolSpecialtyCounts = computeProtocolCounts(merged),
-                        protocolActionError = null
-                    )
-                }
-                true
-            },
-            onFailure = { err ->
-                _uiState.update { it.copy(protocolActionError = err.message ?: "Invalid protocol details") }
-                false
-            }
-        )
-    }
-
-    fun deleteUserProtocol(protocolId: String) {
-        val store = protocolStore ?: return
-        store.deleteUserProtocol(userId, protocolId)
-        val merged = store.getAllProtocols(userId, cachedBundledProtocols)
-        _uiState.update { current ->
-            val validSpecialty = current.selectedProtocolSpecialty?.takeIf { spec ->
-                merged.any { it.specialty.equals(spec, ignoreCase = true) }
-            }
-            current.copy(
-                allProtocols = merged,
-                selectedProtocolSpecialty = validSpecialty,
-                filteredProtocols = filterProtocolsList(
-                    items = merged,
-                    query = current.protocolQuery,
-                    specialty = validSpecialty
-                ),
-                protocolSpecialtyCounts = computeProtocolCounts(merged),
-                protocolActionError = null
-            )
-        }
-    }
-
-    fun clearProtocolActionError() {
-        _uiState.update { it.copy(protocolActionError = null) }
-    }
-
-    // --- Internal Helpers ---
-
     private fun applyLoadResult(result: SourceRegistryLoadResult) {
         _uiState.update { current ->
-            val filterCounts = computeFilterCounts(result.records, current.followedSourceIds)
+            val currentFollowed = activeFollowStore?.followedSourceIds?.value ?: current.followedIds
+            val filterCounts = computeFilterCounts(result.records, currentFollowed)
             val filtered = computeFiltered(
                 records = result.records,
                 query = current.query,
                 filter = current.selectedFilter,
-                followedSourceIds = current.followedSourceIds
+                followedIds = currentFollowed
             )
-            val topicMatches = if (current.selectedTopic.isNotBlank()) {
-                findMatchingOrganizations(result.records, current.selectedTopic)
-            } else {
-                current.matchingTopicRecords
-            }
             current.copy(
                 isLoading = false,
                 allRecords = result.records,
@@ -437,8 +222,8 @@ class GuidelinesRegistryViewModel(
                 totalCount = result.records.size,
                 shownCount = filtered.size,
                 filterCounts = filterCounts,
+                followedIds = currentFollowed,
                 rejectionCount = result.rejections.size,
-                matchingTopicRecords = topicMatches,
                 errorMessage = if (result.records.isEmpty() && result.rejections.isNotEmpty()) {
                     result.rejections.first().reason
                 } else null
@@ -459,9 +244,9 @@ class GuidelinesRegistryViewModel(
         records: List<SourceRegistryRecord>,
         query: String,
         filter: RegistryFilter,
-        followedSourceIds: Set<String>
+        followedIds: Set<String>
     ): List<SourceRegistryRecord> {
-        val chipFiltered = records.filter { matchesFilter(it, filter, followedSourceIds) }
+        val chipFiltered = records.filter { matchesFilter(it, filter, followedIds) }
         return if (query.isBlank()) {
             chipFiltered
         } else {
@@ -471,22 +256,25 @@ class GuidelinesRegistryViewModel(
 
     private fun computeFilterCounts(
         records: List<SourceRegistryRecord>,
-        followedSourceIds: Set<String>
+        followedIds: Set<String>
     ): Map<RegistryFilter, Int> {
         return RegistryFilter.entries.associateWith { filter ->
-            records.count { matchesFilter(it, filter, followedSourceIds) }
+            records.count { matchesFilter(it, filter, followedIds) }
         }
     }
 
     private fun matchesFilter(
         record: SourceRegistryRecord,
         filter: RegistryFilter,
-        followedSourceIds: Set<String>
+        followedIds: Set<String>
     ): Boolean {
         return when (filter) {
             RegistryFilter.ALL -> true
             RegistryFilter.FOLLOWED ->
-                record.id.uppercase(Locale.ROOT) in followedSourceIds
+                record.id in followedIds
+            RegistryFilter.FULL_TEXT ->
+                AccessCode.FT in record.accessCodes ||
+                    (record.accessRaw?.contains("Full", ignoreCase = true) == true)
             RegistryFilter.OPEN_ACCESS ->
                 AccessCode.OA in record.accessCodes || AccessCode.FT in record.accessCodes
             RegistryFilter.MIXED ->
@@ -498,54 +286,9 @@ class GuidelinesRegistryViewModel(
         }
     }
 
-    private fun findMatchingOrganizations(
-        records: List<SourceRegistryRecord>,
-        topic: String
-    ): List<SourceRegistryRecord> {
-        if (records.isEmpty() || topic.isBlank()) return emptyList()
-        val curated = CuratedClinicalTopicsCatalog.findByKeyOrLabel(topic)
-        val terms = if (curated != null) {
-            curated.registryKeywords
-        } else {
-            val direct = listOf(topic)
-            val tokens = SourceRegistryNormalizer.tokenize(topic).filter { it.length >= 3 }
-            (direct + tokens).distinct()
-        }
-
-        val seen = LinkedHashSet<String>()
-        val matched = ArrayList<SourceRegistryRecord>()
-        for (term in terms) {
-            val hits = SourceRegistrySearch.search(records, term)
-            for (record in hits) {
-                if (seen.add(record.id)) {
-                    matched += record
-                }
-            }
-        }
-        return matched.take(30)
-    }
-
-    private fun resolveLiveQueryTerm(topic: String): String {
-        val curated = CuratedClinicalTopicsCatalog.findByKeyOrLabel(topic)
-        if (curated != null) return curated.liveQueryTerm
-        return topic.replace("&", " ").replace(Regex("\\s+"), " ").trim()
-    }
-
-    private fun filterProtocolsList(
-        items: List<ClinicalProtocolItem>,
-        query: String,
-        specialty: String?
-    ): List<ClinicalProtocolItem> {
-        return protocolStore?.filterProtocols(items, query, specialty) ?: items
-    }
-
-    private fun computeProtocolCounts(items: List<ClinicalProtocolItem>): Map<String, Int> {
-        return protocolStore?.computeSpecialtyCounts(items) ?: emptyMap()
-    }
-
     override fun onCleared() {
-        liveSearchJob?.cancel()
-        liveSearchScope.cancel()
+        followCollectJob?.cancel()
+        followScope.cancel()
         backgroundScope?.cancel()
         super.onCleared()
     }

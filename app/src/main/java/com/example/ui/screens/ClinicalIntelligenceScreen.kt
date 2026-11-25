@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.core.i18n.AppStrings
 import com.example.domain.calculators.MedicalCalculatorRegistry
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Calculate
@@ -55,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -538,31 +541,89 @@ private fun LazyListScope.clinicalDashboardTabItems(
             }
         }
 
-        // Quick Module Links
+        // Quick Module Links + Centralized Guidelines Pointer
         item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedButton(onClick = onOpenGuidelines) {
-                    Icon(Icons.Filled.LocalLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (strings.isArabic) "البروتوكولات" else "Protocols")
-                }
-                OutlinedButton(onClick = onOpenLatestEvidence) {
-                    Icon(Icons.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (strings.isArabic) "أحدث الأدلة" else "Latest Evidence")
-                }
-                OutlinedButton(
-                    onClick = onOpenCalculators,
-                    modifier = Modifier.testTag("clinical_dash_calculators_btn")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    val toolCount = MedicalCalculatorRegistry.allCalculators.size
-                    Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (strings.isArabic) "الحاسبات ($toolCount)" else "Calculators ($toolCount)")
+                    OutlinedButton(
+                        onClick = onOpenGuidelines,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("clinical_dash_protocols_btn")
+                    ) {
+                        Icon(Icons.Filled.LocalLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (strings.isArabic) "البروتوكولات" else "Protocols")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenLatestEvidence,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (strings.isArabic) "أحدث الأدلة" else "Latest Evidence")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenCalculators,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("clinical_dash_calculators_btn")
+                    ) {
+                        val toolCount = MedicalCalculatorRegistry.allCalculators.size
+                        Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (strings.isArabic) "الحاسبات ($toolCount)" else "Calculators ($toolCount)")
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("clinical_guidelines_centralized_banner"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "الإرشادات والبروتوكولات المركزية"
+                                } else {
+                                    "Centralized Guidelines & Protocols"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "جميع الإرشادات السريرية ومصادر البروتوكولات موحّدة في تبويب الإرشادات الرئيسي."
+                                } else {
+                                    "All Guidelines & Protocols are centralized in the main Guidelines tab."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }
