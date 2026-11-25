@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,12 +18,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +39,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -69,11 +75,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -94,12 +102,15 @@ import com.example.domain.calculators.MedicalCalculatorRegistry
 import com.example.domain.calculators.UnitSystem
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.StatusPill
+import com.example.ui.drugs.DrugCenterScreen
+import com.example.ui.nursing.NursingHubScreen
 import com.example.ui.theme.ClinicalMonoFamily
 import com.example.ui.theme.PreprintAmber
 import com.example.ui.theme.PreprintAmberBg
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,6 +132,17 @@ fun CalculatorsScreen(
     var selectedFilter by rememberSaveable { mutableStateOf("ALL") }
     var selectedCalculatorId by rememberSaveable { mutableStateOf<String?>(null) }
     var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showNursingHub by rememberSaveable { mutableStateOf(false) }
+    var showDrugCenter by rememberSaveable { mutableStateOf(false) }
+
+    if (showNursingHub) {
+        NursingHubScreen(onBack = { showNursingHub = false })
+        return
+    }
+    if (showDrugCenter) {
+        DrugCenterScreen(onBack = { showDrugCenter = false })
+        return
+    }
 
     val activeCalculator = remember(selectedCalculatorId) {
         selectedCalculatorId?.let { MedicalCalculatorRegistry.getById(it) }
@@ -260,6 +282,8 @@ fun CalculatorsScreen(
                         onSetUnitSystem = onSetUnitSystem,
                         onSelectCalculator = { selectedCalculatorId = it.id },
                         onToggleFavorite = onToggleFavorite,
+                        onOpenNursingHub = { showNursingHub = true },
+                        onOpenDrugCenter = { showDrugCenter = true },
                         showFooterAtBottom = true
                     )
                     HorizontalDivider(modifier = Modifier.width(1.dp).fillMaxHeight())
@@ -303,6 +327,8 @@ fun CalculatorsScreen(
                             onSetUnitSystem = onSetUnitSystem,
                             onSelectCalculator = { selectedCalculatorId = it.id },
                             onToggleFavorite = onToggleFavorite,
+                            onOpenNursingHub = { showNursingHub = true },
+                            onOpenDrugCenter = { showDrugCenter = true },
                             showFooterAtBottom = true
                         )
                     } else {
@@ -343,7 +369,9 @@ fun CalculatorsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                            .animateContentSize(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         history.forEach { entry ->
@@ -425,12 +453,18 @@ private fun CalculatorCatalogPane(
     onSetUnitSystem: (UnitSystem) -> Unit,
     onSelectCalculator: (CalculatorDefinition) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onOpenNursingHub: () -> Unit,
+    onOpenDrugCenter: () -> Unit,
     showFooterAtBottom: Boolean
 ) {
     val isArabic = strings.isArabic
+    val focusManager = LocalFocusManager.current
 
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier
+            .imePadding()
+            .navigationBarsPadding()
+            .animateContentSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -455,6 +489,13 @@ private fun CalculatorCatalogPane(
                         }
                     },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Search
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { focusManager.clearFocus() }
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calculators_search_input")
@@ -493,6 +534,78 @@ private fun CalculatorCatalogPane(
                             selected = selectedFilter == cat.name,
                             onClick = { onSelectFilter(cat.name) },
                             label = { Text(if (isArabic) cat.titleAr else cat.titleEn) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Nursing & Respiratory Care Hub Entry Point
+        item(key = "nursing_hub_entry_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_nursing_hub_from_calculators")
+                    .clickable { onOpenNursingHub() },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Calculate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabic) "مركز التمريض والرعاية التنفسية (SBAR • I/O • الجرعات)" else "Nursing & Respiratory Care Hub",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = if (isArabic) "مناوبة SBAR، توازن السوائل، جرعات الأطفال والكلى، ومقاييس ICU" else "SBAR Handover, Fluid I/O, Pediatric/CrCl Dosage & ICU Scales",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        // Offline Clinical Drug Center Entry Point
+        item(key = "drug_center_entry_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_drug_center_from_calculators")
+                    .clickable { onOpenDrugCenter() },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Medication,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabic) "مركز الأدوية السريري (بحث فوري • دون اتصال)" else "Offline Clinical Drug Center",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = if (isArabic) "أدوية الطوارئ والعناية المركزة والمضادات الحيوية وتعديلات الكلى (WHO / MSF)" else "Essential ICU, Emergency & Antimicrobial Monographs with Renal CrCl Alerts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }
                 }
@@ -714,14 +827,27 @@ private fun CalculatorWorkspacePane(
         }
     }
 
-    Column(
+    val scrollState = rememberScrollState()
+    LaunchedEffect(calculator.id) {
+        scrollState.scrollTo(0)
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .navigationBarsPadding()
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .imePadding()
+                .navigationBarsPadding()
+                .animateContentSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // Header Card
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -775,8 +901,16 @@ private fun CalculatorWorkspacePane(
         }
 
         // Inputs Card
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            modifier = Modifier.animateContentSize(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(14.dp)
+                    .animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = if (isArabic) "المدخلات الفسيولوجية والمخبرية" else "Clinical & Physiological Inputs",
                     style = MaterialTheme.typography.titleSmall,
@@ -786,15 +920,22 @@ private fun CalculatorWorkspacePane(
                     val cond = spec.visibleWhen
                     cond == null || inputValues[cond.first] == cond.second
                 }
+                val lastTextInputIndex = visibleInputs.indexOfLast {
+                    it.type == CalculatorInputType.DECIMAL || it.type == CalculatorInputType.INTEGER
+                }
                 visibleInputs.forEachIndexed { idx, spec ->
-                    val isLast = idx == visibleInputs.lastIndex
+                    val isLastTextInput = idx == lastTextInputIndex
                     CalculatorFieldInput(
                         spec = spec,
                         value = inputValues[spec.id].orEmpty(),
                         unitSystem = unitSystem,
                         isArabic = isArabic,
-                        imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        imeAction = if (isLastTextInput) ImeAction.Done else ImeAction.Next,
+                        onNext = {
+                            if (!focusManager.moveFocus(FocusDirection.Next)) {
+                                focusManager.moveFocus(FocusDirection.Down)
+                            }
+                        },
                         onDone = { focusManager.clearFocus() },
                         onValueChange = { next -> inputValues[spec.id] = next }
                     )
@@ -966,8 +1107,16 @@ private fun CalculatorWorkspacePane(
         }
 
         // Full Published Metadata Card (Formula, Worked Example, Limitations, Reference, Review Date)
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(
+            modifier = Modifier.animateContentSize(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(14.dp)
+                    .animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1026,6 +1175,7 @@ private fun CalculatorWorkspacePane(
             Spacer(Modifier.height(4.dp))
             CalculatorsScrollFooter()
         }
+        }
     }
 }
 
@@ -1058,7 +1208,7 @@ private fun MetadataRow(title: String, body: String, monospace: Boolean = false)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CalculatorFieldInput(
     spec: CalculatorInputFieldSpec,
@@ -1123,6 +1273,8 @@ private fun CalculatorFieldInput(
         }
 
         CalculatorInputType.DECIMAL, CalculatorInputType.INTEGER -> {
+            val bringIntoViewRequester = remember { BringIntoViewRequester() }
+            val coroutineScope = rememberCoroutineScope()
             val placeholderHint = remember(spec.id, unitSystem) {
                 if (spec.defaultValue.isNotBlank() && spec.unitSpec != null) {
                     val base = spec.defaultValue.toDoubleOrNull()
@@ -1165,6 +1317,14 @@ private fun CalculatorFieldInput(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bringIntoViewRequester(bringIntoViewRequester)
+                    .onFocusEvent { focusState ->
+                        if (focusState.isFocused) {
+                            coroutineScope.launch {
+                                bringIntoViewRequester.bringIntoView()
+                            }
+                        }
+                    }
                     .testTag("calc_input_${spec.id}")
             )
         }

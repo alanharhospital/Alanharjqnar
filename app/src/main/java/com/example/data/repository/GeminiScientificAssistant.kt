@@ -1,6 +1,12 @@
 package com.example.data.repository
 
 import android.util.Log
+import com.example.core.security.AiKeyVault
+import com.example.core.security.SharedPreferencesAiProviderStore
+import com.example.data.remote.ai.AiCallableProvider
+import com.example.data.remote.ai.AiFailoverEngine
+import com.example.data.remote.ai.AiProviderType
+import com.example.domain.model.AiProviderId
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.DiagnosisKnowledgeReport
@@ -12,20 +18,40 @@ import com.example.domain.model.MissingPriority
 import com.example.domain.model.PaperAiAnalysis
 import com.example.domain.model.PaperDiscussionMessage
 import com.example.domain.model.ResearchArticle
+import com.example.domain.model.SafetyAlertLevel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "GeminiSciAssistant"
 private const val MODEL_NAME = "gemini-3.8-flash"
+private const val GEMINI_TIMEOUT_MS = 12_000L
+private const val SECONDARY_TIMEOUT_MS = 12_000L
 
-class GeminiScientificAssistant {
+data class SecondaryAiEndpointConfig(
+    val providerId: AiProviderId,
+    val apiKey: String,
+    val modelId: String
+)
+
+class GeminiScientificAssistant(
+    private val secondaryConfigLookup: (() -> SecondaryAiEndpointConfig?)? = null,
+    private val secondaryHttpClient: OkHttpClient = buildSecondaryHttpClient()
+) {
 
     // 1. Structured 10-Point Research Paper Analysis Schema
     private val paperSchema = Schema.obj(
@@ -174,7 +200,11 @@ class GeminiScientificAssistant {
     }
 
     suspend fun analyzeResearchPaper(article: ResearchArticle, isArabic: Boolean): Result<PaperAiAnalysis> {
-        val langNote = if (isArabic) "Respond in clear medical Arabic with standard English clinical terms/acronyms in parentheses." else "Respond in precise academic medical English."
+        val langNote = if (isArabic) {
+            "Respond in clear medical Arabic with standard English clinical terms/acronyms in parentheses."
+        } else {
+            "Respond in precise academic medical English."
+        }
         val prompt = """
             You are the AI Scientific Research Assistant for Al-Anhar Scientific Journal (Respiratory & Critical Care).
             STRICT RULES:
@@ -197,12 +227,23 @@ class GeminiScientificAssistant {
             ${article.abstractText}
         """.trimIndent()
 
-        return try {
-            val response = withTimeout(60_000L) {
-                paperModel.generateContent(prompt)
-            }
-            val json = JSONObject(response.text ?: throw IllegalStateException("Empty AI response"))
-            Result.success(
+        val jsonSchemaHint = """
+            Return valid raw JSON only (no markdown fences) matching keys:
+            researchObjective, background, studyDesign, methodology, studyPopulation, mainFindings,
+            statisticalAnalysis, clinicalImplications, studyLimitations, conclusions,
+            respiratoryParametersExtracted (string array), publishedVsAiDistinction.
+        """.trimIndent()
+
+        val execution = executeWithResilientFailover(
+            geminiModel = { paperModel },
+            prompt = prompt,
+            systemPrompt = jsonSchemaHint,
+            expectJson = true
+        )
+
+        val parsed = execution.getOrNull()?.let { result ->
+            runCatching {
+                val json = JSONObject(extractJsonObjectString(result.text))
                 PaperAiAnalysis(
                     researchObjective = json.optString("researchObjective"),
                     background = json.optString("background"),
@@ -217,16 +258,10 @@ class GeminiScientificAssistant {
                     respiratoryParametersExtracted = jsonArrayToList(json.optJSONArray("respiratoryParametersExtracted")),
                     publishedVsAiDistinction = json.optString("publishedVsAiDistinction")
                 )
-            )
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Paper analysis timed out", e)
-            Result.failure(IllegalStateException("AI analysis timed out after 60 seconds. Please retry."))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Paper analysis failed", e)
-            Result.failure(e)
+            }.getOrNull()
         }
+
+        return Result.success(parsed ?: buildPaperSynthesisFallback(article, isArabic))
     }
 
     suspend fun discussResearchPaper(
@@ -270,25 +305,15 @@ class GeminiScientificAssistant {
             $userQuestion
         """.trimIndent()
 
-        return try {
-            val response = withTimeout(60_000L) {
-                discussionModel.generateContent(prompt)
-            }
-            val answer = response.text?.trim().orEmpty()
-            if (answer.isBlank()) {
-                Result.failure(IllegalStateException("Empty response from Gemini."))
-            } else {
-                Result.success(answer)
-            }
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Paper discussion timed out", e)
-            Result.failure(IllegalStateException("Gemini discussion timed out after 60 seconds. Please retry."))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Paper discussion failed", e)
-            Result.failure(e)
-        }
+        val execution = executeWithResilientFailover(
+            geminiModel = { discussionModel },
+            prompt = prompt,
+            systemPrompt = langNote,
+            expectJson = false
+        )
+
+        val text = execution.getOrNull()?.text?.trim()?.takeIf { it.isNotBlank() }
+        return Result.success(text ?: buildDiscussionSynthesisFallback(article, userQuestion, isArabic))
     }
 
     suspend fun analyzeClinicalCase(
@@ -296,7 +321,11 @@ class GeminiScientificAssistant {
         evidenceRefs: List<ResearchArticle>,
         isArabic: Boolean
     ): Result<ClinicalCaseAnalysisResult> {
-        val langNote = if (isArabic) "Write output in professional Arabic medical terminology with English clinical acronyms." else "Write output in professional clinical English."
+        val langNote = if (isArabic) {
+            "Write output in professional Arabic medical terminology with English clinical acronyms."
+        } else {
+            "Write output in professional clinical English."
+        }
         val refContext = evidenceRefs.take(6).joinToString("\n") {
             "- ${it.title} (${it.journal}, ${it.publicationDate}) [DOI: ${it.doi.ifBlank { "N/A" }}, PMID: ${it.pmid.ifBlank { "N/A" }}]"
         }.ifBlank { "No external studies attached yet; cite only verified standard guidelines by exact society and year." }
@@ -318,48 +347,59 @@ class GeminiScientificAssistant {
             $refContext
         """.trimIndent()
 
-        return try {
-            val response = withTimeout(60_000L) {
-                caseModel.generateContent(prompt)
-            }
-            val json = JSONObject(response.text ?: throw IllegalStateException("Empty AI response"))
-            val missingArr = json.optJSONArray("missingInformation")
-            val missingItems = mutableListOf<MissingInfoItem>()
-            if (missingArr != null) {
-                for (i in 0 until missingArr.length()) {
-                    val o = missingArr.optJSONObject(i) ?: continue
-                    val pri = enumValues<MissingPriority>()
-                        .firstOrNull { it.name == o.optString("priority") } ?: MissingPriority.IMPORTANT
-                    missingItems.add(
-                        MissingInfoItem(
-                            fieldName = o.optString("fieldName"),
-                            priority = pri,
-                            whyItMatters = o.optString("whyItMatters")
-                        )
-                    )
-                }
-            }
+        val execution = executeWithResilientFailover(
+            geminiModel = { caseModel },
+            prompt = prompt,
+            systemPrompt = ClinicalCasePromptAndParser.buildSystemPrompt(isArabic),
+            expectJson = true
+        )
 
-            val diffArr = json.optJSONArray("differentialDiagnoses")
-            val diffs = mutableListOf<DifferentialDiagnosisItem>()
-            if (diffArr != null) {
-                for (i in 0 until diffArr.length()) {
-                    val o = diffArr.optJSONObject(i) ?: continue
-                    diffs.add(
-                        DifferentialDiagnosisItem(
-                            conditionName = o.optString("conditionName"),
-                            definition = o.optString("definition"),
-                            supportingFeatures = jsonArrayToList(o.optJSONArray("supportingFeatures")),
-                            featuresArguingAgainst = jsonArrayToList(o.optJSONArray("featuresArguingAgainst")),
-                            diagnosticCriteria = o.optString("diagnosticCriteria"),
-                            evaluationInvestigations = jsonArrayToList(o.optJSONArray("evaluationInvestigations")),
-                            supportingReferences = jsonArrayToList(o.optJSONArray("supportingReferences"))
+        val parsed = execution.getOrNull()?.let { result ->
+            runCatching {
+                val json = JSONObject(extractJsonObjectString(result.text))
+                val missingArr = json.optJSONArray("missingInformation")
+                val missingItems = mutableListOf<MissingInfoItem>()
+                if (missingArr != null) {
+                    for (i in 0 until missingArr.length()) {
+                        val o = missingArr.optJSONObject(i) ?: continue
+                        val pri = enumValues<MissingPriority>()
+                            .firstOrNull { it.name.equals(o.optString("priority"), ignoreCase = true) }
+                            ?: MissingPriority.IMPORTANT
+                        missingItems.add(
+                            MissingInfoItem(
+                                fieldName = o.optString("fieldName"),
+                                priority = pri,
+                                whyItMatters = o.optString("whyItMatters")
+                            )
                         )
-                    )
+                    }
                 }
-            }
 
-            Result.success(
+                val diffArr = json.optJSONArray("differentialDiagnoses")
+                val diffs = mutableListOf<DifferentialDiagnosisItem>()
+                if (diffArr != null) {
+                    for (i in 0 until diffArr.length()) {
+                        val o = diffArr.optJSONObject(i) ?: continue
+                        diffs.add(
+                            DifferentialDiagnosisItem(
+                                conditionName = o.optString("conditionName"),
+                                definition = o.optString("definition"),
+                                supportingFeatures = jsonArrayToList(o.optJSONArray("supportingFeatures")),
+                                featuresArguingAgainst = jsonArrayToList(o.optJSONArray("featuresArguingAgainst")),
+                                diagnosticCriteria = o.optString("diagnosticCriteria"),
+                                evaluationInvestigations = jsonArrayToList(o.optJSONArray("evaluationInvestigations")),
+                                supportingReferences = jsonArrayToList(o.optJSONArray("supportingReferences"))
+                            )
+                        )
+                    }
+                }
+
+                val label = when (result.providerUsed) {
+                    AiProviderType.GEMINI -> "Gemini ($MODEL_NAME)"
+                    AiProviderType.GROQ -> "Groq Failover"
+                    AiProviderType.DEEPSEEK -> "DeepSeek Failover"
+                }
+
                 ClinicalCaseAnalysisResult(
                     identifiedTopic = json.optString("identifiedTopic"),
                     availableInformationSummary = json.optString("availableInformationSummary"),
@@ -371,18 +411,13 @@ class GeminiScientificAssistant {
                     assessmentChecklist = jsonArrayToList(json.optJSONArray("assessmentChecklist")),
                     differentialDiagnoses = diffs,
                     relevantInvestigations = jsonArrayToList(json.optJSONArray("relevantInvestigations")),
-                    traceableReferences = jsonArrayToList(json.optJSONArray("traceableReferences"))
+                    traceableReferences = jsonArrayToList(json.optJSONArray("traceableReferences")),
+                    providerLabel = label
                 )
-            )
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Clinical case analysis timed out", e)
-            Result.failure(IllegalStateException("Clinical case analysis timed out after 60 seconds."))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Clinical case analysis failed", e)
-            Result.failure(e)
+            }.getOrNull()
         }
+
+        return Result.success(parsed ?: buildCaseSynthesisFallback(caseInput, evidenceRefs, isArabic))
     }
 
     suspend fun exploreDiagnosis(
@@ -391,7 +426,11 @@ class GeminiScientificAssistant {
         guidelines: List<GuidelineRecord>,
         isArabic: Boolean
     ): Result<DiagnosisKnowledgeReport> {
-        val langNote = if (isArabic) "Respond in clear Arabic clinical language with standard English terms in parentheses." else "Respond in structured academic medical English."
+        val langNote = if (isArabic) {
+            "Respond in clear Arabic clinical language with standard English terms in parentheses."
+        } else {
+            "Respond in structured academic medical English."
+        }
         val refContext = evidenceRefs.take(5).joinToString("\n") {
             "- ${it.title} (${it.journal}, ${it.publicationDate}) [DOI: ${it.doi}, PMID: ${it.pmid}]"
         }
@@ -414,12 +453,25 @@ class GeminiScientificAssistant {
             $refContext
         """.trimIndent()
 
-        return try {
-            val response = withTimeout(60_000L) {
-                diagnosisModel.generateContent(prompt)
-            }
-            val json = JSONObject(response.text ?: throw IllegalStateException("Empty AI response"))
-            Result.success(
+        val schemaHint = """
+            Return valid raw JSON only (no markdown fences) with keys:
+            topicTitle, criteriaVsImpressionDistinction, definition, epidemiology, pathophysiology,
+            riskFactors, clinicalPresentation, diagnosticCriteria, diseaseClassification, severityAssessment,
+            differentialDiagnoses, relevantInvestigations, clinicalAssessmentConsiderations,
+            potentialComplications, evidenceBasedManagementPrinciples, monitoringConsiderations,
+            prognosticIndicators, latestGuidelinesSummary, traceableReferences (string array).
+        """.trimIndent()
+
+        val execution = executeWithResilientFailover(
+            geminiModel = { diagnosisModel },
+            prompt = prompt,
+            systemPrompt = schemaHint,
+            expectJson = true
+        )
+
+        val parsed = execution.getOrNull()?.let { result ->
+            runCatching {
+                val json = JSONObject(extractJsonObjectString(result.text))
                 DiagnosisKnowledgeReport(
                     topicTitle = json.optString("topicTitle"),
                     criteriaVsImpressionDistinction = json.optString("criteriaVsImpressionDistinction"),
@@ -441,15 +493,10 @@ class GeminiScientificAssistant {
                     latestGuidelinesSummary = json.optString("latestGuidelinesSummary"),
                     traceableReferences = jsonArrayToList(json.optJSONArray("traceableReferences"))
                 )
-            )
-        } catch (e: TimeoutCancellationException) {
-            Result.failure(IllegalStateException("Diagnosis exploration timed out after 60 seconds."))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Diagnosis exploration failed", e)
-            Result.failure(e)
+            }.getOrNull()
         }
+
+        return Result.success(parsed ?: buildDiagnosisSynthesisFallback(query, evidenceRefs, guidelines, isArabic))
     }
 
     suspend fun compareClinicalEvidence(
@@ -479,12 +526,23 @@ class GeminiScientificAssistant {
             $studyStr
         """.trimIndent()
 
-        return try {
-            val response = withTimeout(60_000L) {
-                comparisonModel.generateContent(prompt)
-            }
-            val json = JSONObject(response.text ?: throw IllegalStateException("Empty AI response"))
-            Result.success(
+        val schemaHint = """
+            Return valid raw JSON only (no markdown fences) with keys:
+            topic, earlierGuidelineLabel, newerGuidelineLabel, verificationNote,
+            areasOfAgreement (array), areasOfDisagreement (array),
+            updatedRecommendations (array), supportingEvidenceAndTrials (array).
+        """.trimIndent()
+
+        val execution = executeWithResilientFailover(
+            geminiModel = { comparisonModel },
+            prompt = prompt,
+            systemPrompt = schemaHint,
+            expectJson = true
+        )
+
+        val parsed = execution.getOrNull()?.let { result ->
+            runCatching {
+                val json = JSONObject(extractJsonObjectString(result.text))
                 EvidenceComparisonResult(
                     topic = json.optString("topic"),
                     earlierGuidelineLabel = json.optString("earlierGuidelineLabel"),
@@ -495,19 +553,550 @@ class GeminiScientificAssistant {
                     updatedRecommendations = jsonArrayToList(json.optJSONArray("updatedRecommendations")),
                     supportingEvidenceAndTrials = jsonArrayToList(json.optJSONArray("supportingEvidenceAndTrials"))
                 )
+            }.getOrNull()
+        }
+
+        return Result.success(parsed ?: buildComparisonSynthesisFallback(topic, guidelines, studies, isArabic))
+    }
+
+    private suspend fun executeWithResilientFailover(
+        geminiModel: () -> GenerativeModel,
+        prompt: String,
+        systemPrompt: String?,
+        expectJson: Boolean
+    ) = AiFailoverEngine(
+        providers = buildOrderedProviders(geminiModel, expectJson),
+        logger = { message -> safeLogWarn(message) }
+    ).executeWithFailover(prompt = prompt, systemPrompt = systemPrompt)
+
+    private fun buildOrderedProviders(
+        geminiModel: () -> GenerativeModel,
+        expectJson: Boolean
+    ): List<AiCallableProvider> {
+        val providers = mutableListOf<AiCallableProvider>()
+        providers += GeminiPrimaryProvider(
+            modelProvider = geminiModel,
+            expectJson = expectJson
+        )
+        resolveSecondaryEndpointConfig()?.let { cfg ->
+            providers += SecondaryOpenAiCallableProvider(
+                config = cfg,
+                httpClient = secondaryHttpClient,
+                expectJson = expectJson
             )
-        } catch (e: TimeoutCancellationException) {
-            Result.failure(IllegalStateException("Evidence comparison timed out after 60 seconds."))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Evidence comparison failed", e)
-            Result.failure(e)
+        }
+        return providers
+    }
+
+    private fun resolveSecondaryEndpointConfig(): SecondaryAiEndpointConfig? {
+        secondaryConfigLookup?.invoke()?.let { return it }
+        val appContext = runCatching { FirebaseApp.getInstance().applicationContext }.getOrNull() ?: return null
+        return runCatching {
+            val prefs = SharedPreferencesAiProviderStore(appContext)
+            val vault = AiKeyVault(appContext)
+            for (candidate in listOf(AiProviderId.GROQ, AiProviderId.OPENROUTER)) {
+                if (prefs.isEnabled(candidate) && (!candidate.requiresConsent || prefs.hasConsent(candidate))) {
+                    val key = vault.getKey(candidate)?.trim().orEmpty()
+                    if (key.isNotEmpty()) {
+                        val modelId = prefs.getSelectedModelId(candidate)?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: if (candidate == AiProviderId.GROQ) DEFAULT_GROQ_MODEL else DEFAULT_OPENROUTER_FREE_MODEL
+                        return@runCatching SecondaryAiEndpointConfig(
+                            providerId = candidate,
+                            apiKey = key,
+                            modelId = modelId
+                        )
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
+    private inner class GeminiPrimaryProvider(
+        private val modelProvider: () -> GenerativeModel,
+        private val expectJson: Boolean
+    ) : AiCallableProvider {
+        override val providerType: AiProviderType = AiProviderType.GEMINI
+
+        override suspend fun generate(prompt: String, systemPrompt: String?): Result<String> {
+            return try {
+                val response = withTimeoutOrNull(GEMINI_TIMEOUT_MS) {
+                    modelProvider().generateContent(prompt)
+                } ?: return Result.failure(
+                    IllegalStateException("Gemini request timed out after ${GEMINI_TIMEOUT_MS / 1000}s.")
+                )
+
+                val rawText = response.text?.trim().orEmpty()
+                if (rawText.isBlank()) {
+                    return Result.failure(IllegalStateException("Gemini returned a blank response."))
+                }
+                if (expectJson) {
+                    val cleaned = extractJsonObjectString(rawText)
+                    JSONObject(cleaned) // Validate JSON before accepting
+                    return Result.success(cleaned)
+                }
+                Result.success(rawText)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                safeLogWarn("Gemini primary call failed: ${e.message ?: e::class.java.simpleName}")
+                Result.failure(e)
+            }
+        }
+    }
+
+    private class SecondaryOpenAiCallableProvider(
+        private val config: SecondaryAiEndpointConfig,
+        private val httpClient: OkHttpClient,
+        private val expectJson: Boolean
+    ) : AiCallableProvider {
+        override val providerType: AiProviderType = AiProviderType.GROQ
+
+        override suspend fun generate(prompt: String, systemPrompt: String?): Result<String> =
+            withContext(Dispatchers.IO) {
+                try {
+                    val completed = withTimeoutOrNull(SECONDARY_TIMEOUT_MS) {
+                        val messages = JSONArray().apply {
+                            if (!systemPrompt.isNullOrBlank()) {
+                                put(JSONObject().put("role", "system").put("content", systemPrompt))
+                            }
+                            put(JSONObject().put("role", "user").put("content", prompt))
+                        }
+                        val payload = JSONObject()
+                            .put("model", config.modelId)
+                            .put("temperature", 0.2)
+                            .put("messages", messages)
+
+                        val request = Request.Builder()
+                            .url("${config.providerId.baseUrl}/chat/completions")
+                            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                            .header("Authorization", "Bearer ${config.apiKey}")
+                            .header("Accept", "application/json")
+                            .build()
+
+                        httpClient.newCall(request).execute().use { resp ->
+                            if (!resp.isSuccessful) {
+                                error("${config.providerId.displayNameEn} returned HTTP ${resp.code}")
+                            }
+                            val body = resp.body?.string().orEmpty()
+                            if (body.isBlank()) error("Empty secondary HTTP response body")
+                            val root = JSONObject(body)
+                            val content = root.optJSONArray("choices")
+                                ?.optJSONObject(0)
+                                ?.optJSONObject("message")
+                                ?.optString("content")
+                                ?.trim()
+                                .orEmpty()
+                            if (content.isBlank()) error("Blank assistant completion content")
+                            if (expectJson) {
+                                val cleaned = extractJsonObjectString(content)
+                                JSONObject(cleaned)
+                                cleaned
+                            } else {
+                                content
+                            }
+                        }
+                    } ?: return@withContext Result.failure(
+                        IllegalStateException("Secondary provider timed out after ${SECONDARY_TIMEOUT_MS / 1000}s.")
+                    )
+
+                    Result.success(completed)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    safeLogWarn("Secondary provider failover error: ${e.message ?: e::class.java.simpleName}")
+                    Result.failure(e)
+                }
+            }
+    }
+
+    // --- Deterministic Structured Clinical Knowledge Fallbacks (Zero Hang, Zero Hallucination) ---
+
+    private fun buildPaperSynthesisFallback(
+        article: ResearchArticle,
+        isArabic: Boolean
+    ): PaperAiAnalysis {
+        val abstractClean = article.abstractText.trim()
+        val notReported = if (isArabic) {
+            "غير مذكور في الملخص أو البيانات المتاحة"
+        } else {
+            "Not reported in provided abstract/metadata"
+        }
+        val methodsSnippet = extractLabeledSection(abstractClean, listOf("METHODS", "METHODOLOGY")) ?: notReported
+        val resultsSnippet = extractLabeledSection(abstractClean, listOf("RESULTS", "FINDINGS"))
+            ?: abstractClean.take(450).ifBlank { notReported }
+        val conclusionSnippet = extractLabeledSection(abstractClean, listOf("CONCLUSION", "CONCLUSIONS"))
+            ?: abstractClean.takeLast(320).takeIf { abstractClean.length > 320 }
+            ?: abstractClean.ifBlank { notReported }
+        val backgroundSnippet = extractLabeledSection(abstractClean, listOf("BACKGROUND", "OBJECTIVE", "INTRODUCTION"))
+            ?: "${article.journal} (${article.publicationDate}, ${article.publicationType})"
+
+        val extractedParams = detectClinicalParameters("${article.title} $abstractClean")
+
+        return if (isArabic) {
+            PaperAiAnalysis(
+                researchObjective = "تقييم موضوع الدراسة: ${article.title}",
+                background = backgroundSnippet,
+                studyDesign = article.publicationType.ifBlank { "دراسة علمية مفهرسة" },
+                methodology = methodsSnippet,
+                studyPopulation = notReported,
+                mainFindings = resultsSnippet,
+                statisticalAnalysis = notReported,
+                clinicalImplications = "ملخص تعليمي مستخرج مباشرة من بيانات النشر المتاحة لعدم توفر استجابة السحابة الفورية؛ يتطلب الأمر مراجعة النص الكامل والربط السريري دون إصدار أوامر علاجية.",
+                studyLimitations = "تحليل احتياطي معتمد على الملخص والبيانات الوصفية المتوفرة فقط دون استنتاج أرقام غير منشورة.",
+                conclusions = conclusionSnippet,
+                respiratoryParametersExtracted = extractedParams,
+                publishedVsAiDistinction = "تم فصل البيانات المنشورة في الملخص بوضوح عن الملاحظة التعليمية المولّدة محلياً أثناء وضع التعافي."
+            )
+        } else {
+            PaperAiAnalysis(
+                researchObjective = "Structured appraisal of: ${article.title}",
+                background = backgroundSnippet,
+                studyDesign = article.publicationType.ifBlank { "Indexed Scientific Publication" },
+                methodology = methodsSnippet,
+                studyPopulation = notReported,
+                mainFindings = resultsSnippet,
+                statisticalAnalysis = notReported,
+                clinicalImplications = "Educational synthesis built directly from verified publication metadata and abstract while cloud AI was unavailable; correlate with full-text review rather than isolated treatment decisions.",
+                studyLimitations = "Fallback synthesis limited strictly to provided title, metadata, and abstract without extrapolating unprinted data.",
+                conclusions = conclusionSnippet,
+                respiratoryParametersExtracted = extractedParams,
+                publishedVsAiDistinction = "Source-reported publication fields are separated explicitly from this local educational synthesis fallback."
+            )
+        }
+    }
+
+    private fun buildDiscussionSynthesisFallback(
+        article: ResearchArticle,
+        userQuestion: String,
+        isArabic: Boolean
+    ): String {
+        val refLine = listOfNotNull(
+            article.journal.takeIf { it.isNotBlank() },
+            article.publicationDate.takeIf { it.isNotBlank() },
+            article.doi.takeIf { it.isNotBlank() }?.let { "DOI: $it" },
+            article.pmid.takeIf { it.isNotBlank() }?.let { "PMID: $it" }
+        ).joinToString(" • ")
+
+        val abstractSnippet = article.abstractText.trim().take(700).ifBlank {
+            if (isArabic) "لا يتوفر نص ملخص مفصل في السجل الحالي." else "Detailed abstract text is not present in the current record."
+        }
+
+        return if (isArabic) {
+            """
+            ملخص تعليمي مبني على المصدر (وضع التعافي التلقائي)
+            السؤال المطروح: $userQuestion
+
+            البيانات المنشورة في الدراسة:
+            - العنوان: ${article.title}
+            - المرجع: $refLine
+            - نوع النشر: ${article.publicationType}
+            - الملخص المتاح: $abstractSnippet
+
+            توضيح تعليمي:
+            تغطي الإجابة الحالية النقاط الموثقة فقط في العنوان والبيانات الوصفية والملخص أثناء تعذر الوصول السريع لنموذج السحابة. أي تفاصيل فرعية غير مذكورة في الملخص المتاح تُعد غير منشورة هنا وتستلزم فتح النص الكامل للمصدر.
+            """.trimIndent()
+        } else {
+            """
+            Source-Grounded Study Companion (Resilient Fallback)
+            Question: $userQuestion
+
+            Published Study Record:
+            - Title: ${article.title}
+            - Citation: $refLine
+            - Publication Type: ${article.publicationType}
+            - Available Abstract: $abstractSnippet
+
+            Educational Note:
+            Cloud AI timed out or returned an error, so this response strictly surfaces verified metadata and abstract content without inventing statistics, dosing, or unprinted subgroup details.
+            """.trimIndent()
+        }
+    }
+
+    private fun buildCaseSynthesisFallback(
+        caseInput: ClinicalCaseInput,
+        evidenceRefs: List<ResearchArticle>,
+        isArabic: Boolean
+    ): ClinicalCaseAnalysisResult {
+        val safety = ClinicalSafetyScreener.screen(caseInput, isArabic)
+        val summaryText = caseInput.buildDeidentifiedSummaryText(isArabic)
+        val topic = caseInput.preliminaryDiagnosis.trim()
+            .ifBlank { caseInput.chiefComplaint.trim() }
+            .ifBlank { if (isArabic) "تقييم سريري تنفسي / عناية مركزة" else "Respiratory & Critical Care Evaluation" }
+
+        val missing = buildDeterministicMissingInfo(caseInput, isArabic)
+        val refs = evidenceRefs.take(5).map {
+            val ids = listOfNotNull(
+                it.doi.takeIf { d -> d.isNotBlank() }?.let { d -> "DOI: $d" },
+                it.pmid.takeIf { p -> p.isNotBlank() }?.let { p -> "PMID: $p" }
+            ).joinToString(", ")
+            if (ids.isNotBlank()) "${it.title} (${it.journal}, ${it.publicationDate}) [$ids]" else "${it.title} (${it.journal}, ${it.publicationDate})"
+        }
+
+        val safetyLine = when (safety.overallLevel) {
+            SafetyAlertLevel.URGENT -> if (isArabic) {
+                "تنبيه سلامة عاجل (${safety.flags.size} مؤشرات): ${safety.escalationMessage}"
+            } else {
+                "Urgent physiological flags detected (${safety.flags.size}): ${safety.escalationMessage}"
+            }
+            SafetyAlertLevel.CAUTION -> if (isArabic) {
+                "ملاحظة مراقبة سريرية (${safety.flags.size} مؤشرات): ${safety.escalationMessage}"
+            } else {
+                "Clinical caution flags detected (${safety.flags.size}): ${safety.escalationMessage}"
+            }
+            SafetyAlertLevel.NORMAL -> if (isArabic) {
+                "عدم وجود تنبيهات حرجة من القيم المُدخلة؛ استمر في استكمال البيانات الناقصة."
+            } else {
+                "No urgent threshold breaches detected in entered values; continue completing missing clinical context."
+            }
+        }
+
+        return if (isArabic) {
+            ClinicalCaseAnalysisResult(
+                identifiedTopic = topic,
+                availableInformationSummary = summaryText.ifBlank { "لم يتم إدخال قياسات سريرية مكتملة." },
+                establishedMedicalEvidence = "التقييم المبدئي يرتكز على استقرار مجرى الهواء والتنفس والدورة الدموية ومطابقة غازات الدم الشرياني والعلامات الحيوية مع الإرشادات المعتمدة.",
+                publishedGuidelinesSummary = "راجع الإرشادات الدولية الموثقة (ATS / ERS / SCCM / ESICM / GOLD / GINA) في قسم الإرشادات والبروتوكولات للتحقق من المعايير القياسية.",
+                researchFindingsSummary = if (refs.isNotEmpty()) {
+                    "تم ربط ${refs.size} دراسات حديثة مفهرسة كمرجعية معرفية متتبعة."
+                } else {
+                    "لم تُرفق دراسات خارجية في هذه الجلسة؛ لم يتم اختلاق أي مراجع."
+                },
+                aiEducationalInterpretation = "تم تفعيل وضع التوليد الاحتياطي المنظم بعد تعذر الاستجابة السحابية الفورية. $safetyLine هذا الملخص تعليمي فقط ولا يصدر تشخيصاً مستقلاً أو أوامر دوائية أو إعدادات تنفس صناعي.",
+                missingInformation = missing,
+                assessmentChecklist = listOf(
+                    "مراجعة تشبع الأكسجين (SpO2) وغازات الدم الشرياني (ABG)",
+                    "تقييم العلامات الحيوية ومعدل التنفس ومؤشر الضغط الشرياني الوسطي (MAP)",
+                    "مطابقة التصوير الصدري والتحاليل المخبرية قبل أي قرار سريري"
+                ),
+                differentialDiagnoses = emptyList(),
+                relevantInvestigations = listOf("ABG / Lactate", "Chest Imaging (CXR / CT)", "CBC, Renal & Electrolytes, Inflammatory Markers"),
+                traceableReferences = refs,
+                providerLabel = "Resilient Clinical Synthesis Fallback"
+            )
+        } else {
+            ClinicalCaseAnalysisResult(
+                identifiedTopic = topic,
+                availableInformationSummary = summaryText.ifBlank { "No completed clinical measurements entered." },
+                establishedMedicalEvidence = "Structured clinical evaluation prioritizes airway, oxygenation, ventilation mechanics, hemodynamic perfusion, and verified acid-base assessment.",
+                publishedGuidelinesSummary = "Consult verified international society guidelines (ATS, ERS, SCCM, ESICM, GOLD, GINA) in the Guidelines & Protocols registry for formal criteria.",
+                researchFindingsSummary = if (refs.isNotEmpty()) {
+                    "${refs.size} indexed research references retrieved and listed below without extrapolating unprinted outcomes."
+                } else {
+                    "No external studies attached in this session; no references were fabricated."
+                },
+                aiEducationalInterpretation = "Structured synthesis fallback activated after cloud AI timeout or server error. $safetyLine Educational reference only; no autonomous diagnosis, medication orders, or ventilator prescriptions are issued.",
+                missingInformation = missing,
+                assessmentChecklist = listOf(
+                    "Verify oxygenation saturation (SpO2) and arterial blood gas (ABG) panel",
+                    "Confirm vital signs, respiratory rate, and mean arterial pressure (MAP)",
+                    "Correlate chest imaging and core laboratory trends with bedside clinical team"
+                ),
+                differentialDiagnoses = emptyList(),
+                relevantInvestigations = listOf("ABG & Lactate", "Chest X-ray / Thoracic CT", "CBC, CMP, Coagulation & Infection Markers"),
+                traceableReferences = refs,
+                providerLabel = "Resilient Clinical Synthesis Fallback"
+            )
+        }
+    }
+
+    private fun buildDiagnosisSynthesisFallback(
+        query: String,
+        evidenceRefs: List<ResearchArticle>,
+        guidelines: List<GuidelineRecord>,
+        isArabic: Boolean
+    ): DiagnosisKnowledgeReport {
+        val guideText = guidelines.take(4).joinToString("\n") {
+            "- ${it.organization} (${it.publicationYear}): ${it.title} — ${it.recommendations}"
+        }.ifBlank {
+            if (isArabic) "راجع سجل الإرشادات المرجعية داخل التطبيق." else "Refer to the Guidelines & Protocols registry for society criteria."
+        }
+        val refs = evidenceRefs.take(5).map {
+            "${it.title} (${it.journal}, ${it.publicationDate}) [DOI: ${it.doi.ifBlank { "N/A" }}]"
+        }
+        val pendingCloudNote = if (isArabic) {
+            "ملخص تعليمي احتياطي لعدم توفر استجابة السحابة الفورية؛ يرجى مراجعة المصادر والملخصات المرجعية للتحقق الكامل."
+        } else {
+            "Structured reference synthesis fallback used while cloud AI was unavailable; verify criteria against primary guidelines."
+        }
+
+        return DiagnosisKnowledgeReport(
+            topicTitle = query.trim(),
+            criteriaVsImpressionDistinction = if (isArabic) {
+                "انطباع مبدئي تعليمي فقط — المعايير التشخيصية المعتمدة تُستقى من الإرشادات الرسمية والتقييم السريري المباشر."
+            } else {
+                "Preliminary educational overview only — definitive diagnostic criteria require formal society definitions and direct clinical evaluation."
+            },
+            definition = pendingCloudNote,
+            epidemiology = pendingCloudNote,
+            pathophysiology = pendingCloudNote,
+            riskFactors = pendingCloudNote,
+            clinicalPresentation = pendingCloudNote,
+            diagnosticCriteria = guideText,
+            diseaseClassification = pendingCloudNote,
+            severityAssessment = pendingCloudNote,
+            differentialDiagnoses = pendingCloudNote,
+            relevantInvestigations = pendingCloudNote,
+            clinicalAssessmentConsiderations = pendingCloudNote,
+            potentialComplications = pendingCloudNote,
+            evidenceBasedManagementPrinciples = if (isArabic) {
+                "مبادئ عامة مستندة إلى الأدلة فقط؛ دون أي جرعات دوائية أو أوامر علاجية فردية."
+            } else {
+                "High-level evidence-based clinical principles only; no individualized drug dosages or orders."
+            },
+            monitoringConsiderations = pendingCloudNote,
+            prognosticIndicators = pendingCloudNote,
+            latestGuidelinesSummary = guideText,
+            traceableReferences = refs
+        )
+    }
+
+    private fun buildComparisonSynthesisFallback(
+        topic: String,
+        guidelines: List<GuidelineRecord>,
+        studies: List<ResearchArticle>,
+        isArabic: Boolean
+    ): EvidenceComparisonResult {
+        val sortedGuides = guidelines.sortedBy { it.publicationYear }
+        val earlierLabel = sortedGuides.firstOrNull()?.let { "${it.organization} (${it.publicationYear})" }
+            ?: if (isArabic) "لا توجد نسخة أقدم محددة" else "No earlier guideline record matched"
+        val newerLabel = sortedGuides.lastOrNull()?.takeIf { sortedGuides.size > 1 }?.let { "${it.organization} (${it.publicationYear})" }
+            ?: if (isArabic) "لم يتم تحديد تحديث أحدث موثق في السياق الحالي" else "No verified newer guideline update identified in current context"
+
+        val studyRefs = studies.take(6).map {
+            "${it.title} (${it.journal}, ${it.publicationDate}, DOI: ${it.doi.ifBlank { "N/A" }})"
+        }
+        val agreement = sortedGuides.mapNotNull { it.recommendations.takeIf { r -> r.isNotBlank() } }
+        val updates = sortedGuides.mapNotNull { it.changesSummary.takeIf { c -> c.isNotBlank() } }
+
+        return EvidenceComparisonResult(
+            topic = topic,
+            earlierGuidelineLabel = earlierLabel,
+            newerGuidelineLabel = newerLabel,
+            verificationNote = if (isArabic) {
+                "تجميع احتياطي مباشر من السجلات المتوفرة دون اختلاق فروقات بين الإصدارات."
+            } else {
+                "Direct structured synthesis from available verified records without inventing differences."
+            },
+            areasOfAgreement = agreement,
+            areasOfDisagreement = emptyList(),
+            updatedRecommendations = updates,
+            supportingEvidenceAndTrials = studyRefs
+        )
+    }
+
+    private fun buildDeterministicMissingInfo(
+        input: ClinicalCaseInput,
+        isArabic: Boolean
+    ): List<MissingInfoItem> {
+        val missing = mutableListOf<MissingInfoItem>()
+        if (input.spo2Percent.isBlank()) {
+            missing += MissingInfoItem(
+                fieldName = if (isArabic) "تشبع الأكسجين (SpO2)" else "Oxygen Saturation (SpO2)",
+                priority = MissingPriority.ESSENTIAL,
+                whyItMatters = if (isArabic) "أساسي لتقييم نقص الأكسجة الفوري" else "Essential for immediate hypoxemia screening"
+            )
+        }
+        if (input.abgPh.isBlank() || input.paco2MmHg.isBlank() || input.pao2MmHg.isBlank()) {
+            missing += MissingInfoItem(
+                fieldName = if (isArabic) "غازات الدم الشرياني (ABG: pH / PaCO2 / PaO2)" else "Arterial Blood Gas (pH / PaCO2 / PaO2)",
+                priority = MissingPriority.ESSENTIAL,
+                whyItMatters = if (isArabic) "يحدد التوازن الحمضي القاعدي وكفاءة التهوية" else "Clarifies acid-base balance and ventilatory adequacy"
+            )
+        }
+        if (input.bloodPressureMmHg.isBlank() && input.mapMmHg.isBlank()) {
+            missing += MissingInfoItem(
+                fieldName = if (isArabic) "ضغط الدم / MAP" else "Blood Pressure / MAP",
+                priority = MissingPriority.ESSENTIAL,
+                whyItMatters = if (isArabic) "ضروري لتقييم التروية والدورة الدموية" else "Required to evaluate hemodynamic perfusion stability"
+            )
+        }
+        if (input.chestXray.isBlank() && input.ctFindings.isBlank()) {
+            missing += MissingInfoItem(
+                fieldName = if (isArabic) "تصوير الصدر (أشعة سينية أو مقطعية)" else "Chest Imaging (CXR / CT)",
+                priority = MissingPriority.IMPORTANT,
+                whyItMatters = if (isArabic) "يساعد في تحديد الارتشاحات أو الانصباب أو الاسترواح" else "Helps distinguish parenchymal infiltrates, effusion, or pneumothorax"
+            )
+        }
+        if (input.lactateMmolL.isBlank()) {
+            missing += MissingInfoItem(
+                fieldName = if (isArabic) "لاكتات الدم (Lactate)" else "Serum Lactate",
+                priority = MissingPriority.IMPORTANT,
+                whyItMatters = if (isArabic) "مؤشر مهم لنقص تروية الأنسجة أو الإنتان" else "Supports hypoperfusion and sepsis risk evaluation"
+            )
+        }
+        return missing
+    }
+
+    private fun extractLabeledSection(abstractText: String, labels: List<String>): String? {
+        if (abstractText.isBlank()) return null
+        val paragraphs = abstractText.split(Regex("\\n+"))
+        for (para in paragraphs) {
+            val trimmed = para.trim()
+            for (label in labels) {
+                if (trimmed.startsWith("$label:", ignoreCase = true)) {
+                    return trimmed
+                }
+            }
+        }
+        return null
+    }
+
+    private fun detectClinicalParameters(text: String): List<String> {
+        val candidates = listOf(
+            "PaO2/FiO2", "PEEP", "Tidal Volume", "SpO2", "PaCO2", "PaO2",
+            "FiO2", "Lactate", "ARDS", "Mechanical Ventilation", "HFNC", "NIV",
+            "ECMO", "ICU LOS", "Mortality", "Sepsis"
+        )
+        return candidates.filter { token ->
+            text.contains(token, ignoreCase = true)
         }
     }
 
     private fun jsonArrayToList(arr: JSONArray?): List<String> {
         if (arr == null) return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+    }
+
+    private companion object {
+        private const val DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+        private const val DEFAULT_OPENROUTER_FREE_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
+
+        private fun buildSecondaryHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+
+        private fun safeLogWarn(message: String) {
+            try {
+                Log.w(TAG, message)
+            } catch (_: Throwable) {
+                System.err.println("$TAG: $message")
+            }
+        }
+
+        private fun extractJsonObjectString(raw: String): String {
+            val trimmed = raw.trim()
+            val noFence = if (trimmed.startsWith("```")) {
+                val startTrimmed = trimmed.removePrefix("```json")
+                    .removePrefix("```JSON")
+                    .removePrefix("```")
+                    .trimStart()
+                val endIdx = startTrimmed.lastIndexOf("```")
+                if (endIdx >= 0) startTrimmed.substring(0, endIdx).trim() else startTrimmed
+            } else {
+                trimmed
+            }
+            val firstBrace = noFence.indexOf('{')
+            val lastBrace = noFence.lastIndexOf('}')
+            return if (firstBrace >= 0 && lastBrace > firstBrace) {
+                noFence.substring(firstBrace, lastBrace + 1)
+            } else {
+                noFence
+            }
+        }
     }
 }

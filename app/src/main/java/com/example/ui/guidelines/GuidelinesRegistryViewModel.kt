@@ -3,21 +3,28 @@ package com.example.ui.guidelines
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import com.example.data.local.GuidelinesFollowStore
+import com.example.data.remote.AcademicNetworkClients
+import com.example.domain.model.ResearchArticle
+import com.example.domain.model.SearchFilters
+import com.example.domain.model.SortOption
 import com.example.domain.registry.AccessCode
 import com.example.domain.registry.SourceRegistryLoadResult
 import com.example.domain.registry.SourceRegistryRecord
 import com.example.domain.registry.SourceRegistrySearch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class RegistryFilter {
     ALL,
@@ -41,6 +48,9 @@ data class GuidelinesRegistryUiState(
     val followedIds: Set<String> = emptySet(),
     val rejectionCount: Int = 0,
     val errorMessage: String? = null,
+    val liveGuidelines: List<ResearchArticle> = emptyList(),
+    val isSearchingLive: Boolean = false,
+    val liveSearchError: String? = null,
     internal val onToggleFollowAction: (String) -> Unit = {},
     internal val onBindContextAction: (Context) -> Unit = {}
 )
@@ -48,7 +58,9 @@ data class GuidelinesRegistryUiState(
 class GuidelinesRegistryViewModel(
     private val loader: () -> SourceRegistryLoadResult,
     private val asyncDispatcher: CoroutineDispatcher? = null,
-    followStore: GuidelinesFollowStore? = null
+    followStore: GuidelinesFollowStore? = null,
+    private val academicClients: AcademicNetworkClients = AcademicNetworkClients(),
+    private val liveSearchDebounceMs: Long = 400L
 ) : ViewModel() {
 
     private val backgroundScope: CoroutineScope? = asyncDispatcher?.let {
@@ -57,7 +69,11 @@ class GuidelinesRegistryViewModel(
     private val followScope: CoroutineScope = CoroutineScope(
         SupervisorJob() + (asyncDispatcher ?: Dispatchers.Unconfined)
     )
+    private val liveSearchScope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + (asyncDispatcher ?: Dispatchers.IO)
+    )
     private var followCollectJob: Job? = null
+    private var liveSearchJob: Job? = null
 
     private val storeLock = Any()
     @Volatile
@@ -114,6 +130,7 @@ class GuidelinesRegistryViewModel(
     }
 
     fun updateQuery(query: String) {
+        var matchedCount = 0
         _uiState.update { current ->
             val filtered = computeFiltered(
                 records = current.allRecords,
@@ -121,31 +138,40 @@ class GuidelinesRegistryViewModel(
                 filter = current.selectedFilter,
                 followedIds = current.followedIds
             )
+            matchedCount = filtered.size
             current.copy(
                 query = query,
                 filteredRecords = filtered,
                 shownCount = filtered.size
             )
         }
+        evaluateLiveGuidelineSearch(query = query, localMatchCount = matchedCount)
     }
 
     fun selectFilter(filter: RegistryFilter) {
+        var currentQuery = ""
+        var matchedCount = 0
         _uiState.update { current ->
+            currentQuery = current.query
             val filtered = computeFiltered(
                 records = current.allRecords,
                 query = current.query,
                 filter = filter,
                 followedIds = current.followedIds
             )
+            matchedCount = filtered.size
             current.copy(
                 selectedFilter = filter,
                 filteredRecords = filtered,
                 shownCount = filtered.size
             )
         }
+        evaluateLiveGuidelineSearch(query = currentQuery, localMatchCount = matchedCount)
     }
 
     fun clearFilters() {
+        liveSearchJob?.cancel()
+        liveSearchJob = null
         _uiState.update { current ->
             val filtered = computeFiltered(
                 records = current.allRecords,
@@ -157,7 +183,10 @@ class GuidelinesRegistryViewModel(
                 query = "",
                 selectedFilter = RegistryFilter.ALL,
                 filteredRecords = filtered,
-                shownCount = filtered.size
+                shownCount = filtered.size,
+                liveGuidelines = emptyList(),
+                isSearchingLive = false,
+                liveSearchError = null
             )
         }
     }
@@ -176,6 +205,105 @@ class GuidelinesRegistryViewModel(
             fallbackFollowedIds.value = updated
             applyFollowedIds(updated)
         }
+    }
+
+    private fun evaluateLiveGuidelineSearch(query: String, localMatchCount: Int) {
+        val trimmed = query.trim()
+        if (trimmed.length < MIN_LIVE_QUERY_LENGTH || localMatchCount > FEW_MATCHES_THRESHOLD) {
+            liveSearchJob?.cancel()
+            liveSearchJob = null
+            _uiState.update {
+                it.copy(
+                    liveGuidelines = emptyList(),
+                    isSearchingLive = false,
+                    liveSearchError = null
+                )
+            }
+            return
+        }
+
+        liveSearchJob?.cancel()
+        liveSearchJob = liveSearchScope.launch {
+            if (liveSearchDebounceMs > 0L) {
+                delay(liveSearchDebounceMs)
+            }
+            if (_uiState.value.query.trim() != trimmed) return@launch
+
+            _uiState.update {
+                it.copy(
+                    isSearchingLive = true,
+                    liveSearchError = null
+                )
+            }
+
+            try {
+                val results = fetchLiveGuidelines(trimmed)
+                if (_uiState.value.query.trim() != trimmed) return@launch
+                _uiState.update {
+                    it.copy(
+                        liveGuidelines = results,
+                        isSearchingLive = false,
+                        liveSearchError = null
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (_uiState.value.query.trim() != trimmed) return@launch
+                _uiState.update {
+                    it.copy(
+                        liveGuidelines = emptyList(),
+                        isSearchingLive = false,
+                        liveSearchError = e.message ?: "Unable to fetch live guidelines"
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchLiveGuidelines(trimmedQuery: String): List<ResearchArticle> {
+        val pubmedFilters = SearchFilters(
+            query = "$trimmedQuery guideline[Title]",
+            sortOption = SortOption.NEWEST,
+            enabledDatabases = setOf("PubMed")
+        )
+        var lastError: Throwable? = null
+
+        val pubmedResults = try {
+            withTimeoutOrNull(LIVE_SEARCH_TIMEOUT_MS) {
+                academicClients.searchPubMed(pubmedFilters, page = 0, pageSize = LIVE_PAGE_SIZE)
+            } ?: emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastError = e
+            emptyList()
+        }
+
+        if (pubmedResults.isNotEmpty()) {
+            return pubmedResults
+        }
+
+        val epmcFilters = SearchFilters(
+            query = "$trimmedQuery guideline",
+            sortOption = SortOption.NEWEST,
+            enabledDatabases = setOf("Europe PMC")
+        )
+        val epmcResults = try {
+            withTimeoutOrNull(LIVE_SEARCH_TIMEOUT_MS) {
+                academicClients.searchEuropePmc(epmcFilters, page = 0, pageSize = LIVE_PAGE_SIZE)
+            } ?: emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastError = e
+            emptyList()
+        }
+
+        if (epmcResults.isEmpty() && lastError != null) {
+            throw lastError
+        }
+        return epmcResults
     }
 
     private fun collectFollowStore(store: GuidelinesFollowStore) {
@@ -287,9 +415,18 @@ class GuidelinesRegistryViewModel(
     }
 
     override fun onCleared() {
+        liveSearchJob?.cancel()
+        liveSearchScope.cancel()
         followCollectJob?.cancel()
         followScope.cancel()
         backgroundScope?.cancel()
         super.onCleared()
+    }
+
+    private companion object {
+        const val MIN_LIVE_QUERY_LENGTH = 2
+        const val FEW_MATCHES_THRESHOLD = 5
+        const val LIVE_PAGE_SIZE = 15
+        const val LIVE_SEARCH_TIMEOUT_MS = 12_000L
     }
 }

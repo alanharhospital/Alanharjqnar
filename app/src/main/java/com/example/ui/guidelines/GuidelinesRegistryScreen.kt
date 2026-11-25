@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
+import com.example.domain.model.ResearchArticle
 import com.example.domain.registry.AccessCode
 import com.example.domain.registry.SourceRegistryNormalizer
 import com.example.domain.registry.SourceRegistryRecord
@@ -118,7 +120,14 @@ fun GuidelinesRegistryScreen(
                         onValueChange = onQueryChange,
                         label = {
                             Text(
-                                text = copy.searchLabel,
+                                text = copy.searchDiseaseOrRegistryLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = copy.searchPlaceholder,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -215,7 +224,7 @@ fun GuidelinesRegistryScreen(
                         )
                     }
                 }
-            } else if (uiState.filteredRecords.isEmpty()) {
+            } else if (uiState.filteredRecords.isEmpty() && !uiState.isSearchingLive && uiState.liveGuidelines.isEmpty()) {
                 item(span = { GridItemSpan(columns) }, key = "registry_empty") {
                     val isEmptyFollowed = uiState.selectedFilter == RegistryFilter.FOLLOWED &&
                         uiState.query.isBlank() &&
@@ -269,7 +278,7 @@ fun GuidelinesRegistryScreen(
                         }
                     }
                 }
-            } else {
+            } else if (uiState.filteredRecords.isNotEmpty()) {
                 items(
                     items = uiState.filteredRecords,
                     key = { it.id }
@@ -281,6 +290,107 @@ fun GuidelinesRegistryScreen(
                         copy = copy,
                         onToggleFollow = { toggleFollow(record.id) },
                         onOpenSource = { url -> openExternalUrl(context, url) }
+                    )
+                }
+            }
+
+            if (uiState.isSearchingLive) {
+                item(span = { GridItemSpan(columns) }, key = "live_guidelines_loading") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_live_searching"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Column {
+                                Text(
+                                    text = copy.liveGuidelinesShortTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = copy.searchingLiveDatabasesLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.liveGuidelines.isNotEmpty()) {
+                item(span = { GridItemSpan(columns) }, key = "live_guidelines_header") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_live_section"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = copy.liveGuidelinesSectionTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = copy.liveLiteratureBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            StatusBadge(
+                                text = "${uiState.liveGuidelines.size}",
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                }
+
+                itemsIndexed(
+                    items = uiState.liveGuidelines,
+                    key = { index, article -> "live_${index}_${article.articleKey}" }
+                ) { _, article ->
+                    LiveGuidelineCard(
+                        article = article,
+                        copy = copy,
+                        onReadGuideline = { url -> openExternalUrl(context, url) }
+                    )
+                }
+            } else if (!uiState.isSearchingLive && uiState.liveSearchError != null && uiState.query.trim().length >= 2) {
+                item(span = { GridItemSpan(columns) }, key = "live_guidelines_error") {
+                    NoticeBanner(
+                        icon = Icons.Filled.Info,
+                        text = "${copy.liveSearchErrorPrefix} ${uiState.liveSearchError}",
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -691,3 +801,111 @@ private fun accessCodeColors(code: AccessCode): Pair<Color, Color> {
 private fun filterChipText(label: String, count: Int?): String {
     return if (count == null) label else "$label ($count)"
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiveGuidelineCard(
+    article: ResearchArticle,
+    copy: GuidelinesCopy,
+    onReadGuideline: (String) -> Unit
+) {
+    val yearLabel = remember(article.publicationDate) {
+        Regex("\\b(19|20)\\d{2}\\b").find(article.publicationDate)?.value
+            ?: article.publicationDate.take(10).ifBlank { "Recent" }
+    }
+    val targetUrl = remember(article.publisherUrl, article.pdfUrl, article.doi, article.pmid) {
+        when {
+            article.publisherUrl.isNotBlank() -> article.publisherUrl
+            article.pdfUrl.isNotBlank() -> article.pdfUrl
+            article.doi.isNotBlank() -> "https://doi.org/${article.doi}"
+            article.pmid.isNotBlank() -> "https://pubmed.ncbi.nlm.nih.gov/${article.pmid}/"
+            else -> ""
+        }
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("live_guideline_card_${article.articleKey}"),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = article.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = listOfNotNull(
+                    article.journal.takeIf { it.isNotBlank() },
+                    yearLabel.takeIf { it.isNotBlank() }
+                ).joinToString("  •  "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StatusBadge(
+                    text = article.sourceDatabase.ifBlank { "PubMed" },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                if (article.openAccess || article.fullTextAvailable) {
+                    StatusBadge(
+                        text = "OA",
+                        containerColor = OpenAccessEmeraldBg,
+                        contentColor = OpenAccessEmerald
+                    )
+                }
+                StatusBadge(
+                    text = copy.unverifiedBadge,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            FilledTonalButton(
+                onClick = { if (targetUrl.isNotBlank()) onReadGuideline(targetUrl) },
+                enabled = targetUrl.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("read_live_guideline_${article.articleKey}")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (targetUrl.isNotBlank()) copy.readGuidelineButton else copy.urlPendingLabel,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+

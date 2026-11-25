@@ -1,0 +1,516 @@
+[
+  {
+    "id": "DRUG-001",
+    "generic_name": "Adrenaline (Epinephrine)",
+    "trade_names": ["Adrenalin", "EpiPen", "Auvi-Q"],
+    "drug_class": "Inotrope / Vasopressor / Emergency Catecholamine",
+    "indications": [
+      "Cardiac arrest (VF, pulseless VT, asystole, PEA)",
+      "Anaphylaxis and severe hypersensitivity reactions",
+      "Severe symptomatic bradycardia or refractory hypotension",
+      "Life-threatening acute bronchospasm / croup (nebulized)"
+    ],
+    "adult_dosage": "Anaphylaxis: 0.3–0.5 mg IM (1:1000) into anterolateral thigh q5–15min. Cardiac arrest: 1 mg IV/IO (1:10,000) q3–5min. Shock infusion: 0.01–0.5 mcg/kg/min IV titrated to MAP.",
+    "pediatric_dosage": "Anaphylaxis: 0.01 mg/kg IM (max 0.3–0.5 mg). Cardiac arrest: 0.01 mg/kg IV/IO (0.1 mL/kg of 1:10,000; max 1 mg). Croup nebulization: 0.5 mL/kg of 1:1000 (max 5 mL).",
+    "renal_adjustment": "No dosage adjustment required in renal impairment; titrate continuously to hemodynamic response.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "No absolute contraindications in life-threatening emergencies (cardiac arrest or anaphylaxis)",
+      "Avoid peripheral injection into digits, ears, nose, or genitalia"
+    ],
+    "black_box_warning": "Extravasation of IV vasopressor infusions causes severe local tissue ischemia and necrosis; administer continuous infusions via central venous access whenever possible and infiltrate extravasation promptly with phentolamine.",
+    "adverse_effects": [
+      "Tachyarrhythmias, ventricular ectopy, and myocardial ischemia",
+      "Severe hypertension and cerebral hemorrhage (overdosage)",
+      "Hyperglycemia, hyperlactatemia, and hypokalemia",
+      "Tremor, anxiety, and peripheral vasoconstriction"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / AHA ACLS & MSF Clinical Guidelines"
+  },
+  {
+    "id": "DRUG-002",
+    "generic_name": "Noradrenaline (Norepinephrine)",
+    "trade_names": ["Levophed", "Noradrec"],
+    "drug_class": "Inotrope / Vasopressor (Emergency / ICU)",
+    "indications": [
+      "First-line vasopressor for septic shock",
+      "Severe vasodilatory or cardiogenic hypotension refractory to fluid resuscitation"
+    ],
+    "adult_dosage": "Continuous IV infusion: start at 0.02–0.05 mcg/kg/min (or 2–5 mcg/min) and titrate to target MAP >= 65 mmHg (typical range 0.05–1.0 mcg/kg/min).",
+    "pediatric_dosage": "Continuous IV infusion: initiate at 0.05–0.1 mcg/kg/min and titrate to age-appropriate blood pressure (max typical 2 mcg/kg/min).",
+    "renal_adjustment": "No renal dose adjustment required; monitor urine output and renal perfusion pressure closely.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Hypovolemic hypotension prior to adequate volume resuscitation (except as temporary emergency bridge)",
+      "Mesenteric or peripheral vascular thrombosis unless life-saving"
+    ],
+    "black_box_warning": "Extravasation produces ischemic necrosis and sloughing of superficial tissues. Infuse via central venous catheter and monitor infusion site continuously.",
+    "adverse_effects": [
+      "Peripheral, splanchnic, and digital ischemia",
+      "Reflex bradycardia or tachyarrhythmias",
+      "Extravasation tissue necrosis",
+      "Increased myocardial oxygen consumption"
+    ],
+    "reference_source": "Surviving Sepsis Campaign / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-003",
+    "generic_name": "Amoxicillin / Clavulanate",
+    "trade_names": ["Augmentin", "Megamox", "Klavox"],
+    "drug_class": "Antibacterial (Beta-Lactam / Beta-Lactamase Inhibitor)",
+    "indications": [
+      "Community-acquired pneumonia and acute bacterial rhinosinusitis",
+      "Acute exacerbations of chronic bronchitis / COPD",
+      "Complicated urinary tract, skin, soft tissue, and bite infections",
+      "Acute otitis media"
+    ],
+    "adult_dosage": "Oral: 625 mg PO q8h or 1000 mg (875/125 mg) PO q12h for 5–10 days. IV: 1.2 g IV q8h for moderate-to-severe infections.",
+    "pediatric_dosage": "Oral (amoxicillin component): 25–45 mg/kg/day divided q12h (up to 90 mg/kg/day high-dose for resistant otitis/pneumonia; max adult ceiling).",
+    "renal_adjustment": "Renal Warning: CrCl 10–30 mL/min: 250–500 mg (amoxicillin component) q12h; avoid 875 mg tablet if CrCl < 30 mL/min. CrCl < 10 mL/min: 250–500 mg q24h.",
+    "pregnancy_category": "B",
+    "contraindications": [
+      "History of severe immediate hypersensitivity (anaphylaxis/SJS) to penicillins or beta-lactams",
+      "History of amoxicillin-clavulanate-associated cholestatic jaundice or hepatic dysfunction"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Diarrhea, nausea, and Clostridioides difficile colitis",
+      "Cholestatic hepatitis and reversible transaminase elevation",
+      "Maculopapular rash and hypersensitivity reactions",
+      "Vulvovaginal candidiasis"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / MSF Essential Drugs"
+  },
+  {
+    "id": "DRUG-004",
+    "generic_name": "Ceftriaxone",
+    "trade_names": ["Rocephin", "Mesporin", "Triaxone"],
+    "drug_class": "Antibacterial (Third-Generation Cephalosporin)",
+    "indications": [
+      "Severe community-acquired pneumonia",
+      "Acute bacterial meningitis and sepsis",
+      "Complicated urinary tract infection and pyelonephritis",
+      "Intra-abdominal, gonococcal, and typhoid infections"
+    ],
+    "adult_dosage": "Standard infection: 1–2 g IV/IM q24h. Bacterial meningitis: 2 g IV q12h (total 4 g/day).",
+    "pediatric_dosage": "Infants & children (> 28 days): 50–75 mg/kg/day IV/IM q24h (Meningitis: 100 mg/kg/day divided q12–24h; max 4 g/day).",
+    "renal_adjustment": "No dosage adjustment required in isolated renal impairment up to 2 g/day; monitor if combined severe hepatic and renal failure.",
+    "pregnancy_category": "B",
+    "contraindications": [
+      "Hyperbilirubinemic neonates and premature neonates (risk of kernicterus)",
+      "Concomitant IV calcium-containing solutions in neonates <= 28 days (fatal ceftriaxone-calcium precipitates)",
+      "Severe cephalosporin or anaphylactic beta-lactam allergy"
+    ],
+    "black_box_warning": "Contraindicated in neonates (<= 28 days) receiving or expected to receive IV calcium-containing products due to fatal lung and kidney ceftriaxone-calcium salt precipitation.",
+    "adverse_effects": [
+      "Biliary sludging and pseudolithiasis",
+      "Diarrhea and C. difficile infection",
+      "Eosinophilia, thrombocytosis, or leukopenia",
+      "Injection site phlebitis or pain"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / MSF Essential Drugs"
+  },
+  {
+    "id": "DRUG-005",
+    "generic_name": "Meropenem",
+    "trade_names": ["Meronem", "Merrem"],
+    "drug_class": "Antibacterial (Carbapenem - Reserve ICU Antibiotic)",
+    "indications": [
+      "Hospital-acquired and ventilator-associated pneumonia (HAP/VAP)",
+      "Febrile neutropenia and polymicrobial septic shock",
+      "Bacterial meningitis and ESBL Gram-negative infections",
+      "Complicated intra-abdominal and skin/soft-tissue infections"
+    ],
+    "adult_dosage": "Standard: 1 g IV q8h. Meningitis or Pseudomonas/acinetobacter ICU infections: 2 g IV q8h (extended 3-hour infusion recommended in septic shock).",
+    "pediatric_dosage": "Children >= 3 months: 20 mg/kg IV q8h (Meningitis: 40 mg/kg IV q8h; max 2 g/dose).",
+    "renal_adjustment": "Renal Warning: CrCl 26–50 mL/min: full dose q12h. CrCl 10–25 mL/min: 50% of dose q12h. CrCl < 10 mL/min: 50% of dose q24h.",
+    "pregnancy_category": "B",
+    "contraindications": [
+      "Known hypersensitivity to carbapenems",
+      "History of anaphylactic reaction to beta-lactam antibiotics"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Seizures (lower risk than imipenem, increased in renal failure or CNS lesions)",
+      "Severe reduction in serum valproic acid concentrations when co-administered",
+      "Diarrhea, nausea, and C. difficile colitis",
+      "Thrombocytopenia and elevated hepatic transaminases"
+    ],
+    "reference_source": "WHO AWaRe Reserve List / Surviving Sepsis Campaign Guidelines"
+  },
+  {
+    "id": "DRUG-006",
+    "generic_name": "Vancomycin",
+    "trade_names": ["Vancocin", "Vancomax"],
+    "drug_class": "Antibacterial (Glycopeptide - MRSA / ICU Antibiotic)",
+    "indications": [
+      "Severe MRSA infections (bacteremia, endocarditis, HAP/VAP, osteomyelitis)",
+      "Empiric gram-positive coverage in septic shock or catheter-related bloodstream infection",
+      "Severe Clostridioides difficile colitis (oral formulation only)"
+    ],
+    "adult_dosage": "IV: Loading dose 20–25 mg/kg (actual body weight, max 3000 mg), then 15–20 mg/kg IV q8–12h guided by AUC/MIC (400–600) or trough (15–20 mcg/mL). Oral for C. difficile: 125 mg PO q6h.",
+    "pediatric_dosage": "IV: 15 mg/kg/dose IV q6h (60 mg/kg/day; max 2 g/dose) guided by therapeutic drug monitoring.",
+    "renal_adjustment": "Renal Warning: High nephrotoxicity risk. CrCl 30–50 mL/min: 15 mg/kg q12–24h. CrCl < 30 mL/min or dialysis: dose by serum trough/AUC levels after initial loading dose.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Known hypersensitivity to vancomycin"
+    ],
+    "black_box_warning": "Infuse IV slowly over at least 60 minutes (<= 10–15 mg/min) to prevent Vancomycin Flushing Syndrome (Red Man Syndrome) and acute hypotension. Monitor renal function and serum troughs closely.",
+    "adverse_effects": [
+      "Nephrotoxicity (especially when combined with aminoglycosides or piperacillin-tazobactam)",
+      "Ototoxicity (high serum concentrations)",
+      "Vancomycin Infusion Reaction (pruritus, erythema, hypotension with rapid infusion)",
+      "Neutropenia and phlebitis"
+    ],
+    "reference_source": "IDSA/ASHP Vancomycin Therapeutic Monitoring Guidelines / WHO Model List"
+  },
+  {
+    "id": "DRUG-007",
+    "generic_name": "Paracetamol (Acetaminophen)",
+    "trade_names": ["Panadol", "Perfalgan", "Tylenol", "Adol"],
+    "drug_class": "Analgesic / Antipyretic",
+    "indications": [
+      "Mild-to-moderate acute or chronic pain",
+      "Multimodal opioid-sparing analgesia in ICU and perioperative care",
+      "Symptomatic fever reduction"
+    ],
+    "adult_dosage": "500–1000 mg PO/IV q6h PRN. Maximum total daily dose: 4000 mg/day (limit to 2000–3000 mg/day in hepatic impairment, malnutrition, or chronic alcohol use).",
+    "pediatric_dosage": "10–15 mg/kg/dose PO/IV q4–6h PRN (max 60–75 mg/kg/day; never exceed adult 1000 mg single dose or 4000 mg/day).",
+    "renal_adjustment": "CrCl 10–50 mL/min: administer q6h. CrCl < 10 mL/min: extend interval to q8h.",
+    "pregnancy_category": "B",
+    "contraindications": [
+      "Severe active hepatic failure or acute hepatitis",
+      "Hypersensitivity to paracetamol"
+    ],
+    "black_box_warning": "Acetaminophen overdose causes acute centrilobular hepatic necrosis, fulminant liver failure, and death. Do not exceed 4000 mg/day across all combined products.",
+    "adverse_effects": [
+      "Dose-dependent hepatotoxicity in overdose",
+      "Transient hypotension with rapid IV infusion in critically ill patients",
+      "Rare severe skin reactions (SJS/TEN)"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / MSF Essential Drugs"
+  },
+  {
+    "id": "DRUG-008",
+    "generic_name": "Morphine Sulfate",
+    "trade_names": ["MS Contin", "Oramorph", "Sevredol"],
+    "drug_class": "Analgesic (Opioid Agonist - Emergency / ICU)",
+    "indications": [
+      "Severe acute pain, trauma, and postoperative analgesia",
+      "Acute cardiogenic pulmonary edema / palliative dyspnea relief",
+      "Analgesia-first sedation in mechanically ventilated ICU patients"
+    ],
+    "adult_dosage": "Acute pain IV: 2–5 mg slow IV q15–30min titrated to pain and respiratory rate. Oral immediate-release: 10–30 mg PO q4h PRN.",
+    "pediatric_dosage": "IV/SC: 0.05–0.1 mg/kg/dose slow IV q2–4h PRN (max initial single dose 5 mg). Continuous infusion: 10–30 mcg/kg/hr.",
+    "renal_adjustment": "Renal Warning: Active metabolite (Morphine-6-glucuronide) accumulates in renal failure causing prolonged narcosis. CrCl 10–50 mL/min: reduce dose by 25–50%. CrCl < 10 mL/min: reduce by 50–75% or switch to fentanyl.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Severe respiratory depression without mechanical ventilation",
+      "Acute or severe bronchial asthma in unmonitored settings",
+      "Paralytic ileus or gastrointestinal obstruction"
+    ],
+    "black_box_warning": "Risk of life-threatening respiratory depression, profound sedation, addiction, and coma. Have naloxone and airway equipment immediately available.",
+    "adverse_effects": [
+      "Respiratory depression and apnea",
+      "Hypotension, bradycardia, and histamine-mediated pruritus/bronchospasm",
+      "Nausea, vomiting, constipation, and urinary retention",
+      "Sedation and delirium"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / MSF Essential Drugs"
+  },
+  {
+    "id": "DRUG-009",
+    "generic_name": "Furosemide",
+    "trade_names": ["Lasix", "Salix", "Frusenex"],
+    "drug_class": "Cardiovascular / Loop Diuretic",
+    "indications": [
+      "Acute decompensated heart failure and cardiogenic pulmonary edema",
+      "Fluid overload in ICU, cirrhosis, nephrotic syndrome, and CKD",
+      "Hyperkalemia or hypercalcemia adjunct therapy"
+    ],
+    "adult_dosage": "Acute pulmonary edema / fluid overload: 20–80 mg slow IV bolus; may repeat or escalate after 2h (max single bolus 200 mg). Continuous IV infusion: 5–20 mg/hr. Oral: 20–80 mg PO daily or BID.",
+    "pediatric_dosage": "1–2 mg/kg/dose IV/PO q6–12h (max 6 mg/kg/dose or adult dose ceiling).",
+    "renal_adjustment": "Renal Warning: Higher doses are often required in reduced GFR to achieve tubular diuresis, but discontinue in anuric renal failure unresponsive to trial dose; high doses in renal failure increase ototoxicity.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Anuria unresponsive to furosemide trial",
+      "Severe hypovolemia, dehydration, or hepatic coma with severe electrolyte depletion"
+    ],
+    "black_box_warning": "Potent diuretic that can lead to profound water and electrolyte depletion (hypokalemia, hyponatremia, hypomagnesemia, metabolic alkalosis) if given in excessive amounts.",
+    "adverse_effects": [
+      "Hypokalemia, hypomagnesemia, hyponatremia, and hypocalcemia",
+      "Hypovolemia, orthostatic hypotension, and prerenal azotemia",
+      "Ototoxicity (with rapid high-dose IV bolus > 4 mg/min or concurrent aminoglycosides)",
+      "Hyperuricemia and hyperglycemia"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / ESC Heart Failure Guidelines"
+  },
+  {
+    "id": "DRUG-010",
+    "generic_name": "Heparin Sodium (Unfractionated)",
+    "trade_names": ["Heparin Leo", "Calciparine"],
+    "drug_class": "Cardiovascular / Anticoagulant (Emergency / ICU)",
+    "indications": [
+      "Prophylaxis and treatment of deep vein thrombosis (DVT) and pulmonary embolism (PE)",
+      "Acute coronary syndromes (STEMI / NSTEMI / unstable angina)",
+      "Extracorporeal circuits (CRRT, hemodialysis, ECMO) and atrial fibrillation"
+    ],
+    "adult_dosage": "VTE Prophylaxis: 5000 units SC q8–12h. Therapeutic VTE anticoagulation: 80 units/kg IV bolus, then 18 units/kg/hr infusion adjusted by institutional aPTT or anti-Xa nomogram.",
+    "pediatric_dosage": "Therapeutic IV: 75 units/kg IV bolus over 10 min, then 20 units/kg/hr (> 1 year) or 28 units/kg/hr (< 1 year) titrated to aPTT/anti-Xa.",
+    "renal_adjustment": "Preferred parenteral anticoagulant in severe renal impairment (CrCl < 30 mL/min); no renal dose reduction required, titrate to aPTT.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "History of Heparin-Induced Thrombocytopenia (HIT)",
+      "Active major bleeding or severe uncontrolled thrombocytopenia",
+      "Recent intracranial hemorrhage"
+    ],
+    "black_box_warning": "Spinal/epidural hematomas may occur in patients receiving anticoagulants and neuraxial anesthesia, resulting in long-term or permanent paralysis.",
+    "adverse_effects": [
+      "Hemorrhage (reverse severe bleeding with Protamine Sulfate: 1 mg per 100 units heparin)",
+      "Heparin-Induced Thrombocytopenia (HIT Type II with paradoxical thrombosis)",
+      "Hyperkalemia (aldosterone suppression)",
+      "Osteoporosis with long-term use"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / CHEST Antithrombotic Guidelines"
+  },
+  {
+    "id": "DRUG-011",
+    "generic_name": "Salbutamol (Albuterol)",
+    "trade_names": ["Ventolin", "ProAir", "Asthalin"],
+    "drug_class": "Respiratory / Short-Acting Beta-2 Agonist (SABA) Bronchodilator",
+    "indications": [
+      "Acute asthma exacerbation and status asthmaticus",
+      "Acute exacerbation of COPD and reversible bronchospasm",
+      "Adjunctive acute treatment of severe hyperkalemia (high-dose nebulized)"
+    ],
+    "adult_dosage": "MDI: 100–200 mcg (1–2 puffs) q4–6h PRN; acute exacerbation 4–10 puffs via spacer q20min x 3 doses. Nebulizer: 2.5–5 mg q20min x 3 doses, then q1–4h PRN (or 10–15 mg/hr continuous in ICU). Hyperkalemia: 10–20 mg nebulized.",
+    "pediatric_dosage": "MDI with spacer: 2–6 puffs (< 6 yrs) or 4–10 puffs (>= 6 yrs) q20min x 3. Nebulizer: 2.5 mg/dose (< 20 kg) or 5 mg/dose (>= 20 kg) q20min x 3 doses.",
+    "renal_adjustment": "No dosage adjustment required in renal impairment; monitor serum potassium.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Hypersensitivity to salbutamol or formulation excipients"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Sinus tachycardia, palpitations, and arrhythmias",
+      "Skeletal muscle tremor and anxiety",
+      "Hypokalemia (intracellular potassium shift)",
+      "Lactic acidosis and hyperglycemia with high-dose continuous nebulization"
+    ],
+    "reference_source": "GINA Asthma / GOLD COPD / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-012",
+    "generic_name": "Hydrocortisone Sodium Succinate",
+    "trade_names": ["Solu-Cortef", "Locoid"],
+    "drug_class": "Corticosteroid (Emergency / ICU / Respiratory)",
+    "indications": [
+      "Refractory septic shock unresponsive to fluids and vasopressors",
+      "Acute adrenal crisis and adrenal insufficiency",
+      "Severe acute asthma exacerbation / status asthmaticus and anaphylaxis adjunct"
+    ],
+    "adult_dosage": "Septic shock: 200 mg/day IV (50 mg IV q6h or continuous infusion). Adrenal crisis: 100 mg IV bolus, then 200 mg/24h. Acute severe asthma: 100–200 mg IV q6h.",
+    "pediatric_dosage": "Acute asthma / anaphylaxis: 4–8 mg/kg IV (max 100–200 mg) initially, then 2–4 mg/kg/dose q6h. Adrenal crisis: 50–100 mg/m² IV bolus.",
+    "renal_adjustment": "No renal dosage adjustment required; monitor fluid retention and electrolytes.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Untreated systemic fungal infection (unless used for life-threatening adrenal crisis or septic shock)",
+      "Administration of live viral vaccines during immunosuppressive dosing"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Hyperglycemia requiring insulin monitoring in ICU",
+      "Sodium and fluid retention, hypertension, and hypokalemia",
+      "Gastrointestinal ulceration/bleeding and ICU neuromuscular weakness",
+      "Secondary infection and impaired wound healing"
+    ],
+    "reference_source": "Surviving Sepsis Campaign / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-013",
+    "generic_name": "Atropine Sulfate",
+    "trade_names": ["Atropair", "AtroPen"],
+    "drug_class": "Cardiovascular / Anticholinergic (Emergency / ICU)",
+    "indications": [
+      "Symptomatic sinus bradycardia or AV nodal block with hemodynamic instability",
+      "Organophosphate or carbamate cholinergic poisoning / nerve agent antidote"
+    ],
+    "adult_dosage": "Symptomatic bradycardia: 1 mg IV bolus q3–5min (max total 3 mg). Organophosphate poisoning: 1–5 mg IV bolus doubled every 5 minutes until muscarinic drying (clear chest, HR > 80) is achieved.",
+    "pediatric_dosage": "Bradycardia: 0.02 mg/kg IV/IO (minimum 0.1 mg, max single dose 0.5 mg). Organophosphate poisoning: 0.05 mg/kg IV repeated q5–10min until atropinization.",
+    "renal_adjustment": "No dosage adjustment required in acute emergency dosing.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "No absolute contraindications in life-threatening bradycardia or cholinergic crisis",
+      "Caution in acute angle-closure glaucoma, tachyarrhythmias, or infranodal (Mobitz II / 3rd-degree wide-QRS) heart block"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Tachycardia, palpitations, and myocardial ischemia",
+      "Anticholinergic delirium, confusion, and blurred vision (mydriasis)",
+      "Dry mouth, urinary retention, and ileus",
+      "Hyperthermia (anhidrosis)"
+    ],
+    "reference_source": "AHA ACLS Guidelines / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-014",
+    "generic_name": "Insulin Regular (Human Soluble)",
+    "trade_names": ["Actrapid", "Humulin R", "Novolin R"],
+    "drug_class": "Endocrine / Rapid-Acting Parenteral Insulin (Emergency / ICU)",
+    "indications": [
+      "Diabetic ketoacidosis (DKA) and hyperosmolar hyperglycemic state (HHS)",
+      "Critical care stress hyperglycemia management",
+      "Acute severe hyperkalemia (with IV Dextrose)"
+    ],
+    "adult_dosage": "DKA: 0.1 units/kg/hr continuous IV infusion (with fluid and potassium replacement). ICU hyperglycemia: 1–5 units/hr IV titrated to BG 140–180 mg/dL. Hyperkalemia: 10 units Regular Insulin IV + 25–50 g Dextrose (50–100 mL D50W).",
+    "pediatric_dosage": "Pediatric DKA: start 1 hour after fluid resuscitation at 0.05–0.1 units/kg/hr continuous IV infusion (do not administer IV insulin bolus in pediatric DKA).",
+    "renal_adjustment": "Renal Warning: Insulin clearance decreases when CrCl < 50 mL/min, increasing hypoglycemia risk. Reduce dose by 25% for CrCl 10–50 mL/min and by 50% for CrCl < 10 mL/min with hourly glucose checks.",
+    "pregnancy_category": "B",
+    "contraindications": [
+      "Hypoglycemia",
+      "Uncorrected hypokalemia (< 3.3 mEq/L) prior to starting DKA insulin infusion"
+    ],
+    "black_box_warning": "High-alert medication: insulin dosing or concentration errors can cause life-threatening hypoglycemia and severe hypokalemia. Verify units and potassium levels before IV infusion.",
+    "adverse_effects": [
+      "Hypoglycemia (neuroglycopenia, seizures, coma)",
+      "Severe hypokalemia (intracellular potassium shift)",
+      "Cerebral edema if osmolality falls too rapidly in pediatric DKA"
+    ],
+    "reference_source": "ADA Standards of Care / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-015",
+    "generic_name": "Amiodarone Hydrochloride",
+    "trade_names": ["Cordarone", "Pacerone", "Nexterone"],
+    "drug_class": "Cardiovascular / Class III Antiarrhythmic (Emergency / ICU)",
+    "indications": [
+      "Shock-refractory ventricular fibrillation (VF) and pulseless ventricular tachycardia (pVT)",
+      "Hemodynamically stable monomorphic VT and polymorphic VT with normal QT",
+      "Rapid atrial fibrillation rate/rhythm control in critically ill ICU patients"
+    ],
+    "adult_dosage": "Cardiac arrest (VF/pVT): 300 mg IV/IO push, followed by 150 mg IV/IO if refractory. Stable VT / ICU arrhythmia: 150 mg IV over 10 min, then 1 mg/min IV for 6h, then 0.5 mg/min IV for 18h (max 2.2 g/24h).",
+    "pediatric_dosage": "Pulseless VF/pVT: 5 mg/kg IV/IO bolus (max 300 mg/dose), repeatable up to 15 mg/kg/day.",
+    "renal_adjustment": "No renal dosage adjustment required; not dialyzable.",
+    "pregnancy_category": "D",
+    "contraindications": [
+      "Severe sinus node dysfunction, 2nd/3rd-degree AV block without pacemaker, or cardiogenic shock",
+      "Known hypersensitivity to amiodarone or iodine",
+      "Prolonged QT with Torsades de Pointes"
+    ],
+    "black_box_warning": "Can cause fatal pulmonary toxicity (hypersensitivity pneumonitis/fibrosis), hepatotoxicity, and proarrhythmic worsening of ventricular arrhythmias. Administer infusions > 2 mg/mL via central venous catheter.",
+    "adverse_effects": [
+      "Hypotension and bradycardia during IV loading",
+      "Pulmonary fibrosis and interstitial pneumonitis",
+      "Hypothyroidism or hyperthyroidism (thyrotoxicosis)",
+      "QT prolongation, hepatotoxicity, and peripheral phlebitis"
+    ],
+    "reference_source": "AHA ACLS Guidelines / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-016",
+    "generic_name": "Midazolam",
+    "trade_names": ["Dormicum", "Versed"],
+    "drug_class": "Sedative / Benzodiazepine (Emergency / ICU)",
+    "indications": [
+      "Status epilepticus and acute generalized seizures",
+      "Procedural sedation and rapid sequence intubation (RSI) induction",
+      "Continuous sedation in mechanically ventilated ICU patients"
+    ],
+    "adult_dosage": "Status epilepticus: 10 mg IM single dose (if > 40 kg) or 5–10 mg slow IV. Procedural sedation: 0.5–2 mg slow IV over 2 min titrated. ICU ventilation infusion: 0.02–0.1 mg/kg/hr IV titrated to target RASS.",
+    "pediatric_dosage": "Status epilepticus: 0.15–0.2 mg/kg IV/IM (max 10 mg) or 0.2 mg/kg intranasal. ICU infusion: 0.05–0.2 mg/kg/hr IV.",
+    "renal_adjustment": "Renal Warning: Active metabolite (1-hydroxymethylmidazolam glucuronide) accumulates in CrCl < 30 mL/min causing prolonged coma; reduce continuous infusion dose by 50% and perform daily sedation interruption.",
+    "pregnancy_category": "D",
+    "contraindications": [
+      "Severe respiratory failure without airway support",
+      "Acute narrow-angle glaucoma",
+      "Shock or coma without mechanical ventilation"
+    ],
+    "black_box_warning": "Associated with respiratory depression and respiratory arrest, especially when used for sedation in non-critical care settings or co-administered with opioids. Continuous oximetry and resuscitation equipment required.",
+    "adverse_effects": [
+      "Respiratory depression, apnea, and hypotension",
+      "ICU delirium and prolonged oversedation in renal failure",
+      "Paradoxical agitation or disinhibition",
+      "Tachyphylaxis and withdrawal syndrome after prolonged infusion"
+    ],
+    "reference_source": "SCCM PADIS Guidelines / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-017",
+    "generic_name": "Fentanyl Citrate",
+    "trade_names": ["Sublimaze", "Fentanest", "Durogesic"],
+    "drug_class": "Analgesic (Synthetic Opioid Agonist - Emergency / ICU)",
+    "indications": [
+      "Analgesia-first sedation for mechanically ventilated ICU patients",
+      "Severe acute trauma, burn, and perioperative pain (hemodynamically stable opioid of choice)",
+      "Procedural analgesia and RSI pre-treatment"
+    ],
+    "adult_dosage": "Acute pain / ICU bolus: 25–100 mcg slow IV over 1–2 min q30–60min PRN. Mechanically ventilated ICU continuous infusion: 0.5–2 mcg/kg/hr (or 25–200 mcg/hr) titrated to BPS/CPOT pain score.",
+    "pediatric_dosage": "Acute pain IV: 1–2 mcg/kg/dose slow IV q30–60min PRN (max initial 50 mcg). Continuous ICU infusion: 1–3 mcg/kg/hr.",
+    "renal_adjustment": "Renal Warning: Preferred opioid in renal impairment (no active glucuronide metabolites), but reduce maintenance infusion by 25% if CrCl 10–50 mL/min and by 50% if CrCl < 10 mL/min during prolonged infusions.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Severe respiratory depression without mechanical ventilation",
+      "Paralytic ileus or known fentanyl hypersensitivity"
+    ],
+    "black_box_warning": "Exposes patients to life-threatening respiratory depression, chest wall rigidity with rapid high-dose IV push, and fatal overdose when combined with benzodiazepines or CNS depressants.",
+    "adverse_effects": [
+      "Respiratory depression and apnea",
+      "Chest wall and glottic muscular rigidity (with rapid IV bolus)",
+      "Bradycardia (vagal tone)",
+      "Ileus, constipation, and prolonged accumulation in adipose tissue"
+    ],
+    "reference_source": "SCCM PADIS Guidelines / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-018",
+    "generic_name": "Levothyroxine Sodium",
+    "trade_names": ["Eltroxin", "Synthroid", "Euthyrox"],
+    "drug_class": "Endocrine / Thyroid Hormone Replacement (Emergency / ICU Myxedema)",
+    "indications": [
+      "Myxedema coma in ICU (parenteral loading and maintenance)",
+      "Primary, secondary, and tertiary hypothyroidism"
+    ],
+    "adult_dosage": "Myxedema coma (ICU): 200–400 mcg IV loading dose (administer hydrocortisone 100 mg IV prior to levothyroxine to prevent adrenal crisis), then 50–100 mcg IV daily. Oral maintenance: 1.6 mcg/kg/day PO on empty stomach.",
+    "pediatric_dosage": "Age-adjusted oral replacement: Neonates 10–15 mcg/kg/day; 1–5 yrs 5–6 mcg/kg/day; 6–12 yrs 4–5 mcg/kg/day.",
+    "renal_adjustment": "No dosage adjustment required in renal impairment.",
+    "pregnancy_category": "A",
+    "contraindications": [
+      "Uncorrected adrenal insufficiency (must give glucocorticoid first)",
+      "Acute myocardial infarction or untreated thyrotoxicosis"
+    ],
+    "black_box_warning": "Thyroid hormones must not be used for the treatment of obesity or for weight loss; supraphysiologic doses may produce serious or life-threatening cardiovascular toxicity.",
+    "adverse_effects": [
+      "Tachyarrhythmias, atrial fibrillation, and angina pectoris (over-replacement)",
+      "Precipitation of acute adrenal crisis if given before hydrocortisone in panhypopituitarism",
+      "Tremor, insomnia, and bone mineral density loss"
+    ],
+    "reference_source": "ATA Thyroid Guidelines / WHO Model List of Essential Medicines"
+  },
+  {
+    "id": "DRUG-019",
+    "generic_name": "Warfarin Sodium",
+    "trade_names": ["Coumadin", "Marevan"],
+    "drug_class": "Cardiovascular / Vitamin K Antagonist Oral Anticoagulant",
+    "indications": [
+      "Mechanical prosthetic heart valve anticoagulation",
+      "Prevention and treatment of venous thromboembolism (DVT / PE)",
+      "Valvular atrial fibrillation stroke prevention"
+    ],
+    "adult_dosage": "Initial: 2–5 mg PO once daily adjusted strictly by INR (Target INR 2.0–3.0 for VTE/AF; 2.5–3.5 for mechanical mitral valve).",
+    "pediatric_dosage": "0.1–0.2 mg/kg PO once daily (max initial 5 mg) titrated to target INR.",
+    "renal_adjustment": "Renal Warning: No fixed dose reduction for CrCl, but patients with CrCl < 30 mL/min have higher major bleeding risk and require lower maintenance doses with more frequent INR monitoring.",
+    "pregnancy_category": "X",
+    "contraindications": [
+      "Pregnancy (causes fetal warfarin embryopathy and fetal CNS hemorrhage; exception only for selected high-risk mechanical valves under specialist protocol)",
+      "Active major bleeding, hemorrhagic tendencies, or recent CNS surgery"
+    ],
+    "black_box_warning": "Can cause major or fatal bleeding. Perform regular INR monitoring and instruct patients on drug/dietary interactions and bleeding signs. Reversal for life-threatening bleeding: 4-factor PCC + Vitamin K 5–10 mg slow IV.",
+    "adverse_effects": [
+      "Major gastrointestinal, intracranial, or retroperitoneal hemorrhage",
+      "Warfarin-induced skin necrosis (protein C/S deficiency)",
+      "Teratogenicity (fetal warfarin syndrome)",
+      "Purple toe syndrome (cholesterol microembolization)"
+    ],
+    "reference_source": "WHO Model List of Essential Medicines / CHEST Antithrombotic Guidelines"
+  }
+]

@@ -79,7 +79,15 @@ data class GuidelinesCopy(
     val protocolSafetyNote: String,
     val saveProtocolButton: String,
     val cancelButton: String,
-    val protocolDisclaimerText: String
+    val protocolDisclaimerText: String,
+    // Dual Registry + Live Literature Search
+    val liveGuidelinesShortTitle: String,
+    val liveGuidelinesSectionTitle: String,
+    val searchingLiveDatabasesLabel: String,
+    val searchDiseaseOrRegistryLabel: String,
+    val searchPlaceholder: String,
+    val readGuidelineButton: String,
+    val liveSearchErrorPrefix: String
 ) {
     fun showingCountText(shown: Int, total: Int): String {
         return if (isArabic) {
@@ -192,7 +200,14 @@ fun guidelinesCopy(isArabic: Boolean): GuidelinesCopy {
             protocolSafetyNote = "مراجع روابط خارجية فقط. لا تُدخل جرعات دوائية أو أوامر علاجية؛ جميع الإدخالات تُوسَم بحالة غير موثق.",
             saveProtocolButton = "حفظ المرجع",
             cancelButton = "إلغاء",
-            protocolDisclaimerText = "جميع بطاقات البروتوكولات هي مراجع روابط خارجية بحالة غير موثق (UNVERIFIED) وتفتح الموقع الرسمي عبر Chrome Custom Tabs."
+            protocolDisclaimerText = "جميع بطاقات البروتوكولات هي مراجع روابط خارجية بحالة غير موثق (UNVERIFIED) وتفتح الموقع الرسمي عبر Chrome Custom Tabs.",
+            liveGuidelinesShortTitle = "أحدث الإرشادات الحية",
+            liveGuidelinesSectionTitle = "أحدث الإرشادات الحية (PubMed / Europe PMC)",
+            searchingLiveDatabasesLabel = "جارِ البحث في قواعد الأبحاث الطبية...",
+            searchDiseaseOrRegistryLabel = "ابحث عن مرض أو جهة إرشادية",
+            searchPlaceholder = "ابحث عن منظمة (WHO, CDC) أو موضوع (ARDS, الربو)...",
+            readGuidelineButton = "قراءة الإرشاد",
+            liveSearchErrorPrefix = "تعذر البحث الحي:"
         )
     } else {
         GuidelinesCopy(
@@ -270,7 +285,14 @@ fun guidelinesCopy(isArabic: Boolean): GuidelinesCopy {
             protocolSafetyNote = "Reference links only. Do not enter autonomous dosing or treatment orders; entries are labeled UNVERIFIED.",
             saveProtocolButton = "Save Reference",
             cancelButton = "Cancel",
-            protocolDisclaimerText = "All protocol cards are labeled UNVERIFIED external references and open their official HTTPS URL via Chrome Custom Tabs."
+            protocolDisclaimerText = "All protocol cards are labeled UNVERIFIED external references and open their official HTTPS URL via Chrome Custom Tabs.",
+            liveGuidelinesShortTitle = "Live Guidelines",
+            liveGuidelinesSectionTitle = "Live Clinical Guidelines (PubMed/Europe PMC)",
+            searchingLiveDatabasesLabel = "Searching PubMed & Europe PMC...",
+            searchDiseaseOrRegistryLabel = "Search disease or registry",
+            searchPlaceholder = "Search organization (WHO, CDC) or topic (ARDS, Asthma)...",
+            readGuidelineButton = "Read Guideline",
+            liveSearchErrorPrefix = "Live search unavailable:"
         )
     }
 }
