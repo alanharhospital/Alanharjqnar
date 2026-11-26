@@ -1,6 +1,8 @@
 package com.example.ui.drugs
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -30,11 +32,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalPharmacy
 import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Verified
@@ -61,6 +68,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,20 +86,29 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.i18n.LocalAppStrings
-import com.example.domain.drugs.DrugFilterCategory
+import com.example.core.pdf.ClinicalPdfExporter
+import com.example.core.pdf.ClinicalPdfReportPayload
+import com.example.core.pdf.ClinicalPdfSection
+import com.example.core.security.ClinicalSecurityGuard
+import com.example.domain.dosage.ClinicalDosageEngine
+import com.example.domain.drugs.ClinicalSourceReference
 import com.example.domain.drugs.DrugMonograph
 import com.example.domain.drugs.PregnancyRiskTier
+import com.example.ui.theme.HospitalIndigo
+import com.example.ui.theme.HospitalIndigoBg
 import com.example.ui.theme.OpenAccessEmerald
 import com.example.ui.theme.OpenAccessEmeraldBg
 import com.example.ui.theme.PreprintAmber
 import com.example.ui.theme.PreprintAmberBg
 import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -161,6 +178,12 @@ fun DrugCenterScreen(
                     navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
             )
+        },
+        bottomBar = {
+            DrugCenterPersistentDisclaimerFooter(
+                strings = strings,
+                modifier = Modifier.testTag("drug_center_persistent_footer")
+            )
         }
     ) { innerPadding ->
         Column(
@@ -169,7 +192,7 @@ fun DrugCenterScreen(
                 .padding(innerPadding)
                 .animateContentSize()
         ) {
-            // Command-K style instant search header + Pro filter deck
+            // Instant search header + structured clinical track & ICU subcategory deck
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 3.dp,
@@ -230,7 +253,7 @@ fun DrugCenterScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Category filter row
+                    // Row 1: Structured Primary Section Track Tabs (ALL, ICU_CRITICAL_CARE, ANTIMICROBIALS, GENERAL_WARD)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -238,30 +261,96 @@ fun DrugCenterScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DrugFilterCategory.entries.forEach { category ->
-                            val selected = uiState.selectedCategory == category
+                        DrugCenterViewModel.PRIMARY_SECTIONS.forEach { sectionCode ->
+                            val selected = uiState.selectedPrimarySection == sectionCode
+                            val isIcuSection = sectionCode == "ICU_CRITICAL_CARE"
                             FilterChip(
                                 selected = selected,
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.onCategorySelected(category)
+                                    viewModel.onPrimarySectionSelected(sectionCode)
                                 },
+                                leadingIcon = if (isIcuSection) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.MonitorHeart,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
                                 label = {
                                     Text(
-                                        text = if (isArabic) category.labelAr else category.labelEn,
+                                        text = strings.primarySectionLabel(sectionCode),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.testTag("drug_category_chip_${category.name}")
+                                modifier = Modifier.testTag("drug_primary_section_chip_$sectionCode")
                             )
+                        }
+                    }
+
+                    // Row 2: 11 Granular ICU Subcategory Filters (shown when ICU_CRITICAL_CARE or ALL is active)
+                    if (uiState.selectedPrimarySection == "ICU_CRITICAL_CARE" || uiState.selectedPrimarySection == "ALL") {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = uiState.selectedPrimarySection == "ICU_CRITICAL_CARE" && uiState.selectedIcuSubcategory == null,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.onPrimarySectionSelected("ICU_CRITICAL_CARE")
+                                    if (uiState.selectedIcuSubcategory != null) {
+                                        viewModel.onIcuSubcategorySelected(null)
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = strings.icuAllSubcategoriesLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("drug_icu_sub_chip_ALL")
+                            )
+
+                            DrugCenterViewModel.ICU_SUBCATEGORIES.forEach { subCode ->
+                                val isSubSelected = uiState.selectedIcuSubcategory == subCode
+                                FilterChip(
+                                    selected = isSubSelected,
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.onIcuSubcategorySelected(subCode)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = strings.icuSubcategoryLabel(subCode),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSubSelected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = HospitalIndigoBg,
+                                        selectedLabelColor = HospitalIndigo
+                                    ),
+                                    modifier = Modifier.testTag("drug_icu_sub_chip_$subCode")
+                                )
+                            }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Interactive Pregnancy Safety Badges & Clinical Risk Filters
+                    // Row 3: Clinical Risk Filters (High-Alert & Renal Adjustment) + Total Matching Counter
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -315,55 +404,6 @@ fun DrugCenterScreen(
                             modifier = Modifier.testTag("drug_filter_renal_dose")
                         )
 
-                        // Interactive Pregnancy Filter Chips (A, B, C, D, X)
-                        listOf("A", "B", "C", "D", "X").forEach { code ->
-                            val isSelected = uiState.selectedPregnancyFilter == code
-                            val (bg, fg) = pregnancyColorsForCode(code)
-                            Surface(
-                                color = if (isSelected) fg else bg,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = fg
-                                ),
-                                modifier = Modifier
-                                    .clickable {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.togglePregnancyFilter(code)
-                                    }
-                                    .testTag("drug_pregnancy_filter_$code")
-                            ) {
-                                Text(
-                                    text = "${strings.pregnancyBadgePrefix}$code",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) Color.White else fg,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-
-                        if (uiState.selectedPregnancyFilter != null) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .clickable {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.togglePregnancyFilter(null)
-                                    }
-                                    .testTag("drug_pregnancy_filter_clear")
-                            ) {
-                                Text(
-                                    text = strings.clearFilterLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-
                         Text(
                             text = "${uiState.filteredDrugs.size} ${strings.totalMedicinesLabel}",
                             style = MaterialTheme.typography.labelMedium,
@@ -412,36 +452,6 @@ fun DrugCenterScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    item {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Security,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = strings.safetyDisclaimerBanner,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-
                     items(
                         items = uiState.filteredDrugs,
                         key = { it.id }
@@ -449,11 +459,6 @@ fun DrugCenterScreen(
                         ClinicalDrugCard(
                             drug = drug,
                             strings = strings,
-                            selectedPregnancyFilter = uiState.selectedPregnancyFilter,
-                            onPregnancyBadgeClick = { code ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.togglePregnancyFilter(code)
-                            },
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.openDrugMonograph(drug)
@@ -465,7 +470,7 @@ fun DrugCenterScreen(
         }
     }
 
-    // Vaul-inspired ModalBottomSheet for full clinical monograph
+    // ModalBottomSheet for full clinical monograph, interactive ICU pump calculator, and cross-source comparison
     val activeDrug = uiState.selectedDrugForSheet
     if (activeDrug != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -486,12 +491,38 @@ fun DrugCenterScreen(
 }
 
 @Composable
-private fun pregnancyColorsForCode(code: String): Pair<Color, Color> {
-    return when (code.uppercase()) {
-        "A" -> OpenAccessEmeraldBg to OpenAccessEmerald
-        "B", "C" -> PreprintAmberBg to PreprintAmber
-        "D", "X" -> UrgentCrimsonBg to UrgentCrimson
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+fun DrugCenterPersistentDisclaimerFooter(
+    strings: DrugCenterStrings,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 6.dp,
+        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Security,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = strings.persistentDisclaimerText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -504,21 +535,36 @@ private fun pregnancyColorsForTier(tier: PregnancyRiskTier): Pair<Color, Color> 
     }
 }
 
+@Composable
+private fun sectionBadgeColors(primarySection: String): Pair<Color, Color> {
+    return when (primarySection.uppercase()) {
+        "ICU_CRITICAL_CARE" -> HospitalIndigoBg to HospitalIndigo
+        "ANTIMICROBIALS" -> OpenAccessEmeraldBg to OpenAccessEmerald
+        else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClinicalDrugCard(
     drug: DrugMonograph,
     strings: DrugCenterStrings,
-    selectedPregnancyFilter: String?,
-    onPregnancyBadgeClick: (String) -> Unit,
     onClick: () -> Unit
 ) {
-    val (pregBg, pregFg) = pregnancyColorsForTier(drug.pregnancyRiskTier)
-    val pregCode = drug.normalizedPregnancyCategory
-    val isPregFilterActive = selectedPregnancyFilter == pregCode
     val isHighAlert = !drug.blackBoxWarning.isNullOrBlank()
+    val hasInfusionProtocol = drug.infusionProtocolSpec != null || drug.sourceComparisons.isNotEmpty()
+    val hasDualSources = drug.sourceComparisons.size > 1
+    val hasDiscrepancy = !drug.discrepancyNote.isNullOrBlank()
+    val (secBg, secFg) = sectionBadgeColors(drug.primarySection)
 
-    // Pro Square UI high-contrast card with crisp 8.dp geometry and 1.dp structural border
+    val structuredBadgeText = remember(drug.id, strings) {
+        when (drug.primarySection.uppercase()) {
+            "ICU_CRITICAL_CARE" -> strings.icuSubcategoryLabel(drug.icuSubcategory)
+            "ANTIMICROBIALS" -> drug.generalSubcategory ?: strings.sectionAntimicrobialsLabel
+            else -> drug.generalSubcategory ?: strings.sectionGeneralWardLabel
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -567,26 +613,23 @@ private fun ClinicalDrugCard(
                     }
                 }
 
-                // Interactive Color-Coded Pregnancy Badge (Green = A, Amber = B/C, Red = D/X)
+                // Structured Section / ICU Subcategory Badge
                 Surface(
-                    color = if (isPregFilterActive) pregFg else pregBg,
+                    color = secBg,
                     shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, pregFg),
-                    modifier = Modifier
-                        .clickable { onPregnancyBadgeClick(pregCode) }
-                        .testTag("drug_card_pregnancy_badge_${drug.id}")
+                    border = BorderStroke(1.dp, secFg.copy(alpha = 0.5f)),
+                    modifier = Modifier.testTag("drug_card_section_badge_${drug.id}")
                 ) {
                     Text(
-                        text = "${strings.pregnancyBadgePrefix}$pregCode",
+                        text = structuredBadgeText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isPregFilterActive) Color.White else pregFg,
+                        color = secFg,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            // Therapeutic Class & Badges FlowRow
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -602,6 +645,49 @@ private fun ClinicalDrugCard(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
+                }
+
+                if (hasInfusionProtocol) {
+                    Surface(
+                        color = HospitalIndigoBg,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = if (hasDualSources) strings.dualSourceVerifiedBadge else strings.infusionReferenceBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = HospitalIndigo,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                if (hasDiscrepancy) {
+                    Surface(
+                        color = PreprintAmberBg,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, PreprintAmber)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CompareArrows,
+                                contentDescription = null,
+                                tint = PreprintAmber,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = strings.sourceDiscrepancyBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PreprintAmber
+                            )
+                        }
+                    }
                 }
 
                 if (isHighAlert) {
@@ -648,7 +734,6 @@ private fun ClinicalDrugCard(
                 }
             }
 
-            // Quick Standard Adult Dosage Preview
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 shape = RoundedCornerShape(6.dp),
@@ -682,10 +767,43 @@ private fun DrugMonographBottomSheetContent(
     strings: DrugCenterStrings,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
     var copiedBannerVisible by remember(drug.id) { mutableStateOf(false) }
-    val (pregBg, pregFg) = pregnancyColorsForTier(drug.pregnancyRiskTier)
+    var pdfStatusText by remember(drug.id) { mutableStateOf("") }
+    var activeCalcSummaryLines by remember(drug.id) { mutableStateOf<List<String>>(emptyList()) }
+    var activeCalcWarningLine by remember(drug.id) { mutableStateOf<String?>(null) }
+    var pendingPdfPayload by remember(drug.id) { mutableStateOf<ClinicalPdfReportPayload?>(null) }
+
+    val showInfusionCalculator = drug.primarySection.equals("ICU_CRITICAL_CARE", ignoreCase = true) ||
+        drug.infusionProtocolSpec != null ||
+        drug.sourceComparisons.isNotEmpty()
+
+    val createMonographPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val payload = pendingPdfPayload
+        if (uri != null && payload != null) {
+            val ok = ClinicalPdfExporter.exportToUri(context, uri, payload)
+            pdfStatusText = if (ok) strings.exportedMonographPdfMessage else strings.exportMonographPdfErrorMessage
+        }
+    }
+
+    fun triggerMonographPdfExport() {
+        val payload = buildDrugMonographPdfPayload(
+            drug = drug,
+            strings = strings,
+            infusionCalculationLines = activeCalcSummaryLines,
+            infusionCeilingWarning = activeCalcWarningLine
+        )
+        pendingPdfPayload = payload
+        val fileName = ClinicalPdfExporter.buildSuggestedFileName(
+            prefix = "AlAnhar_Monograph_Infusion",
+            identifier = drug.genericName
+        )
+        createMonographPdfLauncher.launch(fileName)
+    }
 
     Column(
         modifier = Modifier
@@ -757,6 +875,62 @@ private fun DrugMonographBottomSheetContent(
                 text = strings.copyMonographButton,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        // Official PDF Export Button for Drug Monograph & Infusion Calculation
+        OutlinedButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                triggerMonographPdfExport()
+            },
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.5.dp, HospitalIndigo),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("export_drug_monograph_pdf_button")
+        ) {
+            Icon(
+                imageVector = Icons.Default.PictureAsPdf,
+                contentDescription = null,
+                tint = HospitalIndigo,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = strings.exportMonographPdfButton,
+                fontWeight = FontWeight.Bold,
+                color = HospitalIndigo
+            )
+        }
+
+        if (pdfStatusText.isNotBlank()) {
+            Surface(
+                color = OpenAccessEmeraldBg,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, OpenAccessEmerald),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("exported_monograph_pdf_confirmation")
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = OpenAccessEmerald,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = pdfStatusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = OpenAccessEmerald
+                    )
+                }
+            }
         }
 
         if (copiedBannerVisible) {
@@ -831,6 +1005,30 @@ private fun DrugMonographBottomSheetContent(
 
         HorizontalDivider()
 
+        // Interactive ICU Infusion Pump Calculator & IBW/AdjBW Weight Engine
+        if (showInfusionCalculator) {
+            IcuInteractiveInfusionCalculatorCard(
+                drug = drug,
+                strings = strings,
+                onCalculationSnapshotChanged = { lines, ceilingWarn ->
+                    activeCalcSummaryLines = lines
+                    activeCalcWarningLine = ceilingWarn
+                },
+                onExportPdfClicked = { triggerMonographPdfExport() }
+            )
+            HorizontalDivider()
+        }
+
+        // Cross-Source Scientific Reference Comparison Section (Ghourab 2016 vs. Hassan ICU)
+        if (drug.sourceComparisons.isNotEmpty()) {
+            IcuSourceComparisonSection(
+                sources = drug.sourceComparisons,
+                discrepancyNote = drug.discrepancyNote,
+                strings = strings
+            )
+            HorizontalDivider()
+        }
+
         MonographSectionCard(
             title = strings.standardDosageTitle,
             content = drug.adultDosage,
@@ -865,32 +1063,70 @@ private fun DrugMonographBottomSheetContent(
             )
         }
 
-        // Pregnancy & Reference Row with Color-Coded Safety Alert
-        Surface(
-            color = pregBg,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, pregFg),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+        if (drug.adverseEffects.isNotEmpty()) {
+            MonographSectionCard(
+                title = strings.adverseEffectsTitle,
+                content = drug.adverseEffects.joinToString("\n• ", prefix = "• "),
+                accentColor = MaterialTheme.colorScheme.secondary
+            )
+        }
+
+        // Pregnancy & Lactation shown ONLY inside ModalBottomSheet and ONLY when verified
+        if (drug.hasVerifiedPregnancyCategory) {
+            val (pregBg, pregFg) = pregnancyColorsForTier(drug.pregnancyRiskTier)
+            Surface(
+                color = pregBg,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, pregFg),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("monograph_verified_pregnancy_card")
             ) {
-                Text(
-                    text = "${strings.pregnancyLactationTitle}: Category ${drug.normalizedPregnancyCategory}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = pregFg
-                )
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "${strings.pregnancyLactationTitle}: Category ${drug.normalizedPregnancyCategory}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = pregFg
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Verified,
+                            contentDescription = null,
+                            tint = pregFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${strings.clinicalReferenceTitle}: ${drug.referenceSource}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        } else {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
+                    modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Verified,
                         contentDescription = null,
-                        tint = pregFg,
-                        modifier = Modifier.size(16.dp)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "${strings.clinicalReferenceTitle}: ${drug.referenceSource}",
@@ -898,6 +1134,32 @@ private fun DrugMonographBottomSheetContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+            }
+        }
+
+        // Mandatory disclaimer inside bottom sheet as well
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Security,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = strings.persistentDisclaimerText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
 
@@ -924,6 +1186,961 @@ private fun DrugMonographBottomSheetContent(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IcuInteractiveInfusionCalculatorCard(
+    drug: DrugMonograph,
+    strings: DrugCenterStrings,
+    onCalculationSnapshotChanged: (List<String>, String?) -> Unit = { _, _ -> },
+    onExportPdfClicked: () -> Unit = {}
+) {
+    val haptics = LocalHapticFeedback.current
+    val clipboardManager = LocalClipboardManager.current
+
+    val initialDilution = drug.infusionProtocolSpec?.standardDilutions?.firstOrNull()
+    val initialConcValue = initialDilution?.finalConcentrationValue?.toString() ?: "100.0"
+    val initialConcUnit = initialDilution?.finalConcentrationUnit?.ifBlank { "mcg/mL" } ?: "mcg/mL"
+    val initialDoseUnit = drug.infusionProtocolSpec?.rateUnitOptions?.firstOrNull()
+        ?: drug.dosingCalculatorSpec?.doseUnit?.ifBlank { "mcg/kg/min" }
+        ?: "mcg/kg/min"
+    val initialDoseVal = (drug.infusionProtocolSpec?.minRate
+        ?: drug.dosingCalculatorSpec?.defaultDoseMin
+        ?: 0.1).toString()
+
+    var weightText by remember(drug.id) { mutableStateOf("70") }
+    var showIbwCalculator by remember(drug.id) { mutableStateOf(false) }
+    var heightCmText by remember(drug.id) { mutableStateOf("170") }
+    var isFemale by remember(drug.id) { mutableStateOf(false) }
+
+    var selectedDoseUnit by remember(drug.id) { mutableStateOf(initialDoseUnit) }
+    var desiredDoseText by remember(drug.id) { mutableStateOf(initialDoseVal) }
+    var concentrationText by remember(drug.id) { mutableStateOf(initialConcValue) }
+    var selectedConcUnit by remember(drug.id) { mutableStateOf(initialConcUnit) }
+    var copiedCalcVisible by remember(drug.id) { mutableStateOf(false) }
+
+    val parsedWeight = weightText.toDoubleOrNull() ?: 0.0
+    val parsedHeight = heightCmText.toDoubleOrNull() ?: 0.0
+    val parsedDose = desiredDoseText.toDoubleOrNull() ?: 0.0
+    val parsedConc = concentrationText.toDoubleOrNull() ?: 0.0
+
+    val weightMetrics = remember(parsedHeight, parsedWeight, isFemale) {
+        ClinicalDosageEngine.calculateClinicalBodyWeights(
+            heightCm = parsedHeight,
+            actualWeightKg = parsedWeight,
+            isFemale = isFemale
+        )
+    }
+
+    val infusionResult = remember(
+        parsedDose,
+        selectedDoseUnit,
+        parsedWeight,
+        parsedConc,
+        selectedConcUnit,
+        drug.id
+    ) {
+        ClinicalDosageEngine.calculateMultiUnitInfusionRate(
+            desiredDose = parsedDose,
+            doseUnit = selectedDoseUnit,
+            weightKg = parsedWeight,
+            concentrationValue = parsedConc,
+            concentrationUnit = selectedConcUnit,
+            minReferenceDose = drug.infusionProtocolSpec?.minRate ?: drug.dosingCalculatorSpec?.defaultDoseMin,
+            maxReferenceDose = drug.infusionProtocolSpec?.maxRate ?: drug.dosingCalculatorSpec?.defaultDoseMax
+        )
+    }
+
+    LaunchedEffect(
+        parsedWeight,
+        parsedHeight,
+        isFemale,
+        parsedDose,
+        selectedDoseUnit,
+        parsedConc,
+        selectedConcUnit,
+        infusionResult,
+        weightMetrics
+    ) {
+        val calcLines = buildList {
+            add("Active Dosing Weight: ${String.format(Locale.US, "%.1f", parsedWeight)} kg")
+            if (weightMetrics.isValid) {
+                add(
+                    "Devine Ideal Body Weight (IBW): ${
+                        String.format(Locale.US, "%.1f", weightMetrics.idealBodyWeightKg)
+                    } kg  •  Adjusted Body Weight (AdjBW): ${
+                        String.format(Locale.US, "%.1f", weightMetrics.adjustedBodyWeightKg)
+                    } kg"
+                )
+            }
+            add("Target Dose: $parsedDose $selectedDoseUnit")
+            add("Solution Concentration: $parsedConc $selectedConcUnit")
+            add(
+                "Calculated Pump Rate: ${
+                    String.format(Locale.US, "%.2f", infusionResult.pumpRateMlPerHr)
+                } mL/hr  •  Equivalent Macro-Drip (20 gtt/mL): ${
+                    String.format(Locale.US, "%.1f", infusionResult.dropRateGttPerMin20)
+                } gtt/min"
+            )
+        }
+        val ceilingWarn = if (infusionResult.isAboveReferenceMax) {
+            "CRITICAL CEILING ALERT: Entered dose ($parsedDose $selectedDoseUnit) exceeds reference maximum ceiling (${infusionResult.maxReferenceDose} $selectedDoseUnit)"
+        } else null
+        onCalculationSnapshotChanged(calcLines, ceilingWarn)
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.5.dp, HospitalIndigo),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .testTag("icu_interactive_infusion_calculator_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Card Header
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Calculate,
+                    contentDescription = null,
+                    tint = HospitalIndigo,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column {
+                    Text(
+                        text = strings.calcCardTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = HospitalIndigo
+                    )
+                    Text(
+                        text = strings.calcCardSubtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Quick Patient Weight Chips (50, 60, 70, 80, 90, 100 kg)
+            Text(
+                text = strings.calcQuickWeightLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(50, 60, 70, 80, 90, 100).forEach { kg ->
+                    val isSelected = weightText.trim() == kg.toString()
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            weightText = kg.toString()
+                        },
+                        label = {
+                            Text(
+                                text = "${kg} kg",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("calc_quick_weight_chip_$kg")
+                    )
+                }
+            }
+
+            // Manual Weight Input + Toggle IBW/AdjBW Section
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = weightText,
+                    onValueChange = { weightText = it },
+                    label = { Text(strings.calcWeightInputLabel) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Next
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("calc_weight_input")
+                )
+
+                FilterChip(
+                    selected = showIbwCalculator,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showIbwCalculator = !showIbwCalculator
+                    },
+                    label = {
+                        Text(
+                            text = "IBW / AdjBW",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("calc_toggle_ibw_button")
+                )
+            }
+
+            // Optional Devine IBW & AdjBW Calculator Panel
+            if (showIbwCalculator) {
+                Surface(
+                    color = HospitalIndigoBg.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calc_ibw_adjbw_panel")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = strings.calcToggleIbwSectionLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = HospitalIndigo
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = heightCmText,
+                                onValueChange = { heightCmText = it },
+                                label = { Text(strings.calcHeightInputLabel) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Decimal,
+                                    imeAction = ImeAction.Done
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("calc_height_input")
+                            )
+
+                            FilterChip(
+                                selected = !isFemale,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    isFemale = false
+                                },
+                                label = { Text(strings.calcMaleLabel, style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("calc_sex_male_chip")
+                            )
+
+                            FilterChip(
+                                selected = isFemale,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    isFemale = true
+                                },
+                                label = { Text(strings.calcFemaleLabel, style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("calc_sex_female_chip")
+                            )
+                        }
+
+                        if (weightMetrics.isValid) {
+                            val ibwFormatted = String.format(Locale.US, "%.1f", weightMetrics.idealBodyWeightKg)
+                            val adjBwFormatted = String.format(Locale.US, "%.1f", weightMetrics.adjustedBodyWeightKg)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "${strings.calcIbwResultLabel} $ibwFormatted kg",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${strings.calcAdjBwResultLabel} $adjBwFormatted kg",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = HospitalIndigo
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            weightText = ibwFormatted
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("calc_apply_ibw_button")
+                                    ) {
+                                        Text(strings.calcUseIbwButton, style = MaterialTheme.typography.labelSmall)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            weightText = adjBwFormatted
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("calc_apply_adjbw_button")
+                                    ) {
+                                        Text(strings.calcUseAdjBwButton, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+
+                            if (weightMetrics.isObesityAdjustmentRecommended) {
+                                Text(
+                                    text = strings.calcObesityFlagNote,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PreprintAmber,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Reference Dilution Presets (if available for this drug)
+            val presetDilutions = drug.infusionProtocolSpec?.standardDilutions.orEmpty()
+            if (presetDilutions.isNotEmpty()) {
+                Text(
+                    text = strings.calcPresetDilutionsLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    presetDilutions.forEachIndexed { idx, option ->
+                        val concVal = option.finalConcentrationValue
+                        val concUnit = option.finalConcentrationUnit.ifBlank { "mcg/mL" }
+                        if (concVal != null) {
+                            val isPresetActive = concentrationText == concVal.toString() &&
+                                selectedConcUnit.equals(concUnit, ignoreCase = true)
+                            FilterChip(
+                                selected = isPresetActive,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    concentrationText = concVal.toString()
+                                    selectedConcUnit = concUnit
+                                },
+                                label = {
+                                    Text(
+                                        text = "${option.totalDrugAmount} / ${option.finalVolumeMl?.toInt() ?: 50}mL (${concVal} $concUnit)",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.testTag("calc_preset_dilution_$idx")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Dose Unit Selector Chips
+            Text(
+                text = strings.calcDoseUnitLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("mcg/kg/min", "mg/kg/hr", "units/kg/hr", "mcg/min", "mg/hr").forEach { unit ->
+                    val isSelected = selectedDoseUnit.equals(unit, ignoreCase = true) ||
+                        (unit == "units/kg/hr" && selectedDoseUnit.equals("IU/kg/hr", ignoreCase = true))
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedDoseUnit = unit
+                        },
+                        label = {
+                            Text(
+                                text = unit,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("calc_dose_unit_chip_$unit")
+                    )
+                }
+            }
+
+            // Desired Dose & Solution Concentration Inputs
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = desiredDoseText,
+                    onValueChange = { desiredDoseText = it },
+                    label = { Text("${strings.calcDesiredDoseLabel} ($selectedDoseUnit)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Next
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("calc_desired_dose_input")
+                )
+
+                OutlinedTextField(
+                    value = concentrationText,
+                    onValueChange = { concentrationText = it },
+                    label = { Text("${strings.calcConcentrationLabel} ($selectedConcUnit)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("calc_concentration_input")
+                )
+            }
+
+            // Concentration Unit Chips (mcg/mL, mg/mL, IU/mL)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.calcConcentrationUnitLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                listOf("mcg/mL", "mg/mL", "IU/mL").forEach { cUnit ->
+                    val selected = selectedConcUnit.equals(cUnit, ignoreCase = true)
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedConcUnit = cUnit
+                        },
+                        label = {
+                            Text(
+                                text = cUnit,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("calc_conc_unit_chip_$cUnit")
+                    )
+                }
+            }
+
+            // Live Pump Rate Output Box
+            val resultBg = if (infusionResult.isAboveReferenceMax) {
+                UrgentCrimsonBg
+            } else {
+                HospitalIndigoBg
+            }
+            val resultFg = if (infusionResult.isAboveReferenceMax) {
+                UrgentCrimson
+            } else {
+                HospitalIndigo
+            }
+
+            Surface(
+                color = resultBg,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.5.dp, resultFg),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calc_pump_rate_result_box")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = strings.calcPumpRateResultLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = resultFg
+                    )
+                    val formattedRate = if (infusionResult.isValid) {
+                        String.format(Locale.US, "%.2f mL/hr", infusionResult.pumpRateMlPerHr)
+                    } else {
+                        "0.00 mL/hr"
+                    }
+                    val formattedDrops = if (infusionResult.isValid) {
+                        String.format(Locale.US, "%.1f gtt/min", infusionResult.dropRateGttPerMin20)
+                    } else {
+                        "0.0 gtt/min"
+                    }
+                    Text(
+                        text = formattedRate,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = resultFg,
+                        modifier = Modifier.testTag("calc_pump_rate_value_text")
+                    )
+                    Text(
+                        text = "${strings.calcDropRateResultLabel} $formattedDrops",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    if (infusionResult.isAboveReferenceMax) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .testTag("calc_above_max_warning_banner")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = UrgentCrimson,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = strings.calcAboveMaxWarningBanner,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = UrgentCrimson
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Copy De-identified Infusion Calculation Summary Button
+            OutlinedButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val summary = buildString {
+                        appendLine("AL-ANHAR ICU INFUSION PUMP CALCULATION")
+                        appendLine("Medication: ${drug.genericName} (${drug.id})")
+                        appendLine("Dosing Weight: ${parsedWeight} kg")
+                        appendLine("Target Dose: ${parsedDose} $selectedDoseUnit")
+                        appendLine("Solution Concentration: ${parsedConc} $selectedConcUnit")
+                        appendLine(
+                            "Resulting Pump Rate: ${
+                                String.format(
+                                    Locale.US,
+                                    "%.2f",
+                                    infusionResult.pumpRateMlPerHr
+                                )
+                            } mL/hr"
+                        )
+                        if (infusionResult.isAboveReferenceMax) {
+                            appendLine("ALERT: Dose exceeds reference ceiling (${infusionResult.maxReferenceDose} $selectedDoseUnit)")
+                        }
+                    }.trimEnd()
+                    val safeSummary = ClinicalSecurityGuard.deIdentifyPatientText(summary)
+                    clipboardManager.setText(AnnotatedString(safeSummary))
+                    copiedCalcVisible = true
+                },
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calc_copy_summary_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = strings.calcCopySummaryButton,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Export Official Monograph & Infusion Calculation PDF Button
+            OutlinedButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onExportPdfClicked()
+                },
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.2.dp, HospitalIndigo),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calc_export_pdf_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PictureAsPdf,
+                    contentDescription = null,
+                    tint = HospitalIndigo,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = strings.exportMonographPdfButton,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = HospitalIndigo
+                )
+            }
+
+            if (copiedCalcVisible) {
+                Text(
+                    text = strings.calcCopiedSummaryMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OpenAccessEmerald,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Text(
+                text = strings.calcHelperDisclaimer,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun buildDrugMonographPdfPayload(
+    drug: DrugMonograph,
+    strings: DrugCenterStrings,
+    infusionCalculationLines: List<String>,
+    infusionCeilingWarning: String?
+): ClinicalPdfReportPayload {
+    val combinedWarning = buildList {
+        if (!drug.blackBoxWarning.isNullOrBlank()) add("BLACK BOX / HIGH-ALERT: ${drug.blackBoxWarning}")
+        if (!infusionCeilingWarning.isNullOrBlank()) add(infusionCeilingWarning)
+        if (!drug.discrepancyNote.isNullOrBlank()) add("SOURCE DISCREPANCY: ${drug.discrepancyNote}")
+    }.joinToString(" | ").ifBlank { null }
+
+    val sections = mutableListOf<ClinicalPdfSection>()
+
+    sections.add(
+        ClinicalPdfSection(
+            sectionTitle = "Medication Identification & Classification / التصنيف الدوائي والسريري",
+            lines = buildList {
+                add("Generic Name: ${drug.genericName} (${drug.id})")
+                if (drug.tradeNames.isNotEmpty()) {
+                    add("Trade / Brand Names: ${drug.tradeNames.joinToString(", ")}")
+                }
+                add("Primary Track: ${strings.primarySectionLabel(drug.primarySection)}")
+                if (!drug.icuSubcategory.isNullOrBlank()) {
+                    add("ICU Subcategory: ${strings.icuSubcategoryLabel(drug.icuSubcategory)}")
+                }
+                add("Therapeutic Class: ${drug.drugClass}")
+                if (drug.hasVerifiedPregnancyCategory) {
+                    add("Verified Pregnancy Category: Category ${drug.normalizedPregnancyCategory}")
+                }
+                add("Authoritative Reference: ${drug.referenceSource}")
+            }
+        )
+    )
+
+    if (infusionCalculationLines.isNotEmpty()) {
+        sections.add(
+            ClinicalPdfSection(
+                sectionTitle = "Active ICU Infusion Pump & Weight Calculation / نتيجة حاسبة التسريب والوزن",
+                lines = infusionCalculationLines
+            )
+        )
+    }
+
+    if (drug.sourceComparisons.isNotEmpty()) {
+        val sourceLines = mutableListOf<String>()
+        sourceLines.add(strings.ghourab70kgBaselineNote)
+        if (!drug.discrepancyNote.isNullOrBlank()) {
+            sourceLines.add("Discrepancy Alert: ${drug.discrepancyNote}")
+        }
+        drug.sourceComparisons.forEach { src ->
+            sourceLines.add("[${src.sourceId}] ${src.sourceTitle}")
+            if (src.preparationAndDilution.isNotBlank()) {
+                sourceLines.add("  Preparation & Dilution: ${src.preparationAndDilution}")
+            }
+            if (src.finalConcentration.isNotBlank()) {
+                sourceLines.add("  Final Concentration: ${src.finalConcentration}")
+            }
+            if (src.dosingRangeAndTitration.isNotBlank()) {
+                sourceLines.add("  Dosing & Titration: ${src.dosingRangeAndTitration}")
+            }
+            if (src.maxDoseAndPrecautions.isNotBlank()) {
+                sourceLines.add("  Max Dose & Precautions: ${src.maxDoseAndPrecautions}")
+            }
+        }
+        sections.add(
+            ClinicalPdfSection(
+                sectionTitle = "ICU Reference Comparison (Ghourab 2016 vs. Hassan ICU) / مقارنة المراجع العلمية",
+                lines = sourceLines
+            )
+        )
+    }
+
+    sections.add(
+        ClinicalPdfSection(
+            sectionTitle = "Dosing & Renal Adjustment Protocols / الجرعات وتعديل وظائف الكلى",
+            lines = listOf(
+                "Adult Dosage: ${drug.adultDosage}",
+                "Pediatric Dosage: ${drug.pediatricDosage}",
+                "Renal Dose Adjustment: ${drug.renalAdjustment}"
+            )
+        )
+    )
+
+    if (drug.indications.isNotEmpty() || drug.contraindications.isNotEmpty() || drug.adverseEffects.isNotEmpty()) {
+        sections.add(
+            ClinicalPdfSection(
+                sectionTitle = "Indications, Contraindications & Adverse Effects / الاستطبابات والمحاذير",
+                lines = buildList {
+                    if (drug.indications.isNotEmpty()) {
+                        add("Indications: ${drug.indications.joinToString("; ")}")
+                    }
+                    if (drug.contraindications.isNotEmpty()) {
+                        add("Contraindications: ${drug.contraindications.joinToString("; ")}")
+                    }
+                    if (drug.adverseEffects.isNotEmpty()) {
+                        add("Adverse Effects: ${drug.adverseEffects.joinToString("; ")}")
+                    }
+                }
+            )
+        )
+    }
+
+    sections.add(
+        ClinicalPdfSection(
+            sectionTitle = "Mandatory Clinical & Pharmacological Disclaimer / التنبيه الطبي والدوائي الإلزامي",
+            lines = listOf(strings.persistentDisclaimerText)
+        )
+    )
+
+    return ClinicalPdfReportPayload(
+        documentTitleAr = "بطاقة الدواء السريرية وبروتوكول التسريب — ${drug.genericName}",
+        documentTitleEn = "Official Clinical Monograph & Infusion Report — ${drug.genericName}",
+        categoryBadge = "ICU INFUSION & DOSAGE REPORT",
+        sections = sections,
+        warningBanner = combinedWarning
+    )
+}
+
+@Composable
+private fun IcuSourceComparisonSection(
+    sources: List<ClinicalSourceReference>,
+    discrepancyNote: String?,
+    strings: DrugCenterStrings
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("icu_source_comparison_section"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = strings.sourceComparisonSectionTitle,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        // 70 kg baseline & non-automated reference documentation banner
+        Surface(
+            color = HospitalIndigoBg,
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = HospitalIndigo,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = strings.ghourab70kgBaselineNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HospitalIndigo,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        // Prominent Discrepancy Alert when sources differ
+        if (!discrepancyNote.isNullOrBlank()) {
+            Surface(
+                color = PreprintAmberBg,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.5.dp, PreprintAmber),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("icu_source_discrepancy_banner")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CompareArrows,
+                            contentDescription = null,
+                            tint = PreprintAmber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.discrepancyAlertHeader,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = PreprintAmber
+                        )
+                    }
+                    Text(
+                        text = discrepancyNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        // Individual Reference Cards (Ghourab 2016 and Hassan ICU Infusion)
+        sources.forEach { source ->
+            val isGhourab = source.sourceId.uppercase().contains("GHOURAB")
+            val badgeBg = if (isGhourab) HospitalIndigoBg else OpenAccessEmeraldBg
+            val badgeFg = if (isGhourab) HospitalIndigo else OpenAccessEmerald
+
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("icu_source_card_${source.sourceId}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = badgeBg,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = source.sourceId,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    Text(
+                        text = source.sourceTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    if (source.preparationAndDilution.isNotBlank()) {
+                        SourceFieldRow(
+                            label = strings.sourcePreparationLabel,
+                            value = source.preparationAndDilution
+                        )
+                    }
+
+                    if (source.finalConcentration.isNotBlank()) {
+                        SourceFieldRow(
+                            label = strings.sourceConcentrationLabel,
+                            value = source.finalConcentration
+                        )
+                    }
+
+                    if (source.dosingRangeAndTitration.isNotBlank()) {
+                        SourceFieldRow(
+                            label = strings.sourceDosingTitrationLabel,
+                            value = source.dosingRangeAndTitration
+                        )
+                    }
+
+                    if (source.maxDoseAndPrecautions.isNotBlank()) {
+                        SourceFieldRow(
+                            label = strings.sourcePrecautionsLabel,
+                            value = source.maxDoseAndPrecautions
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceFieldRow(
+    label: String,
+    value: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

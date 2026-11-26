@@ -90,7 +90,12 @@ data class NursingHubCopy(
     val scalesHeader: String,
     val respiratoryToolsHeader: String,
     val nursingScalesCategory: String,
-    val respiratoryCategory: String
+    val respiratoryCategory: String,
+    // Official PDF Export
+    val exportSbarPdfButton: String,
+    val exportCalculationsPdfButton: String,
+    val pdfExportSuccessMessage: String,
+    val pdfExportErrorMessage: String
 )
 
 fun nursingHubCopy(isArabic: Boolean): NursingHubCopy = if (isArabic) {
@@ -180,7 +185,11 @@ fun nursingHubCopy(isArabic: Boolean): NursingHubCopy = if (isArabic) {
         scalesHeader = "مقاييس التقييم التمريضي المعتمدة",
         respiratoryToolsHeader = "مؤشرات الرعاية التنفسية والعناية المركزة",
         nursingScalesCategory = "مقاييس التمريض",
-        respiratoryCategory = "العناية التنفسية و ICU"
+        respiratoryCategory = "العناية التنفسية و ICU",
+        exportSbarPdfButton = "تصدير تقرير SBAR كملف PDF",
+        exportCalculationsPdfButton = "تصدير حسابات السوائل والجرعات PDF",
+        pdfExportSuccessMessage = "تم حفظ ملف PDF السريري الرسمي بنجاح (Zero-PII)",
+        pdfExportErrorMessage = "تعذر تصدير ملف PDF، يرجى المحاولة مرة أخرى"
     )
 } else {
     NursingHubCopy(
@@ -269,6 +278,10 @@ fun nursingHubCopy(isArabic: Boolean): NursingHubCopy = if (isArabic) {
         scalesHeader = "Validated Nursing Assessment Scales",
         respiratoryToolsHeader = "Respiratory & ICU Bedside Tools",
         nursingScalesCategory = "Nursing Scales",
-        respiratoryCategory = "Respiratory & ICU"
+        respiratoryCategory = "Respiratory & ICU",
+        exportSbarPdfButton = "Export SBAR PDF",
+        exportCalculationsPdfButton = "Export Calculations PDF",
+        pdfExportSuccessMessage = "Official de-identified clinical PDF report exported successfully",
+        pdfExportErrorMessage = "Failed to export PDF file, please try again"
     )
 }

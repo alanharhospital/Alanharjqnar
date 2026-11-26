@@ -1,5 +1,7 @@
 package com.example.ui.nursing
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -21,12 +25,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -41,12 +47,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.core.pdf.ClinicalPdfExporter
+import com.example.core.pdf.ClinicalPdfReportPayload
+import com.example.core.pdf.ClinicalPdfSection
 import com.example.domain.dosage.ClinicalDosageEngine
 import com.example.domain.nursing.NursingCalculators
 import com.example.ui.theme.ClinicalMonoFamily
@@ -55,6 +65,7 @@ import java.util.Locale
 
 @Composable
 fun FluidBalanceAndIvTab(copy: NursingHubCopy) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
     // Fluid Balance I/O states
@@ -79,6 +90,19 @@ fun FluidBalanceAndIvTab(copy: NursingHubCopy) {
     var vasoWeight by rememberSaveable { mutableStateOf("") }
     var vasoDrugMg by rememberSaveable { mutableStateOf("") }
     var vasoBagMl by rememberSaveable { mutableStateOf("250") }
+
+    var pdfStatusMessage by rememberSaveable { mutableStateOf("") }
+    var pendingPdfPayload by remember { mutableStateOf<ClinicalPdfReportPayload?>(null) }
+
+    val createFluidPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val payload = pendingPdfPayload
+        if (uri != null && payload != null) {
+            val ok = ClinicalPdfExporter.exportToUri(context, uri, payload)
+            pdfStatusMessage = if (ok) copy.pdfExportSuccessMessage else copy.pdfExportErrorMessage
+        }
+    }
 
     val ioResult = remember(ivIntake, oralIntake, bloodOtherIntake, urineOut, drainsOut, giLoss, weightKg, hoursWindow) {
         val hasAny = listOf(ivIntake, oralIntake, bloodOtherIntake, urineOut, drainsOut, giLoss).any { it.isNotBlank() }
@@ -120,6 +144,72 @@ fun FluidBalanceAndIvTab(copy: NursingHubCopy) {
         } else {
             null
         }
+    }
+
+    fun buildFluidsPdfPayload(): ClinicalPdfReportPayload {
+        val hasAlert = ioResult?.clinicalFlag?.let { it.contains("Oliguria") || it.contains("Anuria") } == true
+        val warningText = if (hasAlert) ioResult?.clinicalFlag else null
+
+        val ioLines = if (ioResult != null) {
+            val sign = if (ioResult.netBalanceMl > 0) "+" else ""
+            buildList {
+                add("IV Infusions: ${ivIntake.ifBlank { "0" }} mL | Oral/Enteral: ${oralIntake.ifBlank { "0" }} mL | Blood/Other: ${bloodOtherIntake.ifBlank { "0" }} mL")
+                add("Urine Output: ${urineOut.ifBlank { "0" }} mL | Drains: ${drainsOut.ifBlank { "0" }} mL | GI Loss: ${giLoss.ifBlank { "0" }} mL")
+                add("${copy.totalIntakeLabel}: ${fmt1(ioResult.totalIntakeMl)} mL")
+                add("${copy.totalOutputLabel}: ${fmt1(ioResult.totalOutputMl)} mL")
+                add("${copy.netBalanceLabel}: $sign${fmt1(ioResult.netBalanceMl)} mL (Window: ${hoursWindow.ifBlank { "24" }} hrs)")
+                ioResult.urineRateMlKgHr?.let {
+                    add("${copy.urineRateLabel}: ${fmt2(it)} mL/kg/hr")
+                }
+                add("Clinical Interpretation: ${ioResult.clinicalFlag}")
+            }
+        } else {
+            listOf("No active Fluid I/O values entered in current session.")
+        }
+
+        val ivLines = buildList {
+            if (ivVolume.isNotBlank()) add("Volume: $ivVolume mL")
+            ivRate?.let { add("${copy.infusionRateResultLabel}: ${fmt1(it)} mL/hr") }
+            dripRate?.let { add("${copy.dripRateResultLabel}: ${fmt1(it)} gtt/min (Drop factor: $dropFactor gtt/mL)") }
+            durationPair?.let { (h, m) -> add("${copy.infusionTimeResultLabel}: ${h}h ${m}m") }
+            if (isEmpty()) add("No active gravity/pump IV flow parameters entered.")
+        }
+
+        val vasoLines = if (vasoResult != null) {
+            if (vasoResult.isValid) {
+                listOf(
+                    "Ordered Dose: $vasoDose mcg/kg/min | Weight: $vasoWeight kg",
+                    "Dilution: $vasoDrugMg mg in $vasoBagMl mL (${fmt1(vasoResult.concentrationMcgPerMl)} mcg/mL)",
+                    "Calculated Pump Rate: ${fmt2(vasoResult.pumpRateMlPerHour)} mL/hr",
+                    vasoResult.alertNote
+                )
+            } else {
+                listOf(vasoResult.alertNote)
+            }
+        } else {
+            listOf("No active vasoactive infusion pump parameters entered.")
+        }
+
+        return ClinicalPdfReportPayload(
+            documentTitleAr = "تقرير توازن السوائل ومعدلات التسريب الوريدي",
+            documentTitleEn = "Official Fluid I/O Balance & IV Infusion Report",
+            categoryBadge = "FLUID BALANCE & NURSING REPORT",
+            sections = listOf(
+                ClinicalPdfSection(
+                    sectionTitle = "Fluid Input & Output (I/O) Balance / توازن السوائل الداخل والخارج",
+                    lines = ioLines
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "IV Flow & Gravity Drip Calculations / حسابات التسريب والتنقيط الوريدي",
+                    lines = ivLines
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "Vasoactive Infusion Pump Calculation / حاسبة مضخة الأدوية الوعائية",
+                    lines = vasoLines
+                )
+            ),
+            warningBanner = warningText
+        )
     }
 
     Box(
@@ -241,6 +331,33 @@ fun FluidBalanceAndIvTab(copy: NursingHubCopy) {
                 }
             }
 
+            // Export Fluid Balance & IV Infusion Calculations as Official PDF
+            OutlinedButton(
+                onClick = {
+                    focusManager.clearFocus()
+                    pendingPdfPayload = buildFluidsPdfPayload()
+                    val fileName = ClinicalPdfExporter.buildSuggestedFileName("AlAnhar_Fluid_Infusion_Report")
+                    createFluidPdfLauncher.launch(fileName)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fluids_export_pdf_btn")
+            ) {
+                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(copy.exportCalculationsPdfButton, fontWeight = FontWeight.Bold)
+            }
+
+            if (pdfStatusMessage.isNotBlank()) {
+                Text(
+                    text = pdfStatusMessage,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("fluids_pdf_status_message")
+                )
+            }
+
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -248,6 +365,7 @@ fun FluidBalanceAndIvTab(copy: NursingHubCopy) {
 
 @Composable
 fun ClinicalDosageAndRenalTab(copy: NursingHubCopy) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
     // Pediatric Dose states
@@ -270,6 +388,19 @@ fun ClinicalDosageAndRenalTab(copy: NursingHubCopy) {
     var currentBg by rememberSaveable { mutableStateOf("") }
     var targetBg by rememberSaveable { mutableStateOf("120") }
     var isfValue by rememberSaveable { mutableStateOf("50") }
+
+    var dosagePdfStatusMessage by rememberSaveable { mutableStateOf("") }
+    var pendingDosagePdfPayload by remember { mutableStateOf<ClinicalPdfReportPayload?>(null) }
+
+    val createDosagePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val payload = pendingDosagePdfPayload
+        if (uri != null && payload != null) {
+            val ok = ClinicalPdfExporter.exportToUri(context, uri, payload)
+            dosagePdfStatusMessage = if (ok) copy.pdfExportSuccessMessage else copy.pdfExportErrorMessage
+        }
+    }
 
     val pedResult = remember(pedWeight, pedDoseMgKg, pedFreq, adultMaxMg) {
         val w = pedWeight.toDoubleOrNull()
@@ -302,6 +433,88 @@ fun ClinicalDosageAndRenalTab(copy: NursingHubCopy) {
         val t = targetBg.toDoubleOrNull()
         val i = isfValue.toDoubleOrNull()
         if (c != null && t != null && i != null) NursingCalculators.calculateInsulinCorrection(c, t, i) else null
+    }
+
+    fun buildDosagePdfPayload(): ClinicalPdfReportPayload {
+        val pedLines = if (pedResult != null) {
+            if (pedResult.isValid) {
+                listOf(
+                    "Weight: $pedWeight kg | Ordered Dose: $pedDoseMgKg mg/kg/dose | Frequency: $pedFreq/day",
+                    "${copy.singleDoseResultLabel}: ${fmt1(pedResult.singleDoseMg)} mg",
+                    "${copy.dailyDoseResultLabel}: ${fmt1(pedResult.totalDailyDoseMg)} mg/day",
+                    pedResult.alertNote
+                )
+            } else {
+                listOf(pedResult.alertNote)
+            }
+        } else {
+            listOf("No pediatric dosage parameters entered in current session.")
+        }
+
+        val crLines = if (crResult != null) {
+            if (crResult.isValid) {
+                listOf(
+                    "Age: $crAge yrs | Weight: $crWeight kg | SCr: $crScr mg/dL | Female: $crFemale",
+                    "${copy.crClResultLabel}: ${fmt1(crResult.crClMlPerMin)} mL/min",
+                    "Renal Stage: ${crResult.ckdStage.label}"
+                )
+            } else {
+                listOf(crResult.interpretation)
+            }
+        } else {
+            listOf("No Cockcroft-Gault CrCl parameters entered.")
+        }
+
+        val anthropometricLines = buildList {
+            if (bsaValue != null && bsaValue > 0.0) {
+                add("${copy.bsaResultLabel}: ${fmt2(bsaValue)} m² (Weight: $bodyWeight kg, Height: $bodyHeight cm)")
+            }
+            if (bmiResult != null && bmiResult.isValid) {
+                add("${copy.bmiResultLabel}: ${fmt1(bmiResult.bmi)} kg/m² (${bmiResult.categoryLabel})")
+            }
+            if (isEmpty()) add("No BSA / BMI parameters entered.")
+        }
+
+        val insulinLines = if (insulinUnits != null) {
+            listOf(
+                "Current BG: $currentBg mg/dL | Target BG: $targetBg mg/dL | ISF: $isfValue",
+                "${copy.insulinUnitsResultLabel}: ${fmt1(insulinUnits)} units"
+            )
+        } else {
+            listOf("No insulin correction parameters entered.")
+        }
+
+        val warningBanner = when {
+            pedResult?.isCappedToAdultMax == true -> pedResult.alertNote
+            crResult != null && crResult.isValid && crResult.crClMlPerMin < 30.0 ->
+                "Renal Impairment Alert: CrCl ${fmt1(crResult.crClMlPerMin)} mL/min (${crResult.ckdStage.label})"
+            else -> null
+        }
+
+        return ClinicalPdfReportPayload(
+            documentTitleAr = "تقرير حسابات الجرعات السريرية ووظائف الكلى",
+            documentTitleEn = "Official Clinical Dosage & Renal Clearance Report",
+            categoryBadge = "CLINICAL DOSAGE & RENAL REPORT",
+            sections = listOf(
+                ClinicalPdfSection(
+                    sectionTitle = "Pediatric Dosage & Adult Max Ceiling / حاسبة جرعات الأطفال",
+                    lines = pedLines
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "Cockcroft-Gault Creatinine Clearance / تصفية الكرياتينين ومراحل الكلى",
+                    lines = crLines
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "Mosteller BSA & WHO BMI / مساحة سطح الجسم ومؤشر كتلة الجسم",
+                    lines = anthropometricLines
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "Rapid Insulin Correction / معامل تصحيح الأنسولين السريع",
+                    lines = insulinLines
+                )
+            ),
+            warningBanner = warningBanner
+        )
     }
 
     Box(
@@ -448,6 +661,33 @@ fun ClinicalDosageAndRenalTab(copy: NursingHubCopy) {
                         )
                     }
                 }
+            }
+
+            // Export Clinical Dosage & Renal Calculations as Official PDF
+            OutlinedButton(
+                onClick = {
+                    focusManager.clearFocus()
+                    pendingDosagePdfPayload = buildDosagePdfPayload()
+                    val fileName = ClinicalPdfExporter.buildSuggestedFileName("AlAnhar_Dosage_Renal_Report")
+                    createDosagePdfLauncher.launch(fileName)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dosage_export_pdf_btn")
+            ) {
+                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(copy.exportCalculationsPdfButton, fontWeight = FontWeight.Bold)
+            }
+
+            if (dosagePdfStatusMessage.isNotBlank()) {
+                Text(
+                    text = dosagePdfStatusMessage,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("dosage_pdf_status_message")
+                )
             }
 
             Spacer(Modifier.height(12.dp))

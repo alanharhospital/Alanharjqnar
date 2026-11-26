@@ -159,6 +159,7 @@ data class DrugMonograph(
                         genSubLower.contains("cephalosporin") ||
                         genSubLower.contains("glycopeptide") ||
                         genSubLower.contains("penicillin") ||
+                        genSubLower.contains("macrolide") ||
                         genSubLower.contains("fluoroquinolone") ||
                         genSubLower.contains("nitroimidazole") -> true
                     else -> cls.contains("antibacterial") ||

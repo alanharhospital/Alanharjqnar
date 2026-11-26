@@ -2,7 +2,7 @@
   {
     "id": "DRUG-001",
     "generic_name": "Adrenaline (Epinephrine)",
-    "trade_names": ["Adrenalin", "EpiPen", "Auvi-Q"],
+    "trade_names": ["Adrenalin", "EpiPen", "Auvi-Q", "أدرينالين"],
     "drug_class": "Inotrope / Vasopressor / Emergency Catecholamine",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "VASOPRESSORS",

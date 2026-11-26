@@ -1,5 +1,7 @@
 package com.example.ui.nursing
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -54,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -61,6 +65,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.core.pdf.ClinicalPdfExporter
+import com.example.core.pdf.ClinicalPdfReportPayload
+import com.example.core.pdf.ClinicalPdfSection
 import com.example.data.local.NursingHandoverStore
 import com.example.domain.nursing.SbarAcuityLevel
 import com.example.domain.nursing.SbarPatientHandoverItem
@@ -78,6 +85,7 @@ fun SbarHandoverTab(
     isArabic: Boolean,
     store: NursingHandoverStore
 ) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
     val savedRecords by store.handovers.collectAsState()
@@ -99,8 +107,19 @@ fun SbarHandoverTab(
     var incomingNurse by rememberSaveable { mutableStateOf("") }
     var generatedReport by rememberSaveable { mutableStateOf("") }
     var statusMessage by rememberSaveable { mutableStateOf("") }
+    var pendingPdfPayload by remember { mutableStateOf<ClinicalPdfReportPayload?>(null) }
 
     val selectedAcuity = SbarAcuityLevel.entries.firstOrNull { it.name == acuityName } ?: SbarAcuityLevel.ROUTINE
+
+    val createPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val payload = pendingPdfPayload
+        if (uri != null && payload != null) {
+            val ok = ClinicalPdfExporter.exportToUri(context, uri, payload)
+            statusMessage = if (ok) copy.pdfExportSuccessMessage else copy.pdfExportErrorMessage
+        }
+    }
 
     fun buildHandoverItem(): SbarPatientHandoverItem {
         val composedSituation = buildString {
@@ -131,6 +150,47 @@ fun SbarHandoverTab(
             recommendation = composedRecommendation,
             outgoingNurseName = outgoingNurse.trim(),
             incomingNurseName = incomingNurse.trim()
+        )
+    }
+
+    fun buildSbarPdfPayload(item: SbarPatientHandoverItem): ClinicalPdfReportPayload {
+        val warning = if (item.acuityLevel == SbarAcuityLevel.CRITICAL) {
+            "CRITICAL ACUITY HANDOVER / حالة حرجة عالية الخطورة — Immediate bedside verification required."
+        } else null
+
+        return ClinicalPdfReportPayload(
+            documentTitleAr = "تقرير الاستلام والتسليم التمريضي السريري (SBAR)",
+            documentTitleEn = "Official SBAR Clinical Shift Handover Report",
+            categoryBadge = "SBAR CLINICAL HANDOVER",
+            sections = listOf(
+                ClinicalPdfSection(
+                    sectionTitle = "Shift & Unit Identification / بيانات الوحدة والمناوبة",
+                    lines = listOf(
+                        "Case / Bed Code: ${item.patientCodeOrBed.ifBlank { "De-identified Bed" }}",
+                        "Clinical Unit: ${item.unitName.ifBlank { "General / ICU" }}",
+                        "Acuity Level: ${item.acuityLevel.labelEn} (${item.acuityLevel.labelAr})",
+                        "Outgoing Clinician: ${item.outgoingNurseName.ifBlank { "N/A" }}",
+                        "Incoming Clinician: ${item.incomingNurseName.ifBlank { "N/A" }}"
+                    )
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "S - Situation & Vital Signs / الوضع الحالي والعلامات الحيوية",
+                    lines = item.situation.ifBlank { "-" }.lines()
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "B - Clinical Background / الخلفية السريرية",
+                    lines = item.background.ifBlank { "-" }.lines()
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "A - Nursing & Respiratory Assessment / التقييم السريري والتنفسي",
+                    lines = item.assessment.ifBlank { "-" }.lines()
+                ),
+                ClinicalPdfSection(
+                    sectionTitle = "R - Recommendations & Pending Tasks / التوصيات والمهام المعلقة",
+                    lines = item.recommendation.ifBlank { "-" }.lines()
+                )
+            ),
+            warningBanner = warning
         )
     }
 
@@ -331,6 +391,27 @@ fun SbarHandoverTab(
                         }
                     }
 
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            val item = buildHandoverItem()
+                            generatedReport = item.formatToClinicalReport()
+                            pendingPdfPayload = buildSbarPdfPayload(item)
+                            val fileName = ClinicalPdfExporter.buildSuggestedFileName(
+                                prefix = "AlAnhar_SBAR_Report",
+                                identifier = item.patientCodeOrBed
+                            )
+                            createPdfLauncher.launch(fileName)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sbar_export_pdf_btn")
+                    ) {
+                        Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(copy.exportSbarPdfButton, fontWeight = FontWeight.Bold)
+                    }
+
                     TextButton(
                         onClick = {
                             editingId = ""
@@ -361,7 +442,8 @@ fun SbarHandoverTab(
                             text = statusMessage,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("sbar_status_message")
                         )
                     }
                 }
@@ -454,7 +536,7 @@ fun SbarHandoverTab(
                                         )
                                     }
                                     HorizontalDivider()
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(
                                             onClick = {
                                                 editingId = rec.id
@@ -488,6 +570,20 @@ fun SbarHandoverTab(
                                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text(copy.generateCopyButton)
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                pendingPdfPayload = buildSbarPdfPayload(rec)
+                                                val fileName = ClinicalPdfExporter.buildSuggestedFileName(
+                                                    prefix = "AlAnhar_SBAR_Report",
+                                                    identifier = rec.patientCodeOrBed
+                                                )
+                                                createPdfLauncher.launch(fileName)
+                                            }
+                                        ) {
+                                            Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(copy.exportSbarPdfButton)
                                         }
                                         if (rec.acknowledgedAtMillis == null) {
                                             TextButton(

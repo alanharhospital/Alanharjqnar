@@ -1,5 +1,6 @@
 package com.example.domain.dosage
 
+import java.util.Locale
 import kotlin.math.sqrt
 
 data class PediatricDoseResult(
@@ -34,6 +35,36 @@ data class InfusionPumpResult(
     val pumpRateMlPerHour: Double,
     val totalDoseMcgPerMin: Double,
     val totalDoseMcgPerHour: Double,
+    val alertNote: String,
+    val isValid: Boolean
+)
+
+data class BodyWeightMetricsResult(
+    val actualWeightKg: Double,
+    val heightCm: Double,
+    val isFemale: Boolean,
+    val idealBodyWeightKg: Double,
+    val adjustedBodyWeightKg: Double,
+    val isObesityAdjustmentRecommended: Boolean,
+    val recommendedDosingWeightKg: Double,
+    val alertNote: String,
+    val isValid: Boolean
+)
+
+data class MultiUnitInfusionResult(
+    val desiredDose: Double,
+    val doseUnit: String,
+    val weightKg: Double,
+    val concentrationValue: Double,
+    val concentrationUnit: String,
+    val pumpRateMlPerHr: Double,
+    val dropRateGttPerMin20: Double,
+    val totalHourlyDoseInConcentrationUnit: Double,
+    val isWeightBased: Boolean,
+    val isAboveReferenceMax: Boolean,
+    val isBelowReferenceMin: Boolean,
+    val minReferenceDose: Double?,
+    val maxReferenceDose: Double?,
     val alertNote: String,
     val isValid: Boolean
 )
@@ -171,7 +202,7 @@ object ClinicalDosageEngine {
         return CrClResult(
             crClMlPerMin = crCl,
             ckdStage = stage,
-            interpretation = "Estimated CrCl: ${String.format(java.util.Locale.US, "%.1f", crCl)} mL/min (${stage.label})",
+            interpretation = "Estimated CrCl: ${String.format(Locale.US, "%.1f", crCl)} mL/min (${stage.label})",
             isValid = true
         )
     }
@@ -257,6 +288,236 @@ object ClinicalDosageEngine {
             totalDoseMcgPerMin = totalMcgPerMin,
             totalDoseMcgPerHour = totalMcgPerHour,
             alertNote = alert,
+            isValid = true
+        )
+    }
+
+    /**
+     * Calculates adult Ideal Body Weight (Devine formula) and Adjusted Body Weight (AdjBW):
+     * - Male IBW = 50.0 + 0.91 * (heightCm - 152.4)
+     * - Female IBW = 45.5 + 0.91 * (heightCm - 152.4)
+     * - AdjBW = IBW + 0.4 * (actualWeightKg - IBW)
+     * Enforces safe-anything bounds for height (100-260 cm) and actual weight (2-500 kg).
+     */
+    fun calculateClinicalBodyWeights(
+        heightCm: Double,
+        actualWeightKg: Double,
+        isFemale: Boolean
+    ): BodyWeightMetricsResult {
+        if (!heightCm.isFinitePositive() || heightCm < 100.0 || heightCm > 260.0 ||
+            !actualWeightKg.isFinitePositive() || actualWeightKg < 2.0 || actualWeightKg > 500.0
+        ) {
+            return BodyWeightMetricsResult(
+                actualWeightKg = 0.0,
+                heightCm = 0.0,
+                isFemale = isFemale,
+                idealBodyWeightKg = 0.0,
+                adjustedBodyWeightKg = 0.0,
+                isObesityAdjustmentRecommended = false,
+                recommendedDosingWeightKg = 0.0,
+                alertNote = "Invalid input: height (100-260 cm) and actual weight (2-500 kg) required.",
+                isValid = false
+            )
+        }
+
+        val baseKg = if (isFemale) 45.5 else 50.0
+        val rawIbw = baseKg + 0.91 * (heightCm - 152.4)
+        if (!rawIbw.isFinitePositive()) {
+            return BodyWeightMetricsResult(
+                actualWeightKg = actualWeightKg,
+                heightCm = heightCm,
+                isFemale = isFemale,
+                idealBodyWeightKg = 0.0,
+                adjustedBodyWeightKg = 0.0,
+                isObesityAdjustmentRecommended = false,
+                recommendedDosingWeightKg = actualWeightKg,
+                alertNote = "Height below adult Devine formula threshold.",
+                isValid = false
+            )
+        }
+
+        val adjBw = rawIbw + 0.4 * (actualWeightKg - rawIbw)
+        val isObese = actualWeightKg > (1.2 * rawIbw)
+        val recommendedWeight = if (isObese) adjBw else actualWeightKg
+        val note = if (isObese) {
+            "Actual weight exceeds 120% of IBW; Adjusted Body Weight (AdjBW) recommended for hydrophilic/adjusted dosing."
+        } else {
+            "Actual weight is within 120% of Devine Ideal Body Weight (IBW)."
+        }
+
+        return BodyWeightMetricsResult(
+            actualWeightKg = actualWeightKg,
+            heightCm = heightCm,
+            isFemale = isFemale,
+            idealBodyWeightKg = rawIbw,
+            adjustedBodyWeightKg = adjBw.coerceAtLeast(1.0),
+            isObesityAdjustmentRecommended = isObese,
+            recommendedDosingWeightKg = recommendedWeight.coerceAtLeast(1.0),
+            alertNote = note,
+            isValid = true
+        )
+    }
+
+    /**
+     * Multi-unit continuous IV infusion pump rate calculator supporting both weight-based
+     * ("mcg/kg/min", "mg/kg/hr", "mcg/kg/hr", "units/kg/hr", "IU/kg/hr") and fixed-rate
+     * ("mcg/min", "mg/hr", "mg/min", "units/hr", "IU/hr") dosing across solution concentrations
+     * ("mcg/mL", "mg/mL", "units/mL", "IU/mL").
+     */
+    fun calculateMultiUnitInfusionRate(
+        desiredDose: Double,
+        doseUnit: String,
+        weightKg: Double,
+        concentrationValue: Double,
+        concentrationUnit: String,
+        minReferenceDose: Double? = null,
+        maxReferenceDose: Double? = null
+    ): MultiUnitInfusionResult {
+        val normDoseUnit = doseUnit.trim().lowercase(Locale.ROOT)
+        val normConcUnit = concentrationUnit.trim().lowercase(Locale.ROOT)
+        val isWeightBased = normDoseUnit.contains("/kg")
+
+        if (!desiredDose.isFinitePositive() ||
+            !concentrationValue.isFinitePositive() ||
+            (isWeightBased && (!weightKg.isFinitePositive() || weightKg > 500.0))
+        ) {
+            return MultiUnitInfusionResult(
+                desiredDose = 0.0,
+                doseUnit = doseUnit,
+                weightKg = weightKg.coerceAtLeast(0.0),
+                concentrationValue = 0.0,
+                concentrationUnit = concentrationUnit,
+                pumpRateMlPerHr = 0.0,
+                dropRateGttPerMin20 = 0.0,
+                totalHourlyDoseInConcentrationUnit = 0.0,
+                isWeightBased = isWeightBased,
+                isAboveReferenceMax = false,
+                isBelowReferenceMin = false,
+                minReferenceDose = minReferenceDose,
+                maxReferenceDose = maxReferenceDose,
+                alertNote = "Invalid input: positive dose, concentration, and valid patient weight (0-500 kg) required.",
+                isValid = false
+            )
+        }
+
+        val effectiveWeight = if (isWeightBased) weightKg else 1.0
+
+        // Step 1: Calculate hourly dose in base units (mcg/hr for mass, units/hr for activity)
+        val isActivityDose = normDoseUnit.startsWith("unit") || normDoseUnit.startsWith("iu")
+        val isActivityConc = normConcUnit.startsWith("unit") || normConcUnit.startsWith("iu")
+
+        val totalHourlyInConcUnit: Double = if (isActivityDose || isActivityConc) {
+            val perHourUnits = when (normDoseUnit) {
+                "units/kg/hr", "iu/kg/hr", "u/kg/hr" -> desiredDose * effectiveWeight
+                "units/kg/min", "iu/kg/min" -> desiredDose * effectiveWeight * 60.0
+                "units/hr", "iu/hr", "u/hr" -> desiredDose
+                "units/min", "iu/min" -> desiredDose * 60.0
+                else -> desiredDose * (if (isWeightBased) effectiveWeight else 1.0)
+            }
+            perHourUnits
+        } else {
+            // Mass units: convert to mcg/hr first
+            val totalMcgPerHr = when (normDoseUnit) {
+                "mcg/kg/min" -> desiredDose * effectiveWeight * 60.0
+                "mcg/kg/hr" -> desiredDose * effectiveWeight
+                "mg/kg/hr" -> desiredDose * effectiveWeight * 1000.0
+                "mg/kg/min" -> desiredDose * effectiveWeight * 60.0 * 1000.0
+                "mcg/min" -> desiredDose * 60.0
+                "mcg/hr" -> desiredDose
+                "mg/hr" -> desiredDose * 1000.0
+                "mg/min" -> desiredDose * 60.0 * 1000.0
+                else -> return MultiUnitInfusionResult(
+                    desiredDose = desiredDose,
+                    doseUnit = doseUnit,
+                    weightKg = weightKg,
+                    concentrationValue = concentrationValue,
+                    concentrationUnit = concentrationUnit,
+                    pumpRateMlPerHr = 0.0,
+                    dropRateGttPerMin20 = 0.0,
+                    totalHourlyDoseInConcentrationUnit = 0.0,
+                    isWeightBased = isWeightBased,
+                    isAboveReferenceMax = false,
+                    isBelowReferenceMin = false,
+                    minReferenceDose = minReferenceDose,
+                    maxReferenceDose = maxReferenceDose,
+                    alertNote = "Unsupported dose unit: $doseUnit",
+                    isValid = false
+                )
+            }
+            when (normConcUnit) {
+                "mg/ml" -> totalMcgPerHr / 1000.0
+                "mcg/ml" -> totalMcgPerHr
+                else -> totalMcgPerHr
+            }
+        }
+
+        if (!totalHourlyInConcUnit.isFinitePositive()) {
+            return MultiUnitInfusionResult(
+                desiredDose = desiredDose,
+                doseUnit = doseUnit,
+                weightKg = weightKg,
+                concentrationValue = concentrationValue,
+                concentrationUnit = concentrationUnit,
+                pumpRateMlPerHr = 0.0,
+                dropRateGttPerMin20 = 0.0,
+                totalHourlyDoseInConcentrationUnit = 0.0,
+                isWeightBased = isWeightBased,
+                isAboveReferenceMax = false,
+                isBelowReferenceMin = false,
+                minReferenceDose = minReferenceDose,
+                maxReferenceDose = maxReferenceDose,
+                alertNote = "Hourly dose calculation out of bounds.",
+                isValid = false
+            )
+        }
+
+        val pumpRateMlPerHr = totalHourlyInConcUnit / concentrationValue
+        val dropRateGttPerMin20 = (pumpRateMlPerHr * 20.0) / 60.0
+
+        if (!pumpRateMlPerHr.isFinitePositive() || !dropRateGttPerMin20.isFiniteNonNegative()) {
+            return MultiUnitInfusionResult(
+                desiredDose = desiredDose,
+                doseUnit = doseUnit,
+                weightKg = weightKg,
+                concentrationValue = concentrationValue,
+                concentrationUnit = concentrationUnit,
+                pumpRateMlPerHr = 0.0,
+                dropRateGttPerMin20 = 0.0,
+                totalHourlyDoseInConcentrationUnit = 0.0,
+                isWeightBased = isWeightBased,
+                isAboveReferenceMax = false,
+                isBelowReferenceMin = false,
+                minReferenceDose = minReferenceDose,
+                maxReferenceDose = maxReferenceDose,
+                alertNote = "Pump rate calculation overflow.",
+                isValid = false
+            )
+        }
+
+        val isAboveMax = maxReferenceDose != null && maxReferenceDose.isFinitePositive() && desiredDose > maxReferenceDose
+        val isBelowMin = minReferenceDose != null && minReferenceDose.isFinitePositive() && desiredDose < minReferenceDose
+
+        val alertNote = when {
+            isAboveMax -> "CRITICAL WARNING: Entered dose ($desiredDose $doseUnit) exceeds reference ceiling ($maxReferenceDose $doseUnit)."
+            isBelowMin -> "Notice: Entered dose ($desiredDose $doseUnit) is below typical starting reference ($minReferenceDose $doseUnit)."
+            else -> "Calculated pump rate within reference parameters; verify pump programming independently."
+        }
+
+        return MultiUnitInfusionResult(
+            desiredDose = desiredDose,
+            doseUnit = doseUnit,
+            weightKg = weightKg,
+            concentrationValue = concentrationValue,
+            concentrationUnit = concentrationUnit,
+            pumpRateMlPerHr = pumpRateMlPerHr,
+            dropRateGttPerMin20 = dropRateGttPerMin20,
+            totalHourlyDoseInConcentrationUnit = totalHourlyInConcUnit,
+            isWeightBased = isWeightBased,
+            isAboveReferenceMax = isAboveMax,
+            isBelowReferenceMin = isBelowMin,
+            minReferenceDose = minReferenceDose,
+            maxReferenceDose = maxReferenceDose,
+            alertNote = alertNote,
             isValid = true
         )
     }

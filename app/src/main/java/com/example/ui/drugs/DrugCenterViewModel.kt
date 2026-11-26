@@ -15,6 +15,8 @@ data class DrugCenterUiState(
     val allDrugs: List<DrugMonograph> = emptyList(),
     val filteredDrugs: List<DrugMonograph> = emptyList(),
     val searchQuery: String = "",
+    val selectedPrimarySection: String = "ALL",
+    val selectedIcuSubcategory: String? = null,
     val selectedCategory: DrugFilterCategory = DrugFilterCategory.ALL,
     val selectedPregnancyFilter: String? = null,
     val onlyHighAlert: Boolean = false,
@@ -25,6 +27,29 @@ data class DrugCenterUiState(
 class DrugCenterViewModel(
     appContext: Context
 ) : ViewModel() {
+
+    companion object {
+        val PRIMARY_SECTIONS = listOf(
+            "ALL",
+            "ICU_CRITICAL_CARE",
+            "ANTIMICROBIALS",
+            "GENERAL_WARD"
+        )
+
+        val ICU_SUBCATEGORIES = listOf(
+            "VASOPRESSORS",
+            "INOTROPES",
+            "SEDATIVES",
+            "ANALGESICS",
+            "NEUROMUSCULAR_BLOCKERS",
+            "ANTICOAGULANTS_THROMBOLYTICS",
+            "ANTIARRHYTHMICS",
+            "VASODILATORS",
+            "BRONCHODILATORS",
+            "DIURETICS",
+            "PPIS_GI_PROTECTION"
+        )
+    }
 
     private val _uiState = MutableStateFlow(DrugCenterUiState())
     val uiState: StateFlow<DrugCenterUiState> = _uiState.asStateFlow()
@@ -44,7 +69,67 @@ class DrugCenterViewModel(
                 filteredDrugs = computeFiltered(
                     allDrugs = current.allDrugs,
                     query = newQuery,
+                    primarySection = current.selectedPrimarySection,
+                    icuSubcategory = current.selectedIcuSubcategory,
                     category = current.selectedCategory,
+                    pregnancyFilter = current.selectedPregnancyFilter,
+                    onlyHighAlert = current.onlyHighAlert,
+                    onlyRenalAdjusted = current.onlyRenalAdjusted
+                )
+            )
+        }
+    }
+
+    fun onPrimarySectionSelected(sectionCode: String) {
+        _uiState.update { current ->
+            val normalizedSection = sectionCode.trim().uppercase().ifEmpty { "ALL" }
+            val nextIcuSub = if (normalizedSection == "ICU_CRITICAL_CARE") {
+                current.selectedIcuSubcategory
+            } else {
+                null
+            }
+            val syncedCategory = when (normalizedSection) {
+                "ICU_CRITICAL_CARE" -> DrugFilterCategory.EMERGENCY_ICU
+                "ANTIMICROBIALS" -> DrugFilterCategory.ANTIBIOTICS
+                else -> DrugFilterCategory.ALL
+            }
+            current.copy(
+                selectedPrimarySection = normalizedSection,
+                selectedIcuSubcategory = nextIcuSub,
+                selectedCategory = syncedCategory,
+                filteredDrugs = computeFiltered(
+                    allDrugs = current.allDrugs,
+                    query = current.searchQuery,
+                    primarySection = normalizedSection,
+                    icuSubcategory = nextIcuSub,
+                    category = syncedCategory,
+                    pregnancyFilter = current.selectedPregnancyFilter,
+                    onlyHighAlert = current.onlyHighAlert,
+                    onlyRenalAdjusted = current.onlyRenalAdjusted
+                )
+            )
+        }
+    }
+
+    fun onIcuSubcategorySelected(subcategoryCode: String?) {
+        _uiState.update { current ->
+            val nextSub = if (current.selectedIcuSubcategory == subcategoryCode) null else subcategoryCode
+            val nextPrimarySection = if (nextSub != null) "ICU_CRITICAL_CARE" else current.selectedPrimarySection
+            val nextCategory = if (nextPrimarySection == "ICU_CRITICAL_CARE") {
+                DrugFilterCategory.EMERGENCY_ICU
+            } else {
+                current.selectedCategory
+            }
+            current.copy(
+                selectedPrimarySection = nextPrimarySection,
+                selectedIcuSubcategory = nextSub,
+                selectedCategory = nextCategory,
+                filteredDrugs = computeFiltered(
+                    allDrugs = current.allDrugs,
+                    query = current.searchQuery,
+                    primarySection = nextPrimarySection,
+                    icuSubcategory = nextSub,
+                    category = nextCategory,
                     pregnancyFilter = current.selectedPregnancyFilter,
                     onlyHighAlert = current.onlyHighAlert,
                     onlyRenalAdjusted = current.onlyRenalAdjusted
@@ -55,11 +140,21 @@ class DrugCenterViewModel(
 
     fun onCategorySelected(category: DrugFilterCategory) {
         _uiState.update { current ->
+            val mappedSection = when (category) {
+                DrugFilterCategory.EMERGENCY_ICU -> "ICU_CRITICAL_CARE"
+                DrugFilterCategory.ANTIBIOTICS -> "ANTIMICROBIALS"
+                else -> "ALL"
+            }
+            val nextIcuSub = if (mappedSection == "ICU_CRITICAL_CARE") current.selectedIcuSubcategory else null
             current.copy(
+                selectedPrimarySection = mappedSection,
+                selectedIcuSubcategory = nextIcuSub,
                 selectedCategory = category,
                 filteredDrugs = computeFiltered(
                     allDrugs = current.allDrugs,
                     query = current.searchQuery,
+                    primarySection = mappedSection,
+                    icuSubcategory = nextIcuSub,
                     category = category,
                     pregnancyFilter = current.selectedPregnancyFilter,
                     onlyHighAlert = current.onlyHighAlert,
@@ -77,6 +172,8 @@ class DrugCenterViewModel(
                 filteredDrugs = computeFiltered(
                     allDrugs = current.allDrugs,
                     query = current.searchQuery,
+                    primarySection = current.selectedPrimarySection,
+                    icuSubcategory = current.selectedIcuSubcategory,
                     category = current.selectedCategory,
                     pregnancyFilter = nextFilter,
                     onlyHighAlert = current.onlyHighAlert,
@@ -94,6 +191,8 @@ class DrugCenterViewModel(
                 filteredDrugs = computeFiltered(
                     allDrugs = current.allDrugs,
                     query = current.searchQuery,
+                    primarySection = current.selectedPrimarySection,
+                    icuSubcategory = current.selectedIcuSubcategory,
                     category = current.selectedCategory,
                     pregnancyFilter = current.selectedPregnancyFilter,
                     onlyHighAlert = nextHighAlert,
@@ -111,6 +210,8 @@ class DrugCenterViewModel(
                 filteredDrugs = computeFiltered(
                     allDrugs = current.allDrugs,
                     query = current.searchQuery,
+                    primarySection = current.selectedPrimarySection,
+                    icuSubcategory = current.selectedIcuSubcategory,
                     category = current.selectedCategory,
                     pregnancyFilter = current.selectedPregnancyFilter,
                     onlyHighAlert = current.onlyHighAlert,
@@ -131,16 +232,21 @@ class DrugCenterViewModel(
     private fun computeFiltered(
         allDrugs: List<DrugMonograph>,
         query: String,
+        primarySection: String,
+        icuSubcategory: String?,
         category: DrugFilterCategory,
         pregnancyFilter: String?,
         onlyHighAlert: Boolean,
         onlyRenalAdjusted: Boolean
     ): List<DrugMonograph> {
+        val sectionFilter = primarySection.takeIf { it.isNotBlank() && it != "ALL" }
         val base = DrugRegistryLoader.searchAndFilter(
             drugs = allDrugs,
             query = query,
-            category = category,
-            pregnancyFilter = pregnancyFilter
+            category = if (sectionFilter != null) DrugFilterCategory.ALL else category,
+            pregnancyFilter = pregnancyFilter,
+            primarySectionFilter = sectionFilter,
+            icuSubcategoryFilter = icuSubcategory
         )
         return base.filter { drug ->
             val matchesHighAlert = !onlyHighAlert || !drug.blackBoxWarning.isNullOrBlank()
