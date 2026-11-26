@@ -350,53 +350,69 @@ class ClinicalIntelligenceViewModel(
         _caseSaveError.value = null
         viewModelScope.launch {
             _caseAnalysisState.value = UiState.Loading
-            val querySeed = listOf(input.preliminaryDiagnosis, input.chiefComplaint, input.medicalHistory)
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .joinToString(" ")
-                .ifBlank { "acute respiratory failure critical care" }
+            try {
+                val querySeed = listOf(input.preliminaryDiagnosis, input.chiefComplaint, input.medicalHistory)
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                    .ifBlank { "acute respiratory failure critical care" }
 
-            val studies = searchService.searchAcrossDatabases(
-                SearchFilters(
-                    query = querySeed,
-                    timeFilter = TimeFilter.LAST_5_YEARS,
-                    sortOption = SortOption.RELEVANCE,
-                    enabledDatabases = setOf("PubMed", "Europe PMC")
-                )
-            ).getOrDefault(emptyList())
-            _caseSupportingStudies.value = studies
+                val studies = searchService.searchAcrossDatabases(
+                    SearchFilters(
+                        query = querySeed,
+                        timeFilter = TimeFilter.LAST_5_YEARS,
+                        sortOption = SortOption.RELEVANCE,
+                        enabledDatabases = setOf("PubMed", "Europe PMC")
+                    )
+                ).getOrDefault(emptyList())
+                _caseSupportingStudies.value = studies
 
-            if (orchestrator != null) {
-                when (val outcome = orchestrator.analyzeCase(input, studies, isArabic)) {
-                    is FailoverAnalysisOutcome.Success -> {
-                        val analysis = outcome.result
-                        _caseAnalysisState.value = UiState.Success(analysis)
-                        refreshProvidersSnapshot()
-                        if (saveSession) {
-                            persistAnalyzedSession(input, analysis, querySeed, isArabic)
+                if (orchestrator != null) {
+                    when (val outcome = orchestrator.analyzeCase(input, studies, isArabic)) {
+                        is FailoverAnalysisOutcome.Success -> {
+                            val analysis = outcome.result
+                            _caseAnalysisState.value = UiState.Success(analysis)
+                            refreshProvidersSnapshot()
+                            if (saveSession) {
+                                persistAnalyzedSession(input, analysis, querySeed, isArabic)
+                            }
+                        }
+                        is FailoverAnalysisOutcome.Failure -> {
+                            refreshProvidersSnapshot()
+                            // Never save failed attempts to Firestore
+                            _caseAnalysisState.value = UiState.Error(outcome.combinedMessage)
                         }
                     }
-                    is FailoverAnalysisOutcome.Failure -> {
-                        refreshProvidersSnapshot()
-                        // Never save failed attempts to Firestore
-                        _caseAnalysisState.value = UiState.Error(outcome.combinedMessage)
-                    }
+                } else {
+                    val result = geminiAssistant.analyzeClinicalCase(input, studies, isArabic)
+                    result.fold(
+                        onSuccess = { raw ->
+                            val analysis = raw.copy(
+                                providerLabel = raw.providerLabel.ifBlank {
+                                    "Gemini (${GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL})"
+                                }
+                            )
+                            _caseAnalysisState.value = UiState.Success(analysis)
+                            if (saveSession) {
+                                persistAnalyzedSession(input, analysis, querySeed, isArabic)
+                            }
+                        },
+                        onFailure = { err ->
+                            _caseAnalysisState.value = UiState.Error(ClinicalErrorMapper.mapAiError(err, isArabic))
+                        }
+                    )
                 }
-            } else {
-                // Compatibility fallback when ViewModel is constructed without failover orchestrator
-                val result = geminiAssistant.analyzeClinicalCase(input, studies, isArabic)
-                result.fold(
-                    onSuccess = { raw ->
-                        val analysis = raw.copy(providerLabel = "Gemini (${GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL})")
-                        _caseAnalysisState.value = UiState.Success(analysis)
-                        if (saveSession) {
-                            persistAnalyzedSession(input, analysis, querySeed, isArabic)
-                        }
-                    },
-                    onFailure = { err ->
-                        _caseAnalysisState.value = UiState.Error(ClinicalErrorMapper.mapAiError(err, isArabic))
-                    }
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _caseAnalysisState.value = UiState.Error(ClinicalErrorMapper.mapAiError(e, isArabic))
+            } finally {
+                if (_caseAnalysisState.value is UiState.Loading) {
+                    _caseAnalysisState.value = UiState.Error(
+                        if (isArabic) "انتهت مهلة تحليل الحالة السريرية؛ يرجى المحاولة مرة أخرى."
+                        else "Clinical case analysis timed out; please try again."
+                    )
+                }
             }
         }
     }

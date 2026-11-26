@@ -126,21 +126,27 @@ fun PaperDiscussionScreen(
                                 if (q.isBlank()) return@Button
                                 isLoading = true
                                 scope.launch {
-                                    val assistant = GeminiScientificAssistant()
-                                    val res = assistant.discussResearchPaper(
-                                        article = article,
-                                        history = emptyList(),
-                                        userQuestion = q,
-                                        isArabic = strings.isArabic
-                                    )
-                                    if (res.isSuccess) {
-                                        answerText = res.getOrDefault("No response.")
-                                    } else {
-                                        answerText = "AI Error: ${res.exceptionOrNull()?.message ?: "Request failed"}"
+                                    try {
+                                        val assistant = GeminiScientificAssistant()
+                                        val effectiveArabic = strings.isArabic || q.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
+                                        val res = assistant.discussResearchPaper(
+                                            article = article,
+                                            history = emptyList(),
+                                            userQuestion = q,
+                                            isArabic = effectiveArabic
+                                        )
+                                        if (res.isSuccess) {
+                                            answerText = res.getOrDefault("No response.")
+                                        } else {
+                                            answerText = "AI Error: ${res.exceptionOrNull()?.message ?: "Request failed"}"
+                                        }
+                                        activeProvider = "Multi-AI Cascade"
+                                        activeModel = "gemini-3.8-flash"
+                                    } catch (e: Throwable) {
+                                        answerText = "AI Error: ${e.localizedMessage ?: "Request failed"}"
+                                    } finally {
+                                        isLoading = false
                                     }
-                                    activeProvider = "Firebase AI Logic"
-                                    activeModel = "gemini-3.8-flash"
-                                    isLoading = false
                                 }
                             },
                             enabled = !isLoading && questionDraft.isNotBlank(),

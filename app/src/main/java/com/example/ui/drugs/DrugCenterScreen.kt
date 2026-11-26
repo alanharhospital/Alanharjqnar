@@ -179,12 +179,7 @@ fun DrugCenterScreen(
                 )
             )
         },
-        bottomBar = {
-            DrugCenterPersistentDisclaimerFooter(
-                strings = strings,
-                modifier = Modifier.testTag("drug_center_persistent_footer")
-            )
-        }
+        bottomBar = {}
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -192,17 +187,18 @@ fun DrugCenterScreen(
                 .padding(innerPadding)
                 .animateContentSize()
         ) {
-            // Instant search header + structured clinical track & ICU subcategory deck
+            // Compact Top Search & Ergonomic Horizontal Filter Header
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-                shadowElevation = 2.dp,
+                tonalElevation = 2.dp,
+                shadowElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedTextField(
                         value = uiState.searchQuery,
@@ -213,32 +209,57 @@ fun DrugCenterScreen(
                         placeholder = {
                             Text(
                                 text = strings.searchPlaceholder,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = strings.searchPlaceholder,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
                             )
                         },
                         trailingIcon = {
-                            if (uiState.searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.onSearchQueryChange("")
-                                    },
-                                    modifier = Modifier.testTag("drug_center_clear_search_button")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(end = 6.dp)
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = strings.clearSearchContentDescription
+                                    Text(
+                                        text = "${uiState.filteredDrugs.size} ${strings.totalMedicinesLabel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                     )
+                                }
+                                if (uiState.searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.onSearchQueryChange("")
+                                        },
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .testTag("drug_center_clear_search_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = strings.clearSearchContentDescription,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         },
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -251,14 +272,12 @@ fun DrugCenterScreen(
                         )
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Row 1: Structured Primary Section Track Tabs (ALL, ICU_CRITICAL_CARE, ANTIMICROBIALS, GENERAL_WARD)
+                    // Row 1: Compact Horizontal Strip for Primary Sections (All, ICU & Critical Care, Antimicrobials, General) + Clinical Risk Toggles
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         DrugCenterViewModel.PRIMARY_SECTIONS.forEach { sectionCode ->
@@ -275,14 +294,14 @@ fun DrugCenterScreen(
                                         Icon(
                                             imageVector = Icons.Default.MonitorHeart,
                                             contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
                                 } else null,
                                 label = {
                                     Text(
                                         text = strings.primarySectionLabel(sectionCode),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
@@ -290,11 +309,56 @@ fun DrugCenterScreen(
                                 modifier = Modifier.testTag("drug_primary_section_chip_$sectionCode")
                             )
                         }
+
+                        FilterChip(
+                            selected = uiState.onlyHighAlert,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleHighAlertFilter()
+                            },
+                            label = {
+                                Text(
+                                    text = strings.highAlertFilterLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.testTag("drug_filter_high_alert")
+                        )
+
+                        FilterChip(
+                            selected = uiState.onlyRenalAdjusted,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleRenalFilter()
+                            },
+                            label = {
+                                Text(
+                                    text = strings.renalDoseFilterLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("drug_filter_renal_dose")
+                        )
                     }
 
-                    // Row 2: 11 Granular ICU Subcategory Filters (shown when ICU_CRITICAL_CARE or ALL is active)
-                    if (uiState.selectedPrimarySection == "ICU_CRITICAL_CARE" || uiState.selectedPrimarySection == "ALL") {
-                        Spacer(modifier = Modifier.height(6.dp))
+                    // Row 2: 11 Granular ICU Subcategory Filters (shown ONLY when ICU_CRITICAL_CARE is selected)
+                    if (uiState.selectedPrimarySection == "ICU_CRITICAL_CARE") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -303,10 +367,9 @@ fun DrugCenterScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             FilterChip(
-                                selected = uiState.selectedPrimarySection == "ICU_CRITICAL_CARE" && uiState.selectedIcuSubcategory == null,
+                                selected = uiState.selectedIcuSubcategory == null,
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.onPrimarySectionSelected("ICU_CRITICAL_CARE")
                                     if (uiState.selectedIcuSubcategory != null) {
                                         viewModel.onIcuSubcategorySelected(null)
                                     }
@@ -347,78 +410,14 @@ fun DrugCenterScreen(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Row 3: Clinical Risk Filters (High-Alert & Renal Adjustment) + Total Matching Counter
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = uiState.onlyHighAlert,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleHighAlertFilter()
-                            },
-                            label = {
-                                Text(
-                                    text = strings.highAlertFilterLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.error
-                            ),
-                            modifier = Modifier.testTag("drug_filter_high_alert")
-                        )
-
-                        FilterChip(
-                            selected = uiState.onlyRenalAdjusted,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleRenalFilter()
-                            },
-                            label = {
-                                Text(
-                                    text = strings.renalDoseFilterLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.testTag("drug_filter_renal_dose")
-                        )
-
-                        Text(
-                            text = "${uiState.filteredDrugs.size} ${strings.totalMedicinesLabel}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                    }
                 }
             }
 
             if (uiState.filteredDrugs.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -447,9 +446,16 @@ fun DrugCenterScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
                         .testTag("drug_center_list"),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 48.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
@@ -463,6 +469,15 @@ fun DrugCenterScreen(
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.openDrugMonograph(drug)
                             }
+                        )
+                    }
+
+                    // Scrollable Medical Disclaimer Footer at the very end of the list (Zero Content Blocking)
+                    item(key = "drug_center_scrollable_footer") {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        DrugCenterPersistentDisclaimerFooter(
+                            strings = strings,
+                            modifier = Modifier.testTag("drug_center_persistent_footer")
                         )
                     }
                 }
@@ -496,13 +511,11 @@ fun DrugCenterPersistentDisclaimerFooter(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 6.dp,
-        shadowElevation = 4.dp,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        shape = RoundedCornerShape(8.dp),
+        tonalElevation = 2.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier

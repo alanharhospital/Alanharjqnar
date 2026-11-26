@@ -450,13 +450,27 @@ class JournalViewModel(
 
     fun analyzeSelectedArticleWithAi(isArabic: Boolean) {
         val article = _selectedArticle.value ?: return
+        if (_paperAiState.value is UiState.Loading) return
         viewModelScope.launch {
             _paperAiState.value = UiState.Loading
-            val result = geminiAssistant.analyzeResearchPaper(article, isArabic)
-            _paperAiState.value = result.fold(
-                onSuccess = { UiState.Success(it) },
-                onFailure = { err -> UiState.Error(ClinicalErrorMapper.mapAiError(err, isArabic)) }
-            )
+            try {
+                val result = geminiAssistant.analyzeResearchPaper(article, isArabic)
+                _paperAiState.value = result.fold(
+                    onSuccess = { UiState.Success(it) },
+                    onFailure = { err -> UiState.Error(ClinicalErrorMapper.mapAiError(err, isArabic)) }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _paperAiState.value = UiState.Error(ClinicalErrorMapper.mapAiError(e, isArabic))
+            } finally {
+                if (_paperAiState.value is UiState.Loading) {
+                    _paperAiState.value = UiState.Error(
+                        if (isArabic) "انتهت مهلة التحليل؛ يرجى المحاولة مرة أخرى."
+                        else "Analysis request concluded; please try again."
+                    )
+                }
+            }
         }
     }
 
@@ -465,6 +479,7 @@ class JournalViewModel(
         val article = _selectedArticle.value ?: return
         if (question.isBlank() || _paperDiscussionLoading.value) return
 
+        val effectiveArabic = isArabic || question.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
         val priorHistory = _paperDiscussionMessages.value
         val updatedWithUser = priorHistory + PaperDiscussionMessage(role = "user", text = question)
         _paperDiscussionMessages.value = updatedWithUser
@@ -473,24 +488,29 @@ class JournalViewModel(
         _paperDiscussionLoading.value = true
 
         viewModelScope.launch {
-            val result = geminiAssistant.discussResearchPaper(
-                article = article,
-                history = priorHistory,
-                userQuestion = question,
-                isArabic = isArabic
-            )
-            _paperDiscussionLoading.value = false
-            result.fold(
-                onSuccess = { answer ->
-                    if (_selectedArticle.value?.articleKey == article.articleKey) {
+            try {
+                val result = geminiAssistant.discussResearchPaper(
+                    article = article,
+                    history = priorHistory,
+                    userQuestion = question,
+                    isArabic = effectiveArabic
+                )
+                result.fold(
+                    onSuccess = { answer ->
                         _paperDiscussionMessages.value = _paperDiscussionMessages.value +
                             PaperDiscussionMessage(role = "model", text = answer)
+                    },
+                    onFailure = { err ->
+                        _paperDiscussionError.value = ClinicalErrorMapper.mapAiError(err, effectiveArabic)
                     }
-                },
-                onFailure = { err ->
-                    _paperDiscussionError.value = ClinicalErrorMapper.mapAiError(err, isArabic)
-                }
-            )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _paperDiscussionError.value = ClinicalErrorMapper.mapAiError(e, effectiveArabic)
+            } finally {
+                _paperDiscussionLoading.value = false
+            }
         }
     }
 
