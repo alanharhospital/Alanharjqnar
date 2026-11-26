@@ -4,13 +4,15 @@
     "generic_name": "Adrenaline (Epinephrine)",
     "trade_names": ["Adrenalin", "EpiPen", "Auvi-Q"],
     "drug_class": "Inotrope / Vasopressor / Emergency Catecholamine",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "VASOPRESSORS",
     "indications": [
       "Cardiac arrest (VF, pulseless VT, asystole, PEA)",
       "Anaphylaxis and severe hypersensitivity reactions",
       "Severe symptomatic bradycardia or refractory hypotension",
       "Life-threatening acute bronchospasm / croup (nebulized)"
     ],
-    "adult_dosage": "Anaphylaxis: 0.3–0.5 mg IM (1:1000) into anterolateral thigh q5–15min. Cardiac arrest: 1 mg IV/IO (1:10,000) q3–5min. Shock infusion: 0.01–0.5 mcg/kg/min IV titrated to MAP.",
+    "adult_dosage": "Anaphylaxis: 0.3–0.5 mg IM (1:1000) into anterolateral thigh q5–15min. Cardiac arrest: 1 mg IV/IO (1:10,000) q3–5min. Shock infusion: 0.04–1 mcg/kg/min IV (1.5–42 mL/hr at 100 mcg/mL for 70kg) titrated to MAP.",
     "pediatric_dosage": "Anaphylaxis: 0.01 mg/kg IM (max 0.3–0.5 mg). Cardiac arrest: 0.01 mg/kg IV/IO (0.1 mL/kg of 1:10,000; max 1 mg). Croup nebulization: 0.5 mL/kg of 1:1000 (max 5 mL).",
     "renal_adjustment": "No dosage adjustment required in renal impairment; titrate continuously to hemodynamic response.",
     "pregnancy_category": "C",
@@ -25,18 +27,77 @@
       "Hyperglycemia, hyperlactatemia, and hypokalemia",
       "Tremor, anxiety, and peripheral vasoconstriction"
     ],
-    "reference_source": "WHO Model List of Essential Medicines / AHA ACLS & MSF Clinical Guidelines"
+    "reference_source": "Drug Infusions in ICU made ridiculously simple (Ghourab 2016) / Continuous Infusion Drugs in ICU (Hassan) / WHO & AHA ACLS",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.04,
+      "default_dose_max": 1.0,
+      "dose_unit": "mcg/kg/min",
+      "indication_dosing_rules": [
+        {
+          "indication_name_en": "Continuous Shock Infusion (ICU)",
+          "indication_name_ar": "التسريب الوريدي المستمر للصدمة",
+          "dose_min": 0.04,
+          "dose_max": 1.0,
+          "unit": "mcg/kg/min",
+          "frequency_label": "Continuous IV infusion",
+          "notes": "Doses < 0.3 mcg/kg/min predominantly beta effect; > 0.3 mcg/kg/min alpha vasoconstriction."
+        }
+      ]
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 1.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 1.0,
+      "compatible_diluents": ["NS", "D5W"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "5 mg",
+          "diluent_volume_ml": 45.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 100.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Central line required"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/min"],
+      "min_rate": 0.04,
+      "max_rate": 1.0,
+      "titration_step_note": "1.5 to 42 mL/hr (Ghourab 2016, 70kg); 2 mL/h corresponds to 0.05 mcg/kg/min (Hassan ICU). Do not mix with sodium bicarbonate."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 1 mg/1 mL. Diluent NS, D5W (do not mix with sodium bicarbonate). Dilution 5 amp in 50 mL.",
+        "final_concentration": "100 mcg/mL",
+        "dosing_range_and_titration": "Dose 0.04 to 1 mcg/kg/min (1.5 to 42 mL/hr). Doses < 0.3 beta, > 0.3 alpha vasoconstriction.",
+        "max_dose_and_precautions": "Central line required, protect from light, stable 24h."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 1 mg/1 mL in D5W. Dilution 5 amp in 50 mL.",
+        "final_concentration": "100 mcg/mL (2 mL/h corresponds to 0.05 mcg/kg/min)",
+        "dosing_range_and_titration": "Dose 0.04 to 1 mcg/kg/min.",
+        "max_dose_and_precautions": "1.0 mcg/kg/min"
+      }
+    ]
   },
   {
     "id": "DRUG-002",
     "generic_name": "Noradrenaline (Norepinephrine)",
     "trade_names": ["Levophed", "Noradrec"],
     "drug_class": "Inotrope / Vasopressor (Emergency / ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "VASOPRESSORS",
     "indications": [
       "First-line vasopressor for septic shock",
       "Severe vasodilatory or cardiogenic hypotension refractory to fluid resuscitation"
     ],
-    "adult_dosage": "Continuous IV infusion: start at 0.02–0.05 mcg/kg/min (or 2–5 mcg/min) and titrate to target MAP >= 65 mmHg (typical range 0.05–1.0 mcg/kg/min).",
+    "adult_dosage": "Continuous IV infusion: Ghourab 2016: 0.01 to 3 mcg/kg/min (0.25 to 80 mL/hr). Hassan ICU: 0.2 to 1.3 mcg/kg/min (10 mL/hr = 0.4 mcg/kg/min). Titrate to target MAP >= 65 mmHg.",
     "pediatric_dosage": "Continuous IV infusion: initiate at 0.05–0.1 mcg/kg/min and titrate to age-appropriate blood pressure (max typical 2 mcg/kg/min).",
     "renal_adjustment": "No renal dose adjustment required; monitor urine output and renal perfusion pressure closely.",
     "pregnancy_category": "C",
@@ -51,13 +112,71 @@
       "Extravasation tissue necrosis",
       "Increased myocardial oxygen consumption"
     ],
-    "reference_source": "Surviving Sepsis Campaign / WHO Model List of Essential Medicines"
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / Surviving Sepsis Campaign",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.01,
+      "default_dose_max": 3.0,
+      "dose_unit": "mcg/kg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 8.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 4.0,
+      "compatible_diluents": ["D5W"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "8 mg (Ghourab 2016)",
+          "diluent_volume_ml": 46.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 160.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Central venous line"
+        },
+        {
+          "ampoules_count": 2.0,
+          "total_drug_amount": "8 mg base (2 amp of 4 mg/4 mL base in Hassan ICU)",
+          "diluent_volume_ml": 42.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 160.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Central venous line"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/min"],
+      "min_rate": 0.01,
+      "max_rate": 3.0,
+      "titration_step_note": "Ghourab 2016: 0.25 to 80 mL/hr (0.01 to 3 mcg/kg/min). Hassan ICU: 10 mL/hr = 0.4 mcg/kg/min (0.2 to 1.3 mcg/kg/min)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 8 mg/4 mL in D5W. Dilution 1 amp in 50 mL.",
+        "final_concentration": "160 mcg/mL",
+        "dosing_range_and_titration": "Dose 0.01 to 3 mcg/kg/min (0.25 to 80 mL/hr).",
+        "max_dose_and_precautions": "Protect from light, do not mix with sodium bicarbonate."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 4 mg/4 mL (8 mg tartrate) in D5W. Dilution 2 amp in 50 mL.",
+        "final_concentration": "10 mL/hr = 0.4 mcg/kg/min",
+        "dosing_range_and_titration": "Dose 0.2 to 1.3 mcg/kg/min.",
+        "max_dose_and_precautions": "1.3 mcg/kg/min"
+      }
+    ],
+    "discrepancy_note": "Discrepancy in ampoule strength (8 mg/4 mL vs 4 mg/4 mL base / 8 mg tartrate), dilution (1 amp vs 2 amp in 50 mL), and dose range (0.01-3 vs 0.2-1.3 mcg/kg/min)."
   },
   {
     "id": "DRUG-003",
     "generic_name": "Amoxicillin / Clavulanate",
     "trade_names": ["Augmentin", "Megamox", "Klavox"],
     "drug_class": "Antibacterial (Beta-Lactam / Beta-Lactamase Inhibitor)",
+    "primary_section": "ANTIMICROBIALS",
+    "general_subcategory": "Penicillins",
     "indications": [
       "Community-acquired pneumonia and acute bacterial rhinosinusitis",
       "Acute exacerbations of chronic bronchitis / COPD",
@@ -86,6 +205,8 @@
     "generic_name": "Ceftriaxone",
     "trade_names": ["Rocephin", "Mesporin", "Triaxone"],
     "drug_class": "Antibacterial (Third-Generation Cephalosporin)",
+    "primary_section": "ANTIMICROBIALS",
+    "general_subcategory": "Cephalosporins",
     "indications": [
       "Severe community-acquired pneumonia",
       "Acute bacterial meningitis and sepsis",
@@ -114,14 +235,16 @@
     "id": "DRUG-005",
     "generic_name": "Meropenem",
     "trade_names": ["Meronem", "Merrem"],
-    "drug_class": "Antibacterial (Carbapenem - Reserve ICU Antibiotic)",
+    "drug_class": "Antibacterial (Carbapenem - Reserve Antibiotic)",
+    "primary_section": "ANTIMICROBIALS",
+    "general_subcategory": "Carbapenems",
     "indications": [
       "Hospital-acquired and ventilator-associated pneumonia (HAP/VAP)",
       "Febrile neutropenia and polymicrobial septic shock",
       "Bacterial meningitis and ESBL Gram-negative infections",
       "Complicated intra-abdominal and skin/soft-tissue infections"
     ],
-    "adult_dosage": "Standard: 1 g IV q8h. Meningitis or Pseudomonas/acinetobacter ICU infections: 2 g IV q8h (extended 3-hour infusion recommended in septic shock).",
+    "adult_dosage": "Standard: 1 g IV q8h. Meningitis or Pseudomonas/acinetobacter infections: 2 g IV q8h (extended 3-hour infusion recommended in septic shock).",
     "pediatric_dosage": "Children >= 3 months: 20 mg/kg IV q8h (Meningitis: 40 mg/kg IV q8h; max 2 g/dose).",
     "renal_adjustment": "Renal Warning: CrCl 26–50 mL/min: full dose q12h. CrCl 10–25 mL/min: 50% of dose q12h. CrCl < 10 mL/min: 50% of dose q24h.",
     "pregnancy_category": "B",
@@ -142,7 +265,9 @@
     "id": "DRUG-006",
     "generic_name": "Vancomycin",
     "trade_names": ["Vancocin", "Vancomax"],
-    "drug_class": "Antibacterial (Glycopeptide - MRSA / ICU Antibiotic)",
+    "drug_class": "Antibacterial (Glycopeptide - MRSA Antibiotic)",
+    "primary_section": "ANTIMICROBIALS",
+    "general_subcategory": "Glycopeptides",
     "indications": [
       "Severe MRSA infections (bacteremia, endocarditis, HAP/VAP, osteomyelitis)",
       "Empiric gram-positive coverage in septic shock or catheter-related bloodstream infection",
@@ -169,9 +294,11 @@
     "generic_name": "Paracetamol (Acetaminophen)",
     "trade_names": ["Panadol", "Perfalgan", "Tylenol", "Adol"],
     "drug_class": "Analgesic / Antipyretic",
+    "primary_section": "GENERAL_WARD",
+    "general_subcategory": "General Medicines",
     "indications": [
       "Mild-to-moderate acute or chronic pain",
-      "Multimodal opioid-sparing analgesia in ICU and perioperative care",
+      "Multimodal opioid-sparing analgesia in perioperative care",
       "Symptomatic fever reduction"
     ],
     "adult_dosage": "500–1000 mg PO/IV q6h PRN. Maximum total daily dose: 4000 mg/day (limit to 2000–3000 mg/day in hepatic impairment, malnutrition, or chronic alcohol use).",
@@ -195,12 +322,14 @@
     "generic_name": "Morphine Sulfate",
     "trade_names": ["MS Contin", "Oramorph", "Sevredol"],
     "drug_class": "Analgesic (Opioid Agonist - Emergency / ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "ANALGESICS",
     "indications": [
       "Severe acute pain, trauma, and postoperative analgesia",
       "Acute cardiogenic pulmonary edema / palliative dyspnea relief",
       "Analgesia-first sedation in mechanically ventilated ICU patients"
     ],
-    "adult_dosage": "Acute pain IV: 2–5 mg slow IV q15–30min titrated to pain and respiratory rate. Oral immediate-release: 10–30 mg PO q4h PRN.",
+    "adult_dosage": "Intermittent: 0.01-0.15 mg/kg every 1-2h (1 amp 20 mg/2 mL in 20 mL NS -> 1-10 mL over 4-5 min). Continuous ICU: 0.07-0.5 mg/kg/hr (Ghourab 2016: 5 amp in 100 mL -> 5-35 mL/hr; Hassan ICU: 5 amp in 50 mL -> 2.5-18 mL/h).",
     "pediatric_dosage": "IV/SC: 0.05–0.1 mg/kg/dose slow IV q2–4h PRN (max initial single dose 5 mg). Continuous infusion: 10–30 mcg/kg/hr.",
     "renal_adjustment": "Renal Warning: Active metabolite (Morphine-6-glucuronide) accumulates in renal failure causing prolonged narcosis. CrCl 10–50 mL/min: reduce dose by 25–50%. CrCl < 10 mL/min: reduce by 50–75% or switch to fentanyl.",
     "pregnancy_category": "C",
@@ -216,19 +345,77 @@
       "Nausea, vomiting, constipation, and urinary retention",
       "Sedation and delirium"
     ],
-    "reference_source": "WHO Model List of Essential Medicines / MSF Essential Drugs"
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / WHO Model List",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.07,
+      "default_dose_max": 0.5,
+      "dose_unit": "mg/kg/hr"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 20.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 2.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "100 mg (Ghourab 2016)",
+          "diluent_volume_ml": 90.0,
+          "final_volume_ml": 100.0,
+          "final_concentration_value": 1.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        },
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "100 mg (Hassan ICU)",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 2.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mg/kg/hr"],
+      "min_rate": 0.07,
+      "max_rate": 0.5,
+      "titration_step_note": "Ghourab 2016: 5 amp in 100 mL -> 5-35 mL/hr. Hassan ICU: 5 amp in 50 mL -> 2.5 to 18 mL/h."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 20 mg/2 mL (10 mg/mL) in D5W or NS. Intermittent: 1 amp in 20 mL NS. Continuous: 5 amp in 100 mL.",
+        "final_concentration": "1 mg/mL (continuous 5 amp in 100 mL)",
+        "dosing_range_and_titration": "Intermittent: 0.01-0.15 mg/kg every 1-2h (1-10 mL over 4-5 min). Continuous: 0.07-0.5 mg/kg/hr (5-35 mL/hr).",
+        "max_dose_and_precautions": "Monitor respiratory depression and renal accumulation."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Continuous: 5 amp in 50 mL.",
+        "final_concentration": "2 mg/mL (5 amp in 50 mL)",
+        "dosing_range_and_titration": "Continuous: 5 amp in 50 mL -> 2.5 to 18 mL/h.",
+        "max_dose_and_precautions": "18 mL/h"
+      }
+    ],
+    "discrepancy_note": "Continuous infusion dilution is 5 amp in 100 mL (5-35 mL/hr) in Ghourab 2016 vs 5 amp in 50 mL (2.5-18 mL/hr) in Hassan ICU."
   },
   {
     "id": "DRUG-009",
-    "generic_name": "Furosemide",
+    "generic_name": "Furosemide (Lasix)",
     "trade_names": ["Lasix", "Salix", "Frusenex"],
-    "drug_class": "Cardiovascular / Loop Diuretic",
+    "drug_class": "Cardiovascular / Loop Diuretic (ICU Continuous Infusion)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "DIURETICS",
     "indications": [
       "Acute decompensated heart failure and cardiogenic pulmonary edema",
       "Fluid overload in ICU, cirrhosis, nephrotic syndrome, and CKD",
       "Hyperkalemia or hypercalcemia adjunct therapy"
     ],
-    "adult_dosage": "Acute pulmonary edema / fluid overload: 20–80 mg slow IV bolus; may repeat or escalate after 2h (max single bolus 200 mg). Continuous IV infusion: 5–20 mg/hr. Oral: 20–80 mg PO daily or BID.",
+    "adult_dosage": "Hassan ICU Protocol: Strength 40 mg/4 mL in NS. Bolus 80 mg, then 10 to 40 mg/h continuous infusion. Dilution 5 amp (200 mg) in 50 mL NS (4 mg/mL) -> 2.5 to 10 mL/h.",
     "pediatric_dosage": "1–2 mg/kg/dose IV/PO q6–12h (max 6 mg/kg/dose or adult dose ceiling).",
     "renal_adjustment": "Renal Warning: Higher doses are often required in reduced GFR to achieve tubular diuresis, but discontinue in anuric renal failure unresponsive to trial dose; high doses in renal failure increase ototoxicity.",
     "pregnancy_category": "C",
@@ -243,19 +430,52 @@
       "Ototoxicity (with rapid high-dose IV bolus > 4 mg/min or concurrent aminoglycosides)",
       "Hyperuricemia and hyperglycemia"
     ],
-    "reference_source": "WHO Model List of Essential Medicines / ESC Heart Failure Guidelines"
+    "reference_source": "Hassan ICU Continuous Infusion Guide / WHO Model List / ESC Heart Failure Guidelines",
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 40.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 4.0,
+      "compatible_diluents": ["NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "200 mg",
+          "diluent_volume_ml": 30.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 4.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mg/hr"],
+      "min_rate": 10.0,
+      "max_rate": 40.0,
+      "titration_step_note": "Bolus 80 mg, then 10 to 40 mg/h (2.5 to 10 mL/h). Monitor urine output and electrolytes."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 40 mg/4 mL in NS. Dilution 5 amp (200 mg) in 50 mL NS.",
+        "final_concentration": "4 mg/mL",
+        "dosing_range_and_titration": "Bolus 80 mg, then 10 to 40 mg/h continuous infusion -> 2.5 to 10 mL/h.",
+        "max_dose_and_precautions": "Monitor urine output and electrolytes."
+      }
+    ]
   },
   {
     "id": "DRUG-010",
     "generic_name": "Heparin Sodium (Unfractionated)",
     "trade_names": ["Heparin Leo", "Calciparine"],
     "drug_class": "Cardiovascular / Anticoagulant (Emergency / ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "ANTICOAGULANTS_THROMBOLYTICS",
     "indications": [
       "Prophylaxis and treatment of deep vein thrombosis (DVT) and pulmonary embolism (PE)",
       "Acute coronary syndromes (STEMI / NSTEMI / unstable angina)",
       "Extracorporeal circuits (CRRT, hemodialysis, ECMO) and atrial fibrillation"
     ],
-    "adult_dosage": "VTE Prophylaxis: 5000 units SC q8–12h. Therapeutic VTE anticoagulation: 80 units/kg IV bolus, then 18 units/kg/hr infusion adjusted by institutional aPTT or anti-Xa nomogram.",
+    "adult_dosage": "ACS (Ghourab 2016): Bolus 60 units/kg (max 4000 U), Maintenance 12 units/kg/hr (max 1000 U/hr) -> 5 amp in 50 mL NS at 1.8 mL/hr. ACS (Hassan ICU): Bolus 60 units/kg, Maintenance 15 units/kg/hr (max 1000 U/hr) -> 5 amp in 50 mL at 2 mL/h. VTE: Bolus 80 units/kg, Maintenance 18 units/kg/hr -> 2.7 mL/hr.",
     "pediatric_dosage": "Therapeutic IV: 75 units/kg IV bolus over 10 min, then 20 units/kg/hr (> 1 year) or 28 units/kg/hr (< 1 year) titrated to aPTT/anti-Xa.",
     "renal_adjustment": "Preferred parenteral anticoagulant in severe renal impairment (CrCl < 30 mL/min); no renal dose reduction required, titrate to aPTT.",
     "pregnancy_category": "C",
@@ -271,19 +491,69 @@
       "Hyperkalemia (aldosterone suppression)",
       "Osteoporosis with long-term use"
     ],
-    "reference_source": "WHO Model List of Essential Medicines / CHEST Antithrombotic Guidelines"
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / CHEST Guidelines",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 12.0,
+      "default_dose_max": 18.0,
+      "dose_unit": "IU/kg/hr",
+      "max_single_dose": 4000.0
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 5000.0,
+      "presentation_strength_unit": "IU",
+      "ampoule_volume_ml": 5.0,
+      "compatible_diluents": ["NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "25,000 IU",
+          "diluent_volume_ml": 25.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 500.0,
+          "final_concentration_unit": "IU/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["IU/kg/hr", "IU/hr"],
+      "min_rate": 12.0,
+      "max_rate": 18.0,
+      "titration_step_note": "ACS: 1.8 mL/hr (Ghourab 12 U/kg/hr) vs 2 mL/h (Hassan 15 U/kg/hr). VTE: 2.7 mL/hr (18 U/kg/hr)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 5000 IU/amp in NS. Dilution 5 amp in 50 mL NS.",
+        "final_concentration": "500 IU/mL",
+        "dosing_range_and_titration": "ACS: Bolus 60 units/kg (max 4000 U), Maintenance 12 units/kg/hr (max 1000 U/hr) -> 1.8 mL/hr. VTE: Bolus 80 units/kg, Maintenance 18 units/kg/hr -> 2.7 mL/hr.",
+        "max_dose_and_precautions": "ACS max bolus 4000 U, max infusion 1000 U/hr."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "5 amp in 50 mL NS.",
+        "final_concentration": "500 IU/mL",
+        "dosing_range_and_titration": "ACS Bolus 60 units/kg, Maintenance 15 units/kg/hr (max 1000 U/hr) -> 5 amp in 50 mL at 2 mL/h.",
+        "max_dose_and_precautions": "Max 1000 U/hr."
+      }
+    ],
+    "discrepancy_note": "ACS maintenance dose is 12 units/kg/hr (1.8 mL/hr) in Ghourab 2016 vs 15 units/kg/hr (2 mL/hr) in Hassan ICU."
   },
   {
     "id": "DRUG-011",
     "generic_name": "Salbutamol (Albuterol)",
     "trade_names": ["Ventolin", "ProAir", "Asthalin"],
     "drug_class": "Respiratory / Short-Acting Beta-2 Agonist (SABA) Bronchodilator",
+    "primary_section": "GENERAL_WARD",
+    "general_subcategory": "General Medicines",
     "indications": [
       "Acute asthma exacerbation and status asthmaticus",
       "Acute exacerbation of COPD and reversible bronchospasm",
       "Adjunctive acute treatment of severe hyperkalemia (high-dose nebulized)"
     ],
-    "adult_dosage": "MDI: 100–200 mcg (1–2 puffs) q4–6h PRN; acute exacerbation 4–10 puffs via spacer q20min x 3 doses. Nebulizer: 2.5–5 mg q20min x 3 doses, then q1–4h PRN (or 10–15 mg/hr continuous in ICU). Hyperkalemia: 10–20 mg nebulized.",
+    "adult_dosage": "MDI: 100–200 mcg (1–2 puffs) q4–6h PRN; acute exacerbation 4–10 puffs via spacer q20min x 3 doses. Nebulizer: 2.5–5 mg q20min x 3 doses, then q1–4h PRN (or 10–15 mg/hr continuous). Hyperkalemia: 10–20 mg nebulized.",
     "pediatric_dosage": "MDI with spacer: 2–6 puffs (< 6 yrs) or 4–10 puffs (>= 6 yrs) q20min x 3. Nebulizer: 2.5 mg/dose (< 20 kg) or 5 mg/dose (>= 20 kg) q20min x 3 doses.",
     "renal_adjustment": "No dosage adjustment required in renal impairment; monitor serum potassium.",
     "pregnancy_category": "C",
@@ -303,7 +573,9 @@
     "id": "DRUG-012",
     "generic_name": "Hydrocortisone Sodium Succinate",
     "trade_names": ["Solu-Cortef", "Locoid"],
-    "drug_class": "Corticosteroid (Emergency / ICU / Respiratory)",
+    "drug_class": "Corticosteroid (Systemic Glucocorticoid)",
+    "primary_section": "GENERAL_WARD",
+    "general_subcategory": "General Medicines",
     "indications": [
       "Refractory septic shock unresponsive to fluids and vasopressors",
       "Acute adrenal crisis and adrenal insufficiency",
@@ -319,9 +591,9 @@
     ],
     "black_box_warning": null,
     "adverse_effects": [
-      "Hyperglycemia requiring insulin monitoring in ICU",
+      "Hyperglycemia requiring insulin monitoring",
       "Sodium and fluid retention, hypertension, and hypokalemia",
-      "Gastrointestinal ulceration/bleeding and ICU neuromuscular weakness",
+      "Gastrointestinal ulceration/bleeding and neuromuscular weakness",
       "Secondary infection and impaired wound healing"
     ],
     "reference_source": "Surviving Sepsis Campaign / WHO Model List of Essential Medicines"
@@ -330,7 +602,9 @@
     "id": "DRUG-013",
     "generic_name": "Atropine Sulfate",
     "trade_names": ["Atropair", "AtroPen"],
-    "drug_class": "Cardiovascular / Anticholinergic (Emergency / ICU)",
+    "drug_class": "Cardiovascular / Anticholinergic",
+    "primary_section": "GENERAL_WARD",
+    "general_subcategory": "General Medicines",
     "indications": [
       "Symptomatic sinus bradycardia or AV nodal block with hemodynamic instability",
       "Organophosphate or carbamate cholinergic poisoning / nerve agent antidote"
@@ -356,13 +630,15 @@
     "id": "DRUG-014",
     "generic_name": "Insulin Regular (Human Soluble)",
     "trade_names": ["Actrapid", "Humulin R", "Novolin R"],
-    "drug_class": "Endocrine / Rapid-Acting Parenteral Insulin (Emergency / ICU)",
+    "drug_class": "Endocrine / Rapid-Acting Parenteral Insulin",
+    "primary_section": "GENERAL_WARD",
+    "general_subcategory": "General Medicines",
     "indications": [
       "Diabetic ketoacidosis (DKA) and hyperosmolar hyperglycemic state (HHS)",
-      "Critical care stress hyperglycemia management",
+      "Stress hyperglycemia management",
       "Acute severe hyperkalemia (with IV Dextrose)"
     ],
-    "adult_dosage": "DKA: 0.1 units/kg/hr continuous IV infusion (with fluid and potassium replacement). ICU hyperglycemia: 1–5 units/hr IV titrated to BG 140–180 mg/dL. Hyperkalemia: 10 units Regular Insulin IV + 25–50 g Dextrose (50–100 mL D50W).",
+    "adult_dosage": "DKA: 0.1 units/kg/hr continuous IV infusion (with fluid and potassium replacement). Stress hyperglycemia: 1–5 units/hr IV titrated to BG 140–180 mg/dL. Hyperkalemia: 10 units Regular Insulin IV + 25–50 g Dextrose (50–100 mL D50W).",
     "pediatric_dosage": "Pediatric DKA: start 1 hour after fluid resuscitation at 0.05–0.1 units/kg/hr continuous IV infusion (do not administer IV insulin bolus in pediatric DKA).",
     "renal_adjustment": "Renal Warning: Insulin clearance decreases when CrCl < 50 mL/min, increasing hypoglycemia risk. Reduce dose by 25% for CrCl 10–50 mL/min and by 50% for CrCl < 10 mL/min with hourly glucose checks.",
     "pregnancy_category": "B",
@@ -383,12 +659,14 @@
     "generic_name": "Amiodarone Hydrochloride",
     "trade_names": ["Cordarone", "Pacerone", "Nexterone"],
     "drug_class": "Cardiovascular / Class III Antiarrhythmic (Emergency / ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "ANTIARRHYTHMICS",
     "indications": [
       "Shock-refractory ventricular fibrillation (VF) and pulseless ventricular tachycardia (pVT)",
-      "Hemodynamically stable monomorphic VT and polymorphic VT with normal QT",
-      "Rapid atrial fibrillation rate/rhythm control in critically ill ICU patients"
+      "Hemodynamically stable monomorphic VT, SVT, and polymorphic VT with normal QT",
+      "Atrial fibrillation cardioversion and rate/rhythm control in critically ill ICU patients"
     ],
-    "adult_dosage": "Cardiac arrest (VF/pVT): 300 mg IV/IO push, followed by 150 mg IV/IO if refractory. Stable VT / ICU arrhythmia: 150 mg IV over 10 min, then 1 mg/min IV for 6h, then 0.5 mg/min IV for 18h (max 2.2 g/24h).",
+    "adult_dosage": "Ghourab 2016: VT/SVT: 150 mg in 100 mL D5W over 10 min, then 6 amp in 500 mL -> 34 mL/hr for 6h (1 mg/min), then 17 mL/hr for 18h (0.5 mg/min). AF Cardioversion: Load 5-7 mg/kg over 30-60 min (3 amp in 250 mL), then 1.2-1.8 g/day. Hassan ICU: VT/SVT: 1 amp in 100 mL over 10 min, then 2.5 amp in 50 mL at 8.3 mL/h for 6h, then 3.5 amp in 50 mL at 2.7 mL/h for 18h.",
     "pediatric_dosage": "Pulseless VF/pVT: 5 mg/kg IV/IO bolus (max 300 mg/dose), repeatable up to 15 mg/kg/day.",
     "renal_adjustment": "No renal dosage adjustment required; not dialyzable.",
     "pregnancy_category": "D",
@@ -397,26 +675,76 @@
       "Known hypersensitivity to amiodarone or iodine",
       "Prolonged QT with Torsades de Pointes"
     ],
-    "black_box_warning": "Can cause fatal pulmonary toxicity (hypersensitivity pneumonitis/fibrosis), hepatotoxicity, and proarrhythmic worsening of ventricular arrhythmias. Administer infusions > 2 mg/mL via central venous catheter.",
+    "black_box_warning": "Can cause fatal pulmonary toxicity (hypersensitivity pneumonitis/fibrosis), hepatotoxicity, and proarrhythmic worsening of ventricular arrhythmias. Concentration > 2 mg/mL for > 1h causes phlebitis; administer via central venous catheter.",
     "adverse_effects": [
       "Hypotension and bradycardia during IV loading",
       "Pulmonary fibrosis and interstitial pneumonitis",
       "Hypothyroidism or hyperthyroidism (thyrotoxicosis)",
       "QT prolongation, hepatotoxicity, and peripheral phlebitis"
     ],
-    "reference_source": "AHA ACLS Guidelines / WHO Model List of Essential Medicines"
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / AHA ACLS",
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 150.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 3.0,
+      "compatible_diluents": ["D5W"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 6.0,
+          "total_drug_amount": "900 mg (Ghourab 2016)",
+          "diluent_volume_ml": 482.0,
+          "final_volume_ml": 500.0,
+          "final_concentration_value": 1.8,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Peripheral or Central (< 2 mg/mL)"
+        },
+        {
+          "ampoules_count": 2.5,
+          "total_drug_amount": "375 mg (Hassan ICU first 6h)",
+          "diluent_volume_ml": 42.5,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 7.5,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Central venous line (> 2 mg/mL)"
+        }
+      ],
+      "rate_unit_options": ["mg/min"],
+      "min_rate": 0.5,
+      "max_rate": 1.0,
+      "titration_step_note": "1 mg/min for 6h (34 mL/hr Ghourab or 8.3 mL/h Hassan), then 0.5 mg/min for 18h (17 mL/hr Ghourab or 2.7 mL/h Hassan)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 150 mg amp in D5W. VT/SVT: 150 mg in 100 mL D5W over 10 min, then 6 amp in 500 mL. AF Cardioversion: Load 5-7 mg/kg over 30-60 min (3 amp in 250 mL).",
+        "final_concentration": "1.8 mg/mL (6 amp in 500 mL D5W)",
+        "dosing_range_and_titration": "VT/SVT: 34 mL/hr for 6h (1 mg/min), then 17 mL/hr for 18h (0.5 mg/min). AF: Load 5-7 mg/kg over 30-60 min, then 1.2-1.8 g/day.",
+        "max_dose_and_precautions": "Concentration > 2 mg/mL for > 1h causes phlebitis."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 150 mg amp in D5W. VT/SVT: 1 amp in 100 mL over 10 min, then 2.5 amp in 50 mL for 6h, then 3.5 amp in 50 mL for 18h.",
+        "final_concentration": "7.5 mg/mL (6h phase) and 10.5 mg/mL (18h phase)",
+        "dosing_range_and_titration": "VT/SVT: 1 amp in 100 mL over 10 min, then 2.5 amp in 50 mL at 8.3 mL/h for 6h, then 3.5 amp in 50 mL at 2.7 mL/h for 18h.",
+        "max_dose_and_precautions": "Administer concentrated 50 mL syringe dilutions via central line."
+      }
+    ]
   },
   {
     "id": "DRUG-016",
     "generic_name": "Midazolam",
     "trade_names": ["Dormicum", "Versed"],
     "drug_class": "Sedative / Benzodiazepine (Emergency / ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "SEDATIVES",
     "indications": [
-      "Status epilepticus and acute generalized seizures",
-      "Procedural sedation and rapid sequence intubation (RSI) induction",
-      "Continuous sedation in mechanically ventilated ICU patients"
+      "Continuous sedation in mechanically ventilated ICU patients",
+      "Refractory status epilepticus and acute generalized seizures",
+      "Procedural sedation and rapid sequence intubation (RSI) induction"
     ],
-    "adult_dosage": "Status epilepticus: 10 mg IM single dose (if > 40 kg) or 5–10 mg slow IV. Procedural sedation: 0.5–2 mg slow IV over 2 min titrated. ICU ventilation infusion: 0.02–0.1 mg/kg/hr IV titrated to target RASS.",
+    "adult_dosage": "Ghourab 2016 (10 mg/2 mL in D5W or NS; incompatible with LR): Sedation bolus 0.5-4 mg, Maintenance 0.02-0.1 mg/kg/hr (5 amp in 50 mL -> 1.4-7 mL/hr). Refractory Status Epilepticus: Load 0.2 mg/kg, Maintenance 0.05-2 mg/kg/hr (3.5-140 mL/hr). Hassan ICU: Sedation 5 amp in 50 mL -> 3-14 mL/h; Status Epilepticus: 3 amp bolus over 5 min, Maintenance 5 amp in 50 mL -> 7-280 mL/h.",
     "pediatric_dosage": "Status epilepticus: 0.15–0.2 mg/kg IV/IM (max 10 mg) or 0.2 mg/kg intranasal. ICU infusion: 0.05–0.2 mg/kg/hr IV.",
     "renal_adjustment": "Renal Warning: Active metabolite (1-hydroxymethylmidazolam glucuronide) accumulates in CrCl < 30 mL/min causing prolonged coma; reduce continuous infusion dose by 50% and perform daily sedation interruption.",
     "pregnancy_category": "D",
@@ -432,19 +760,67 @@
       "Paradoxical agitation or disinhibition",
       "Tachyphylaxis and withdrawal syndrome after prolonged infusion"
     ],
-    "reference_source": "SCCM PADIS Guidelines / WHO Model List of Essential Medicines"
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / SCCM PADIS",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.02,
+      "default_dose_max": 0.1,
+      "dose_unit": "mg/kg/hr"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 10.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 2.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "50 mg",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 1.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion (Incompatible with LR)"
+        }
+      ],
+      "rate_unit_options": ["mg/kg/hr"],
+      "min_rate": 0.02,
+      "max_rate": 2.0,
+      "titration_step_note": "Sedation: 1.4-7 mL/hr (Ghourab) or 3-14 mL/h (Hassan). Status Epilepticus: 3.5-140 mL/hr (Ghourab) or 7-280 mL/h (Hassan)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 10 mg/2 mL (5 mg/mL) in D5W or NS (incompatible with LR). Dilution 5 amp in 50 mL.",
+        "final_concentration": "1 mg/mL",
+        "dosing_range_and_titration": "Sedation: 0.5-4 mg bolus, Maintenance 0.02-0.1 mg/kg/hr (5 amp in 50 mL -> 1.4-7 mL/hr). Refractory Status Epilepticus: Load 0.2 mg/kg, Maintenance 0.05-2 mg/kg/hr (3.5-140 mL/hr).",
+        "max_dose_and_precautions": "Incompatible with Lactated Ringer's (LR)."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "5 amp in 50 mL.",
+        "final_concentration": "1 mg/mL (or 0.5 mg/mL depending on 5 mg vs 10 mg amp)",
+        "dosing_range_and_titration": "Sedation Maintenance 5 amp in 50 mL -> 3-14 mL/h. Status Epilepticus: 3 amp bolus over 5 min, Maintenance 5 amp in 50 mL -> 7-280 mL/h.",
+        "max_dose_and_precautions": "Titrate to RASS and EEG seizure control."
+      }
+    ]
   },
   {
     "id": "DRUG-017",
     "generic_name": "Fentanyl Citrate",
     "trade_names": ["Sublimaze", "Fentanest", "Durogesic"],
     "drug_class": "Analgesic (Synthetic Opioid Agonist - Emergency / ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "ANALGESICS",
     "indications": [
       "Analgesia-first sedation for mechanically ventilated ICU patients",
       "Severe acute trauma, burn, and perioperative pain (hemodynamically stable opioid of choice)",
       "Procedural analgesia and RSI pre-treatment"
     ],
-    "adult_dosage": "Acute pain / ICU bolus: 25–100 mcg slow IV over 1–2 min q30–60min PRN. Mechanically ventilated ICU continuous infusion: 0.5–2 mcg/kg/hr (or 25–200 mcg/hr) titrated to BPS/CPOT pain score.",
+    "adult_dosage": "Ghourab 2016 (100 mcg/2 mL in D5W or NS): Intermittent 0.35-0.5 mcg/kg every 0.5-1h (1 amp in 10 mL NS -> 3-4 mL over 2 min). Continuous: 0.7-10 mcg/kg/hr (5 amp in 50 mL -> 6-84 mL/hr). Hassan ICU: Continuous 5 amp in 50 mL -> 5 to 70 mL/h.",
     "pediatric_dosage": "Acute pain IV: 1–2 mcg/kg/dose slow IV q30–60min PRN (max initial 50 mcg). Continuous ICU infusion: 1–3 mcg/kg/hr.",
     "renal_adjustment": "Renal Warning: Preferred opioid in renal impairment (no active glucuronide metabolites), but reduce maintenance infusion by 25% if CrCl 10–50 mL/min and by 50% if CrCl < 10 mL/min during prolonged infusions.",
     "pregnancy_category": "C",
@@ -459,18 +835,67 @@
       "Bradycardia (vagal tone)",
       "Ileus, constipation, and prolonged accumulation in adipose tissue"
     ],
-    "reference_source": "SCCM PADIS Guidelines / WHO Model List of Essential Medicines"
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / SCCM PADIS",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.7,
+      "default_dose_max": 10.0,
+      "dose_unit": "mcg/kg/hr"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 100.0,
+      "presentation_strength_unit": "mcg",
+      "ampoule_volume_ml": 2.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "500 mcg",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 10.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/hr"],
+      "min_rate": 0.7,
+      "max_rate": 10.0,
+      "titration_step_note": "5 amp in 50 mL (10 mcg/mL) -> 6-84 mL/hr (Ghourab 2016) or 5-70 mL/h (Hassan ICU)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 100 mcg/2 mL in D5W or NS. Intermittent: 1 amp in 10 mL NS. Continuous: 5 amp in 50 mL.",
+        "final_concentration": "10 mcg/mL",
+        "dosing_range_and_titration": "Intermittent: 0.35-0.5 mcg/kg every 0.5-1h (3-4 mL over 2 min). Continuous: 0.7-10 mcg/kg/hr (5 amp in 50 mL -> 6-84 mL/hr).",
+        "max_dose_and_precautions": "Avoid rapid IV push to prevent chest wall rigidity."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Continuous: 5 amp in 50 mL.",
+        "final_concentration": "10 mcg/mL",
+        "dosing_range_and_titration": "Continuous: 5 amp in 50 mL -> 5 to 70 mL/h.",
+        "max_dose_and_precautions": "70 mL/h"
+      }
+    ],
+    "discrepancy_note": "Continuous infusion rate range for 5 amp in 50 mL is 6-84 mL/hr in Ghourab 2016 vs 5-70 mL/hr in Hassan ICU."
   },
   {
     "id": "DRUG-018",
     "generic_name": "Levothyroxine Sodium",
     "trade_names": ["Eltroxin", "Synthroid", "Euthyrox"],
-    "drug_class": "Endocrine / Thyroid Hormone Replacement (Emergency / ICU Myxedema)",
+    "drug_class": "Endocrine / Thyroid Hormone Replacement",
+    "primary_section": "GENERAL_WARD",
+    "general_subcategory": "General Medicines",
     "indications": [
-      "Myxedema coma in ICU (parenteral loading and maintenance)",
-      "Primary, secondary, and tertiary hypothyroidism"
+      "Hypothyroidism (primary, secondary, and tertiary)",
+      "Myxedema coma parenteral replacement"
     ],
-    "adult_dosage": "Myxedema coma (ICU): 200–400 mcg IV loading dose (administer hydrocortisone 100 mg IV prior to levothyroxine to prevent adrenal crisis), then 50–100 mcg IV daily. Oral maintenance: 1.6 mcg/kg/day PO on empty stomach.",
+    "adult_dosage": "Myxedema coma: 200–400 mcg IV loading dose (administer hydrocortisone 100 mg IV prior to levothyroxine to prevent adrenal crisis), then 50–100 mcg IV daily. Oral maintenance: 1.6 mcg/kg/day PO on empty stomach.",
     "pediatric_dosage": "Age-adjusted oral replacement: Neonates 10–15 mcg/kg/day; 1–5 yrs 5–6 mcg/kg/day; 6–12 yrs 4–5 mcg/kg/day.",
     "renal_adjustment": "No dosage adjustment required in renal impairment.",
     "pregnancy_category": "A",
@@ -491,6 +916,8 @@
     "generic_name": "Warfarin Sodium",
     "trade_names": ["Coumadin", "Marevan"],
     "drug_class": "Cardiovascular / Vitamin K Antagonist Oral Anticoagulant",
+    "primary_section": "GENERAL_WARD",
+    "general_subcategory": "General Medicines",
     "indications": [
       "Mechanical prosthetic heart valve anticoagulation",
       "Prevention and treatment of venous thromboembolism (DVT / PE)",
@@ -512,5 +939,1345 @@
       "Purple toe syndrome (cholesterol microembolization)"
     ],
     "reference_source": "WHO Model List of Essential Medicines / CHEST Antithrombotic Guidelines"
+  },
+  {
+    "id": "DRUG-020",
+    "generic_name": "Dopamine Hydrochloride",
+    "trade_names": ["Intropin", "Dopastat"],
+    "drug_class": "Inotrope / Vasopressor (ICU Catecholamine)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "VASOPRESSORS",
+    "indications": [
+      "Hemodynamically significant hypotension or shock with symptomatic bradycardia",
+      "Inotropic and vasopressor support in selected shock states"
+    ],
+    "adult_dosage": "Ghourab 2016 (200 mg/5 mL, 1 amp in 50 mL D5W or NS): Dopa/renal 1-3 mcg/kg/min (1-3 mL/hr), Beta 4-10 mcg/kg/min (4-10.5 mL/hr), Alpha > 10 mcg/kg/min (max 20 mcg/kg/min, > 10.5 mL/hr). Hassan ICU (2 amp in 50 mL): 5 mL/h corresponds to 10 mcg/kg/min (max 20 mcg/kg/min).",
+    "pediatric_dosage": "Continuous IV infusion: 2–20 mcg/kg/min titrated to hemodynamic response.",
+    "renal_adjustment": "No dosage adjustment required; note that low-dose renal protection is not supported by clinical evidence.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Pheochromocytoma",
+      "Uncorrected tachyarrhythmias or ventricular fibrillation"
+    ],
+    "black_box_warning": "Extravasation causes local ischemic tissue necrosis; infuse via central line when possible and infiltrate extravasation with phentolamine.",
+    "adverse_effects": [
+      "Sinus tachycardia, supraventricular and ventricular arrhythmias",
+      "Peripheral and splanchnic vasoconstriction at high doses",
+      "Tissue necrosis upon extravasation"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 1.0,
+      "default_dose_max": 20.0,
+      "dose_unit": "mcg/kg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 200.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 5.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "200 mg (Ghourab 2016)",
+          "diluent_volume_ml": 45.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 4000.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Central venous line"
+        },
+        {
+          "ampoules_count": 2.0,
+          "total_drug_amount": "400 mg (Hassan ICU)",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 8000.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Central venous line"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/min"],
+      "min_rate": 1.0,
+      "max_rate": 20.0,
+      "titration_step_note": "Dopa 1-3, Beta 4-10, Alpha > 10 (max 20) mcg/kg/min."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 200 mg/5 mL in D5W or NS. Dilution 1 amp in 50 mL.",
+        "final_concentration": "4000 mcg/mL (4 mg/mL)",
+        "dosing_range_and_titration": "Dopa/renal 1-3 mcg/kg/min (1-3 mL/hr), Beta 4-10 mcg/kg/min (4-10.5 mL/hr), Alpha > 10 mcg/kg/min (max 20 mcg/kg/min, > 10.5 mL/hr).",
+        "max_dose_and_precautions": "Max 20 mcg/kg/min. Low-dose renal protection not supported by evidence."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 200 mg/5 mL. Dilution 2 amp in 50 mL.",
+        "final_concentration": "8000 mcg/mL (5 mL/h corresponds to 10 mcg/kg/min)",
+        "dosing_range_and_titration": "5 mL/h corresponds to 10 mcg/kg/min.",
+        "max_dose_and_precautions": "Max 20 mcg/kg/min."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-021",
+    "generic_name": "Dobutamine",
+    "trade_names": ["Dobutrex"],
+    "drug_class": "Inotrope (Beta-1 Adrenergic Agonist - ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "INOTROPES",
+    "indications": [
+      "Low cardiac output syndrome and decompensated heart failure with hypoperfusion",
+      "Cardiogenic shock and septic myocardial dysfunction"
+    ],
+    "adult_dosage": "Ghourab 2016 (250 mg/20 mL, 1 amp in 50 mL D5W or NS): 2 to 20 mcg/kg/min (1.6 to 17 mL/hr). Hassan ICU (250 mg/5 mL, 2 amp in 50 mL): 3 to 15 mcg/kg/min (max 20 mcg/kg/min; 2 mL/hr = 5 mcg/kg/min).",
+    "pediatric_dosage": "Continuous IV infusion: 2–20 mcg/kg/min titrated to cardiac output and perfusion.",
+    "renal_adjustment": "No renal dosage adjustment required; titrate to hemodynamic response.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Idiopathic hypertrophic subaortic stenosis (HOCM)",
+      "Uncorrected hypovolemia"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Tachycardia, ventricular ectopy, and atrial fibrillation with rapid ventricular response",
+      "Hypotension (beta-2 peripheral vasodilation) if hypovolemic",
+      "Myocardial ischemia"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / ACC/AHA/SCCM",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 2.0,
+      "default_dose_max": 20.0,
+      "dose_unit": "mcg/kg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 250.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 20.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "250 mg (Ghourab 2016)",
+          "diluent_volume_ml": 30.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 5000.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Central or large peripheral line"
+        },
+        {
+          "ampoules_count": 2.0,
+          "total_drug_amount": "500 mg (Hassan ICU)",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 10000.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Central venous line"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/min"],
+      "min_rate": 2.0,
+      "max_rate": 20.0,
+      "titration_step_note": "Ghourab 2016: 1.6 to 17 mL/hr (2-20 mcg/kg/min). Hassan ICU: 2 mL/hr = 5 mcg/kg/min (3-15 mcg/kg/min, max 20)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 250 mg/20 mL in D5W or NS. Dilution 1 amp in 50 mL.",
+        "final_concentration": "5000 mcg/mL (5 mg/mL)",
+        "dosing_range_and_titration": "Dose 2 to 20 mcg/kg/min (1.6 to 17 mL/hr).",
+        "max_dose_and_precautions": "ACC/AHA/SCCM max 20 mcg/kg/min."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 250 mg/5 mL. Dilution 2 amp in 50 mL.",
+        "final_concentration": "10,000 mcg/mL (2 mL/hr = 5 mcg/kg/min)",
+        "dosing_range_and_titration": "Dose 3 to 15 mcg/kg/min (max 20 mcg/kg/min).",
+        "max_dose_and_precautions": "Max 20 mcg/kg/min."
+      }
+    ],
+    "discrepancy_note": "Discrepancy in ampoule volume (250 mg/20 mL vs 250 mg/5 mL), dilution (1 amp vs 2 amp in 50 mL), and starting dose (2 vs 3 mcg/kg/min)."
+  },
+  {
+    "id": "DRUG-022",
+    "generic_name": "Levosimendan",
+    "trade_names": ["Simdax"],
+    "drug_class": "Inotrope (Calcium Sensitizer / Inodilator - ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "INOTROPES",
+    "indications": [
+      "Acutely decompensated severe chronic heart failure",
+      "Cardiogenic shock adjunct and VA-ECMO weaning support"
+    ],
+    "adult_dosage": "Ghourab 2016: Strength 25 mg/10 mL in D5W. Dilution 1 amp in 500 mL (50 mcg/mL). Loading 6-12 mcg/kg over 10 min (8.5-17 mL over 10 min), Maintenance 0.05-0.2 mcg/kg/min for 24h (4.2-17 mL/hr).",
+    "pediatric_dosage": "Specialist cardiac ICU protocol: 0.05–0.2 mcg/kg/min continuous IV infusion for 24h.",
+    "renal_adjustment": "Renal Warning: Contraindicated / avoid in severe renal impairment (CrCl < 30 mL/min).",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Severe hypotension and tachycardia",
+      "Severe renal impairment (CrCl < 30 mL/min) or severe hepatic impairment",
+      "Significant mechanical ventricular outflow obstruction"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Hypotension and headache (vasodilation)",
+      "Atrial fibrillation, sinus tachycardia, and ventricular extrasystoles",
+      "Hypokalemia"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / ESC Heart Failure Guidelines",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT"],
+      "default_dose_min": 0.05,
+      "default_dose_max": 0.2,
+      "dose_unit": "mcg/kg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 25.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 10.0,
+      "compatible_diluents": ["D5W"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "25 mg",
+          "diluent_volume_ml": 490.0,
+          "final_volume_ml": 500.0,
+          "final_concentration_value": 50.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "Peripheral or central IV line"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/min"],
+      "min_rate": 0.05,
+      "max_rate": 0.2,
+      "titration_step_note": "Loading 6-12 mcg/kg over 10 min (8.5-17 mL over 10 min), Maintenance 0.05-0.2 mcg/kg/min for 24h (4.2-17 mL/hr)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 25 mg/10 mL in D5W. Dilution 1 amp in 500 mL.",
+        "final_concentration": "50 mcg/mL",
+        "dosing_range_and_titration": "Loading 6-12 mcg/kg over 10 min (8.5-17 mL over 10 min), Maintenance 0.05-0.2 mcg/kg/min for 24h (4.2-17 mL/hr).",
+        "max_dose_and_precautions": "Avoid in severe hypotension or severe renal/hepatic impairment."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-023",
+    "generic_name": "Milrinone",
+    "trade_names": ["Primacor"],
+    "drug_class": "Inotrope (Phosphodiesterase-3 Inhibitor / Inodilator - ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "INOTROPES",
+    "indications": [
+      "Acute decompensated heart failure and low cardiac output with pulmonary hypertension",
+      "Right ventricular failure and post-cardiotomy shock"
+    ],
+    "adult_dosage": "Ghourab 2016: Strength 10 mg/10 mL in D5W or NS. Dilution 1 amp in 50 mL (200 mcg/mL). Loading 50 mcg/kg over 10 min (17.5 mL over 10 min, often omitted if hypotensive), Maintenance 0.375-0.75 mcg/kg/min (7.5-15 mL/hr).",
+    "pediatric_dosage": "Loading 50 mcg/kg over 15–60 min, followed by 0.25–0.75 mcg/kg/min continuous IV infusion.",
+    "renal_adjustment": "Renal Warning: Reduce dose in renal failure (CrCl < 50 mL/min: start at 0.2–0.33 mcg/kg/min and titrate carefully).",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Severe uncorrected hypovolemia or hypotension",
+      "Severe obstructive aortic or pulmonary valvular disease"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Ventricular arrhythmias (ectopy, non-sustained VT) and supraventricular arrhythmias",
+      "Systemic hypotension",
+      "Thrombocytopenia"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / ACC/AHA Heart Failure Guidelines",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.375,
+      "default_dose_max": 0.75,
+      "dose_unit": "mcg/kg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 10.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 10.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "10 mg",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 200.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/min"],
+      "min_rate": 0.375,
+      "max_rate": 0.75,
+      "titration_step_note": "Loading 50 mcg/kg over 10 min (17.5 mL over 10 min, omit if hypotensive), Maintenance 0.375-0.75 mcg/kg/min (7.5-15 mL/hr)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 10 mg/10 mL in D5W or NS. Dilution 1 amp in 50 mL.",
+        "final_concentration": "200 mcg/mL",
+        "dosing_range_and_titration": "Loading 50 mcg/kg over 10 min (17.5 mL over 10 min, often omitted if hypotensive), Maintenance 0.375-0.75 mcg/kg/min (7.5-15 mL/hr).",
+        "max_dose_and_precautions": "Reduce dose in renal failure."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-024",
+    "generic_name": "Nitroglycerin (Glyceryl Trinitrate)",
+    "trade_names": ["Tridil", "Nitronal"],
+    "drug_class": "Vasodilator (Organic Nitrate - ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "VASODILATORS",
+    "indications": [
+      "Acute cardiogenic pulmonary edema and hypertensive heart failure",
+      "Refractory ischemic chest pain in acute coronary syndromes",
+      "Perioperative / ICU hypertensive crisis"
+    ],
+    "adult_dosage": "Ghourab 2016 (50 mg/50 mL; diluted 10 mL + 40 mL D5W/NS = 200 mcg/mL): 5 to 200 mcg/min (1.5 to 60 mL/hr; typical HF 25-75 mcg/min). Hassan ICU (50 mg/50 mL undiluted = 1000 mcg/mL): 0.6 mL/h = 10 mcg/min (Venodilator < 50 mcg/min, Mixed 50-200 mcg/min, Arteriodilator > 200 mcg/min).",
+    "pediatric_dosage": "Continuous IV infusion: 0.25–5 mcg/kg/min titrated to hemodynamic response.",
+    "renal_adjustment": "No dosage adjustment required in renal impairment.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Concomitant use within 24–48h of phosphodiesterase-5 inhibitors (sildenafil, tadalafil)",
+      "Right ventricular infarction, severe hypotension, or cardiac tamponade",
+      "Increased intracranial pressure"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Hypotension and reflex tachycardia",
+      "Severe throbbing headache",
+      "Tachyphylaxis / nitrate tolerance with continuous infusion > 24h"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
+    "dosing_calculator_spec": {
+      "weight_basis": "FIXED_NON_WEIGHT",
+      "supported_age_groups": ["ADULT"],
+      "default_dose_min": 5.0,
+      "default_dose_max": 200.0,
+      "dose_unit": "mcg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 50.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 50.0,
+      "compatible_diluents": ["D5W", "NS", "Undiluted"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 0.2,
+          "total_drug_amount": "10 mg (10 mL vial + 40 mL diluent - Ghourab 2016)",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 200.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "IV infusion"
+        },
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "50 mg undiluted (Hassan ICU)",
+          "diluent_volume_ml": 0.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 1000.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mcg/min"],
+      "min_rate": 5.0,
+      "max_rate": 200.0,
+      "titration_step_note": "Ghourab (200 mcg/mL): 1.5 to 60 mL/hr. Hassan (1000 mcg/mL undiluted): 0.6 mL/h = 10 mcg/min."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 50 mg/50 mL in D5W, NS, or undiluted. Dilution 10 mL + 40 mL (200 mcg/mL).",
+        "final_concentration": "200 mcg/mL",
+        "dosing_range_and_titration": "1.5 to 60 mL/hr. Dose 5 to 200 mcg/min (typical HF 25-75 mcg/min).",
+        "max_dose_and_precautions": "Nitrate-free interval 10-12 hr/day. Contraindicated within 24h of PDE inhibitors."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 50 mg/50 mL (1000 mcg/mL undiluted).",
+        "final_concentration": "1000 mcg/mL (0.6 mL/h = 10 mcg/min)",
+        "dosing_range_and_titration": "Venodilator < 50 mcg/min, Mixed 50-200 mcg/min, Arteriodilator > 200 mcg/min.",
+        "max_dose_and_precautions": "Nitrate-free interval at least 6h/24h."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-025",
+    "generic_name": "Sodium Nitroprusside",
+    "trade_names": ["Nipride", "Nitropress"],
+    "drug_class": "Vasodilator (Direct Arterial and Venous Vasodilator - ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "VASODILATORS",
+    "indications": [
+      "Hypertensive emergencies requiring immediate blood pressure titration",
+      "Acute afterload reduction in severe refractory heart failure or acute mitral/aortic regurgitation"
+    ],
+    "adult_dosage": "Ghourab 2016: Strength 50 mg/2 mL in D5W only. Dilution 50 mg in 250 mL D5W (200 mcg/mL) -> 4.2 to 210 mL/hr. Dose 0.2 to 10 mcg/kg/min (doses > 5 mcg/kg/min not recommended due to cyanide/thiocyanate toxicity).",
+    "pediatric_dosage": "Continuous IV infusion: 0.3–3 mcg/kg/min (max 8–10 mcg/kg/min for brief periods only).",
+    "renal_adjustment": "Renal Warning: Thiocyanate accumulates in renal impairment (CrCl < 30 mL/min); limit duration and monitor cyanide/thiocyanate toxicity and acid-base balance.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Compensatory hypertension (coarctation of aorta, arteriovenous shunting)",
+      "Congenital Leber optic atrophy or tobacco amblyopia",
+      "Acute heart failure with reduced peripheral vascular resistance"
+    ],
+    "black_box_warning": "Except for brief periods, infusion rates > 2–5 mcg/kg/min generate toxic cyanide ion faster than the body can detoxify it. Wrap infusion bag in aluminum foil to protect from light and monitor arterial line BP continuously.",
+    "adverse_effects": [
+      "Precipitous hypotension",
+      "Cyanide toxicity (lactic acidosis, venous hyperoxia, confusion) and thiocyanate toxicity",
+      "Methemoglobinemia and increased intracranial pressure"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.2,
+      "default_dose_max": 5.0,
+      "dose_unit": "mcg/kg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 50.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 2.0,
+      "compatible_diluents": ["D5W only"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "50 mg",
+          "diluent_volume_ml": 248.0,
+          "final_volume_ml": 250.0,
+          "final_concentration_value": 200.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "IV infusion protected from light (aluminum foil)"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/min"],
+      "min_rate": 0.2,
+      "max_rate": 10.0,
+      "titration_step_note": "4.2 to 210 mL/hr (0.2 to 10 mcg/kg/min; doses > 5 mcg/kg/min not recommended)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 50 mg/2 mL in D5W only. Dilution 50 mg in 250 mL D5W.",
+        "final_concentration": "200 mcg/mL",
+        "dosing_range_and_titration": "4.2 to 210 mL/hr. Dose 0.2 to 10 mcg/kg/min.",
+        "max_dose_and_precautions": "Doses > 5 mcg/kg/min not recommended due to cyanide/thiocyanate toxicity. Wrap in aluminum foil to protect from light."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-026",
+    "generic_name": "Lidocaine Hydrochloride",
+    "trade_names": ["Xylocaine", "Lignocaine"],
+    "drug_class": "Class IB Antiarrhythmic (ICU Ventricular Arrhythmias)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "ANTIARRHYTHMICS",
+    "indications": [
+      "Hemodynamically stable or refractory ventricular tachycardia (VT) and ventricular fibrillation (VF)",
+      "Suppression of premature ventricular contractions in myocardial ischemia"
+    ],
+    "adult_dosage": "Ghourab 2016 & Hassan ICU: Strength 20 mg/mL (50 mL vial = 1000 mg) in D5W. Bolus 1-1.5 mg/kg IVP (3-5 mL), repeat 0.5-0.75 mg/kg every 3-5 min (max 3 mg/kg). Maintenance 1-4 mg/min (1 amp in 250 mL -> 15-60 mL/hr).",
+    "pediatric_dosage": "VF/pVT bolus: 1 mg/kg IV/IO (max 100 mg), followed by 20–50 mcg/kg/min continuous IV infusion.",
+    "renal_adjustment": "Reduce maintenance infusion by half in CHF, shock, LVEF < 40%, or hepatic disease; monitor for CNS toxicity in severe renal failure.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Severe sinoatrial, atrioventricular, or intraventricular heart block without pacemaker",
+      "Adams-Stokes syndrome or Wolff-Parkinson-White syndrome",
+      "Amide local anesthetic hypersensitivity"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "CNS toxicity (perioral numbness, tinnitus, slurred speech, muscle twitching, seizures)",
+      "Myocardial depression, hypotension, and bradycardia/heart block in overdose"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / AHA ACLS",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 1.0,
+      "default_dose_max": 4.0,
+      "dose_unit": "mg/min"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 1000.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 50.0,
+      "compatible_diluents": ["D5W"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "1000 mg (50 mL vial of 20 mg/mL)",
+          "diluent_volume_ml": 200.0,
+          "final_volume_ml": 250.0,
+          "final_concentration_value": 4.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mg/min"],
+      "min_rate": 1.0,
+      "max_rate": 4.0,
+      "titration_step_note": "1 amp (1000 mg) in 250 mL D5W (4 mg/mL) -> 15 to 60 mL/hr (1 to 4 mg/min)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 20 mg/mL (50 mL vial = 1000 mg) in D5W. Dilution 1 amp in 250 mL.",
+        "final_concentration": "4 mg/mL",
+        "dosing_range_and_titration": "Bolus 1-1.5 mg/kg IVP (3-5 mL), repeat 0.5-0.75 mg/kg every 3-5 min (max 3 mg/kg). Maintenance 1-4 mg/min (15-60 mL/hr).",
+        "max_dose_and_precautions": "Reduce by half in CHF, shock, LVEF < 40%, or hepatic disease."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 20 mg/mL (50 mL vial = 1000 mg) in D5W. 1 amp in 250 mL.",
+        "final_concentration": "4 mg/mL",
+        "dosing_range_and_titration": "Bolus 1-1.5 mg/kg IVP (3-5 mL), repeat 0.5-0.75 mg/kg q3-5min (max 3 mg/kg). Maintenance 1-4 mg/min (15-60 mL/hr).",
+        "max_dose_and_precautions": "Reduce by 50% in heart failure, shock, or hepatic dysfunction."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-027",
+    "generic_name": "Alteplase (tPA)",
+    "trade_names": ["Actilyse", "Activase"],
+    "drug_class": "Thrombolytic / Tissue Plasminogen Activator (ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "ANTICOAGULANTS_THROMBOLYTICS",
+    "indications": [
+      "Acute ST-elevation myocardial infarction (STEMI)",
+      "Massive / hemodynamically unstable pulmonary embolism (PE)",
+      "Acute ischemic stroke within eligible thrombolysis window"
+    ],
+    "adult_dosage": "Ghourab 2016 (Strength 20 mg reconstituted to 1 mg/mL in SWFI/NS): STEMI: 15 mg bolus, 50 mg over 30 min, 35 mg over 1h. PE: 10 mg bolus, 90 mg over 2h. Acute Ischemic Stroke: 0.09 mg/kg (max 9 mg) bolus over 1 min, then 0.81 mg/kg (max 81 mg) over 60 min.",
+    "pediatric_dosage": "Specialist hematology/ICU thrombosis protocol only.",
+    "renal_adjustment": "No renal dosage adjustment required; monitor closely for bleeding.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Active internal bleeding or history of intracranial hemorrhage",
+      "Intracranial neoplasm, arteriovenous malformation, or aneurysm",
+      "Recent intracranial/intraspinal surgery or serious head trauma within 3 months",
+      "Severe uncontrolled hypertension"
+    ],
+    "black_box_warning": "High risk of major or fatal intracranial and systemic hemorrhage. Verify thrombolysis exclusion checklist and blood pressure control prior to administration.",
+    "adverse_effects": [
+      "Intracranial hemorrhage and major gastrointestinal/access-site bleeding",
+      "Orolingual angioedema",
+      "Reperfusion arrhythmias"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / AHA/ASA Stroke & ESC STEMI/PE Guidelines",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT"],
+      "default_dose_min": 0.9,
+      "default_dose_max": 0.9,
+      "dose_unit": "mg/kg",
+      "max_single_dose": 90.0,
+      "indication_dosing_rules": [
+        {
+          "indication_name_en": "Acute Ischemic Stroke (0.9 mg/kg, max 90 mg)",
+          "indication_name_ar": "السكتة الدماغية الإقفارية الحادة",
+          "dose_min": 0.9,
+          "dose_max": 0.9,
+          "unit": "mg/kg",
+          "frequency_label": "10% (0.09 mg/kg, max 9 mg) bolus over 1 min + 90% (0.81 mg/kg, max 81 mg) over 60 min",
+          "max_dose_ceiling": 90.0,
+          "notes": "Do not shake during reconstitution."
+        }
+      ]
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 20.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 20.0,
+      "compatible_diluents": ["SWFI", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "20 mg reconstituted in 20 mL",
+          "diluent_volume_ml": 20.0,
+          "final_volume_ml": 20.0,
+          "final_concentration_value": 1.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Dedicated IV line (Do not shake)"
+        }
+      ],
+      "rate_unit_options": ["mg/hr"],
+      "min_rate": 35.0,
+      "max_rate": 100.0,
+      "titration_step_note": "STEMI: 15 mg bolus, 50 mg/30min, 35 mg/1h. PE: 10 mg bolus, 90 mg/2h. Stroke: 0.09 mg/kg bolus + 0.81 mg/kg/1h."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 20 mg reconstituted to 1 mg/mL in SWFI/NS. Do not shake.",
+        "final_concentration": "1 mg/mL",
+        "dosing_range_and_titration": "STEMI: 15 mg bolus, 50 mg over 30 min, 35 mg over 1h. PE: 10 mg bolus, 90 mg over 2h. Acute Ischemic Stroke: 0.09 mg/kg (max 9 mg) bolus over 1 min, then 0.81 mg/kg (max 81 mg) over 60 min.",
+        "max_dose_and_precautions": "Stroke max total 90 mg. Do not shake."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-028",
+    "generic_name": "Streptokinase",
+    "trade_names": ["Streptase", "Sedonase"],
+    "drug_class": "Thrombolytic / Fibrinolytic Agent (ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "ANTICOAGULANTS_THROMBOLYTICS",
+    "indications": [
+      "Acute ST-elevation myocardial infarction (STEMI)",
+      "Acute massive pulmonary embolism (PE) and deep vein thrombosis"
+    ],
+    "adult_dosage": "Ghourab 2016 & Hassan ICU: Strength 1.5 million IU in 50 mL D5W or NS. STEMI: 1.5 million IU over 1 hr. PE: 250,000 U (8 mL) over 30 min, then 100,000 U/hr (3.3 mL/hr) for 24-72 hrs.",
+    "pediatric_dosage": "Not routinely recommended in pediatric patients.",
+    "renal_adjustment": "No renal dosage adjustment required; monitor for bleeding.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Active internal bleeding or prior intracranial hemorrhage",
+      "Prior streptokinase administration within the past 6–12 months (neutralizing antibodies and allergy risk)",
+      "Severe uncontrolled hypertension or recent major surgery"
+    ],
+    "black_box_warning": "Risk of severe hemorrhage, anaphylaxis, and infusion-related hypotension. Mix gently without foaming.",
+    "adverse_effects": [
+      "Major hemorrhage and intracranial bleeding",
+      "Hypotension during rapid infusion (slow infusion rate if BP drops)",
+      "Allergic reactions, fever, and anaphylaxis"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 1500000.0,
+      "presentation_strength_unit": "IU",
+      "ampoule_volume_ml": 50.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "1,500,000 IU",
+          "diluent_volume_ml": 50.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 30000.0,
+          "final_concentration_unit": "IU/mL",
+          "access_route": "IV infusion (Mix gently without foaming)"
+        }
+      ],
+      "rate_unit_options": ["IU/hr"],
+      "min_rate": 100000.0,
+      "max_rate": 1500000.0,
+      "titration_step_note": "STEMI: 1.5 million IU (50 mL) over 1 hr. PE: 250,000 U (8 mL) over 30 min, then 100,000 U/hr (3.3 mL/hr) for 24-72 hrs."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 1.5 million IU in 50 mL D5W or NS. Mix gently without foaming.",
+        "final_concentration": "30,000 IU/mL",
+        "dosing_range_and_titration": "STEMI: 1.5 million IU over 1 hr. PE: 250,000 U (8 mL) over 30 min, then 100,000 U/hr (3.3 mL/hr) for 24-72 hrs.",
+        "max_dose_and_precautions": "Mix gently without foaming."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "1.5 million IU in 50 mL D5W or NS.",
+        "final_concentration": "30,000 IU/mL",
+        "dosing_range_and_titration": "STEMI: 1.5 million IU over 1 hr. PE: 250,000 U (8 mL) over 30 min, then 100,000 U/hr (3.3 mL/hr) for 24-72 hrs.",
+        "max_dose_and_precautions": "Monitor BP and bleeding."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-029",
+    "generic_name": "Aminophylline",
+    "trade_names": ["Phyllocontin", "Minomal"],
+    "drug_class": "Bronchodilator (Methylxanthine - ICU Status Asthmaticus / COPD)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "BRONCHODILATORS",
+    "indications": [
+      "Refractory status asthmaticus and severe acute COPD exacerbation in ICU"
+    ],
+    "adult_dosage": "Ghourab 2016 (125 mg/5 mL in D5W or NS): Loading 5 mg/kg (3 amp in 350 mL NS over 30 min), Maintenance 0.5 mg/kg/hr (1 amp in 125 mL NS -> 35 mL/hr). Max daily 1139 mg (16-60y) or 507 mg (> 60y). Hassan ICU: Loading 5.6 mg/kg over 30 min (3 amp in 250 mL), Maintenance 0.6 mg/kg/h (4 amp in 50 mL -> 4 mL/h; decrease dose to half if age > 60y).",
+    "pediatric_dosage": "Loading 5–6 mg/kg IV over 20–30 min (if no prior theophylline), then 0.5–1 mg/kg/hr guided by serum theophylline levels.",
+    "renal_adjustment": "Reduce maintenance dose by 50% in patients > 60 years, heart failure, cor pulmonale, or hepatic impairment.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Active peptic ulcer disease or uncontrolled seizure disorder",
+      "Severe tachyarrhythmias"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Supraventricular and ventricular tachyarrhythmias",
+      "Seizures (at serum theophylline concentrations > 20 mcg/mL)",
+      "Nausea, vomiting, and restlessness"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
+    "dosing_calculator_spec": {
+      "weight_basis": "IBW",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.5,
+      "default_dose_max": 0.6,
+      "dose_unit": "mg/kg/hr",
+      "max_daily_dose": 1139.0
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 125.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 5.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "125 mg (Ghourab 2016)",
+          "diluent_volume_ml": 120.0,
+          "final_volume_ml": 125.0,
+          "final_concentration_value": 1.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        },
+        {
+          "ampoules_count": 4.0,
+          "total_drug_amount": "500 mg (Hassan ICU)",
+          "diluent_volume_ml": 30.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 10.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV syringe pump"
+        }
+      ],
+      "rate_unit_options": ["mg/kg/hr"],
+      "min_rate": 0.25,
+      "max_rate": 0.6,
+      "titration_step_note": "Ghourab (1 mg/mL): 35 mL/hr. Hassan (10 mg/mL): 4 mL/h (half dose if age > 60y)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 125 mg/5 mL in D5W or NS. Loading: 3 amp in 350 mL NS over 30 min. Maintenance: 1 amp in 125 mL NS.",
+        "final_concentration": "1 mg/mL (maintenance)",
+        "dosing_range_and_titration": "Loading 5 mg/kg (3 amp in 350 mL NS over 30 min), Maintenance 0.5 mg/kg/hr (1 amp in 125 mL NS -> 35 mL/hr).",
+        "max_dose_and_precautions": "Max daily 1139 mg (16-60y) or 507 mg (> 60y)."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Loading: 3 amp in 250 mL over 30 min. Maintenance: 4 amp in 50 mL.",
+        "final_concentration": "10 mg/mL (4 amp in 50 mL)",
+        "dosing_range_and_titration": "Loading 5.6 mg/kg over 30 min (3 amp in 250 mL), Maintenance 0.6 mg/kg/h (4 amp in 50 mL -> 4 mL/h).",
+        "max_dose_and_precautions": "Decrease dose to half if age > 60y."
+      }
+    ],
+    "discrepancy_note": "Discrepancy in loading/maintenance dose (5 mg/kg & 0.5 mg/kg/hr vs 5.6 mg/kg & 0.6 mg/kg/hr) and dilution concentration (1 amp in 125 mL at 35 mL/hr vs 4 amp in 50 mL at 4 mL/hr)."
+  },
+  {
+    "id": "DRUG-030",
+    "generic_name": "Torsemide",
+    "trade_names": ["Demadex", "Torsemed", "Examide"],
+    "drug_class": "Loop Diuretic (ICU Continuous Infusion)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "DIURETICS",
+    "indications": [
+      "Acute decompensated heart failure and severe ICU volume overload",
+      "Diuretic resistance to furosemide in critical care"
+    ],
+    "adult_dosage": "Hassan ICU Protocol: Strength 10 mg/1 mL in NS. Bolus 20 mg, then 5 to 40 mg/h continuous infusion. Dilution 5 amp (50 mg) in 50 mL NS (1 mg/mL) -> 5 to 40 mL/h.",
+    "pediatric_dosage": "Adult ICU diuretic protocol.",
+    "renal_adjustment": "Renal Warning: Discontinue in anuria unresponsive to trial bolus; monitor electrolytes and renal function.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Anuria",
+      "Hepatic coma or severe uncorrected hypovolemia/electrolyte depletion"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Hypokalemia, hypomagnesemia, and metabolic alkalosis",
+      "Hypotension and prerenal azotemia",
+      "Ototoxicity with high-dose rapid IV administration"
+    ],
+    "reference_source": "Hassan ICU Continuous Infusion Guide",
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 10.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 1.0,
+      "compatible_diluents": ["NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "50 mg",
+          "diluent_volume_ml": 45.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 1.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mg/hr"],
+      "min_rate": 5.0,
+      "max_rate": 40.0,
+      "titration_step_note": "Bolus 20 mg, then 5 to 40 mg/h (5 to 40 mL/h at 1 mg/mL)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 10 mg/1 mL in NS. Dilution 5 amp (50 mg) in 50 mL NS.",
+        "final_concentration": "1 mg/mL",
+        "dosing_range_and_titration": "Bolus 20 mg, then 5 to 40 mg/h continuous infusion -> 5 to 40 mL/h.",
+        "max_dose_and_precautions": "Max 40 mg/h. Monitor urine output and electrolytes."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-031",
+    "generic_name": "Pantoprazole",
+    "trade_names": ["Controloc", "Protonix", "Pantoloc"],
+    "drug_class": "Proton Pump Inhibitor (ICU Upper GI Bleeding & Stress Ulcer Prophylaxis)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "PPIS_GI_PROTECTION",
+    "indications": [
+      "Acute non-variceal upper gastrointestinal bleeding (peptic ulcer bleeding)",
+      "Stress ulcer prophylaxis in high-risk mechanically ventilated or coagulopathic ICU patients"
+    ],
+    "adult_dosage": "Hassan ICU Protocol: Strength 40 mg/vial in NS. Loading 80 mg IV, Maintenance 8 mg/h continuous infusion for 72h. Dilution 2 vials (80 mg) in 50 mL NS (1.6 mg/mL) -> 5 mL/h.",
+    "pediatric_dosage": "0.5–1 mg/kg/day IV once daily (max 40 mg/dose).",
+    "renal_adjustment": "No renal dosage adjustment required.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Known hypersensitivity to substituted benzimidazoles (PPIs)"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Thrombophlebitis at injection site",
+      "Headache and diarrhea",
+      "Hypomagnesemia or C. difficile risk with prolonged therapy"
+    ],
+    "reference_source": "Hassan ICU Continuous Infusion Guide / ACG Upper GI Bleeding Guidelines",
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 40.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 10.0,
+      "compatible_diluents": ["NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 2.0,
+          "total_drug_amount": "80 mg (2 vials)",
+          "diluent_volume_ml": 50.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 1.6,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mg/hr"],
+      "min_rate": 8.0,
+      "max_rate": 8.0,
+      "titration_step_note": "Loading 80 mg IV bolus, then 8 mg/h continuous infusion (2 vials in 50 mL NS -> 5 mL/h)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 40 mg/vial in NS. Dilution 2 vials (80 mg) in 50 mL NS.",
+        "final_concentration": "1.6 mg/mL",
+        "dosing_range_and_titration": "Loading 80 mg IV, Maintenance 8 mg/h continuous infusion -> 5 mL/h.",
+        "max_dose_and_precautions": "8 mg/h continuous infusion."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-032",
+    "generic_name": "Propofol",
+    "trade_names": ["Diprivan", "Fresofol", "Pofol"],
+    "drug_class": "Sedative-Hypnotic (Short-Acting IV Anesthetic - ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "SEDATIVES",
+    "indications": [
+      "Continuous sedation of mechanically ventilated ICU patients",
+      "Refractory status epilepticus",
+      "Procedural sedation and induction of anesthesia"
+    ],
+    "adult_dosage": "Ghourab 2016 (20 mg/mL, 2% undiluted or in D5W >= 2 mg/mL): ICU Sedation 0.3-3 mg/kg/hr (0.7-10.5 mL/hr); Refractory Status Epilepticus Load 1-2 mg/kg, Maintenance 1.8-12 mg/kg/hr (6-42 mL/hr). Hassan ICU (200 mg/20 mL, 10 mg/mL 1%): ICU Sedation Load 0.25-1 mg/kg, Maintenance 0.02-0.07 mg/kg/min (8-30 mL/h); Status Epilepticus Load 1-5 mg/kg, Maintenance 1-15 mg/kg/h (8-40 mL/h).",
+    "pediatric_dosage": "Contraindicated for prolonged continuous ICU sedation in pediatric patients due to Propofol Infusion Syndrome (PRIS) risk.",
+    "renal_adjustment": "No dosage adjustment required in renal impairment.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Unventilated patients without advanced airway management",
+      "Known hypersensitivity to propofol",
+      "Severe hemodynamic instability without vasopressor support"
+    ],
+    "black_box_warning": "High doses (> 4–5 mg/kg/hr for > 48h) risk fatal Propofol Infusion Syndrome (PRIS: metabolic acidosis, rhabdomyolysis, hyperkalemia, lipemia, refractory myocardial failure). Monitor triglycerides, CK, and lactate.",
+    "adverse_effects": [
+      "Dose-dependent hypotension and apnea",
+      "Propofol Infusion Syndrome (PRIS) at doses > 5 mg/kg/hr",
+      "Hypertriglyceridemia and pancreatitis"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / SCCM PADIS",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT"],
+      "default_dose_min": 0.3,
+      "default_dose_max": 3.0,
+      "dose_unit": "mg/kg/hr"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 200.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 20.0,
+      "compatible_diluents": ["Undiluted", "D5W (>= 2 mg/mL)"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "20 mg/mL (2% undiluted - Ghourab 2016)",
+          "diluent_volume_ml": 0.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 20.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Dedicated IV line (change tubing q12h)"
+        },
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "200 mg/20 mL (10 mg/mL 1% undiluted - Hassan ICU)",
+          "diluent_volume_ml": 0.0,
+          "final_volume_ml": 20.0,
+          "final_concentration_value": 10.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Dedicated IV line (change tubing q12h)"
+        }
+      ],
+      "rate_unit_options": ["mg/kg/hr", "mcg/kg/min"],
+      "min_rate": 0.3,
+      "max_rate": 12.0,
+      "titration_step_note": "Ghourab (2% 20 mg/mL): Sedation 0.7-10.5 mL/hr, Status Epilepticus 6-42 mL/hr. Hassan (1% 10 mg/mL): Sedation 8-30 mL/h, Status Epilepticus 8-40 mL/h."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 20 mg/mL (2%) undiluted or in D5W (>= 2 mg/mL).",
+        "final_concentration": "20 mg/mL (2%)",
+        "dosing_range_and_titration": "ICU Sedation: 0.3-3 mg/kg/hr (0.7-10.5 mL/hr). Refractory Status Epilepticus: Load 1-2 mg/kg, Maintenance 1.8-12 mg/kg/hr (6-42 mL/hr).",
+        "max_dose_and_precautions": "Monitor triglycerides and PRIS signs."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Strength 200 mg/20 mL (10 mg/mL, 1%).",
+        "final_concentration": "10 mg/mL (1%)",
+        "dosing_range_and_titration": "ICU Sedation: Load 0.25-1 mg/kg, Maintenance 0.02-0.07 mg/kg/min (8-30 mL/h). Status Epilepticus: Load 1-5 mg/kg, Maintenance 1-15 mg/kg/h (8-40 mL/h).",
+        "max_dose_and_precautions": "High doses > 5 mg/kg/h risk Propofol Infusion Syndrome (PRIS)."
+      }
+    ],
+    "discrepancy_note": "Formulation strength differs (2% 20 mg/mL in Ghourab 2016 vs 1% 10 mg/mL in Hassan ICU), affecting mL/hr pump rates by a factor of 2."
+  },
+  {
+    "id": "DRUG-033",
+    "generic_name": "Dexmedetomidine (Precedex)",
+    "trade_names": ["Precedex", "Dexdor"],
+    "drug_class": "Sedative (Selective Alpha-2 Adrenergic Agonist - ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "SEDATIVES",
+    "indications": [
+      "Cooperative ICU sedation without respiratory depression (light-to-moderate RASS target)",
+      "Facilitating extubation in agitated or delirious ventilated ICU patients"
+    ],
+    "adult_dosage": "Ghourab 2016: Strength 200 mcg/2 mL in D5W, LR, or NS. Dilution 1 amp in 50 mL (4 mcg/mL). Loading 1 mcg/kg over 10 min (17 mL over 10 min), Maintenance 0.2-1.4 mcg/kg/hr (3.5-25 mL/hr).",
+    "pediatric_dosage": "Continuous IV infusion: 0.2–0.7 mcg/kg/hr in monitored PICU settings.",
+    "renal_adjustment": "No renal dosage adjustment required; reduce dose in severe hepatic impairment.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Advanced heart block (2nd or 3rd degree) without pacemaker",
+      "Uncontrolled hypotension or severe bradycardia"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Bradycardia and sinus arrest",
+      "Hypotension (or transient hypertension during loading bolus)",
+      "Rebound hypertension and tachycardia if withdrawn abruptly after > 24h"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / SCCM PADIS Guidelines",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT"],
+      "default_dose_min": 0.2,
+      "default_dose_max": 1.4,
+      "dose_unit": "mcg/kg/hr"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 200.0,
+      "presentation_strength_unit": "mcg",
+      "ampoule_volume_ml": 2.0,
+      "compatible_diluents": ["D5W", "LR", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "200 mcg",
+          "diluent_volume_ml": 48.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 4.0,
+          "final_concentration_unit": "mcg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mcg/kg/hr"],
+      "min_rate": 0.2,
+      "max_rate": 1.4,
+      "titration_step_note": "Loading 1 mcg/kg over 10 min (17 mL over 10 min), Maintenance 0.2-1.4 mcg/kg/hr (3.5-25 mL/hr). Withdraw gradually if used > 24h."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 200 mcg/2 mL in D5W, LR, or NS. Dilution 1 amp in 50 mL.",
+        "final_concentration": "4 mcg/mL",
+        "dosing_range_and_titration": "Loading 1 mcg/kg over 10 min (17 mL over 10 min), Maintenance 0.2-1.4 mcg/kg/hr (3.5-25 mL/hr).",
+        "max_dose_and_precautions": "Withdraw gradually if used > 24h."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-034",
+    "generic_name": "Diazepam",
+    "trade_names": ["Valium", "Neuril"],
+    "drug_class": "Sedative / Anticonvulsant Benzodiazepine (ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "SEDATIVES",
+    "indications": [
+      "Acute status epilepticus and repetitive seizures",
+      "Intermittent ICU sedation and acute alcohol withdrawal delirium"
+    ],
+    "adult_dosage": "Ghourab 2016: Strength 10 mg/2 mL (5 mg/mL) administered undiluted by slow IV push (< 5 mg/min). Sedation: Load 5-10 mg, then 0.03-0.1 mg/kg every 0.5-6h. Status epilepticus: 0.15 mg/kg (up to 10 mg) at <= 5 mg/min, may repeat every 5 min.",
+    "pediatric_dosage": "Status epilepticus: 0.1–0.3 mg/kg slow IV over 2–3 min (max 5–10 mg/dose).",
+    "renal_adjustment": "Renal Warning: Active metabolites (desmethyldiazepam) have prolonged half-life in renal/hepatic impairment; prefer intermittent bolus over continuous infusion.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Severe respiratory depression without mechanical ventilation",
+      "Myasthenia gravis or acute narrow-angle glaucoma"
+    ],
+    "black_box_warning": "Risk of profound respiratory depression and arrest, especially when given rapidly IV or combined with opioids.",
+    "adverse_effects": [
+      "Respiratory depression, apnea, and hypotension (propylene glycol solvent)",
+      "Venous thrombosis and phlebitis (avoid small veins)",
+      "Prolonged sedation due to long-acting metabolites"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide",
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 10 mg/2 mL (5 mg/mL) administered undiluted by slow IV push (< 5 mg/min).",
+        "final_concentration": "5 mg/mL (undiluted)",
+        "dosing_range_and_titration": "Sedation: Load 5-10 mg, then 0.03-0.1 mg/kg every 0.5-6h. Status epilepticus: 0.15 mg/kg (up to 10 mg) at <= 5 mg/min, may repeat every 5 min.",
+        "max_dose_and_precautions": "Avoid small veins; administer at <= 5 mg/min."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-035",
+    "generic_name": "Ketamine",
+    "trade_names": ["Ketalar"],
+    "drug_class": "Dissociative Sedative / NMDA Receptor Antagonist Analgesic (ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "SEDATIVES",
+    "indications": [
+      "Hemodynamically stable RSI induction and ICU sedation/analgesia",
+      "Opioid-sparing analgosedation adjunct in mechanically ventilated ICU patients",
+      "Refractory status asthmaticus and refractory status epilepticus"
+    ],
+    "adult_dosage": "Ghourab 2016: Strength 50 mg/vial in D5W or NS. Dilution 1 amp in 50 mL (1 mg/mL). Sedation/Analgesia: Bolus 0.2-0.75 mg/kg over 2-3 min (15-50 mL), Continuous 0.3-1.2 mg/kg/hr (20-84 mL/hr). Adjunct to opioid in ICU: Bolus 0.1-0.5 mg/kg, Continuous 0.05-0.4 mg/kg/hr (3-28 mL/hr).",
+    "pediatric_dosage": "IV induction/sedation: 1–2 mg/kg IV bolus; continuous ICU infusion: 0.1–1 mg/kg/hr.",
+    "renal_adjustment": "No renal dosage adjustment required.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Conditions where a significant elevation of blood pressure would constitute a serious hazard (uncontrolled severe hypertension, acute aortic dissection)"
+    ],
+    "black_box_warning": null,
+    "adverse_effects": [
+      "Emergence delirium, hallucinations, and vivid dreams",
+      "Tachycardia and hypertension (or myocardial depression in catecholamine-depleted shock)",
+      "Hypersalivation and laryngospasm"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / SCCM PADIS Guidelines",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.05,
+      "default_dose_max": 1.2,
+      "dose_unit": "mg/kg/hr"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 50.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 10.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "50 mg",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 1.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        }
+      ],
+      "rate_unit_options": ["mg/kg/hr"],
+      "min_rate": 0.05,
+      "max_rate": 1.2,
+      "titration_step_note": "Sedation/Analgesia: 20-84 mL/hr (0.3-1.2 mg/kg/hr). Adjunct to opioid: 3-28 mL/hr (0.05-0.4 mg/kg/hr)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 50 mg/vial in D5W or NS. Dilution 1 amp in 50 mL.",
+        "final_concentration": "1 mg/mL",
+        "dosing_range_and_titration": "Sedation/Analgesia: Bolus 0.2-0.75 mg/kg over 2-3 min (15-50 mL), Continuous 0.3-1.2 mg/kg/hr (20-84 mL/hr). Adjunct to opioid in ICU: Bolus 0.1-0.5 mg/kg, Continuous 0.05-0.4 mg/kg/hr (3-28 mL/hr).",
+        "max_dose_and_precautions": "Monitor hemodynamic response and emergence phenomena."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-036",
+    "generic_name": "Thiopental Sodium",
+    "trade_names": ["Pentothal", "Thiopentone"],
+    "drug_class": "Ultra-Short-Acting Barbiturate Anesthetic / Neuroprotective Agent (ICU)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "SEDATIVES",
+    "indications": [
+      "Refractory elevated intracranial pressure (ICP)",
+      "Refractory status epilepticus and acute seizure control",
+      "Anesthesia induction"
+    ],
+    "adult_dosage": "Ghourab 2016: Strength 500 mg vial in 50 mL D5W or NS (10 mg/mL). Induction: 3-4 mg/kg (max 500 mg). Increased ICP: 1.5-3.5 mg/kg bolus (10-25 mL over 30 sec). Seizure: 75-125 mg IV single dose (7.5-12.5 mL).",
+    "pediatric_dosage": "Increased ICP / seizure bolus: 1.5–3 mg/kg slow IV in ventilated patients.",
+    "renal_adjustment": "Reduce dose by 25% in severe renal impairment (CrCl < 10 mL/min).",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Acute intermittent or variegata porphyria",
+      "Absence of advanced airway / mechanical ventilation support"
+    ],
+    "black_box_warning": "Causes profound respiratory depression, apnea, and myocardial depression/hypotension. Extravasation or intra-arterial injection causes severe tissue necrosis.",
+    "adverse_effects": [
+      "Apnea and respiratory arrest",
+      "Hypotension and myocardial depression",
+      "Immunosuppression and prolonged coma after high cumulative doses"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide",
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 500.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 50.0,
+      "compatible_diluents": ["D5W", "NS"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "500 mg vial in 50 mL",
+          "diluent_volume_ml": 50.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 10.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Central line or large secure IV"
+        }
+      ],
+      "rate_unit_options": ["mg/kg"],
+      "min_rate": 1.5,
+      "max_rate": 4.0,
+      "titration_step_note": "Induction: 3-4 mg/kg (max 500 mg). Increased ICP: 1.5-3.5 mg/kg bolus (10-25 mL over 30 sec). Seizure: 75-125 mg IV single dose (7.5-12.5 mL)."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 500 mg vial in 50 mL D5W or NS.",
+        "final_concentration": "10 mg/mL",
+        "dosing_range_and_titration": "Induction: 3-4 mg/kg (max 500 mg). Increased ICP: 1.5-3.5 mg/kg bolus (10-25 mL over 30 sec). Seizure: 75-125 mg IV single dose (7.5-12.5 mL).",
+        "max_dose_and_precautions": "Max induction bolus 500 mg."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-037",
+    "generic_name": "Phenytoin Sodium",
+    "trade_names": ["Epanutin", "Dilantin"],
+    "drug_class": "Anticonvulsant (Hydantoin - ICU Status Epilepticus)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "SEDATIVES",
+    "indications": [
+      "Second-line therapy for status epilepticus after benzodiazepines",
+      "Prevention and treatment of neurosurgical / traumatic brain injury seizures"
+    ],
+    "adult_dosage": "Ghourab 2016 (250 mg/5 mL in NS only): Status Epilepticus Load 15-20 mg/kg (4-5.5 amp in 200 mL NS over 35 min at 30-50 mg/min), then 100 mg every 6-8h. Hassan ICU: Load 15-18 mg/kg (4-5 amp in 100 mL NS over 30 min), then 5-8 mg/kg/day divided every 8h.",
+    "pediatric_dosage": "Status epilepticus loading: 15–20 mg/kg IV in NS at <= 1–3 mg/kg/min (never exceed 50 mg/min).",
+    "renal_adjustment": "Free (unbound) phenytoin fraction increases in renal failure and hypoalbuminemia; monitor free phenytoin levels.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "Sinus bradycardia, sinoatrial block, 2nd/3rd-degree AV block, or Adams-Stokes syndrome",
+      "Dilution in Dextrose (D5W causes immediate phenytoin crystal precipitation)"
+    ],
+    "black_box_warning": "Cardiovascular risk Associated with Rapid Infusion: IV infusion rate must NEVER exceed 50 mg/min in adults (or 25 mg/min in elderly/cardiac patients) due to severe hypotension and fatal cardiac arrhythmias. Dilute in Normal Saline (NS) ONLY.",
+    "adverse_effects": [
+      "Severe hypotension, bradycardia, and cardiac arrest with rapid IV infusion (> 50 mg/min)",
+      "Purple Glove Syndrome (severe soft-tissue necrosis upon extravasation)",
+      "Ataxia, nystagmus, and diplopia"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
+    "dosing_calculator_spec": {
+      "weight_basis": "ACTUAL",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 15.0,
+      "default_dose_max": 20.0,
+      "dose_unit": "mg/kg"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 250.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 5.0,
+      "compatible_diluents": ["NS only (Incompatible with D5W)"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 5.0,
+          "total_drug_amount": "1000–1375 mg (4-5.5 amp - Ghourab 2016)",
+          "diluent_volume_ml": 200.0,
+          "final_volume_ml": 200.0,
+          "final_concentration_value": 5.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Large gauge IV / Central line (Flush with NS before & after)"
+        },
+        {
+          "ampoules_count": 4.5,
+          "total_drug_amount": "1000–1250 mg (4-5 amp - Hassan ICU)",
+          "diluent_volume_ml": 100.0,
+          "final_volume_ml": 100.0,
+          "final_concentration_value": 10.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "Large gauge IV / Central line in NS only"
+        }
+      ],
+      "rate_unit_options": ["mg/min"],
+      "min_rate": 30.0,
+      "max_rate": 50.0,
+      "titration_step_note": "Infuse loading dose over 30-35 min at 30-50 mg/min (max 50 mg/min). Use within 4h, do not refrigerate, flush line with sterile saline before and after."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 250 mg/5 mL in NS only (use within 4h, do not refrigerate). 4-5.5 amp in 200 mL NS.",
+        "final_concentration": "5–6.8 mg/mL in 200 mL NS",
+        "dosing_range_and_titration": "Status Epilepticus: Load 15-20 mg/kg (4-5.5 amp in 200 mL NS over 35 min at 30-50 mg/min), then 100 mg every 6-8h.",
+        "max_dose_and_precautions": "Max rate 50 mg/min. Flush line with sterile saline before and after."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "4-5 amp in 100 mL NS over 30 min.",
+        "final_concentration": "10–12.5 mg/mL in 100 mL NS",
+        "dosing_range_and_titration": "Load 15-18 mg/kg (4-5 amp in 100 mL NS over 30 min), then 5-8 mg/kg/day divided every 8h.",
+        "max_dose_and_precautions": "NS only; monitor ECG and BP during loading."
+      }
+    ]
+  },
+  {
+    "id": "DRUG-038",
+    "generic_name": "Atracurium Besylate",
+    "trade_names": ["Tracrium"],
+    "drug_class": "Non-Depolarizing Neuromuscular Blocking Agent (ICU Paralysis)",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "NEUROMUSCULAR_BLOCKERS",
+    "indications": [
+      "Neuromuscular blockade for severe ARDS ventilator dyssynchrony in deeply sedated ICU patients",
+      "Endotracheal intubation and control of shivering/ICP in therapeutic hypothermia"
+    ],
+    "adult_dosage": "Ghourab 2016 (50 mg/5 mL in D5W or D5NS; incompatible with LR): Bolus 0.4-0.5 mg/kg, Continuous 0.24-1.2 mg/kg/hr (1 amp in 100 mL -> 70 mL bolus, then 33-168 mL/hr). Hassan ICU (Dextrose 5%): Bolus 0.4-0.5 mg/kg (1 amp in 10 mL -> 5-7 mL bolus), Continuous 0.2-1.2 mg/kg/h (2 amp in 50 mL -> 7-42 mL/h).",
+    "pediatric_dosage": "Children >= 2 years: 0.3–0.5 mg/kg IV bolus, then 0.4–1 mg/kg/hr continuous IV infusion.",
+    "renal_adjustment": "Undergoes Hofmann elimination and ester hydrolysis independent of renal or hepatic function; no renal dosage adjustment required.",
+    "pregnancy_category": "",
+    "contraindications": [
+      "NEVER administer to an awake or inadequately sedated patient",
+      "Absence of mechanical ventilation"
+    ],
+    "black_box_warning": "Causes complete respiratory muscle paralysis. Must be used only in intubated, mechanically ventilated patients receiving deep continuous sedation and analgesia (RASS -4 to -5).",
+    "adverse_effects": [
+      "Histamine release causing flushing, hypotension, tachycardia, or bronchospasm",
+      "Laudanosine metabolite accumulation during prolonged high-dose infusion",
+      "ICU-acquired weakness / myopathy (especially with concomitant corticosteroids)"
+    ],
+    "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
+    "dosing_calculator_spec": {
+      "weight_basis": "IBW",
+      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "default_dose_min": 0.2,
+      "default_dose_max": 1.2,
+      "dose_unit": "mg/kg/hr"
+    },
+    "infusion_protocol_spec": {
+      "presentation_strength_amount": 50.0,
+      "presentation_strength_unit": "mg",
+      "ampoule_volume_ml": 5.0,
+      "compatible_diluents": ["D5W", "D5NS (Incompatible with LR)"],
+      "standard_dilutions": [
+        {
+          "ampoules_count": 1.0,
+          "total_drug_amount": "50 mg (Ghourab 2016)",
+          "diluent_volume_ml": 95.0,
+          "final_volume_ml": 100.0,
+          "final_concentration_value": 0.5,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV infusion"
+        },
+        {
+          "ampoules_count": 2.0,
+          "total_drug_amount": "100 mg (Hassan ICU)",
+          "diluent_volume_ml": 40.0,
+          "final_volume_ml": 50.0,
+          "final_concentration_value": 2.0,
+          "final_concentration_unit": "mg/mL",
+          "access_route": "IV syringe pump"
+        }
+      ],
+      "rate_unit_options": ["mg/kg/hr"],
+      "min_rate": 0.2,
+      "max_rate": 1.2,
+      "titration_step_note": "Ghourab (1 amp in 100 mL = 0.5 mg/mL): 33-168 mL/hr. Hassan (2 amp in 50 mL = 2 mg/mL): 7-42 mL/h."
+    },
+    "source_comparisons": [
+      {
+        "source_id": "GHOURAB_2016",
+        "source_title": "Drug Infusions in ICU made ridiculously simple (Asmaa M. Ghourab, Revised by Mahmoud Yaseen, June 2016, 70kg baseline)",
+        "preparation_and_dilution": "Strength 50 mg/5 mL in D5W or D5NS (incompatible with LR). Dilution 1 amp in 100 mL.",
+        "final_concentration": "0.5 mg/mL",
+        "dosing_range_and_titration": "ICU paralysis (in adequately sedated patients): Bolus 0.4-0.5 mg/kg, Continuous 0.24-1.2 mg/kg/hr (1 amp in 100 mL -> 70 mL bolus, then 33-168 mL/hr).",
+        "max_dose_and_precautions": "Incompatible with LR; ensure deep sedation prior to paralysis."
+      },
+      {
+        "source_id": "HASSAN_ICU_INFUSION",
+        "source_title": "Continuous Infusion Drugs in ICU (Mohamed Hassan)",
+        "preparation_and_dilution": "Dextrose 5%. Bolus: 1 amp in 10 mL. Continuous: 2 amp in 50 mL.",
+        "final_concentration": "5 mg/mL (bolus) and 2 mg/mL (continuous)",
+        "dosing_range_and_titration": "Bolus 0.4-0.5 mg/kg (1 amp in 10 mL -> 5-7 mL bolus), Continuous 0.2-1.2 mg/kg/h (2 amp in 50 mL -> 7-42 mL/h).",
+        "max_dose_and_precautions": "42 mL/h (1.2 mg/kg/h)."
+      }
+    ]
   }
 ]

@@ -2,6 +2,7 @@ package com.example.domain.drugs
 
 import com.example.core.security.ClinicalSecurityGuard
 import com.squareup.moshi.Json
+import com.squareup.moshi.JsonClass
 import java.util.Locale
 
 enum class DrugFilterCategory(
@@ -22,6 +23,75 @@ enum class PregnancyRiskTier {
     HIGH_D_X
 }
 
+@JsonClass(generateAdapter = true)
+data class IndicationDoseRule(
+    @Json(name = "indication_name_en") val indicationNameEn: String = "",
+    @Json(name = "indication_name_ar") val indicationNameAr: String = "",
+    @Json(name = "dose_min") val doseMin: Double? = null,
+    @Json(name = "dose_max") val doseMax: Double? = null,
+    @Json(name = "unit") val unit: String = "",
+    @Json(name = "frequency_label") val frequencyLabel: String = "",
+    @Json(name = "max_dose_ceiling") val maxDoseCeiling: Double? = null,
+    @Json(name = "notes") val notes: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class RenalDoseRule(
+    @Json(name = "min_crcl") val minCrCl: Double? = null,
+    @Json(name = "max_crcl") val maxCrCl: Double? = null,
+    @Json(name = "adjustment_factor_or_dose") val adjustmentFactorOrDose: String = "",
+    @Json(name = "interval_recommendation") val intervalRecommendation: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class DosingCalculatorSpec(
+    @Json(name = "weight_basis") val weightBasis: String = "ACTUAL",
+    @Json(name = "supported_age_groups") val supportedAgeGroups: List<String> = emptyList(),
+    @Json(name = "default_dose_min") val defaultDoseMin: Double? = null,
+    @Json(name = "default_dose_max") val defaultDoseMax: Double? = null,
+    @Json(name = "dose_unit") val doseUnit: String = "",
+    @Json(name = "frequency_hours") val frequencyHours: Int? = null,
+    @Json(name = "max_single_dose") val maxSingleDose: Double? = null,
+    @Json(name = "max_daily_dose") val maxDailyDose: Double? = null,
+    @Json(name = "indication_dosing_rules") val indicationDosingRules: List<IndicationDoseRule> = emptyList(),
+    @Json(name = "renal_thresholds") val renalThresholds: List<RenalDoseRule> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class StandardDilutionOption(
+    @Json(name = "ampoules_count") val ampoulesCount: Double? = null,
+    @Json(name = "total_drug_amount") val totalDrugAmount: String = "",
+    @Json(name = "diluent_volume_ml") val diluentVolumeMl: Double? = null,
+    @Json(name = "final_volume_ml") val finalVolumeMl: Double? = null,
+    @Json(name = "final_concentration_value") val finalConcentrationValue: Double? = null,
+    @Json(name = "final_concentration_unit") val finalConcentrationUnit: String = "",
+    @Json(name = "access_route") val accessRoute: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class InfusionProtocolSpec(
+    @Json(name = "presentation_strength_amount") val presentationStrengthAmount: Double? = null,
+    @Json(name = "presentation_strength_unit") val presentationStrengthUnit: String = "",
+    @Json(name = "ampoule_volume_ml") val ampouleVolumeMl: Double? = null,
+    @Json(name = "compatible_diluents") val compatibleDiluents: List<String> = emptyList(),
+    @Json(name = "standard_dilutions") val standardDilutions: List<StandardDilutionOption> = emptyList(),
+    @Json(name = "rate_unit_options") val rateUnitOptions: List<String> = emptyList(),
+    @Json(name = "min_rate") val minRate: Double? = null,
+    @Json(name = "max_rate") val maxRate: Double? = null,
+    @Json(name = "titration_step_note") val titrationStepNote: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class ClinicalSourceReference(
+    @Json(name = "source_id") val sourceId: String = "",
+    @Json(name = "source_title") val sourceTitle: String = "",
+    @Json(name = "preparation_and_dilution") val preparationAndDilution: String = "",
+    @Json(name = "final_concentration") val finalConcentration: String = "",
+    @Json(name = "dosing_range_and_titration") val dosingRangeAndTitration: String = "",
+    @Json(name = "max_dose_and_precautions") val maxDoseAndPrecautions: String = ""
+)
+
+@JsonClass(generateAdapter = true)
 data class DrugMonograph(
     val id: String,
     @Json(name = "generic_name") val genericName: String,
@@ -31,12 +101,25 @@ data class DrugMonograph(
     @Json(name = "adult_dosage") val adultDosage: String,
     @Json(name = "pediatric_dosage") val pediatricDosage: String,
     @Json(name = "renal_adjustment") val renalAdjustment: String,
-    @Json(name = "pregnancy_category") val pregnancyCategory: String,
+    @Json(name = "pregnancy_category") val pregnancyCategory: String = "",
     val contraindications: List<String> = emptyList(),
     @Json(name = "black_box_warning") val blackBoxWarning: String? = null,
     @Json(name = "adverse_effects") val adverseEffects: List<String> = emptyList(),
-    @Json(name = "reference_source") val referenceSource: String
+    @Json(name = "reference_source") val referenceSource: String,
+    @Json(name = "primary_section") val primarySection: String = "GENERAL_WARD",
+    @Json(name = "icu_subcategory") val icuSubcategory: String? = null,
+    @Json(name = "general_subcategory") val generalSubcategory: String? = null,
+    @Json(name = "dosing_calculator_spec") val dosingCalculatorSpec: DosingCalculatorSpec? = null,
+    @Json(name = "infusion_protocol_spec") val infusionProtocolSpec: InfusionProtocolSpec? = null,
+    @Json(name = "source_comparisons") val sourceComparisons: List<ClinicalSourceReference> = emptyList(),
+    @Json(name = "discrepancy_note") val discrepancyNote: String? = null
 ) {
+    val hasVerifiedPregnancyCategory: Boolean
+        get() {
+            val cleaned = pregnancyCategory.trim().uppercase(Locale.ROOT)
+            return cleaned.isNotEmpty() && cleaned != "N/A" && cleaned != "UNSPECIFIED"
+        }
+
     val normalizedPregnancyCategory: String
         get() = pregnancyCategory.trim().uppercase(Locale.ROOT).ifEmpty { "C" }
 
@@ -55,25 +138,74 @@ data class DrugMonograph(
                 lower.contains("nephrotoxic") ||
                 lower.contains("reduce dose") ||
                 lower.contains("accumulates") ||
-                lower.contains("extend interval")
+                lower.contains("extend interval") ||
+                lower.contains("renal failure") ||
+                lower.contains("renal impairment") && !lower.contains("no dosage adjustment required") && !lower.contains("no renal dose adjustment required") && !lower.contains("no renal dosage adjustment required")
         }
 
     fun matchesCategory(category: DrugFilterCategory): Boolean {
+        val sectionUpper = primarySection.trim().uppercase(Locale.ROOT)
+        val icuSubUpper = icuSubcategory?.trim()?.uppercase(Locale.ROOT)
+        val genSubLower = generalSubcategory?.trim()?.lowercase(Locale.ROOT).orEmpty()
         val cls = drugClass.lowercase(Locale.ROOT)
+
         return when (category) {
             DrugFilterCategory.ALL -> true
-            DrugFilterCategory.ANTIBIOTICS ->
-                cls.contains("antibacterial") || cls.contains("antibiotic") || cls.contains("cephalosporin") ||
-                    cls.contains("carbapenem") || cls.contains("glycopeptide") || cls.contains("beta-lactam")
-            DrugFilterCategory.EMERGENCY_ICU ->
-                cls.contains("emergency") || cls.contains("icu") || cls.contains("vasopressor") ||
-                    cls.contains("inotrope") || cls.contains("catecholamine") || cls.contains("respiratory") ||
-                    cls.contains("sedative")
-            DrugFilterCategory.ANALGESICS ->
-                cls.contains("analgesic") || cls.contains("opioid") || cls.contains("antipyretic")
-            DrugFilterCategory.CARDIOVASCULAR ->
-                cls.contains("cardiovascular") || cls.contains("diuretic") || cls.contains("anticoagulant") ||
-                    cls.contains("vasopressor") || cls.contains("inotrope") || cls.contains("antiarrhythmic")
+            DrugFilterCategory.ANTIBIOTICS -> {
+                when {
+                    sectionUpper == "ANTIMICROBIALS" -> true
+                    sectionUpper == "ICU_CRITICAL_CARE" -> false
+                    genSubLower.contains("carbapenem") ||
+                        genSubLower.contains("cephalosporin") ||
+                        genSubLower.contains("glycopeptide") ||
+                        genSubLower.contains("penicillin") ||
+                        genSubLower.contains("fluoroquinolone") ||
+                        genSubLower.contains("nitroimidazole") -> true
+                    else -> cls.contains("antibacterial") ||
+                        cls.contains("antibiotic") ||
+                        cls.contains("cephalosporin") ||
+                        cls.contains("carbapenem") ||
+                        cls.contains("glycopeptide") ||
+                        cls.contains("beta-lactam")
+                }
+            }
+            DrugFilterCategory.EMERGENCY_ICU -> {
+                when {
+                    sectionUpper == "ICU_CRITICAL_CARE" -> true
+                    sectionUpper == "ANTIMICROBIALS" -> false
+                    !icuSubUpper.isNullOrEmpty() -> true
+                    sectionUpper == "GENERAL_WARD" && generalSubcategory != null -> false
+                    else -> cls.contains("emergency") ||
+                        cls.contains("icu") ||
+                        cls.contains("vasopressor") ||
+                        cls.contains("inotrope") ||
+                        cls.contains("catecholamine") ||
+                        cls.contains("respiratory") ||
+                        cls.contains("sedative")
+                }
+            }
+            DrugFilterCategory.ANALGESICS -> {
+                icuSubUpper == "ANALGESICS" ||
+                    cls.contains("analgesic") ||
+                    cls.contains("opioid") ||
+                    cls.contains("antipyretic")
+            }
+            DrugFilterCategory.CARDIOVASCULAR -> {
+                icuSubUpper in setOf(
+                    "VASOPRESSORS",
+                    "INOTROPES",
+                    "ANTIARRHYTHMICS",
+                    "VASODILATORS",
+                    "ANTICOAGULANTS_THROMBOLYTICS",
+                    "DIURETICS"
+                ) ||
+                    cls.contains("cardiovascular") ||
+                    cls.contains("diuretic") ||
+                    cls.contains("anticoagulant") ||
+                    cls.contains("vasopressor") ||
+                    cls.contains("inotrope") ||
+                    cls.contains("antiarrhythmic")
+            }
             DrugFilterCategory.RENAL_WARNING -> hasRenalWarning
         }
     }
@@ -85,8 +217,17 @@ data class DrugMonograph(
             if (tradeNames.isNotEmpty()) {
                 appendLine("Trade Names: ${tradeNames.joinToString(", ")}")
             }
+            appendLine("Section: $primarySection")
+            if (!icuSubcategory.isNullOrBlank()) {
+                appendLine("ICU Category: $icuSubcategory")
+            }
+            if (!generalSubcategory.isNullOrBlank()) {
+                appendLine("Subcategory: $generalSubcategory")
+            }
             appendLine("Class: $drugClass")
-            appendLine("Pregnancy Category: $normalizedPregnancyCategory")
+            if (hasVerifiedPregnancyCategory) {
+                appendLine("Pregnancy Category: $normalizedPregnancyCategory")
+            }
             if (!blackBoxWarning.isNullOrBlank()) {
                 appendLine("BLACK BOX WARNING: $blackBoxWarning")
             }
@@ -102,6 +243,24 @@ data class DrugMonograph(
             appendLine()
             appendLine("RENAL ADJUSTMENT:")
             appendLine(renalAdjustment)
+            if (sourceComparisons.isNotEmpty()) {
+                appendLine()
+                appendLine("ICU REFERENCE SOURCES:")
+                sourceComparisons.forEach { src ->
+                    appendLine("[${src.sourceId}] ${src.sourceTitle}")
+                    appendLine("  Preparation/Dilution: ${src.preparationAndDilution}")
+                    appendLine("  Concentration: ${src.finalConcentration}")
+                    appendLine("  Dosing/Titration: ${src.dosingRangeAndTitration}")
+                    if (src.maxDoseAndPrecautions.isNotBlank()) {
+                        appendLine("  Max Dose/Precautions: ${src.maxDoseAndPrecautions}")
+                    }
+                }
+            }
+            if (!discrepancyNote.isNullOrBlank()) {
+                appendLine()
+                appendLine("SOURCE DISCREPANCY NOTE:")
+                appendLine(discrepancyNote)
+            }
             if (contraindications.isNotEmpty()) {
                 appendLine()
                 appendLine("CONTRAINDICATIONS:")

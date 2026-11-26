@@ -69,26 +69,53 @@ object DrugRegistryLoader {
     }
 
     /**
-     * Fast case-insensitive tokenized search with input sanitization and optional pregnancy category filter.
+     * Fast case-insensitive tokenized search with input sanitization, structured section/subcategory filtering,
+     * and optional pregnancy category filter.
      */
     fun searchAndFilter(
         drugs: List<DrugMonograph>,
         query: String,
         category: DrugFilterCategory = DrugFilterCategory.ALL,
-        pregnancyFilter: String? = null
+        pregnancyFilter: String? = null,
+        primarySectionFilter: String? = null,
+        icuSubcategoryFilter: String? = null,
+        generalSubcategoryFilter: String? = null
     ): List<DrugMonograph> {
         return ClinicalSecurityGuard.safeExecute(fallback = emptyList()) {
-            val categoryFiltered = if (category == DrugFilterCategory.ALL) {
+            val sectionCode = primarySectionFilter?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+            val sectionFiltered = if (sectionCode == null) {
                 drugs
             } else {
-                drugs.filter { it.matchesCategory(category) }
+                drugs.filter { it.primarySection.trim().uppercase(Locale.ROOT) == sectionCode }
+            }
+
+            val icuSubCode = icuSubcategoryFilter?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+            val icuSubFiltered = if (icuSubCode == null) {
+                sectionFiltered
+            } else {
+                sectionFiltered.filter { it.icuSubcategory?.trim()?.uppercase(Locale.ROOT) == icuSubCode }
+            }
+
+            val genSubCode = generalSubcategoryFilter?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+            val genSubFiltered = if (genSubCode == null) {
+                icuSubFiltered
+            } else {
+                icuSubFiltered.filter { it.generalSubcategory?.trim()?.lowercase(Locale.ROOT) == genSubCode }
+            }
+
+            val categoryFiltered = if (category == DrugFilterCategory.ALL) {
+                genSubFiltered
+            } else {
+                genSubFiltered.filter { it.matchesCategory(category) }
             }
 
             val pregCode = pregnancyFilter?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
             val pregnancyFiltered = if (pregCode == null) {
                 categoryFiltered
             } else {
-                categoryFiltered.filter { it.normalizedPregnancyCategory == pregCode }
+                categoryFiltered.filter {
+                    it.hasVerifiedPregnancyCategory && it.normalizedPregnancyCategory == pregCode
+                }
             }
 
             val sanitizedQuery = ClinicalSecurityGuard.sanitizeClinicalInput(query)
@@ -124,14 +151,24 @@ object DrugRegistryLoader {
         val classLower = drug.drugClass.lowercase(Locale.ROOT)
         val indicationsLower = drug.indications.map { it.lowercase(Locale.ROOT) }
         val idLower = drug.id.lowercase(Locale.ROOT)
+        val icuSubLower = drug.icuSubcategory?.lowercase(Locale.ROOT).orEmpty()
+        val genSubLower = drug.generalSubcategory?.lowercase(Locale.ROOT).orEmpty()
 
         val searchableCorpus = buildString {
             append(idLower).append(' ')
             append(genericLower).append(' ')
             tradeLower.forEach { append(it).append(' ') }
             append(classLower).append(' ')
+            append(icuSubLower).append(' ')
+            append(genSubLower).append(' ')
             indicationsLower.forEach { append(it).append(' ') }
-            append(drug.renalAdjustment.lowercase(Locale.ROOT))
+            append(drug.renalAdjustment.lowercase(Locale.ROOT)).append(' ')
+            drug.sourceComparisons.forEach { src ->
+                append(src.sourceId.lowercase(Locale.ROOT)).append(' ')
+                append(src.sourceTitle.lowercase(Locale.ROOT)).append(' ')
+                append(src.preparationAndDilution.lowercase(Locale.ROOT)).append(' ')
+                append(src.dosingRangeAndTitration.lowercase(Locale.ROOT)).append(' ')
+            }
         }
 
         if (!tokens.all { token -> searchableCorpus.contains(token) }) {
@@ -144,7 +181,7 @@ object DrugRegistryLoader {
             tradeLower.any { it.startsWith(fullQuery) } -> 85
             genericLower.contains(fullQuery) -> 75
             tradeLower.any { it.contains(fullQuery) } -> 70
-            classLower.contains(fullQuery) -> 55
+            classLower.contains(fullQuery) || icuSubLower.contains(fullQuery) || genSubLower.contains(fullQuery) -> 55
             indicationsLower.any { it.contains(fullQuery) } -> 45
             else -> 25
         }
