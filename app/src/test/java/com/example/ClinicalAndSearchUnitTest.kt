@@ -418,6 +418,130 @@ class ClinicalAndSearchUnitTest {
         assertTrue(apaBibtex.contains("@article{"))
         assertTrue(apaBibtex.contains("doi = {10.1001/statpearls.ards.2026}"))
     }
+
+    @Test
+    fun searchDiag3_mechanicalVentilationAndArds_top5CoherentAndCanonicalDeduplication() {
+        val shared80CharPrefix = "Mechanical Ventilation Strategies in Moderate to Severe Acute Respiratory Distress Syndrome Patients "
+        val candidates = listOf(
+            // Off-topic with "Recent" date string (previously hijacked SortOption.NEWEST via ASCII sort!)
+            com.example.domain.model.ResearchArticle(
+                articleKey = "cr_offtopic",
+                title = "Outpatient Orthopedic Rehabilitation Protocol",
+                authors = "Smith J",
+                journal = "Journal of Orthopedics",
+                abstractText = "Physical therapy after knee arthroscopy.",
+                publicationDate = "Recent",
+                doi = "10.1000/ortho.2026",
+                publisherUrl = "https://doi.org/10.1000/ortho.2026",
+                sourceDatabase = "Crossref"
+            ),
+            // Partial single-concept match (mechanical ventilation without ARDS)
+            com.example.domain.model.ResearchArticle(
+                articleKey = "cr_partial",
+                title = "Home Non-Invasive Mechanical Ventilation in Neuromuscular Disease",
+                authors = "Miller R",
+                journal = "Chest",
+                abstractText = "Long-term nocturnal home ventilation in chronic neuromuscular weakness.",
+                publicationDate = "2026-03-01",
+                doi = "10.1000/nmv.2026",
+                publisherUrl = "https://doi.org/10.1000/nmv.2026",
+                sourceDatabase = "OpenAlex"
+            ),
+            // 5 On-topic studies for "mechanical ventilation and ards" + 1 duplicate with placeholder abstract
+            com.example.domain.model.ResearchArticle(
+                articleKey = "cr_1",
+                title = "${shared80CharPrefix}Part I: Driving Pressure Targets",
+                authors = "Amato MB",
+                journal = "NEJM",
+                abstractText = "Peer-reviewed publication indexed via Crossref. Open full text or DOI for complete manuscript.",
+                publicationDate = "Recent",
+                doi = "https://doi.org/10.1056/NEJMoa2601",
+                publisherUrl = "https://wrong-placeholder-link.example.com/1",
+                sourceDatabase = "Crossref"
+            ),
+            com.example.domain.model.ResearchArticle(
+                articleKey = "pmid_1",
+                title = "${shared80CharPrefix}Part I: Driving Pressure Targets",
+                authors = "Amato MB, Meade MO",
+                journal = "NEJM",
+                abstractText = "Randomized trial of lung-protective mechanical ventilation in ARDS demonstrating reduced mortality with driving pressure limitation.",
+                publicationDate = "2026-02-15",
+                doi = "10.1056/nejmoa2601",
+                pmid = "39001001",
+                publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/39001001/",
+                sourceDatabase = "PubMed"
+            ),
+            // Distinct Part II sharing first >80 chars of title AND different DOI
+            com.example.domain.model.ResearchArticle(
+                articleKey = "pmid_2",
+                title = "${shared80CharPrefix}Part II: Prone Positioning and PEEP Titration",
+                authors = "Guerin C, Reignier J",
+                journal = "NEJM",
+                abstractText = "Multicenter ARDS mechanical ventilation study evaluating prone positioning and individualized PEEP titration.",
+                publicationDate = "2026-01-20",
+                doi = "10.1056/nejmoa2602",
+                pmid = "39001002",
+                publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/39001002/",
+                sourceDatabase = "PubMed"
+            ),
+            com.example.domain.model.ResearchArticle(
+                articleKey = "pmid_3",
+                title = "ESICM Clinical Practice Guideline on Mechanical Ventilation in Adult ARDS",
+                authors = "Grasselli G, Calfee CS",
+                journal = "Intensive Care Medicine",
+                abstractText = "International consensus recommendations on tidal volume, plateau pressure, and mechanical ventilation in acute respiratory distress syndrome.",
+                publicationDate = "2025-11-10",
+                doi = "10.1007/s00134-025-0003",
+                pmid = "39001003",
+                publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/39001003/",
+                sourceDatabase = "PubMed"
+            ),
+            com.example.domain.model.ResearchArticle(
+                articleKey = "pmid_4",
+                title = "Low Tidal Volume Mechanical Ventilation in Severe ARDS: Systematic Review",
+                authors = "Fan E, Brodie D",
+                journal = "JAMA",
+                abstractText = "Systematic review of mechanical ventilation parameters in acute respiratory distress syndrome (ARDS) across 18 ICU trials.",
+                publicationDate = "2025-09-05",
+                doi = "10.1001/jama.2025.0004",
+                pmid = "39001004",
+                publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/39001004/",
+                sourceDatabase = "Europe PMC"
+            ),
+            com.example.domain.model.ResearchArticle(
+                articleKey = "pmid_5",
+                title = "Mechanical Power and Ventilator-Induced Lung Injury during Mechanical Ventilation in ARDS",
+                authors = "Gattinoni L, Tonetti T",
+                journal = "AJRCCM",
+                abstractText = "Cohort analysis of mechanical power thresholds in mechanically ventilated ICU patients with ARDS.",
+                publicationDate = "2025-06-12",
+                doi = "10.1164/rccm.2025-0005",
+                pmid = "39001005",
+                publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/39001005/",
+                sourceDatabase = "PubMed"
+            )
+        )
+
+        val deduped = com.example.data.remote.MultiDatabaseSearchService.deduplicateArticles(candidates)
+        // Part I duplicate merged into 1 coherent PubMed record; Part II preserved as distinct record
+        assertEquals(7, deduped.size)
+        val part1 = deduped.first { it.pmid == "39001001" }
+        assertEquals("doi:10.1056/nejmoa2601", part1.articleKey)
+        assertTrue(part1.abstractText.contains("Randomized trial of lung-protective mechanical ventilation in ARDS"))
+        assertEquals("https://pubmed.ncbi.nlm.nih.gov/39001001/", part1.publisherUrl)
+
+        val ranked = com.example.data.remote.MultiDatabaseSearchService.rankAndFilterByBm25f(
+            deduped,
+            "mechanical ventilation and ards"
+        )
+        val top5 = ranked.take(5)
+        assertEquals(5, top5.size)
+        // All top 5 results must be the 5 true mechanical ventilation + ARDS studies, never the "Recent" orthopedic or single-term study
+        assertTrue(top5.all { it.pmid in setOf("39001001", "39001002", "39001003", "39001004", "39001005") })
+        // Every card's title, abstract, and publisherUrl match its own PMID coherently
+        top5.forEach { art ->
+            assertEquals("https://pubmed.ncbi.nlm.nih.gov/${art.pmid}/", art.publisherUrl)
+            assertFalse(art.abstractText.startsWith("Peer-reviewed publication indexed"))
+        }
+    }
 }
-
-

@@ -29,6 +29,7 @@ import com.example.domain.model.UiState
 import com.example.domain.taxonomy.MedicalTaxonomy
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "JournalVM"
 
@@ -137,6 +139,9 @@ class JournalViewModel(
 
     private val _importedScholarMessage = MutableStateFlow<String?>(null)
     val importedScholarMessage: StateFlow<String?> = _importedScholarMessage.asStateFlow()
+
+    private var searchJob: Job? = null
+    private val activeSearchQueryId = AtomicLong(0L)
 
     init {
         if (autoLoad) {
@@ -397,10 +402,16 @@ class JournalViewModel(
     }
 
     fun executeSearch(resetPage: Boolean = true) {
-        viewModelScope.launch {
-            if (resetPage) _currentPage.value = 0
-            _searchResultsState.value = UiState.Loading
-            val result = searchService.searchAcrossDatabases(_searchFilters.value, page = _currentPage.value)
+        searchJob?.cancel()
+        if (resetPage) _currentPage.value = 0
+        val queryId = activeSearchQueryId.incrementAndGet()
+        val filtersSnapshot = _searchFilters.value
+        val pageSnapshot = _currentPage.value
+        _searchResultsState.value = UiState.Loading
+
+        searchJob = viewModelScope.launch {
+            val result = searchService.searchAcrossDatabases(filtersSnapshot, page = pageSnapshot)
+            if (activeSearchQueryId.get() != queryId) return@launch
             _searchResultsState.value = result.fold(
                 onSuccess = { UiState.Success(it) },
                 onFailure = { UiState.Error(it.localizedMessage ?: "Search failed") }
@@ -607,6 +618,8 @@ class JournalViewModel(
             if (parsed.isEmpty()) {
                 _importedScholarMessage.value = "No citations detected in the pasted alert email."
             } else {
+                searchJob?.cancel()
+                activeSearchQueryId.incrementAndGet()
                 _searchResultsState.value = UiState.Success(parsed)
                 _importedScholarMessage.value = "Imported ${parsed.size} citations from Google Scholar Alert."
             }

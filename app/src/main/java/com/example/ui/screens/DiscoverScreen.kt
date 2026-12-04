@@ -139,7 +139,19 @@ fun DiscoverScreen(
     val authorBringRequester = remember { BringIntoViewRequester() }
     val journalBringRequester = remember { BringIntoViewRequester() }
     val yearBringRequester = remember { BringIntoViewRequester() }
-    val bookmarkedMap = remember(libraryItems) { libraryItems.associateBy { it.articleKey } }
+    val bookmarkedMap = remember(libraryItems) {
+        buildMap {
+            for (item in libraryItems) {
+                put(item.articleKey, item)
+                if (item.doi.isNotBlank()) {
+                    put("doi:${com.example.data.remote.MultiDatabaseSearchService.normalizeDoi(item.doi)}", item)
+                }
+                if (item.pmid.isNotBlank()) {
+                    put("pmid:${item.pmid.trim()}", item)
+                }
+            }
+        }
+    }
 
     var showAdvancedFilters by remember { mutableStateOf(false) }
     var showScholarImportDialog by remember { mutableStateOf(false) }
@@ -638,14 +650,15 @@ fun DiscoverScreen(
                 } else {
                     items(
                         items = list,
-                        key = { "disc_${it.articleKey}" },
+                        key = { "disc_${com.example.data.remote.MultiDatabaseSearchService.canonicalArticleKey(it)}" },
                         contentType = { "research_article_card" }
                     ) { article ->
-                        val lib = bookmarkedMap[article.articleKey]
-                        val evidenceBadge = remember(article.articleKey) {
+                        val canonicalKey = com.example.data.remote.MultiDatabaseSearchService.canonicalArticleKey(article)
+                        val lib = bookmarkedMap[article.articleKey] ?: bookmarkedMap[canonicalKey]
+                        val evidenceBadge = remember(canonicalKey) {
                             com.example.data.remote.MultiDatabaseSearchService.classifyEvidenceBadge(article)
                         }
-                        val bm25Score = remember(article.articleKey, filters.query) {
+                        val bm25Score = remember(canonicalKey, filters.query) {
                             com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(article, filters.query)
                         }
                         val hasFullTextOrPdf = article.pdfUrl.isNotBlank() || article.openAccess || article.fullTextAvailable

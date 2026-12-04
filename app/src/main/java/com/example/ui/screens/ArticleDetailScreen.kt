@@ -63,6 +63,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
 import com.example.data.remote.PdfDownloadService
@@ -187,18 +189,45 @@ fun ArticleDetailScreen(
             // Title & Metadata
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(article.title, style = MaterialTheme.typography.headlineSmall)
-                    Text(article.authors, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = article.title,
+                        style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content),
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = article.authors,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        textAlign = TextAlign.Start,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Text(
                         text = "${article.journal} • ${article.publicationDate} • ${article.publicationType}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                        textAlign = TextAlign.Start,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     if (article.doi.isNotBlank()) {
-                        Text("DOI: ${article.doi}", style = MaterialTheme.typography.labelMedium.copy(fontFamily = ClinicalMonoFamily))
+                        Text(
+                            text = "DOI: ${article.doi}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = ClinicalMonoFamily,
+                                textDirection = TextDirection.Content
+                            ),
+                            textAlign = TextAlign.Start
+                        )
                     }
                     if (article.pmid.isNotBlank()) {
-                        Text("PMID: ${article.pmid}", style = MaterialTheme.typography.labelMedium.copy(fontFamily = ClinicalMonoFamily))
+                        Text(
+                            text = "PMID: ${article.pmid}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = ClinicalMonoFamily,
+                                textDirection = TextDirection.Content
+                            ),
+                            textAlign = TextAlign.Start
+                        )
                     }
                     Text(
                         text = strings.editorialDisclaimer,
@@ -366,7 +395,12 @@ fun ArticleDetailScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (strings.isArabic) "الملخص العلمي" else "Abstract", style = MaterialTheme.typography.titleMedium)
-                        Text(article.abstractText, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = article.abstractText,
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            textAlign = TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         if (article.keywords.isNotEmpty()) {
                             Spacer(Modifier.height(4.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -213,20 +214,24 @@ fun ResearchArticleCard(
 
             Text(
                 text = article.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                textAlign = TextAlign.Start,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(6.dp))
 
             Text(
                 text = article.authors,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                textAlign = TextAlign.Start,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(4.dp))
@@ -237,7 +242,8 @@ fun ResearchArticleCard(
             ) {
                 Text(
                     text = article.journal,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
+                    textAlign = TextAlign.Start,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -245,7 +251,10 @@ fun ResearchArticleCard(
                 )
                 Text(
                     text = "• ${article.publicationDate}",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = ClinicalMonoFamily),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = ClinicalMonoFamily,
+                        textDirection = TextDirection.Content
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -254,10 +263,12 @@ fun ResearchArticleCard(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = article.abstractText,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                    textAlign = TextAlign.Start,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -313,7 +324,11 @@ fun ResearchArticleCard(
                 }
                 Text(
                     text = idBadge,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = ClinicalMonoFamily),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = ClinicalMonoFamily,
+                        textDirection = TextDirection.Content
+                    ),
+                    textAlign = TextAlign.Start,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

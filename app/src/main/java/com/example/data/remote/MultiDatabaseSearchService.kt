@@ -369,9 +369,54 @@ class MultiDatabaseSearchService(
         }
 
         /**
+         * Canonical unique key for deduplication, LazyColumn keys, and detail matching:
+         * 1) Normalized DOI (lowercase, stripped of URL prefixes),
+         * 2) Normalized PMID,
+         * 3) Full normalized title (lowercase alphanumeric without punctuation).
+         */
+        fun normalizeDoi(rawDoi: String): String {
+            return rawDoi.trim()
+                .lowercase()
+                .removePrefix("https://doi.org/")
+                .removePrefix("http://doi.org/")
+                .removePrefix("doi:")
+                .trim()
+        }
+
+        fun normalizeTitleKey(rawTitle: String): String {
+            return rawTitle.trim()
+                .lowercase()
+                .replace(Regex("[^a-z0-9\\u0600-\\u06FF]"), "")
+        }
+
+        fun canonicalArticleKey(article: ResearchArticle): String {
+            val normDoi = normalizeDoi(article.doi)
+            val normPmid = article.pmid.trim()
+            val normTitle = normalizeTitleKey(article.title)
+            return when {
+                normDoi.isNotBlank() -> "doi:$normDoi"
+                normPmid.isNotBlank() -> "pmid:$normPmid"
+                normTitle.isNotBlank() -> "title:$normTitle"
+                else -> article.articleKey.ifBlank { "id:${article.title.hashCode()}" }
+            }
+        }
+
+        private fun parseSortablePublicationYearAndDate(pubDate: String): String {
+            val trimmed = pubDate.trim()
+            val isoMatch = Regex("((?:19|20)\\d{2})(?:-(\\d{1,2}))?(?:-(\\d{1,2}))?").find(trimmed)
+            if (isoMatch != null) {
+                val y = isoMatch.groupValues[1]
+                val m = isoMatch.groupValues[2].ifBlank { "01" }.padStart(2, '0')
+                val d = isoMatch.groupValues[3].ifBlank { "01" }.padStart(2, '0')
+                return "$y-$m-$d"
+            }
+            return "0000-01-01"
+        }
+
+        /**
          * Batch 44 (BM25F + Recency):
          * Field-weighted BM25F score (Title weight = 3.5, Keywords/Topic weight = 2.0, Abstract weight = 1.0,
-         * k1 = 1.5, b = 0.75) plus phrase match boost and publication recency boost.
+         * k1 = 1.5, b = 0.75) plus phrase match boost, concept coverage enforcement, and publication recency boost.
          */
         fun computeBm25fAndRecencyScore(
             article: ResearchArticle,
@@ -443,7 +488,13 @@ class MultiDatabaseSearchService(
             }
 
             val coverageRatio = matchedTermCount.toDouble() / terms.size.toDouble()
-            bm25fScore *= (0.5 + 0.5 * coverageRatio)
+            // Strongly penalize partial matches that miss any required clinical concept in multi-term queries
+            val coverageMultiplier = when {
+                coverageRatio >= 0.999 -> 1.0
+                terms.size >= 2 -> 0.22 * coverageRatio
+                else -> 0.5 + 0.5 * coverageRatio
+            }
+            bm25fScore *= coverageMultiplier
 
             // Recency boost (0.0 to 2.5 points) only for articles with positive lexical relevance
             val yearMatch = Regex("(19|20)\\d{2}").find(article.publicationDate)?.value?.toIntOrNull()
@@ -451,7 +502,7 @@ class MultiDatabaseSearchService(
                 val ageYears = (currentYear - yearMatch).coerceAtLeast(0)
                 (2.5 / (1.0 + 0.35 * ageYears))
             } else {
-                0.5
+                0.2
             }
 
             return bm25fScore + recencyBoost
@@ -477,8 +528,88 @@ class MultiDatabaseSearchService(
             val pool = if (relevant.isNotEmpty()) relevant else scored
             return pool.sortedWith(
                 compareByDescending<Pair<ResearchArticle, Double>> { it.second }
-                    .thenByDescending { it.first.publicationDate }
+                    .thenByDescending { parseSortablePublicationYearAndDate(it.first.publicationDate) }
             ).map { it.first }
+        }
+
+        private fun isPlaceholderAbstract(text: String): Boolean {
+            val t = text.trim()
+            return t.isBlank() ||
+                t.startsWith("Abstract not provided", ignoreCase = true) ||
+                t.startsWith("Peer-reviewed publication indexed", ignoreCase = true)
+        }
+
+        private fun recordCoherenceScore(article: ResearchArticle): Int {
+            var score = 0
+            if (!isPlaceholderAbstract(article.abstractText)) {
+                score += 100 + article.abstractText.length.coerceAtMost(400) / 10
+            }
+            if (article.title.isNotBlank() && !article.title.equals("Untitled Publication", ignoreCase = true)) score += 40
+            if (article.publisherUrl.isNotBlank()) score += 25
+            if (article.doi.isNotBlank()) score += 20
+            if (article.pmid.isNotBlank()) score += 20
+            if (article.pdfUrl.isNotBlank()) score += 15
+            if (article.sourceDatabase == "PubMed" || article.sourceDatabase == "Europe PMC") score += 10
+            return score
+        }
+
+        fun deduplicateArticles(articles: List<ResearchArticle>): List<ResearchArticle> {
+            val byKey = LinkedHashMap<String, ResearchArticle>()
+            for (rawItem in articles) {
+                val isBookshelfOrStatPearls = rawItem.journal.contains("StatPearls", ignoreCase = true) ||
+                    rawItem.journal.contains("Bookshelf", ignoreCase = true) ||
+                    rawItem.publicationType.contains("Book", ignoreCase = true)
+                val derivedPdfUrl = when {
+                    rawItem.pdfUrl.isNotBlank() -> rawItem.pdfUrl
+                    rawItem.pmcid.startsWith("PMC", ignoreCase = true) ->
+                        "https://europepmc.org/backend/ptpmcrender.fcgi?accid=${rawItem.pmcid.uppercase()}&blobtype=pdf"
+                    else -> ""
+                }
+                val normDoi = normalizeDoi(rawItem.doi)
+                val normPmid = rawItem.pmid.trim()
+                val prepared = rawItem.copy(
+                    doi = normDoi,
+                    pmid = normPmid,
+                    pdfUrl = derivedPdfUrl,
+                    openAccess = rawItem.openAccess || derivedPdfUrl.isNotBlank() || isBookshelfOrStatPearls,
+                    fullTextAvailable = rawItem.fullTextAvailable || derivedPdfUrl.isNotBlank() || isBookshelfOrStatPearls
+                )
+                val matchKey = canonicalArticleKey(prepared)
+                val item = prepared.copy(articleKey = matchKey)
+
+                val existing = byKey[matchKey]
+                if (existing == null) {
+                    byKey[matchKey] = item
+                } else {
+                    val doiConflict = existing.doi.isNotBlank() && item.doi.isNotBlank() && existing.doi != item.doi
+                    val pmidConflict = existing.pmid.isNotBlank() && item.pmid.isNotBlank() && existing.pmid != item.pmid
+                    if (doiConflict || pmidConflict) {
+                        val distinctKey = when {
+                            item.doi.isNotBlank() && !byKey.containsKey("doi:${item.doi}") -> "doi:${item.doi}"
+                            item.pmid.isNotBlank() && !byKey.containsKey("pmid:${item.pmid}") -> "pmid:${item.pmid}"
+                            else -> "${matchKey}_${item.sourceDatabase.lowercase().replace(" ", "_")}_${byKey.size}"
+                        }
+                        byKey[distinctKey] = item.copy(articleKey = distinctKey)
+                    } else {
+                        val primary = if (recordCoherenceScore(item) > recordCoherenceScore(existing)) item else existing
+                        val secondary = if (primary === item) existing else item
+                        val sameVerifiedIdentity = (primary.doi.isNotBlank() && primary.doi == secondary.doi) ||
+                            (primary.pmid.isNotBlank() && primary.pmid == secondary.pmid)
+                        byKey[matchKey] = primary.copy(
+                            articleKey = matchKey,
+                            doi = primary.doi.ifBlank { if (sameVerifiedIdentity) secondary.doi else "" },
+                            pmid = primary.pmid.ifBlank { if (sameVerifiedIdentity) secondary.pmid else "" },
+                            pmcid = primary.pmcid.ifBlank { if (sameVerifiedIdentity) secondary.pmcid else "" },
+                            pdfUrl = primary.pdfUrl.ifBlank { if (sameVerifiedIdentity) secondary.pdfUrl else "" },
+                            openAccess = primary.openAccess || (sameVerifiedIdentity && secondary.openAccess),
+                            fullTextAvailable = primary.fullTextAvailable || (sameVerifiedIdentity && secondary.fullTextAvailable),
+                            citationCount = if (sameVerifiedIdentity) maxOf(primary.citationCount, secondary.citationCount) else primary.citationCount,
+                            contributingSources = (primary.contributingSources + secondary.contributingSources).distinct()
+                        )
+                    }
+                }
+            }
+            return byKey.values.toList()
         }
     }
 
@@ -530,10 +661,19 @@ class MultiDatabaseSearchService(
         if (filters.freeFullTextOnly) deduped = deduped.filter { it.fullTextAvailable || it.pdfUrl.isNotBlank() }
         if (filters.freePdfOnly) deduped = deduped.filter { it.pdfUrl.isNotBlank() }
 
+        val bm25Ranked = rankAndFilterByBm25f(deduped, filters.query)
         deduped = when (filters.sortOption) {
-            SortOption.MOST_CITED -> rankAndFilterByBm25f(deduped, filters.query).sortedByDescending { it.citationCount }
-            SortOption.NEWEST, SortOption.PUBLICATION_DATE -> rankAndFilterByBm25f(deduped, filters.query).sortedByDescending { it.publicationDate }
-            SortOption.RELEVANCE -> rankAndFilterByBm25f(deduped, filters.query)
+            SortOption.MOST_CITED -> bm25Ranked.sortedByDescending { it.citationCount }
+            SortOption.PUBLICATION_DATE -> bm25Ranked.sortedByDescending {
+                parseSortablePublicationYearAndDate(it.publicationDate)
+            }
+            // When the user searches a specific query, keep BM25F + Recency ranking so irrelevant "Recent" items never hijack top results
+            SortOption.NEWEST -> if (filters.query.isNotBlank()) {
+                bm25Ranked
+            } else {
+                bm25Ranked.sortedByDescending { parseSortablePublicationYearAndDate(it.publicationDate) }
+            }
+            SortOption.RELEVANCE -> bm25Ranked
         }
 
         if (deduped.isNotEmpty()) {
@@ -680,59 +820,8 @@ class MultiDatabaseSearchService(
         )
     }
 
-    fun deduplicateAndMerge(articles: List<ResearchArticle>): List<ResearchArticle> {
-        val byKey = LinkedHashMap<String, ResearchArticle>()
-        for (rawItem in articles) {
-            val isBookshelfOrStatPearls = rawItem.journal.contains("StatPearls", ignoreCase = true) ||
-                rawItem.journal.contains("Bookshelf", ignoreCase = true) ||
-                rawItem.publicationType.contains("Book", ignoreCase = true)
-            val derivedPdfUrl = when {
-                rawItem.pdfUrl.isNotBlank() -> rawItem.pdfUrl
-                rawItem.pmcid.startsWith("PMC", ignoreCase = true) ->
-                    "https://europepmc.org/backend/ptpmcrender.fcgi?accid=${rawItem.pmcid.uppercase()}&blobtype=pdf"
-                else -> ""
-            }
-            val item = rawItem.copy(
-                pdfUrl = derivedPdfUrl,
-                openAccess = rawItem.openAccess || derivedPdfUrl.isNotBlank() || isBookshelfOrStatPearls,
-                fullTextAvailable = rawItem.fullTextAvailable || derivedPdfUrl.isNotBlank() || isBookshelfOrStatPearls
-            )
-            val normDoi = item.doi.trim().lowercase()
-            val normPmid = item.pmid.trim()
-            val normTitle = item.title.lowercase().replace(Regex("[^a-z0-9]"), "").take(80)
-
-            val matchKey = when {
-                normDoi.isNotBlank() && byKey.containsKey("doi:$normDoi") -> "doi:$normDoi"
-                normPmid.isNotBlank() && byKey.containsKey("pmid:$normPmid") -> "pmid:$normPmid"
-                normTitle.isNotBlank() && byKey.containsKey("title:$normTitle") -> "title:$normTitle"
-                normDoi.isNotBlank() -> "doi:$normDoi"
-                normPmid.isNotBlank() -> "pmid:$normPmid"
-                else -> "title:$normTitle"
-            }
-
-            val existing = byKey[matchKey]
-            if (existing == null) {
-                byKey[matchKey] = item
-            } else {
-                byKey[matchKey] = existing.copy(
-                    abstractText = if (item.abstractText.length > existing.abstractText.length) item.abstractText else existing.abstractText,
-                    doi = existing.doi.ifBlank { item.doi },
-                    pmid = existing.pmid.ifBlank { item.pmid },
-                    pmcid = existing.pmcid.ifBlank { item.pmcid },
-                    pdfUrl = existing.pdfUrl.ifBlank { item.pdfUrl },
-                    publisherUrl = existing.publisherUrl.ifBlank { item.publisherUrl },
-                    openAccess = existing.openAccess || item.openAccess,
-                    fullTextAvailable = existing.fullTextAvailable || item.fullTextAvailable,
-                    citationCount = maxOf(existing.citationCount, item.citationCount),
-                    keywords = (existing.keywords + item.keywords).distinct().take(12),
-                    preprint = existing.preprint || item.preprint,
-                    retracted = existing.retracted || item.retracted,
-                    contributingSources = (existing.contributingSources + item.contributingSources).distinct()
-                )
-            }
-        }
-        return byKey.values.toList()
-    }
+    fun deduplicateAndMerge(articles: List<ResearchArticle>): List<ResearchArticle> =
+        deduplicateArticles(articles)
 
     fun buildGoogleScholarSearchUrl(query: String): String {
         val encoded = URLEncoder.encode(query.ifBlank { "respiratory critical care" }, "UTF-8")
