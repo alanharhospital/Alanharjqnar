@@ -569,4 +569,80 @@ class AiFailoverAndVaultTest {
         assertEquals(AiFailureKind.CONTENT_OR_VALIDATION, ex?.kind)
         assertTrue(ex?.shortReasonEn?.contains("2 MB") == true)
     }
+
+    @Test
+    fun neverFailCircuitBreaker_inProtocolsAndCaseAnalysis_returnsStructuredSuccessWhenCloudFails() = runBlocking {
+        val cipher = FakeSecretCipher()
+        val vault = AiKeyVault(tempVaultDir, cipher)
+        val prefs = InMemoryPrefsStore().apply {
+            setEnabled(AiProviderId.GEMINI, false)
+            setEnabled(AiProviderId.GROQ, false)
+            setEnabled(AiProviderId.OPENROUTER, false)
+        }
+        val failingClients = object : AcademicNetworkClients() {
+            override suspend fun searchPubMed(filters: SearchFilters, page: Int, pageSize: Int) =
+                throw java.net.UnknownHostException("offline")
+            override suspend fun searchEuropePmc(filters: SearchFilters, page: Int, pageSize: Int) =
+                throw java.net.UnknownHostException("offline")
+            override suspend fun searchOpenAlex(filters: SearchFilters, page: Int, pageSize: Int) =
+                throw java.net.UnknownHostException("offline")
+        }
+        val orchestrator = AiCaseFailoverOrchestrator(emptyMap(), vault, prefs)
+        val vm = ClinicalIntelligenceViewModel(
+            firestoreRepo = FirestoreJournalRepository(context),
+            searchService = MultiDatabaseSearchService(failingClients, db.cachedArticleDao(), db.syncLogDao()),
+            geminiAssistant = GeminiScientificAssistant(),
+            pdfExporter = ClinicalReportPdfExporter(context),
+            currentUserId = "test-user",
+            keyVault = vault,
+            providerPrefsStore = prefs,
+            aiFailoverOrchestrator = orchestrator
+        )
+
+        // 1. Protocols & Guidelines Explorer Never-Fail Circuit Breaker
+        vm.exploreDiagnosis("mechanical ventilation and ards", isArabic = false, bookmarkTopic = false)
+        val deadline = System.currentTimeMillis() + 8000L
+        while (vm.diagnosisReportState.value is UiState.Loading && System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val diagState = vm.diagnosisReportState.value
+        assertTrue("Expected Never-Fail UiState.Success for exploreDiagnosis, got $diagState", diagState is UiState.Success)
+        val report = (diagState as UiState.Success).data
+        assertTrue(report.definition.isNotBlank())
+        assertTrue(report.evidenceBasedManagementPrinciples.isNotBlank())
+        assertTrue(report.traceableReferences.isNotEmpty())
+
+        // 2. Evidence Comparison Never-Fail Circuit Breaker
+        vm.compareEvidenceForTopic("mechanical ventilation and ards", isArabic = false)
+        val deadline2 = System.currentTimeMillis() + 8000L
+        while (vm.evidenceComparisonState.value is UiState.Loading && System.currentTimeMillis() < deadline2) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val compState = vm.evidenceComparisonState.value
+        assertTrue("Expected Never-Fail UiState.Success for compareEvidenceForTopic, got $compState", compState is UiState.Success)
+
+        // 3. Case Analysis Level-4 Local Clinical & Pharmacological Fallback
+        vm.updateCaseInput {
+            it.copy(
+                chiefComplaint = "Severe ARDS and septic shock",
+                spo2Percent = "85",
+                abgPh = "7.21",
+                labCreatinineMgDl = "2.1"
+            )
+        }
+        vm.analyzeClinicalCase(isArabic = false, saveSession = false)
+        val deadline3 = System.currentTimeMillis() + 8000L
+        while (vm.caseAnalysisState.value is UiState.Loading && System.currentTimeMillis() < deadline3) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val caseState = vm.caseAnalysisState.value
+        assertTrue("Expected Level-4 Never-Fail UiState.Success for analyzeClinicalCase, got $caseState", caseState is UiState.Success)
+        val caseRes = (caseState as UiState.Success).data
+        assertTrue(caseRes.providerLabel.contains("Level-4"))
+        assertTrue(caseRes.aiEducationalInterpretation.contains("ClinicalSafetyScreener"))
+        assertTrue(caseRes.aiEducationalInterpretation.contains("ClinicalDosageEngine"))
+    }
 }

@@ -244,4 +244,180 @@ class ClinicalAndSearchUnitTest {
         assertTrue(summary90.contains("Home queried 2 sources"))
         assertTrue(summary90.contains("5 total in Discover"))
     }
+
+    @Test
+    fun buildClinicalQuery_transformsMechanicalVentilationAndArdsIntoBooleanTitleAbstract() {
+        val transformed = com.example.data.remote.MultiDatabaseSearchService.buildClinicalQuery(
+            "mechanical ventilation and ards"
+        )
+        assertTrue(transformed.contains("\"mechanical ventilation\"[Title/Abstract]"))
+        assertTrue(transformed.contains(" AND "))
+        assertTrue(transformed.contains("\"ards\"[Title/Abstract]"))
+        assertTrue(transformed.contains("\"acute respiratory distress syndrome\"[Title/Abstract]"))
+
+        // Also preserves explicit PubMed Practice Guideline [pt] filter suffix
+        val withGuidelinePt = com.example.data.remote.MultiDatabaseSearchService.buildClinicalQuery(
+            "(mechanical ventilation and ards) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt])"
+        )
+        assertTrue(withGuidelinePt.contains("\"mechanical ventilation\"[Title/Abstract]"))
+        assertTrue(withGuidelinePt.contains("\"Practice Guideline\"[pt]"))
+    }
+
+    @Test
+    fun bm25fAndRecencyRanking_ranksExactRecentClinicalMatchAboveOlderOrPartial_andFiltersOutIrrelevant() {
+        val exactRecent = com.example.domain.model.ResearchArticle(
+            articleKey = "exact_2026",
+            title = "Mechanical Ventilation and ARDS Lung-Protective Driving Pressure Trial",
+            authors = "Al-Anhar ICU Trialists",
+            abstractText = "In patients with acute respiratory distress syndrome (ARDS), mechanical ventilation with low tidal volume reduces mortality.",
+            journal = "Intensive Care Medicine",
+            publicationDate = "2026-02-15",
+            keywords = listOf("mechanical ventilation", "ARDS")
+        )
+        val partialOlder = com.example.domain.model.ResearchArticle(
+            articleKey = "partial_2018",
+            title = "Noninvasive Respiratory Support in Ward Patients",
+            authors = "Clinical Group",
+            abstractText = "General review mentioning mechanical ventilation briefly in postoperative recovery.",
+            journal = "General Medicine",
+            publicationDate = "2018-05-10",
+            keywords = listOf("postoperative")
+        )
+        val irrelevantDistant = com.example.domain.model.ResearchArticle(
+            articleKey = "irrelevant_derm",
+            title = "Topical Emollients in Pediatric Atopic Dermatitis",
+            authors = "Derm Group",
+            abstractText = "Randomized study of skin hydration and topical ointment in outpatient dermatology.",
+            journal = "Dermatology Quarterly",
+            publicationDate = "2026-01-20",
+            keywords = listOf("dermatology", "eczema")
+        )
+
+        val query = "mechanical ventilation and ards"
+        val scoreExact = com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(exactRecent, query)
+        val scorePartial = com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(partialOlder, query)
+        val scoreIrrelevant = com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(irrelevantDistant, query)
+
+        assertTrue("Exact recent match must outscore partial older match", scoreExact > scorePartial)
+        assertEquals("Irrelevant distant article must score 0.0", 0.0, scoreIrrelevant, 0.0001)
+
+        val ranked = com.example.data.remote.MultiDatabaseSearchService.rankAndFilterByBm25f(
+            listOf(irrelevantDistant, partialOlder, exactRecent),
+            query
+        )
+        assertEquals(2, ranked.size)
+        assertEquals("exact_2026", ranked.first().articleKey)
+        assertFalse("Irrelevant article must be filtered out", ranked.any { it.articleKey == "irrelevant_derm" })
+    }
+
+    @Test
+    fun level4LocalClinicalAnalysis_linksAbgSafetyScreenerAndCockcroftGaultRenalDosing() {
+        val caseInput = ClinicalCaseInput(
+            ageYears = "68",
+            sex = PatientSex.MALE,
+            chiefComplaint = "Septic shock and severe ARDS on mechanical ventilation",
+            preliminaryDiagnosis = "Septic Shock with ARDS",
+            spo2Percent = "84",
+            mapMmHg = "56",
+            abgPh = "7.18",
+            paco2MmHg = "58",
+            pao2MmHg = "62",
+            fio2Fraction = "0.80",
+            lactateMmolL = "4.6",
+            labCreatinineMgDl = "2.4"
+        )
+        val result = com.example.data.repository.AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+            caseInput = caseInput,
+            evidenceRefs = emptyList(),
+            isArabic = false
+        )
+        assertTrue(result.providerLabel.contains("Level-4"))
+        assertTrue(result.availableInformationSummary.contains("CrCl"))
+        assertTrue(result.availableInformationSummary.contains("PaO2/FiO2"))
+        assertTrue(result.establishedMedicalEvidence.contains("Norepinephrine") || result.establishedMedicalEvidence.contains("Meropenem"))
+        assertTrue(result.aiEducationalInterpretation.contains("ClinicalSafetyScreener"))
+        assertTrue(result.aiEducationalInterpretation.contains("ClinicalDosageEngine"))
+        assertTrue(result.aiEducationalInterpretation.contains("drug_registry.json"))
+    }
+
+    @Test
+    fun expandAndBuildClinicalQuery_expandsArabicAndEnglishDiseasesToStandardMeshAndTitleAbstract() {
+        val diabetesAr = com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery("مرض السكري")
+        assertTrue(diabetesAr.contains("\"Diabetes Mellitus\"[MeSH Terms]"))
+        assertTrue(diabetesAr.contains("\"diabetes mellitus\"[Title/Abstract]"))
+
+        val asthmaAr = com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery("الربو")
+        assertTrue(asthmaAr.contains("\"Asthma\"[MeSH Terms]"))
+        assertTrue(asthmaAr.contains("\"asthma\"[Title/Abstract]"))
+
+        val asthmaEn = com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery("asthma")
+        assertTrue(asthmaEn.contains("\"Asthma\"[MeSH Terms]"))
+
+        val sepsisAr = com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery("إنتان")
+        assertTrue(sepsisAr.contains("\"Sepsis\"[MeSH Terms]"))
+
+        val respFailureAr = com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery("فشل تنفسي")
+        assertTrue(respFailureAr.contains("\"Respiratory Insufficiency\"[MeSH Terms]"))
+
+        val translatedToEn = com.example.data.remote.MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms("مرض السكري والربو")
+        assertTrue(translatedToEn.contains("diabetes mellitus"))
+        assertTrue(translatedToEn.contains("asthma"))
+    }
+
+    @Test
+    fun phase6_googleDriveUrlResolver_citations_andBooksGlobalReviewsQuery() {
+        val driveFileUrl = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/view?usp=sharing"
+        val resolvedFileUrl = com.example.data.remote.PdfDownloadService.resolveGoogleDriveAndDirectPdfUrl(driveFileUrl)
+        assertEquals(
+            "https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOpQrStUvWxYz123456",
+            resolvedFileUrl
+        )
+
+        val driveOpenUrl = "https://drive.google.com/open?id=9ZyXwVuTsRqPoNmLkJiHgFeDcBa"
+        val resolvedOpenUrl = com.example.data.remote.PdfDownloadService.resolveGoogleDriveAndDirectPdfUrl(driveOpenUrl)
+        assertEquals(
+            "https://drive.google.com/uc?export=download&id=9ZyXwVuTsRqPoNmLkJiHgFeDcBa",
+            resolvedOpenUrl
+        )
+
+        val bookArticle = com.example.domain.model.ResearchArticle(
+            articleKey = "statpearls_ards_2026",
+            title = "Acute Respiratory Distress Syndrome",
+            authors = "Diamond M, Peniston HL, Sanghavi DK",
+            journal = "StatPearls [Internet]",
+            publicationDate = "2026-01-15",
+            abstractText = "NCBI Bookshelf StatPearls chapter on ARDS and mechanical ventilation.",
+            doi = "10.1001/statpearls.ards.2026",
+            pmid = "28613773",
+            publicationType = "Book and Documents"
+        )
+
+        val badge = com.example.data.remote.MultiDatabaseSearchService.classifyEvidenceBadge(bookArticle)
+        assertEquals(com.example.data.remote.EvidenceBadgeType.MEDICAL_BOOK_CHAPTER, badge)
+
+        val booksQuery = com.example.data.remote.MultiDatabaseSearchService.buildBooksAndGlobalReviewsQuery("الربو")
+        assertTrue(booksQuery.contains("\"Asthma\"[MeSH Terms]"))
+        assertTrue(booksQuery.contains("\"Book and Documents\"[pt]"))
+        assertTrue(booksQuery.contains("\"Systematic Review\"[pt]"))
+
+        val vancouver = com.example.data.remote.PdfDownloadService.formatCitation(
+            bookArticle,
+            com.example.data.remote.CitationStyle.VANCOUVER
+        )
+        val ama = com.example.data.remote.PdfDownloadService.formatCitation(
+            bookArticle,
+            com.example.data.remote.CitationStyle.AMA
+        )
+        val apaBibtex = com.example.data.remote.PdfDownloadService.formatCitation(
+            bookArticle,
+            com.example.data.remote.CitationStyle.APA_BIBTEX
+        )
+        assertTrue(vancouver.contains("Diamond M, Peniston HL, Sanghavi DK. Acute Respiratory Distress Syndrome."))
+        assertTrue(vancouver.contains("PMID: 28613773."))
+        assertTrue(ama.contains("Published 2026."))
+        assertTrue(apaBibtex.contains("@article{"))
+        assertTrue(apaBibtex.contains("doi = {10.1001/statpearls.ards.2026}"))
+    }
 }
+
+

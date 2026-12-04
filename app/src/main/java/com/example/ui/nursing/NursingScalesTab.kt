@@ -202,6 +202,35 @@ private fun ToggleLine(label: String, checked: Boolean, onCheckedChange: (Boolea
 }
 
 @Composable
+private fun ScaleResultBannerWithInsert(
+    isWarning: Boolean,
+    lines: List<String>,
+    isArabic: Boolean
+) {
+    val summaryText = remember(lines) { lines.joinToString(" — ") }
+    var inserted by remember(summaryText) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ResultBanner(isWarning = isWarning, lines = lines)
+        androidx.compose.material3.OutlinedButton(
+            onClick = {
+                com.example.ui.screens.ClinicalResultInsertionBridge.insertResult(summaryText)
+                inserted = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = if (inserted) {
+                    if (isArabic) "✓ تم إدراج النتيجة في SBAR / الحالة" else "✓ Inserted into SBAR / Case"
+                } else {
+                    if (isArabic) "إدراج النتيجة في SBAR / الحالة" else "Insert Result into SBAR / Case"
+                },
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
 private fun BradenScaleCard(isArabic: Boolean) {
     var sensory by rememberSaveable { mutableIntStateOf(3) }
     var moisture by rememberSaveable { mutableIntStateOf(3) }
@@ -224,9 +253,10 @@ private fun BradenScaleCard(isArabic: Boolean) {
         ScoreChipRow("Mobility (1-4)", d14, mobility) { mobility = it }
         ScoreChipRow("Nutrition (1-4)", d14, nutrition) { nutrition = it }
         ScoreChipRow("Friction & Shear (1-3)", listOf(1, 2, 3), friction) { friction = it }
-        ResultBanner(
+        ScaleResultBannerWithInsert(
             isWarning = res.riskLevel == BradenRiskLevel.VERY_HIGH_RISK || res.riskLevel == BradenRiskLevel.HIGH_RISK,
-            lines = listOf("Braden ${res.totalScore}/23", res.interpretation)
+            lines = listOf("Braden ${res.totalScore}/23", res.interpretation),
+            isArabic = isArabic
         )
     }
 }
@@ -275,7 +305,7 @@ private fun MorseFallCard(isArabic: Boolean) {
                 FilterChip(selected = mentalIdx == i, onClick = { mentalIdx = i }, label = { Text("${item.name} (+${item.points})") })
             }
         }
-        ResultBanner(res.riskLevel == MorseRiskLevel.HIGH_RISK, listOf("Morse ${res.totalScore}/125", res.interpretation))
+        ScaleResultBannerWithInsert(res.riskLevel == MorseRiskLevel.HIGH_RISK, listOf("Morse ${res.totalScore}/125", res.interpretation), isArabic)
     }
 }
 
@@ -311,7 +341,7 @@ private fun BarthelIndexCard(isArabic: Boolean) {
         ScoreChipRow("Transfers", s051015, transfers) { transfers = it }
         ScoreChipRow("Mobility", s051015, mobility) { mobility = it }
         ScoreChipRow("Stairs", s0510, stairs) { stairs = it }
-        ResultBanner(res.totalScore <= 20, listOf("Barthel ${res.totalScore}/100", res.interpretation))
+        ScaleResultBannerWithInsert(res.totalScore <= 20, listOf("Barthel ${res.totalScore}/100", res.interpretation), isArabic)
     }
 }
 
@@ -333,7 +363,7 @@ private fun FlaccPainCard(isArabic: Boolean) {
         ScoreChipRow("Activity (0-2)", opts, activity) { activity = it }
         ScoreChipRow("Cry (0-2)", opts, cry) { cry = it }
         ScoreChipRow("Consolability (0-2)", opts, consolability) { consolability = it }
-        ResultBanner(res.totalScore >= 7, listOf(res.interpretation))
+        ScaleResultBannerWithInsert(res.totalScore >= 7, listOf(res.interpretation), isArabic)
     }
 }
 
@@ -351,7 +381,7 @@ private fun BpsPainCard(isArabic: Boolean) {
         ScoreChipRow("Facial Expression (1-4)", opts, facial) { facial = it }
         ScoreChipRow("Upper Limbs (1-4)", opts, limbs) { limbs = it }
         ScoreChipRow("Compliance with Ventilation (1-4)", opts, vent) { vent = it }
-        ResultBanner(res.totalScore >= 6, listOf(res.interpretation))
+        ScaleResultBannerWithInsert(res.totalScore >= 6, listOf(res.interpretation), isArabic)
     }
 }
 
@@ -373,7 +403,7 @@ private fun PainadCard(isArabic: Boolean) {
         ScoreChipRow("Facial Expression (0-2)", opts, face) { face = it }
         ScoreChipRow("Body Language (0-2)", opts, body) { body = it }
         ScoreChipRow("Consolability (0-2)", opts, consolability) { consolability = it }
-        ResultBanner(res.totalScore >= 7, listOf(res.interpretation))
+        ScaleResultBannerWithInsert(res.totalScore >= 7, listOf(res.interpretation), isArabic)
     }
 }
 
@@ -395,7 +425,7 @@ private fun AldreteCard(isArabic: Boolean) {
         ScoreChipRow("Circulation (0-2)", opts, circ) { circ = it }
         ScoreChipRow("Consciousness (0-2)", opts, consc) { consc = it }
         ScoreChipRow("Oxygenation (0-2)", opts, oxy) { oxy = it }
-        ResultBanner(!res.dischargeReady, listOf(res.interpretation))
+        ScaleResultBannerWithInsert(!res.dischargeReady, listOf(res.interpretation), isArabic)
     }
 }
 
@@ -417,7 +447,7 @@ private fun ApgarCard(isArabic: Boolean) {
         ScoreChipRow("Grimace (0-2)", opts, grimace) { grimace = it }
         ScoreChipRow("Activity (0-2)", opts, activity) { activity = it }
         ScoreChipRow("Respiration (0-2)", opts, resp) { resp = it }
-        ResultBanner(res.totalScore < 7, listOf(res.interpretation))
+        ScaleResultBannerWithInsert(res.totalScore < 7, listOf(res.interpretation), isArabic)
     }
 }
 
@@ -436,7 +466,7 @@ private fun RsbiCard(isArabic: Boolean) {
     ) {
         NumericInputField(rr, { rr = it }, "Respiratory Rate (breaths/min)", ImeAction.Next, { focusManager.moveFocus(FocusDirection.Next) })
         NumericInputField(vtL, { vtL = it }, "Tidal Volume (Liters, e.g., 0.45)", ImeAction.Done, {}, { focusManager.clearFocus() })
-        ResultBanner(!res.isValid || !res.weaningSuccessLikely, listOf("RSBI = ${String.format(Locale.US, "%.1f", res.rsbi)}", res.interpretation))
+        ScaleResultBannerWithInsert(!res.isValid || !res.weaningSuccessLikely, listOf("RSBI = ${String.format(Locale.US, "%.1f", res.rsbi)}", res.interpretation), isArabic)
     }
 }
 
@@ -460,9 +490,10 @@ private fun RoxIndexCard(isArabic: Boolean) {
         NumericInputField(spo2, { spo2 = it }, "SpO2 (%)", ImeAction.Next, { focusManager.moveFocus(FocusDirection.Next) })
         NumericInputField(fio2, { fio2 = it }, "FiO2 (0.21 - 1.0)", ImeAction.Next, { focusManager.moveFocus(FocusDirection.Next) })
         NumericInputField(rr, { rr = it }, "Respiratory Rate (breaths/min)", ImeAction.Done, {}, { focusManager.clearFocus() })
-        ResultBanner(
+        ScaleResultBannerWithInsert(
             isWarning = !res.isValid || res.category == RoxRiskCategory.HIGH_RISK_OF_FAILURE,
-            lines = listOf("ROX = ${String.format(Locale.US, "%.2f", res.roxIndex)}", res.interpretation)
+            lines = listOf("ROX = ${String.format(Locale.US, "%.2f", res.roxIndex)}", res.interpretation),
+            isArabic = isArabic
         )
     }
 }
@@ -485,7 +516,7 @@ private fun RassCard(isArabic: Boolean) {
                 )
             }
         }
-        ResultBanner(score <= -4 || score >= 3, listOf(res.label, res.description))
+        ScaleResultBannerWithInsert(score <= -4 || score >= 3, listOf(res.label, res.description), isArabic)
     }
 }
 
@@ -504,7 +535,7 @@ private fun CamIcuCard(isArabic: Boolean) {
         ToggleLine("Feature 2: Inattention (>= 3 ASE errors)", f2) { f2 = it }
         ToggleLine("Feature 3: Altered level of consciousness (RASS != 0)", f3) { f3 = it }
         ToggleLine("Feature 4: Disorganized thinking", f4) { f4 = it }
-        ResultBanner(res.deliriumPositive, listOf(res.label, res.explanation))
+        ScaleResultBannerWithInsert(res.deliriumPositive, listOf(res.label, res.explanation), isArabic)
     }
 }
 
@@ -527,12 +558,13 @@ private fun SilvermanWoodDownesCard(isArabic: Boolean) {
         ScoreChipRow("Xiphoid / Accessory Muscle (0-2)", opts, s3) { s3 = it }
         ScoreChipRow("Nasal Flaring / Wheezing (0-2)", opts, s4) { s4 = it }
         ScoreChipRow("Expiratory Grunt / Cerebral Function (0-2)", opts, s5) { s5 = it }
-        ResultBanner(
+        ScaleResultBannerWithInsert(
             isWarning = silverman.totalScore >= 7 || wood.totalScore >= 8,
             lines = listOf(
                 "Silverman-Anderson: ${silverman.severityLabel}",
                 "Wood-Downes: ${wood.severityLabel}"
-            )
+            ),
+            isArabic = isArabic
         )
     }
 }
@@ -577,7 +609,7 @@ private fun SbtChecklistCard(isArabic: Boolean) {
         ToggleLine("Hemodynamically stable (off escalating pressors)", hemoStable) { hemoStable = it }
         ToggleLine("Adequate mentation & airway cough", mentationOk) { mentationOk = it }
         ToggleLine("Signs of distress / diaphoresis / paradox", distress) { distress = it }
-        ResultBanner(
+        ScaleResultBannerWithInsert(
             isWarning = eval.outcome != SbtOutcome.READY_AND_TOLERATING,
             lines = buildList {
                 add("SBT Status: ${eval.outcome.name.replace('_', ' ')}")
@@ -585,7 +617,8 @@ private fun SbtChecklistCard(isArabic: Boolean) {
                     add("Readiness criteria not met (requires FiO2 <= 0.50, PEEP <= 8, stable hemodynamics & cough).")
                 }
                 addAll(eval.safetyStopReasons)
-            }
+            },
+            isArabic = isArabic
         )
     }
 }

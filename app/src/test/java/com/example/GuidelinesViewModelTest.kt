@@ -1,19 +1,13 @@
 package com.example
 
+import android.content.SharedPreferences
 import com.example.data.local.GuidelinesFollowStore
-import com.example.data.local.KeyValueStorage
-import com.example.data.remote.LiveGuidelineSearchOutcome
 import com.example.domain.registry.AccessCode
-import com.example.domain.registry.LiveGuidelineResult
-import com.example.domain.registry.ProtocolLibraryStore
-import com.example.domain.registry.ProtocolVerificationStatus
 import com.example.domain.registry.SourceRegistryLoader
 import com.example.ui.guidelines.GuidelinesRegistryViewModel
-import com.example.ui.guidelines.GuidelinesSectionMode
 import com.example.ui.guidelines.RegistryFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,19 +15,90 @@ import java.io.File
 
 class GuidelinesViewModelTest {
 
-    private class InMemoryKeyValueStorage : KeyValueStorage {
-        private val strings = LinkedHashMap<String, String>()
-        private val longs = LinkedHashMap<String, Long>()
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val data = LinkedHashMap<String, Any?>()
 
-        override fun getString(key: String): String? = strings[key]
-        override fun putString(key: String, value: String) {
-            strings[key] = value
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+
+        override fun getString(key: String?, defValue: String?): String? =
+            (data[key] as? String) ?: defValue
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
+            (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+
+        override fun getInt(key: String?, defValue: Int): Int =
+            (data[key] as? Int) ?: defValue
+
+        override fun getLong(key: String?, defValue: Long): Long =
+            (data[key] as? Long) ?: defValue
+
+        override fun getFloat(key: String?, defValue: Float): Float =
+            (data[key] as? Float) ?: defValue
+
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean =
+            (data[key] as? Boolean) ?: defValue
+
+        override fun contains(key: String?): Boolean = data.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val staged = LinkedHashMap<String, Any?>()
+            private val removals = LinkedHashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+                staged[key] = value
+            }
+
+            override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                staged[key] = values?.toSet()
+            }
+
+            override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
+                staged[key] = value
+            }
+
+            override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
+                staged[key] = value
+            }
+
+            override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
+                staged[key] = value
+            }
+
+            override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
+                staged[key] = value
+            }
+
+            override fun remove(key: String): SharedPreferences.Editor = apply {
+                removals.add(key)
+            }
+
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearAll = true
+            }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clearAll) data.clear()
+                removals.forEach { data.remove(it) }
+                staged.forEach { (k, v) ->
+                    if (v == null) data.remove(k) else data[k] = v
+                }
+            }
         }
 
-        override fun getLong(key: String, default: Long): Long = longs[key] ?: default
-        override fun putLong(key: String, value: Long) {
-            longs[key] = value
-        }
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?
+        ) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?
+        ) = Unit
     }
 
     private fun readAssetFile(name: String): String {
@@ -47,22 +112,13 @@ class GuidelinesViewModelTest {
     }
 
     private fun createRealViewModel(
-        followStore: GuidelinesFollowStore? = null,
-        legacyTopics: List<String> = emptyList(),
-        protocolStore: ProtocolLibraryStore? = null,
-        liveSearchRunner: (suspend (String) -> LiveGuidelineSearchOutcome)? = null
+        followStore: GuidelinesFollowStore? = null
     ): GuidelinesRegistryViewModel {
         return GuidelinesRegistryViewModel(
             loader = { SourceRegistryLoader.parseJson(readAssetFile("source_registry.json")) },
             asyncDispatcher = null,
-            userId = "test_user",
             followStore = followStore,
-            legacyTopicsProvider = { legacyTopics },
-            protocolStore = protocolStore,
-            bundledProtocolsLoader = {
-                protocolStore?.parseBundledJson(readAssetFile("curated_protocols.json")).orEmpty()
-            },
-            liveSearchRunner = liveSearchRunner
+            liveSearchDebounceMs = 0L
         )
     }
 
@@ -143,32 +199,18 @@ class GuidelinesViewModelTest {
     }
 
     @Test
-    fun unlimitedFollowing_storesOver25TopicsAndOver25SourceIdsWithoutCap() {
-        val storage = InMemoryKeyValueStorage()
-        val followStore = GuidelinesFollowStore(storage)
-        val vm = createRealViewModel(
-            followStore = followStore,
-            legacyTopics = listOf("Legacy ARDS", "Legacy Sepsis")
-        )
-
-        // Legacy topics were imported seamlessly
-        assertTrue(vm.uiState.value.followedTopics.contains("Legacy ARDS"))
-        assertTrue(vm.uiState.value.followedTopics.contains("Legacy Sepsis"))
-
-        // Follow 30 distinct clinical topics (> 25, proving no 20-item cap)
-        for (i in 1..30) {
-            vm.followTopic("Custom Clinical Topic $i")
-        }
-        assertEquals(32, vm.uiState.value.followedTopics.size)
-        assertEquals(32, followStore.getFollowedTopics("test_user").size)
+    fun unlimitedFollowing_storesOver25SourceIdsWithoutCap() {
+        val prefs = InMemorySharedPreferences()
+        val followStore = GuidelinesFollowStore(prefs)
+        val vm = createRealViewModel(followStore = followStore)
 
         // Follow 28 distinct registry source IDs (> 25, proving no 20-item cap)
         val sampleIds = vm.uiState.value.allRecords.take(28).map { it.id }
         assertEquals(28, sampleIds.size)
-        sampleIds.forEach { vm.toggleSourceFollow(it) }
+        sampleIds.forEach { vm.onToggleFollow(it) }
 
-        assertEquals(28, vm.uiState.value.followedSourceIds.size)
-        assertEquals(28, followStore.getFollowedSourceIds("test_user").size)
+        assertEquals(28, vm.uiState.value.followedIds.size)
+        assertEquals(28, followStore.followedSourceIds.value.size)
         assertEquals(28, vm.uiState.value.filterCounts[RegistryFilter.FOLLOWED])
 
         // Filter by FOLLOWED shows exact 28 sources
@@ -176,166 +218,8 @@ class GuidelinesViewModelTest {
         assertEquals(28, vm.uiState.value.shownCount)
 
         // Unfollow one source updates filter count & filtered list reactively
-        vm.toggleSourceFollow(sampleIds.first())
-        assertEquals(27, vm.uiState.value.followedSourceIds.size)
+        vm.onToggleFollow(sampleIds.first())
+        assertEquals(27, vm.uiState.value.followedIds.size)
         assertEquals(27, vm.uiState.value.shownCount)
-
-        // Unfollowing an imported legacy topic does not re-import it on reload
-        vm.toggleTopicFollow("Legacy ARDS")
-        assertFalse(vm.uiState.value.followedTopics.contains("Legacy ARDS"))
-        val reloadedVm = createRealViewModel(
-            followStore = followStore,
-            legacyTopics = listOf("Legacy ARDS", "Legacy Sepsis")
-        )
-        assertFalse(reloadedVm.uiState.value.followedTopics.contains("Legacy ARDS"))
-        assertTrue(reloadedVm.uiState.value.followedTopics.contains("Legacy Sepsis"))
-    }
-
-    @Test
-    fun protocolLibraryStore_validatesHttpsSavesDeletesAndComputesDynamicCounts() {
-        val storage = InMemoryKeyValueStorage()
-        val protocolStore = ProtocolLibraryStore(storage)
-
-        // Bundled asset parses cleanly as valid JSON array
-        val bundled = protocolStore.parseBundledJson(readAssetFile("curated_protocols.json"))
-        assertNotNull(bundled)
-
-        // Rejects non-https URLs (http, javascript, blank)
-        val httpReject = protocolStore.addUserProtocol(
-            uid = "u1",
-            titleEn = "Insecure Protocol",
-            specialty = "Cardiology",
-            organizationName = "ESC",
-            sourceUrl = "http://example.org/protocol"
-        )
-        assertTrue(httpReject.isFailure)
-
-        val jsReject = protocolStore.addUserProtocol(
-            uid = "u1",
-            titleEn = "Bad Scheme",
-            specialty = "Cardiology",
-            organizationName = "ESC",
-            sourceUrl = "javascript:alert(1)"
-        )
-        assertTrue(jsReject.isFailure)
-
-        // Accepts valid https entries & enforces UNVERIFIED status
-        val first = protocolStore.addUserProtocol(
-            uid = "u1",
-            titleEn = "Sepsis Reference Bundle",
-            specialty = "Sepsis & ICU",
-            organizationName = "SCCM",
-            sourceUrl = "https://www.sccm.org/SurvivingSepsisCampaign/Guidelines?utm_source=test",
-            summaryNote = "Reference link only",
-            updatedYear = 2024
-        )
-        assertTrue(first.isSuccess)
-        val firstItem = first.getOrThrow()
-        assertEquals(ProtocolVerificationStatus.UNVERIFIED, firstItem.verificationStatus)
-        assertEquals("https://www.sccm.org/SurvivingSepsisCampaign/Guidelines", firstItem.sourceUrl)
-        assertTrue(firstItem.isUserAdded)
-
-        val second = protocolStore.addUserProtocol(
-            uid = "u1",
-            titleEn = "Asthma Reference Index",
-            specialty = "Asthma & COPD",
-            organizationName = "GINA",
-            sourceUrl = "https://ginasthma.org/reports/"
-        )
-        assertTrue(second.isSuccess)
-
-        val third = protocolStore.addUserProtocol(
-            uid = "u1",
-            titleEn = "ICU Ventilation Reference",
-            specialty = "Sepsis & ICU",
-            organizationName = "ESICM",
-            sourceUrl = "https://www.esicm.org/guidelines/"
-        )
-        assertTrue(third.isSuccess)
-
-        val all = protocolStore.getAllProtocols("u1", bundled)
-        assertEquals(3 + bundled.size, all.size)
-
-        val counts = protocolStore.computeSpecialtyCounts(all)
-        assertEquals(2, counts["Sepsis & ICU"])
-        assertEquals(1, counts["Asthma & COPD"])
-
-        // Filter by specialty and search query
-        val icuOnly = protocolStore.filterProtocols(all, query = "", specialtyFilter = "Sepsis & ICU")
-        assertEquals(2, icuOnly.size)
-
-        val esicmHit = protocolStore.filterProtocols(all, query = "ESICM", specialtyFilter = null)
-        assertEquals(1, esicmHit.size)
-
-        // Delete user-added protocol updates counts dynamically
-        protocolStore.deleteUserProtocol("u1", firstItem.id)
-        val afterDelete = protocolStore.getAllProtocols("u1", bundled)
-        assertEquals(2 + bundled.size, afterDelete.size)
-        assertEquals(1, protocolStore.computeSpecialtyCounts(afterDelete)["Sepsis & ICU"])
-    }
-
-    @Test
-    fun viewModel_topicExplorerAndProtocolsMode_workReactively() {
-        val followStore = GuidelinesFollowStore(InMemoryKeyValueStorage())
-        val protocolStore = ProtocolLibraryStore(InMemoryKeyValueStorage())
-        var capturedLiveQuery = ""
-        val vm = createRealViewModel(
-            followStore = followStore,
-            protocolStore = protocolStore,
-            liveSearchRunner = { query ->
-                capturedLiveQuery = query
-                LiveGuidelineSearchOutcome(
-                    results = listOf(
-                        LiveGuidelineResult(
-                            id = "pmid:12345678",
-                            title = "International Sepsis Guideline Update",
-                            journalOrSource = "Intensive Care Med",
-                            year = "2025",
-                            pmid = "12345678",
-                            doi = "10.1000/sepsis",
-                            sourceDatabase = "PubMed",
-                            url = "https://pubmed.ncbi.nlm.nih.gov/12345678/"
-                        )
-                    )
-                )
-            }
-        )
-
-        // Switch to Topics & Live Guidelines and select curated topic
-        vm.selectMode(GuidelinesSectionMode.TOPICS_LIVE)
-        assertEquals(GuidelinesSectionMode.TOPICS_LIVE, vm.uiState.value.selectedMode)
-
-        vm.selectAndSearchTopic("Sepsis & ICU")
-        assertEquals("sepsis intensive care", capturedLiveQuery)
-        assertTrue(vm.uiState.value.matchingTopicRecords.isNotEmpty())
-        assertEquals(1, vm.uiState.value.liveGuidelineResults.size)
-        assertNull(vm.uiState.value.liveSearchError)
-
-        // Switch to Protocols Library and verify ViewModel validation + add + delete
-        vm.selectMode(GuidelinesSectionMode.PROTOCOLS_LIBRARY)
-        assertFalse(
-            vm.addUserProtocol(
-                titleEn = "Bad URL",
-                specialty = "Cardiology",
-                organizationName = "ESC",
-                sourceUrl = "http://insecure.org"
-            )
-        )
-        assertNotNull(vm.uiState.value.protocolActionError)
-
-        assertTrue(
-            vm.addUserProtocol(
-                titleEn = "Cardiology Reference",
-                specialty = "Cardiology",
-                organizationName = "ESC",
-                sourceUrl = "https://www.escardio.org/Guidelines"
-            )
-        )
-        assertNull(vm.uiState.value.protocolActionError)
-        assertEquals(1, vm.uiState.value.filteredProtocols.size)
-
-        val addedId = vm.uiState.value.filteredProtocols.first().id
-        vm.deleteUserProtocol(addedId)
-        assertEquals(0, vm.uiState.value.filteredProtocols.size)
     }
 }

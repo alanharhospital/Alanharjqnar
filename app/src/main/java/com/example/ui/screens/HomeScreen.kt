@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -46,7 +48,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +77,8 @@ import com.example.ui.components.HospitalLogoBadge
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.openExternalUrl
 import com.example.ui.components.shareArticleText
+import com.example.ui.drugs.DrugCenterScreen
+import com.example.ui.nursing.NursingHubScreen
 import com.example.ui.theme.MedicalNavy
 import com.example.ui.theme.PureWhite
 import com.example.ui.viewmodel.HomeJournalFeed
@@ -168,11 +174,32 @@ fun HomeScreen(
     onOpenAdminPanel: () -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
-    onSearchLast90Days: (() -> Unit)? = null
+    onSearchLast90Days: (() -> Unit)? = null,
+    onOpenDrugCenter: (() -> Unit)? = null,
+    onOpenNursingHub: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val bookmarkedMap = remember(libraryItems) { libraryItems.associateBy { it.articleKey } }
+
+    var showDrugCenter by rememberSaveable { mutableStateOf(false) }
+    var showNursingHub by rememberSaveable { mutableStateOf(false) }
+
+    if (showDrugCenter) {
+        DrugCenterScreen(onBack = { showDrugCenter = false })
+        return
+    }
+    if (showNursingHub) {
+        NursingHubScreen(onBack = { showNursingHub = false })
+        return
+    }
+
+    val openDrugCenterAction = {
+        if (onOpenDrugCenter != null) onOpenDrugCenter() else showDrugCenter = true
+    }
+    val openNursingHubAction = {
+        if (onOpenNursingHub != null) onOpenNursingHub() else showNursingHub = true
+    }
 
     var selectedSectionIndex by remember { mutableIntStateOf(0) }
     val sectionLabels = if (strings.isArabic) {
@@ -196,7 +223,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 1. Journal Masthead Banner
-        item {
+        item(key = "home_masthead_banner", contentType = "masthead") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -279,11 +306,35 @@ fun HomeScreen(
                             OutlinedButton(
                                 onClick = onOpenCalculators,
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite),
-                                modifier = Modifier.testTag("home_calculators_cta")
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_calculators_cta")
                             ) {
                                 Icon(Icons.Filled.Calculate, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (strings.isArabic) "الحاسبات" else "Calculators")
+                            }
+                            OutlinedButton(
+                                onClick = openDrugCenterAction,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_drug_center_cta")
+                            ) {
+                                Icon(Icons.Filled.Medication, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (strings.isArabic) "مركز الأدوية" else "Drug Center")
+                            }
+                            OutlinedButton(
+                                onClick = openNursingHubAction,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_nursing_hub_cta")
+                            ) {
+                                Icon(Icons.Filled.MonitorHeart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (strings.isArabic) "مركز التمريض" else "Nursing Hub")
                             }
                         }
                     }
@@ -291,8 +342,73 @@ fun HomeScreen(
             }
         }
 
+        // 1a. Unified Quick-Access Omni-Search Bar (Diseases, Studies, Calculators, ICU Drugs, Protocols)
+        item(key = "home_omni_search_bar", contentType = "omni_search") {
+            var omniQuery by rememberSaveable { mutableStateOf("") }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_omni_search_card"),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = omniQuery,
+                        onValueChange = { omniQuery = it },
+                        label = {
+                            Text(
+                                if (strings.isArabic)
+                                    "البحث الموحد السريع (مرض، دراسة، دواء عناية، حاسبة، بروتوكول)..."
+                                else
+                                    "Unified Omni-Search (Disease, Study, ICU Drug, Calculator, Protocol)..."
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_omni_search_input")
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenDiscover,
+                            label = { Text(if (strings.isArabic) "الأبحاث والدراسات" else "Studies & MeSH") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenClinicalIntel,
+                            label = { Text(if (strings.isArabic) "البروتوكولات العلاجية" else "Treatment Protocols") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = onOpenCalculators,
+                            label = { Text(if (strings.isArabic) "الحاسبات الـ 31" else "31 Calculators") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = openDrugCenterAction,
+                            label = { Text(if (strings.isArabic) "أدوية ومضخات ICU" else "ICU Drugs & Pumps") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = openNursingHubAction,
+                            label = { Text(if (strings.isArabic) "مناوبة SBAR" else "SBAR Handover") }
+                        )
+                    }
+                }
+            }
+        }
+
         // 1b. Dedicated Home Portal Card: Owner Portal (for owner email) vs Reader Portal (for all app users)
-        item {
+        item(key = "home_portal_card", contentType = "portal_card") {
             val savedCount = libraryItems.count { it.saved || it.bookmarked }
             Card(
                 modifier = Modifier
@@ -389,10 +505,11 @@ fun HomeScreen(
         }
 
         // 2. AL-ANHAR CLINICAL INTELLIGENCE Quick Launch Card
-        item {
+        item(key = "home_clinical_intelligence_card", contentType = "quick_launch") {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
                     .testTag("home_clinical_intelligence_card")
                     .clickable(onClick = onOpenClinicalIntel),
                 shape = MaterialTheme.shapes.large,
@@ -419,12 +536,14 @@ fun HomeScreen(
                             text = strings.clinicalTitle,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            softWrap = true
                         )
                         Text(
                             text = strings.clinicalSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                            softWrap = true
                         )
                     }
                     Icon(
@@ -436,16 +555,142 @@ fun HomeScreen(
             }
         }
 
+        // 2b. Quick Access Cards: Drug Center & Nursing Hub (Flexible Row / Column with >= 48.dp touch targets)
+        item(key = "home_clinical_quick_access_cards", contentType = "quick_access_cards") {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_drug_center_card")
+                        .clickable(onClick = openDrugCenterAction),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiary,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Medication,
+                                contentDescription = if (strings.isArabic) "مركز الأدوية السريري" else "Clinical Drug Center",
+                                tint = MaterialTheme.colorScheme.onTertiary,
+                                modifier = Modifier.padding(10.dp).size(22.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) "مركز الأدوية السريري والعناية المركزة" else "Clinical & ICU Drug Center",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                softWrap = true
+                            )
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "بطاقات أدوية العناية المركزة والطوارئ وحاسبة مضخات التسريب الوريدي (mL/hr) والوزن المثالي دون اتصال"
+                                } else {
+                                    "Offline ICU & emergency drug monographs, interactive IV infusion pump calculator (mL/hr) & IBW/AdjBW dosing"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+                                softWrap = true
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = if (strings.isArabic) "فتح مركز الأدوية" else "Open Drug Center",
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_nursing_hub_card")
+                        .clickable(onClick = openNursingHubAction),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MonitorHeart,
+                                contentDescription = if (strings.isArabic) "مركز التمريض والرعاية التنفسية" else "Nursing & Respiratory Care Hub",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(10.dp).size(22.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) "مركز التمريض والرعاية التنفسية (SBAR • السوائل • الجرعات)" else "Nursing & Respiratory Care Hub (SBAR • Fluids • Dosing)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                softWrap = true
+                            )
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "استلام وتسليم المناوبات SBAR مع تصدير PDF، توازن السوائل، جرعات الأطفال وتصفية الكرياتينين ومقاييس ICU"
+                                } else {
+                                    "SBAR shift handover with PDF export, fluid I/O balance, pediatric & renal CrCl dosing, and ICU nursing scales"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
+                                softWrap = true
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = if (strings.isArabic) "فتح مركز التمريض" else "Open Nursing Hub",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
         // 3. Featured Research / Editor's Selection (if admin featured any articles)
         if (featuredFromAdmin.isNotEmpty()) {
-            item {
+            item(key = "home_featured_header", contentType = "section_header") {
                 Text(
                     text = strings.featuredResearch,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
-            items(featuredFromAdmin, key = { "feat_${it.articleKey}" }) { article ->
+            items(
+                items = featuredFromAdmin,
+                key = { "feat_${it.articleKey}" },
+                contentType = { "research_article" }
+            ) { article ->
                 val lib = bookmarkedMap[article.articleKey]
                 ResearchArticleCard(
                     article = article,
@@ -459,7 +704,7 @@ fun HomeScreen(
 
         // 4. Hospital Editorial & Local Announcements Section (strictly distinguished from external research)
         if (editorialPosts.isNotEmpty()) {
-            item {
+            item(key = "home_editorial_header", contentType = "section_header") {
                 Column {
                     Text(
                         text = strings.editorialSection,
@@ -473,7 +718,11 @@ fun HomeScreen(
                     )
                 }
             }
-            items(editorialPosts.take(5), key = { "ed_${it.id}" }) { post ->
+            items(
+                items = editorialPosts.take(5),
+                key = { "ed_${it.id}" },
+                contentType = { "editorial_post" }
+            ) { post ->
                 EditorialPostCard(
                     post = post,
                     isArabic = strings.isArabic,
@@ -483,7 +732,7 @@ fun HomeScreen(
         }
 
         // 5. Journal Section Selector Chips
-        item {
+        item(key = "home_section_selector", contentType = "section_selector") {
             Column {
                 Text(
                     text = strings.latestPublications,
@@ -498,7 +747,11 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(sectionLabels.size) { index ->
+                    items(
+                        count = sectionLabels.size,
+                        key = { index -> "home_sec_chip_$index" },
+                        contentType = { "filter_chip" }
+                    ) { index ->
                         FilterChip(
                             selected = selectedSectionIndex == index,
                             onClick = { selectedSectionIndex = index },
@@ -513,7 +766,7 @@ fun HomeScreen(
         // 6. Live Feed Results
         when (homeFeedState) {
             is UiState.Loading -> {
-                item {
+                item(key = "home_feed_loading", contentType = "loading") {
                     Box(
                         modifier = Modifier.fillMaxWidth().padding(32.dp),
                         contentAlignment = Alignment.Center
@@ -523,7 +776,7 @@ fun HomeScreen(
                 }
             }
             is UiState.Error -> {
-                item {
+                item(key = "home_feed_error", contentType = "error") {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
                     ) {
@@ -554,7 +807,7 @@ fun HomeScreen(
                     else -> feed.systematicReviews
                 }
 
-                item {
+                item(key = "home_feed_window_summary", contentType = "feed_summary") {
                     Text(
                         text = HomeFeedCopy.queriedAndWindowSummary(
                             feed = feed,
@@ -571,7 +824,7 @@ fun HomeScreen(
                 if (feed.showingOfflineCacheFallback) {
                     val notice = if (strings.isArabic) feed.cacheNoticeAr else feed.cacheNoticeEn
                     if (notice.isNotBlank()) {
-                        item {
+                        item(key = "home_cache_fallback_banner", contentType = "cache_banner") {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                                 modifier = Modifier.fillMaxWidth().testTag("home_cache_fallback_banner")
@@ -600,7 +853,7 @@ fun HomeScreen(
                     val sectionFailed = feed.sectionAnySourceFailed[selectedSectionIndex]
                         ?: (selectedSectionIndex == 0 && feed.latestAnySourceFailed)
                     val widenAction = onSearchLast90Days ?: feed.onSearchLast90Days
-                    item {
+                    item(key = "home_empty_or_failed_card", contentType = "empty_card") {
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = if (sectionFailed) {
@@ -659,7 +912,11 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    items(articles, key = { "feed_${selectedSectionIndex}_${it.articleKey}" }) { article ->
+                    items(
+                        items = articles,
+                        key = { "feed_${selectedSectionIndex}_${it.articleKey}" },
+                        contentType = { "research_article" }
+                    ) { article ->
                         val lib = bookmarkedMap[article.articleKey]
                         ResearchArticleCard(
                             article = article,
@@ -672,7 +929,7 @@ fun HomeScreen(
                 }
             }
         }
-        item(key = "home_copyright_footer") {
+        item(key = "home_copyright_footer", contentType = "footer") {
             CopyrightFooter(testTag = "home_copyright_footer")
         }
     }

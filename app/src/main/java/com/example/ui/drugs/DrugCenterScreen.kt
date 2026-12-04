@@ -83,12 +83,21 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.i18n.LocalAppStrings
@@ -110,7 +119,7 @@ import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DrugCenterScreen(
     onBack: () -> Unit,
@@ -127,6 +136,8 @@ fun DrugCenterScreen(
     val strings = remember(languageCode) { DrugCenterStringsProvider.get(languageCode) }
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
+    val searchScope = rememberCoroutineScope()
+    val searchBringIntoViewRequester = remember { BringIntoViewRequester() }
 
     BackHandler {
         if (uiState.selectedDrugForSheet != null) {
@@ -138,8 +149,7 @@ fun DrugCenterScreen(
 
     Scaffold(
         modifier = modifier
-            .fillMaxSize()
-            .imePadding(),
+            .fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = {
@@ -185,6 +195,8 @@ fun DrugCenterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .animateContentSize()
         ) {
             // Compact Top Search & Ergonomic Horizontal Filter Header
@@ -205,6 +217,14 @@ fun DrugCenterScreen(
                         onValueChange = { viewModel.onSearchQueryChange(it) },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewRequester(searchBringIntoViewRequester)
+                            .onFocusEvent { state ->
+                                if (state.isFocused) {
+                                    searchScope.launch {
+                                        searchBringIntoViewRequester.bringIntoView()
+                                    }
+                                }
+                            }
                             .testTag("drug_center_search_input"),
                         placeholder = {
                             Text(
@@ -259,7 +279,7 @@ fun DrugCenterScreen(
                                 }
                             }
                         },
-                        textStyle = MaterialTheme.typography.bodyMedium,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -460,7 +480,8 @@ fun DrugCenterScreen(
                 ) {
                     items(
                         items = uiState.filteredDrugs,
-                        key = { it.id }
+                        key = { it.id },
+                        contentType = { "drug_monograph_card" }
                     ) { drug ->
                         ClinicalDrugCard(
                             drug = drug,
@@ -473,7 +494,7 @@ fun DrugCenterScreen(
                     }
 
                     // Scrollable Medical Disclaimer Footer at the very end of the list (Zero Content Blocking)
-                    item(key = "drug_center_scrollable_footer") {
+                    item(key = "drug_center_scrollable_footer", contentType = "disclaimer_footer") {
                         Spacer(modifier = Modifier.height(4.dp))
                         DrugCenterPersistentDisclaimerFooter(
                             strings = strings,
@@ -763,11 +784,44 @@ private fun ClinicalDrugCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = drug.adultDosage,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                         color = MaterialTheme.colorScheme.onSurface,
+                        softWrap = true,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+
+            if (drug.hasRenalWarning && !drug.renalAdjustment.isNullOrBlank()) {
+                Surface(
+                    color = PreprintAmberBg.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, PreprintAmber),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drug_card_crcl50_alert_${drug.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = PreprintAmber,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "CrCl < 50 mL/min: ${drug.renalAdjustment}",
+                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.SemiBold,
+                            color = PreprintAmber,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -821,9 +875,9 @@ private fun DrugMonographBottomSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .animateContentSize()
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1202,7 +1256,7 @@ private fun DrugMonographBottomSheetContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun IcuInteractiveInfusionCalculatorCard(
     drug: DrugMonograph,
@@ -1212,6 +1266,12 @@ private fun IcuInteractiveInfusionCalculatorCard(
 ) {
     val haptics = LocalHapticFeedback.current
     val clipboardManager = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val calcScope = rememberCoroutineScope()
+    val weightBringRequester = remember { BringIntoViewRequester() }
+    val heightBringRequester = remember { BringIntoViewRequester() }
+    val doseBringRequester = remember { BringIntoViewRequester() }
+    val concBringRequester = remember { BringIntoViewRequester() }
 
     val initialDilution = drug.infusionProtocolSpec?.standardDilutions?.firstOrNull()
     val initialConcValue = initialDilution?.finalConcentrationValue?.toString() ?: "100.0"
@@ -1387,14 +1447,24 @@ private fun IcuInteractiveInfusionCalculatorCard(
                     value = weightText,
                     onValueChange = { weightText = it },
                     label = { Text(strings.calcWeightInputLabel) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Next
                     ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Next) }
+                    ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .weight(1f)
+                        .bringIntoViewRequester(weightBringRequester)
+                        .onFocusEvent { state ->
+                            if (state.isFocused) {
+                                calcScope.launch { weightBringRequester.bringIntoView() }
+                            }
+                        }
                         .testTag("calc_weight_input")
                 )
 
@@ -1446,14 +1516,24 @@ private fun IcuInteractiveInfusionCalculatorCard(
                                 value = heightCmText,
                                 onValueChange = { heightCmText = it },
                                 label = { Text(strings.calcHeightInputLabel) },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Decimal,
-                                    imeAction = ImeAction.Done
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Next) }
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .bringIntoViewRequester(heightBringRequester)
+                                    .onFocusEvent { state ->
+                                        if (state.isFocused) {
+                                            calcScope.launch { heightBringRequester.bringIntoView() }
+                                        }
+                                    }
                                     .testTag("calc_height_input")
                             )
 
@@ -1492,14 +1572,16 @@ private fun IcuInteractiveInfusionCalculatorCard(
                                 Column {
                                     Text(
                                         text = "${strings.calcIbwResultLabel} $ibwFormatted kg",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold
+                                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = true
                                     )
                                     Text(
                                         text = "${strings.calcAdjBwResultLabel} $adjBwFormatted kg",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                                         fontWeight = FontWeight.Bold,
-                                        color = HospitalIndigo
+                                        color = HospitalIndigo,
+                                        softWrap = true
                                     )
                                 }
 
@@ -1626,30 +1708,62 @@ private fun IcuInteractiveInfusionCalculatorCard(
                 OutlinedTextField(
                     value = desiredDoseText,
                     onValueChange = { desiredDoseText = it },
-                    label = { Text("${strings.calcDesiredDoseLabel} ($selectedDoseUnit)") },
+                    label = {
+                        Text(
+                            text = "${strings.calcDesiredDoseLabel} ($selectedDoseUnit)",
+                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                            softWrap = true
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Next
                     ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Next) }
+                    ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .weight(1f)
+                        .bringIntoViewRequester(doseBringRequester)
+                        .onFocusEvent { state ->
+                            if (state.isFocused) {
+                                calcScope.launch { doseBringRequester.bringIntoView() }
+                            }
+                        }
                         .testTag("calc_desired_dose_input")
                 )
 
                 OutlinedTextField(
                     value = concentrationText,
                     onValueChange = { concentrationText = it },
-                    label = { Text("${strings.calcConcentrationLabel} ($selectedConcUnit)") },
+                    label = {
+                        Text(
+                            text = "${strings.calcConcentrationLabel} ($selectedConcUnit)",
+                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                            softWrap = true
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Done
                     ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { focusManager.clearFocus() }
+                    ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .weight(1f)
+                        .bringIntoViewRequester(concBringRequester)
+                        .onFocusEvent { state ->
+                            if (state.isFocused) {
+                                calcScope.launch { concBringRequester.bringIntoView() }
+                            }
+                        }
                         .testTag("calc_concentration_input")
                 )
             }
@@ -1730,18 +1844,20 @@ private fun IcuInteractiveInfusionCalculatorCard(
                     }
                     Text(
                         text = formattedRate,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Content),
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.ExtraBold,
                         color = resultFg,
+                        softWrap = true,
                         modifier = Modifier.testTag("calc_pump_rate_value_text")
                     )
                     Text(
                         text = "${strings.calcDropRateResultLabel} $formattedDrops",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        softWrap = true
                     )
 
                     if (infusionResult.isAboveReferenceMax) {
@@ -2181,8 +2297,9 @@ private fun MonographSectionCard(
             )
             Text(
                 text = content,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                color = MaterialTheme.colorScheme.onSurface,
+                softWrap = true
             )
         }
     }

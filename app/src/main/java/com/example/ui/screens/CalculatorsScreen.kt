@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,6 +88,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.AppStrings
@@ -265,6 +267,7 @@ fun CalculatorsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
                 ) {
                     CalculatorCatalogPane(
                         modifier = Modifier
@@ -311,6 +314,7 @@ fun CalculatorsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
                 ) {
                     if (activeCalculator == null) {
                         CalculatorCatalogPane(
@@ -369,8 +373,8 @@ fun CalculatorsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
                             .imePadding()
+                            .verticalScroll(rememberScrollState())
                             .animateContentSize(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -394,8 +398,7 @@ fun CalculatorsScreen(
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.weight(1f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = true
                                         )
                                         Text(
                                             text = entry.unitSystem,
@@ -405,8 +408,12 @@ fun CalculatorsScreen(
                                     }
                                     Text(
                                         text = entry.resultSummary,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = ClinicalMonoFamily),
-                                        fontWeight = FontWeight.SemiBold
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = ClinicalMonoFamily,
+                                            textDirection = TextDirection.Content
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        softWrap = true
                                     )
                                     Text(
                                         text = dateFmt.format(Date(entry.timestampMillis)),
@@ -711,8 +718,7 @@ private fun CalculatorCatalogPane(
                                         text = if (isArabic) calc.nameAr else calc.nameEn,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = true
                                     )
                                     if (!calc.verified) {
                                         Box(modifier = Modifier.testTag("calc_pending_badge_${calc.id}")) {
@@ -727,8 +733,7 @@ private fun CalculatorCatalogPane(
                                         text = if (isArabic) calc.purposeAr else calc.purposeEn,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = true
                                     )
                                 }
                                 IconButton(
@@ -768,15 +773,18 @@ private fun SurfaceBadgeNumber(number: Int, abbreviation: String) {
         ) {
             Text(
                 text = "#$number",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = ClinicalMonoFamily),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = ClinicalMonoFamily,
+                    textDirection = TextDirection.Content
+                ),
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
                 text = abbreviation,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
-                maxLines = 1
+                softWrap = true
             )
         }
     }
@@ -833,17 +841,14 @@ private fun CalculatorWorkspacePane(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .navigationBarsPadding()
+        modifier = Modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
                 .imePadding()
                 .navigationBarsPadding()
+                .verticalScroll(scrollState)
                 .animateContentSize()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -932,8 +937,8 @@ private fun CalculatorWorkspacePane(
                         isArabic = isArabic,
                         imeAction = if (isLastTextInput) ImeAction.Done else ImeAction.Next,
                         onNext = {
-                            if (!focusManager.moveFocus(FocusDirection.Next)) {
-                                focusManager.moveFocus(FocusDirection.Down)
+                            if (!focusManager.moveFocus(FocusDirection.Down)) {
+                                focusManager.moveFocus(FocusDirection.Next)
                             }
                         },
                         onDone = { focusManager.clearFocus() },
@@ -1016,7 +1021,9 @@ private fun CalculatorWorkspacePane(
                         Text(
                             text = if (isArabic) eval.messageAr else eval.messageEn,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                            softWrap = true
                         )
                     }
                 }
@@ -1041,30 +1048,42 @@ private fun CalculatorWorkspacePane(
                         Text(
                             text = resultHeader,
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            softWrap = true
                         )
                         Row(
                             verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = r.primaryValueFormatted,
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = ClinicalMonoFamily),
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = ClinicalMonoFamily,
+                                    textDirection = TextDirection.Content
+                                ),
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                softWrap = true
                             )
                             Text(
                                 text = r.primaryUnit,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f, fill = false),
+                                softWrap = true
                             )
                         }
                         if (r.secondaryValueFormatted.isNotBlank()) {
                             Text(
                                 text = "${r.secondaryValueFormatted} ${r.secondaryUnit}",
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = ClinicalMonoFamily),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = ClinicalMonoFamily,
+                                    textDirection = TextDirection.Content
+                                ),
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                softWrap = true
                             )
                         }
                         val breakdown = if (isArabic) r.breakdownAr else r.breakdownEn
@@ -1073,8 +1092,9 @@ private fun CalculatorWorkspacePane(
                             breakdown.forEach { line ->
                                 Text(
                                     text = "• $line",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    softWrap = true
                                 )
                             }
                         }
@@ -1083,8 +1103,40 @@ private fun CalculatorWorkspacePane(
                             text = if (isArabic) r.interpretationAr else r.interpretationEn,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            softWrap = true
                         )
+
+                        var insertedConfirm by remember(calculator.id, r.primaryValueFormatted) { mutableStateOf(false) }
+                        val insertionSummary = remember(calculator.id, r.primaryValueFormatted, r.secondaryValueFormatted, isArabic) {
+                            buildString {
+                                append("[${calculator.abbreviation}] ${if (isArabic) calculator.nameAr else calculator.nameEn}: ")
+                                append("${r.primaryValueFormatted} ${r.primaryUnit}".trim())
+                                if (r.secondaryValueFormatted.isNotBlank()) {
+                                    append(" (${r.secondaryValueFormatted} ${r.secondaryUnit})".trimEnd())
+                                }
+                                append(" — ")
+                                append(if (isArabic) r.interpretationAr else r.interpretationEn)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                ClinicalResultInsertionBridge.insertResult(insertionSummary)
+                                insertedConfirm = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("insert_calc_result_sbar_case_btn")
+                        ) {
+                            Text(
+                                text = if (insertedConfirm) {
+                                    if (isArabic) "✓ تم إدراج النتيجة في SBAR / محلل الحالة" else "✓ Inserted into SBAR / Case Analyzer"
+                                } else {
+                                    if (isArabic) "إدراج النتيجة في SBAR / الحالة" else "Insert Result into SBAR / Case"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -1194,16 +1246,21 @@ private fun MetadataRow(title: String, body: String, monospace: Boolean = false)
             text = title,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            softWrap = true
         )
         Text(
             text = body,
             style = if (monospace) {
-                MaterialTheme.typography.bodySmall.copy(fontFamily = ClinicalMonoFamily)
+                MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = ClinicalMonoFamily,
+                    textDirection = TextDirection.Content
+                )
             } else {
-                MaterialTheme.typography.bodySmall
+                MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content)
             },
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            softWrap = true
         )
     }
 }
@@ -1301,11 +1358,12 @@ private fun CalculatorFieldInput(
                     Text("$label$reqSuffix")
                 },
                 placeholder = if (placeholderHint.isNotBlank()) {
-                    { Text(placeholderHint, style = MaterialTheme.typography.bodySmall) }
+                    { Text(placeholderHint, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content)) }
                 } else null,
                 suffix = if (unitLabel.isNotBlank()) {
-                    { Text(unitLabel, style = MaterialTheme.typography.labelSmall) }
+                    { Text(unitLabel, style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content)) }
                 } else null,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (spec.type == CalculatorInputType.INTEGER) KeyboardType.Number else KeyboardType.Decimal,
@@ -1354,3 +1412,24 @@ private fun UnitSystemSegmentedSelector(
         }
     }
 }
+
+object ClinicalResultInsertionBridge {
+    private val _pendingResults = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
+    val pendingResults: kotlinx.coroutines.flow.StateFlow<List<String>> = _pendingResults
+
+    fun insertResult(summary: String) {
+        val clean = summary.trim()
+        if (clean.isEmpty()) return
+        val current = _pendingResults.value
+        if (clean !in current) {
+            _pendingResults.value = current + clean
+        }
+    }
+
+    fun consumeAll(): List<String> {
+        val current = _pendingResults.value
+        _pendingResults.value = emptyList()
+        return current
+    }
+}
+

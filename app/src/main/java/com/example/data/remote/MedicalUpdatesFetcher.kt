@@ -80,12 +80,12 @@ class MedicalUpdatesFetcher(
             "Topic query must be 1..100 non-blank characters"
         }
         val term = if (guidelinesOnly) {
-            "($sanitized) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt])"
+            "($sanitized) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus Development Conference\"[pt] OR \"Systematic Review\"[pt])"
         } else {
             "($sanitized)"
         }
         return "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" +
-            "?db=pubmed&term=${encode(term)}&retmode=json&retmax=$retMax&sort=pub+date"
+            "?db=pubmed&term=${encode(term)}&retmode=json&retmax=$retMax&sort=pub+date&reldate=90&datetype=edat"
     }
 
     fun buildPubMedJournalBatchEsearchUrl(
@@ -102,7 +102,7 @@ class MedicalUpdatesFetcher(
         val journalClause = journals.joinToString(" OR ") { "\"$it\"[Journal]" }
         val fullTerm = "($topicClause) AND ($journalClause)"
         return "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi" +
-            "?db=pubmed&term=${encode(fullTerm)}&retmode=json&retmax=$retMax&sort=pub+date"
+            "?db=pubmed&term=${encode(fullTerm)}&retmode=json&retmax=$retMax&sort=pub+date&reldate=90&datetype=edat"
     }
 
     fun buildPubMedEfetchUrl(pmids: List<String>): String {
@@ -120,8 +120,13 @@ class MedicalUpdatesFetcher(
         require(TopicQueryValidator.isValidQuery(sanitized)) {
             "Topic query must be 1..100 non-blank characters"
         }
+        val chronologicalQuery = if (sanitized.contains("sort_date:y", ignoreCase = true)) {
+            sanitized
+        } else {
+            "$sanitized sort_date:y"
+        }
         return "https://www.ebi.ac.uk/europepmc/webservices/rest/search" +
-            "?query=${encode(sanitized)}&format=json&resultType=core&pageSize=$pageSize&sort=P_PDATE_D%20desc"
+            "?query=${encode(chronologicalQuery)}&format=json&resultType=core&pageSize=$pageSize&sort=P_PDATE_D%20desc"
     }
 
     /**
@@ -136,7 +141,7 @@ class MedicalUpdatesFetcher(
         require(TopicQueryValidator.isValidQuery(sanitized)) {
             "Topic query must be 1..100 non-blank characters"
         }
-        val query = "($sanitized) AND (PUB_TYPE:\"Guideline\" OR PUB_TYPE:\"Practice Guideline\")"
+        val query = "($sanitized) AND (PUB_TYPE:\"Guideline\" OR PUB_TYPE:\"Practice Guideline\" OR PUB_TYPE:\"Systematic Review\") sort_date:y"
         return "https://www.ebi.ac.uk/europepmc/webservices/rest/search" +
             "?query=${encode(query)}&format=json&resultType=core&pageSize=$pageSize&sort=P_PDATE_D%20desc"
     }

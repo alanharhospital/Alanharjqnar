@@ -42,7 +42,12 @@ enum class StudyTypeFilter(val labelEn: String, val labelAr: String, val pubmedF
     META_ANALYSIS("Meta-Analyses", "التحليلات التلوية", "Meta-Analysis[pt]"),
     GUIDELINE("Clinical Guidelines", "الإرشادات السريرية", "Practice Guideline[pt]"),
     OBSERVATIONAL("Observational Studies", "الدراسات الرصدية", "Observational Study[pt]"),
-    REVIEW("Review Articles", "مقالات المراجعة", "Review[pt]")
+    REVIEW("Review Articles", "مقالات المراجعة", "Review[pt]"),
+    BOOKS_AND_REVIEWS(
+        "Books & Global Reviews",
+        "الكتب والمراجعات العالمية",
+        "(\"Book and Documents\"[pt] OR \"Systematic Review\"[pt] OR \"Review\"[pt])"
+    )
 }
 
 enum class SortOption(val labelEn: String, val labelAr: String) {

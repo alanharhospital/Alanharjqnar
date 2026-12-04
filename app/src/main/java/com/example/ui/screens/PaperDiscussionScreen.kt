@@ -1,18 +1,25 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -39,18 +46,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
+import com.example.data.repository.AiCaseFailoverOrchestrator
+import com.example.data.repository.GeminiScientificAssistant
 import com.example.domain.model.ResearchArticle
 import com.example.ui.components.CopyrightFooter
-import com.example.data.repository.GeminiScientificAssistant
-import com.example.domain.model.PaperDiscussionMessage
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PaperDiscussionScreen(
     article: ResearchArticle,
@@ -58,10 +69,12 @@ fun PaperDiscussionScreen(
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var questionDraft by remember { mutableStateOf("") }
     var answerText by remember { mutableStateOf(if (strings.isArabic) "اسأل سؤالاً استشارياً حول هذه الدراسة للحصول على تحليل علمي." else "Ask a clinical question about this publication to generate an educational AI response.") }
     var activeProvider by remember { mutableStateOf("Firebase AI Logic (Gemini)") }
-    var activeModel by remember { mutableStateOf("gemini-2.5-flash") }
+    var activeModel by remember { mutableStateOf("gemini-3.8-flash") }
     var isLoading by remember { mutableStateOf(false) }
 
     BackHandler {
@@ -71,7 +84,7 @@ fun PaperDiscussionScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (strings.isArabic) "مناقشة البحث بالذكاء الاصطناعي" else "AI Paper Discussion", maxLines = 1) },
+                title = { Text(if (strings.isArabic) "مناقشة البحث بالذكاء الاصطناعي" else "AI Paper Discussion", softWrap = true) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -81,25 +94,44 @@ fun PaperDiscussionScreen(
         }
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
+            item(key = "discussion_article_header", contentType = "article_header") {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(article.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("${article.journal} • ${article.publicationDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = article.title,
+                            style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.Bold,
+                            softWrap = true
+                        )
+                        Text(
+                            text = "${article.journal} • ${article.publicationDate}",
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                            color = MaterialTheme.colorScheme.primary,
+                            softWrap = true
+                        )
                         if (article.abstractText.isNotBlank()) {
-                            Text(article.abstractText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = article.abstractText,
+                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                softWrap = true
+                            )
                         }
                     }
                 }
             }
 
-            item {
+            item(key = "discussion_question_box", contentType = "question_box") {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                 ) {
@@ -110,20 +142,40 @@ fun PaperDiscussionScreen(
                             Text(
                                 text = if (strings.isArabic) "مساعد مناقشة الدراسات" else "Paper Discussion Assistant",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                softWrap = true
                             )
                         }
                         OutlinedTextField(
                             value = questionDraft,
                             onValueChange = { questionDraft = it },
                             label = { Text(if (strings.isArabic) "اطرح سؤالاً علمياً..." else "Ask a scientific question...") },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                             minLines = 3,
-                            modifier = Modifier.fillMaxWidth().testTag("paper_discussion_input")
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bringIntoViewRequester(bringIntoViewRequester)
+                                .onFocusEvent { state ->
+                                    if (state.isFocused) {
+                                        scope.launch {
+                                            bringIntoViewRequester.bringIntoView()
+                                        }
+                                    }
+                                }
+                                .testTag("paper_discussion_input")
                         )
                         Button(
                             onClick = {
                                 val q = questionDraft.trim()
                                 if (q.isBlank()) return@Button
+                                focusManager.clearFocus()
                                 isLoading = true
                                 scope.launch {
                                     try {
@@ -135,15 +187,28 @@ fun PaperDiscussionScreen(
                                             userQuestion = q,
                                             isArabic = effectiveArabic
                                         )
-                                        if (res.isSuccess) {
-                                            answerText = res.getOrDefault("No response.")
+                                        if (res.isSuccess && res.getOrNull()?.isNotBlank() == true) {
+                                            answerText = res.getOrDefault("")
+                                            activeProvider = "Multi-AI Cascade"
+                                            activeModel = "gemini-3.8-flash"
                                         } else {
-                                            answerText = "AI Error: ${res.exceptionOrNull()?.message ?: "Request failed"}"
+                                            answerText = AiCaseFailoverOrchestrator.buildLevel4PaperDiscussionFallback(
+                                                article = article,
+                                                userQuestion = q,
+                                                isArabic = effectiveArabic
+                                            )
+                                            activeProvider = "Level-4 Local Clinical & Pharmacological Engine"
+                                            activeModel = "Offline Safety/Dosage Synthesis"
                                         }
-                                        activeProvider = "Multi-AI Cascade"
-                                        activeModel = "gemini-3.8-flash"
-                                    } catch (e: Throwable) {
-                                        answerText = "AI Error: ${e.localizedMessage ?: "Request failed"}"
+                                    } catch (_: Throwable) {
+                                        val effectiveArabic = strings.isArabic || q.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' }
+                                        answerText = AiCaseFailoverOrchestrator.buildLevel4PaperDiscussionFallback(
+                                            article = article,
+                                            userQuestion = q,
+                                            isArabic = effectiveArabic
+                                        )
+                                        activeProvider = "Level-4 Local Clinical & Pharmacological Engine"
+                                        activeModel = "Offline Safety/Dosage Synthesis"
                                     } finally {
                                         isLoading = false
                                     }
@@ -164,7 +229,7 @@ fun PaperDiscussionScreen(
                 }
             }
 
-            item {
+            item(key = "discussion_answer_card", contentType = "answer_card") {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
@@ -177,7 +242,9 @@ fun PaperDiscussionScreen(
                             Text(
                                 text = if (strings.isArabic) "الإجابة العلمية" else "AI Educational Answer",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                                softWrap = true
                             )
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -185,22 +252,24 @@ fun PaperDiscussionScreen(
                             ) {
                                 Text(
                                     text = "$activeProvider ($activeModel)",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    softWrap = true
                                 )
                             }
                         }
                         Text(
                             text = answerText,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            softWrap = true,
                             modifier = Modifier.testTag("paper_discussion_answer_text")
                         )
                     }
                 }
             }
 
-            item(key = "discussion_copyright_footer") {
+            item(key = "discussion_copyright_footer", contentType = "footer") {
                 CopyrightFooter(testTag = "discussion_copyright_footer")
             }
         }

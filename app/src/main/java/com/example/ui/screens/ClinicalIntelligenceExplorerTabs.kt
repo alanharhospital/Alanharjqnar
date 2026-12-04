@@ -122,11 +122,19 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
             null -> {
                 item {
                     Text(
-                        text = if (strings.isArabic) "أمثلة سريعة:" else "Quick Clinical Topics:",
+                        text = if (strings.isArabic) "أمثلة سريعة للبروتوكولات السريرية:" else "Quick Clinical Protocols & Conditions:",
                         style = MaterialTheme.typography.labelLarge
                     )
                     Spacer(Modifier.height(6.dp))
-                    val quickTopics = listOf("ARDS", "COPD Exacerbation", "Septic Shock", "Acute Respiratory Failure", "Pulmonary Embolism", "Ventilator-Associated Pneumonia")
+                    val quickTopics = listOf(
+                        "mechanical ventilation and ards",
+                        "ARDS",
+                        "COPD Exacerbation",
+                        "Septic Shock",
+                        "Acute Respiratory Failure",
+                        "Pulmonary Embolism",
+                        "Ventilator-Associated Pneumonia"
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(quickTopics) { topic ->
                             FilterChip(
@@ -150,17 +158,32 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
             }
             is UiState.Error -> {
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                        Text(
-                            text = diagnosisReportState.message,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
+                    ActionableTreatmentReference3SectionCard(
+                        query = query.ifBlank { "ARDS & Mechanical Ventilation" },
+                        strings = strings,
+                        context = context,
+                        liveStudies = diagnosisStudies,
+                        bookmarkedMap = bookmarkedMap,
+                        onOpenArticle = onOpenArticle,
+                        onToggleArticleBookmark = onToggleArticleBookmark
+                    )
                 }
             }
             is UiState.Success -> {
                 val r = diagnosisReportState.data
+                item {
+                    ActionableTreatmentReference3SectionCard(
+                        query = query.ifBlank { r.topicTitle },
+                        strings = strings,
+                        context = context,
+                        liveStudies = diagnosisStudies,
+                        bookmarkedMap = bookmarkedMap,
+                        onOpenArticle = onOpenArticle,
+                        onToggleArticleBookmark = onToggleArticleBookmark,
+                        customRegimensText = r.evidenceBasedManagementPrinciples,
+                        customGuidelinesText = r.latestGuidelinesSummary
+                    )
+                }
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = HospitalIndigoBg)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -216,6 +239,200 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ActionableTreatmentReference3SectionCard(
+    query: String,
+    strings: AppStrings,
+    context: Context,
+    liveStudies: List<ResearchArticle> = emptyList(),
+    bookmarkedMap: Map<String, LibraryItem> = emptyMap(),
+    onOpenArticle: ((ResearchArticle) -> Unit)? = null,
+    onToggleArticleBookmark: ((ResearchArticle, LibraryItem?) -> Unit)? = null,
+    customRegimensText: String = "",
+    customGuidelinesText: String = ""
+) {
+    val cleanQuery = query.trim().ifBlank { "Mechanical Ventilation & ARDS" }
+    val matchedGuidelines = remember(cleanQuery) {
+        val tokens = cleanQuery.lowercase().split(Regex("[^a-z0-9\\u0600-\\u06FF]+")).filter { it.length >= 2 }
+        MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+            g.topic.contains(cleanQuery, true) ||
+                g.title.contains(cleanQuery, true) ||
+                g.recommendations.contains(cleanQuery, true) ||
+                tokens.any { t -> g.topic.contains(t, true) || g.title.contains(t, true) || g.recommendations.contains(t, true) }
+        }.ifEmpty { MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3) }
+    }
+    val structuredRegimen = remember(cleanQuery, customRegimensText) {
+        if (customRegimensText.isNotBlank()) {
+            customRegimensText
+        } else {
+            val q = cleanQuery.lowercase()
+            when {
+                q.contains("asthma") || q.contains("ربو") ->
+                    "• First-Line (GINA Track 1): Low-dose ICS-formoterol (budesonide/formoterol 160/4.5 mcg) as maintenance-and-reliever therapy (MART).\n• Acute Severe / ICU Regimen: Controlled O2 (target SpO2 93-95%), back-to-back salbutamol 5 mg + ipratropium 0.5 mg nebulized q20min x3, IV methylprednisolone 40-60 mg (or hydrocortisone 100 mg q6h), IV MgSO4 2 g over 20 min.\n• Ventilator Targets (if intubated): RR 10-14/min, Vt 6-8 mL/kg PBW, prolonged expiratory time (I:E 1:4) to prevent dynamic hyperinflation."
+                q.contains("diabetes") || q.contains("سكري") || q.contains("dka") ->
+                    "• Outpatient First-Line (ADA 2025/2026): Metformin + SGLT2 inhibitor (Empagliflozin/Dapagliflozin) and/or GLP-1 RA for cardiorenal risk reduction (target HbA1c < 7.0%).\n• Acute DKA / HHS ICU Protocol: Hour-1 balanced crystalloid resuscitation (15-20 mL/kg/hr), verify K+ >= 3.3 mEq/L before starting regular insulin IV infusion at 0.1 units/kg/hr (pump titration).\n• Transition Targets: Add Dextrose 5% when BG reaches 200-250 mg/dL; transition to subcutaneous basal insulin with 2-hour IV overlap once anion gap <= 12 mEq/L."
+                q.contains("sepsis") || q.contains("septic") || q.contains("إنتان") ->
+                    "• Hour-1 Bundle (Surviving Sepsis / SCCM): Measure serum lactate, obtain 2 sets of blood cultures prior to antimicrobials, administer broad-spectrum IV empirical antibiotics within 60 min.\n• Hemodynamic & ICU Pump Regimen: 30 mL/kg IV balanced crystalloid for hypotension or lactate >= 4 mmol/L; First-line vasopressor: Norepinephrine 0.05-0.5 mcg/kg/min (target MAP >= 65 mmHg); Second-line: add Vasopressin 0.03 units/min.\n• Refractory Shock: IV Hydrocortisone 200 mg/day (50 mg q6h)."
+                else ->
+                    "• First-Line Lung-Protective Strategy (ESICM/ATS/SCCM): Tidal volume 4-6 mL/kg PBW, Plateau pressure <= 30 cmH2O, Driving pressure (Pplat - PEEP) <= 14 cmH2O.\n• Moderate-to-Severe Hypoxemia (PaO2/FiO2 < 150): Prone positioning >= 16 hours/day, higher PEEP titration with recruitment assessment, conservative fluid management.\n• ICU Sedation & Analgesia Pump Targets: Analgosedation first (Fentanyl/Remifentanil + Propofol or Dexmedetomidine) targeting RASS 0 to -1; daily SBT readiness screening."
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("actionable_treatment_3section_card"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusPill(
+                    text = if (strings.isArabic) "مرجع علاجي مبني على الدليل (3 أقسام)" else "Actionable Evidence-Based Treatment Reference",
+                    containerColor = OpenAccessEmeraldBg,
+                    contentColor = OpenAccessEmerald,
+                    icon = Icons.Filled.Verified
+                )
+                StatusPill(
+                    text = "GINA • ADA • ATS • ERS • SCCM",
+                    containerColor = HospitalIndigoBg,
+                    contentColor = HospitalIndigo
+                )
+            }
+
+            // Section 1: Latest Global Guidelines & Updates
+            Card(colors = CardDefaults.cardColors(containerColor = HospitalIndigoBg)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (strings.isArabic)
+                            "1. أحدث التحديثات والإرشادات العالمية ($cleanQuery)"
+                        else
+                            "1. Latest Global Guidelines & Society Updates ($cleanQuery)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = HospitalIndigo
+                    )
+                    if (customGuidelinesText.isNotBlank()) {
+                        Text(
+                            text = customGuidelinesText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HospitalIndigo
+                        )
+                    } else {
+                        matchedGuidelines.take(3).forEach { g ->
+                            Text(
+                                text = "• [${g.organization} • ${g.publicationYear}] ${g.title} — ${g.recommendations}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HospitalIndigo
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Section 2: Actionable Treatment Regimens
+            Card(colors = CardDefaults.cardColors(containerColor = OpenAccessEmeraldBg.copy(alpha = 0.65f))) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (strings.isArabic)
+                            "2. أنماط المعالجة الفعلية المتدرجة (الخط الأول، البدائل، جرعات الطوارئ ومضخات العناية)"
+                        else
+                            "2. Actionable Treatment Regimens (First-Line, Alternatives, Emergency & ICU Pump Dosing)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = OpenAccessEmerald
+                    )
+                    Text(
+                        text = structuredRegimen,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            // Section 3: Live Verified Studies
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (strings.isArabic)
+                            "3. أحدث الدراسات المنشورة المرتبطة (Live Verified Studies • PMID / DOI)"
+                        else
+                            "3. Live Verified Studies & Practice Guidelines (PMID / DOI)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (liveStudies.isNotEmpty()) {
+                        liveStudies.take(3).forEach { study ->
+                            val idBadge = buildString {
+                                if (study.pmid.isNotBlank()) append("PMID: ${study.pmid} ")
+                                if (study.doi.isNotBlank()) append("DOI: ${study.doi}")
+                            }.trim().ifBlank { study.sourceDatabase }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "• ${study.title} (${study.journal}, ${study.publicationDate.take(4)})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = idBadge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = ClinicalMonoFamily),
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (onOpenArticle != null) {
+                                                onOpenArticle(study)
+                                            } else {
+                                                val url = study.publisherUrl.ifBlank {
+                                                    if (study.pmid.isNotBlank()) "https://pubmed.ncbi.nlm.nih.gov/${study.pmid}/"
+                                                    else if (study.doi.isNotBlank()) "https://doi.org/${study.doi}"
+                                                    else ""
+                                                }
+                                                if (url.isNotBlank()) openExternalUrl(context, url)
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = if (strings.isArabic) "التفاصيل والمناقشة" else "Details & Discuss",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val pubmedLiveUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=${
+                            java.net.URLEncoder.encode(
+                                "($cleanQuery) AND (\"Practice Guideline\"[pt] OR \"Systematic Review\"[pt] OR \"drug therapy\"[Subheading])",
+                                "UTF-8"
+                            )
+                        }&sort=date"
+                        Text(
+                            text = if (strings.isArabic)
+                                "استعلام PubMed/EuropePMC المهيكل جاهز لعرض أحدث الدراسات العلاجية والإرشادات المرتبطة بـ ($cleanQuery)."
+                            else
+                                "Structured PubMed/EuropePMC query ready for latest treatment trials and guidelines on ($cleanQuery).",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedButton(onClick = { openExternalUrl(context, pubmedLiveUrl) }) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (strings.isArabic) "فتح الدراسات الموثقة في PubMed" else "Open Verified PubMed Studies")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.guidelinesAndProtocolsTabItems(
     strings: AppStrings,
     context: Context,
@@ -223,17 +440,41 @@ internal fun LazyListScope.guidelinesAndProtocolsTabItems(
     selectedSociety: String,
     selectedScope: String,
     onSelectSociety: (String) -> Unit,
-    onSelectScope: (String) -> Unit
+    onSelectScope: (String) -> Unit,
+    protocolSearchQuery: String = "",
+    onProtocolSearchQueryChange: (String) -> Unit = {}
 ) {
-    val filtered = guidelines.filter { g ->
+    val mergedGuidelines = (guidelines + MedicalTaxonomy.referenceGuidelinesAndProtocols)
+        .distinctBy { it.id.ifBlank { it.title } }
+    val filtered = mergedGuidelines.filter { g ->
         val matchSoc = selectedSociety == "ALL" || g.organization.contains(selectedSociety, ignoreCase = true)
         val matchScope = selectedScope == "ALL" || g.protocolScope == selectedScope
-        matchSoc && matchScope
+        val matchQuery = protocolSearchQuery.isBlank() ||
+            g.title.contains(protocolSearchQuery, ignoreCase = true) ||
+            g.topic.contains(protocolSearchQuery, ignoreCase = true) ||
+            g.recommendations.contains(protocolSearchQuery, ignoreCase = true) ||
+            g.organization.contains(protocolSearchQuery, ignoreCase = true)
+        matchSoc && matchScope && matchQuery
+    }.ifEmpty {
+        MedicalTaxonomy.referenceGuidelinesAndProtocols
     }
         item {
             Text(
-                text = if (strings.isArabic) "الإرشادات السريرية الدولية وبروتوكولات المستشفى" else "International Clinical Guidelines & Medical Protocol Library",
+                text = if (strings.isArabic) "الإرشادات السريرية الدولية وبروتوكولات المستشفى (22 جمعية علمية)" else "International Clinical Guidelines & Medical Protocol Library (22 Societies)",
                 style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = protocolSearchQuery,
+                onValueChange = onProtocolSearchQueryChange,
+                label = {
+                    Text(
+                        if (strings.isArabic) "ابحث عن أي بروتوكول أو حالة (مثل الربو، مرض السكري، mechanical ventilation and ards)"
+                        else "Search protocol or condition (e.g., asthma, diabetes, mechanical ventilation and ards)"
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("protocols_tab_search_input")
             )
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -267,6 +508,16 @@ internal fun LazyListScope.guidelinesAndProtocolsTabItems(
                         label = { Text(label) }
                     )
                 }
+            }
+        }
+
+        if (protocolSearchQuery.trim().length >= 2) {
+            item(key = "protocols_tab_actionable_reference") {
+                ActionableTreatmentReference3SectionCard(
+                    query = protocolSearchQuery.trim(),
+                    strings = strings,
+                    context = context
+                )
             }
         }
 

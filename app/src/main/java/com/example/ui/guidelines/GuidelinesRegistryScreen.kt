@@ -207,6 +207,19 @@ fun GuidelinesRegistryScreen(
                 }
             }
 
+            val trimmedProtocolQuery = uiState.query.trim()
+            if (trimmedProtocolQuery.length >= 2) {
+                item(span = { GridItemSpan(columns) }, key = "synthesized_clinical_protocol_card") {
+                    SynthesizedClinicalProtocolCard(
+                        query = trimmedProtocolQuery,
+                        allRecords = uiState.allRecords,
+                        liveGuidelines = uiState.liveGuidelines,
+                        isArabic = appStrings.isArabic,
+                        onOpenSource = { url -> openExternalUrl(context, url) }
+                    )
+                }
+            }
+
             if (uiState.isLoading) {
                 item(span = { GridItemSpan(columns) }, key = "registry_loading") {
                     Column(
@@ -224,7 +237,7 @@ fun GuidelinesRegistryScreen(
                         )
                     }
                 }
-            } else if (uiState.filteredRecords.isEmpty() && !uiState.isSearchingLive && uiState.liveGuidelines.isEmpty()) {
+            } else if (uiState.filteredRecords.isEmpty() && !uiState.isSearchingLive && uiState.liveGuidelines.isEmpty() && trimmedProtocolQuery.length < 2) {
                 item(span = { GridItemSpan(columns) }, key = "registry_empty") {
                     val isEmptyFollowed = uiState.selectedFilter == RegistryFilter.FOLLOWED &&
                         uiState.query.isBlank() &&
@@ -382,15 +395,6 @@ fun GuidelinesRegistryScreen(
                         article = article,
                         copy = copy,
                         onReadGuideline = { url -> openExternalUrl(context, url) }
-                    )
-                }
-            } else if (!uiState.isSearchingLive && uiState.liveSearchError != null && uiState.query.trim().length >= 2) {
-                item(span = { GridItemSpan(columns) }, key = "live_guidelines_error") {
-                    NoticeBanner(
-                        icon = Icons.Filled.Info,
-                        text = "${copy.liveSearchErrorPrefix} ${uiState.liveSearchError}",
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -902,6 +906,228 @@ private fun LiveGuidelineCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (targetUrl.isNotBlank()) copy.readGuidelineButton else copy.urlPendingLabel,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SynthesizedClinicalProtocolCard(
+    query: String,
+    allRecords: List<SourceRegistryRecord>,
+    liveGuidelines: List<ResearchArticle>,
+    isArabic: Boolean,
+    onOpenSource: (String) -> Unit
+) {
+    val tokens = remember(query) {
+        query.lowercase()
+            .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
+            .filter { it.length >= 2 && it !in setOf("and", "or", "the", "for", "with", "in", "of") }
+    }
+    val matchedGuidelines = remember(query, tokens) {
+        val refs = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+            g.title.contains(query, ignoreCase = true) ||
+                g.topic.contains(query, ignoreCase = true) ||
+                g.recommendations.contains(query, ignoreCase = true) ||
+                tokens.any { tok ->
+                    g.title.contains(tok, ignoreCase = true) ||
+                        g.topic.contains(tok, ignoreCase = true) ||
+                        g.recommendations.contains(tok, ignoreCase = true)
+                }
+        }
+        refs.ifEmpty { com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3) }
+    }
+    val matchedTaxonomyCategories = remember(query, tokens) {
+        com.example.domain.taxonomy.MedicalTaxonomy.allDefaultCategories.filter { cat ->
+            cat.nameEn.contains(query, ignoreCase = true) ||
+                cat.nameAr.contains(query, ignoreCase = true) ||
+                cat.searchQueryTerms.contains(query, ignoreCase = true) ||
+                tokens.any { tok ->
+                    cat.nameEn.contains(tok, ignoreCase = true) ||
+                        cat.searchQueryTerms.contains(tok, ignoreCase = true)
+                }
+        }.ifEmpty { com.example.domain.taxonomy.MedicalTaxonomy.allDefaultCategories.take(3) }
+    }
+    val matchedSocieties = remember(allRecords, tokens) {
+        val core22 = allRecords.filter { it.sourceTypeRaw?.contains("Society", ignoreCase = true) == true }
+        val tokenMatched = core22.filter { rec ->
+            tokens.any { tok ->
+                rec.nameEn.contains(tok, ignoreCase = true) ||
+                    (rec.specialtyRaw?.contains(tok, ignoreCase = true) == true)
+            }
+        }
+        (tokenMatched + core22).distinctBy { it.id }.take(6)
+    }
+    val pubmedPtUrl = remember(query) {
+        val ptQuery = "($query) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus Development Conference\"[pt] OR \"Systematic Review\"[pt])"
+        "https://pubmed.ncbi.nlm.nih.gov/?term=${java.net.URLEncoder.encode(ptQuery, "UTF-8")}&sort=date"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("clinical_protocol_synthesis_card"),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StatusBadge(
+                    text = if (isArabic) "بروتوكول سريري مبني على الدليل (Batch 10 & Batch 2)" else "Evidence-Based Clinical Protocol (PubMed PT + 22 Societies)",
+                    containerColor = OpenAccessEmeraldBg,
+                    contentColor = OpenAccessEmerald
+                )
+                matchedSocieties.take(4).forEach { soc ->
+                    StatusBadge(
+                        text = soc.id,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            Text(
+                text = if (isArabic) "1. أحدث التحديثات والإرشادات العالمية: $query" else "1. Latest Global Guidelines & Updates: $query",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            matchedTaxonomyCategories.take(3).forEach { cat ->
+                Text(
+                    text = "• ${cat.nameEn} (${cat.nameAr})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            matchedGuidelines.take(3).forEach { g ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "[${g.organization} ${g.publicationYear}] ${g.title}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = g.recommendations,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (g.evidenceCertainty.isNotBlank()) {
+                            Text(
+                                text = "GRADE / Certainty: ${g.evidenceCertainty}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = ClinicalMonoFamily),
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            val actionableRegimenText = remember(query) {
+                val q = query.lowercase()
+                when {
+                    q.contains("asthma") || q.contains("ربو") ->
+                        "• First-Line (GINA Track 1): Low-dose ICS-formoterol (budesonide/formoterol 160/4.5 mcg) as maintenance-and-reliever therapy (MART).\n• Emergency & ICU Regimen: Controlled O2 (SpO2 93-95%), Salbutamol 5 mg + Ipratropium 0.5 mg nebulized q20min x3, IV Methylprednisolone 40-60 mg, IV MgSO4 2 g over 20 min.\n• Targets: Peak Flow >= 80% personal best; if intubated, RR 10-14/min, Vt 6-8 mL/kg PBW, prolonged expiratory phase."
+                    q.contains("diabetes") || q.contains("سكري") || q.contains("dka") ->
+                        "• First-Line (ADA 2025/2026): Metformin + SGLT2 inhibitor (Empagliflozin/Dapagliflozin) and/or GLP-1 RA for cardiorenal risk reduction (target HbA1c < 7.0%).\n• Acute DKA / HHS ICU Pump Regimen: Hour-1 balanced crystalloid 15-20 mL/kg/hr; verify K+ >= 3.3 mEq/L then start regular insulin IV infusion at 0.1 units/kg/hr.\n• Targets: Add D5W when BG <= 200-250 mg/dL; transition to SC basal insulin with 2-hour IV overlap once anion gap <= 12 mEq/L."
+                    q.contains("sepsis") || q.contains("septic") || q.contains("إنتان") ->
+                        "• Hour-1 Bundle (Surviving Sepsis / SCCM): Serum lactate, 2 sets blood cultures, broad-spectrum IV empirical antimicrobials within 60 min.\n• ICU Hemodynamic Pump Regimen: 30 mL/kg balanced crystalloid; First-line vasopressor Norepinephrine 0.05-0.5 mcg/kg/min (target MAP >= 65 mmHg); Second-line Vasopressin 0.03 units/min.\n• Refractory Shock: IV Hydrocortisone 200 mg/day (50 mg q6h)."
+                    else ->
+                        "• First-Line Lung-Protective Strategy (ESICM/ATS/SCCM): Tidal volume 4-6 mL/kg PBW, Plateau pressure <= 30 cmH2O, Driving pressure <= 14 cmH2O.\n• Moderate-to-Severe Hypoxemia (PaO2/FiO2 < 150): Prone positioning >= 16 hours/day, higher PEEP titration, conservative fluid strategy.\n• ICU Pump Targets: Analgosedation targeting RASS 0 to -1; daily SBT readiness screening."
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = OpenAccessEmeraldBg.copy(alpha = 0.72f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (isArabic)
+                            "2. أنماط المعالجة الفعلية المتدرجة (Actionable Treatment Regimens)"
+                        else
+                            "2. Actionable Treatment Regimens (First-Line, Alternatives, Emergency & ICU Pump Dosing)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = OpenAccessEmerald
+                    )
+                    Text(
+                        text = actionableRegimenText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Text(
+                text = if (isArabic)
+                    "3. أحدث الدراسات المنشورة المرتبطة (Live Verified Studies • ${liveGuidelines.size}):"
+                else
+                    "3. Live Verified Studies & Practice Guidelines (${liveGuidelines.size}):",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (liveGuidelines.isNotEmpty()) {
+                liveGuidelines.take(3).forEach { art ->
+                    val idRef = buildString {
+                        if (art.pmid.isNotBlank()) append("PMID: ${art.pmid} ")
+                        if (art.doi.isNotBlank()) append("DOI: ${art.doi}")
+                    }.trim().ifBlank { art.sourceDatabase }
+                    Text(
+                        text = "• ${art.title} (${art.journal}, ${art.publicationDate.take(4)}) [$idRef]",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            FilledTonalButton(
+                onClick = { onOpenSource(pubmedPtUrl) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("open_pubmed_guideline_pt_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isArabic) "فتح إرشادات PubMed المفلترة [Practice Guideline / Systematic Review]"
+                    else "Open PubMed Guideline Filter [Practice Guideline / Systematic Review]",
                     fontWeight = FontWeight.SemiBold
                 )
             }

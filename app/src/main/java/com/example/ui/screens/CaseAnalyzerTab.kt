@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.AppStrings
 import com.example.domain.model.ClinicalCaseAnalysisResult
@@ -180,18 +182,58 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     val canAnalyze = !isAnalyzing && caseInput.hasMeaningfulInput()
         // 1. Zero-PII Privacy Banner
         item(key = "case_privacy_banner") {
-            Card(colors = CardDefaults.cardColors(containerColor = HospitalIndigoBg)) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(Icons.Filled.PrivacyTip, contentDescription = null, tint = HospitalIndigo)
-                    Text(
-                        text = strings.privacyNotice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = HospitalIndigo
-                    )
+            val pendingCalcResults = ClinicalResultInsertionBridge.pendingResults.value
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = HospitalIndigoBg)) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(Icons.Filled.PrivacyTip, contentDescription = null, tint = HospitalIndigo)
+                        Text(
+                            text = strings.privacyNotice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HospitalIndigo
+                        )
+                    }
+                }
+                if (pendingCalcResults.isNotEmpty()) {
+                    Card(colors = CardDefaults.cardColors(containerColor = OpenAccessEmeraldBg)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (strings.isArabic)
+                                    "نتائج حاسبات/مقاييس جاهزة للإدراج (${pendingCalcResults.size})"
+                                else
+                                    "Calculator/Scale results ready to insert (${pendingCalcResults.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = OpenAccessEmerald,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    val consumed = ClinicalResultInsertionBridge.consumeAll()
+                                    if (consumed.isNotEmpty()) {
+                                        val block = consumed.joinToString("\n") { "• $it" }
+                                        onUpdateCaseInput { current ->
+                                            val merged = if (current.physicalExamFindings.isBlank()) block else "${current.physicalExamFindings.trim()}\n$block"
+                                            current.copy(physicalExamFindings = merged)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.testTag("case_apply_inserted_calc_btn")
+                            ) {
+                                Text(if (strings.isArabic) "إدراج في الحالة" else "Insert into Case")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -864,13 +906,18 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                 text = res.identifiedTopic,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                softWrap = true
                             )
                             if (res.providerLabel.isNotBlank()) {
                                 Text(
                                     text = if (strings.isArabic) "تم التحليل عبر: ${res.providerLabel}" else "Generated by: ${res.providerLabel}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = ClinicalMonoFamily),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = ClinicalMonoFamily,
+                                        textDirection = TextDirection.Content
+                                    ),
                                     color = MaterialTheme.colorScheme.secondary,
+                                    softWrap = true,
                                     modifier = Modifier.testTag("case_provider_attribution")
                                 )
                             }
@@ -922,13 +969,15 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                         text = if (strings.isArabic) "التفسير التعليمي المدعوم بالذكاء الاصطناعي" else "AI-Assisted Educational Interpretation (Distinct from Published Guidelines)",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = HospitalIndigo,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = true
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         text = res.aiEducationalInterpretation,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = HospitalIndigo
+                                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                        color = HospitalIndigo,
+                                        softWrap = true
                                     )
                                 }
                             }
@@ -949,7 +998,12 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         StatusPill(miss.priority.name, bg, fg)
-                                        Text("${miss.fieldName}: ${miss.whyItMatters}", style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            text = "${miss.fieldName}: ${miss.whyItMatters}",
+                                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                            modifier = Modifier.weight(1f),
+                                            softWrap = true
+                                        )
                                     }
                                 }
                             }
@@ -961,15 +1015,23 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                 res.traceableReferences.forEach { ref ->
                                     Text(
                                         text = "• $ref",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = ClinicalMonoFamily),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = ClinicalMonoFamily,
+                                            textDirection = TextDirection.Content
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        softWrap = true
                                     )
                                 }
                             }
                         }
                     }
                 }
-                items(supportingStudies.take(5), key = { "case_study_${it.articleKey}" }) { article ->
+                items(
+                    items = supportingStudies.take(5),
+                    key = { "case_study_${it.articleKey}" },
+                    contentType = { "supporting_study_card" }
+                ) { article ->
                     val lib = bookmarkedMap[article.articleKey]
                     ResearchArticleCard(
                         article = article,
@@ -1020,22 +1082,28 @@ private fun StableCaseField(
             }
         },
         label = { Text(label) },
-        suffix = unit?.let { u -> { Text(u, style = MaterialTheme.typography.labelSmall) } },
+        suffix = unit?.let { u ->
+            { Text(u, style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content)) }
+        },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType,
             imeAction = if (singleLine) imeAction else ImeAction.Default
         ),
         keyboardActions = KeyboardActions(
-            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+            onNext = {
+                if (!focusManager.moveFocus(FocusDirection.Down)) {
+                    focusManager.moveFocus(FocusDirection.Next)
+                }
+            },
             onDone = { focusManager.clearFocus() }
         ),
         modifier = taggedModifier
             .bringIntoViewRequester(bringIntoViewRequester)
-            .onFocusChanged { focusState ->
+            .onFocusEvent { focusState ->
                 if (focusState.isFocused) {
                     scope.launch {
-                        delay(120)
                         bringIntoViewRequester.bringIntoView()
                     }
                 }

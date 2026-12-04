@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.pdf.ClinicalPdfExporter
 import com.example.core.pdf.ClinicalPdfReportPayload
@@ -215,15 +216,13 @@ fun FluidBalanceAndIvTab(copy: NursingHubCopy) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
             .navigationBarsPadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .imePadding()
-                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .animateContentSize()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -520,15 +519,13 @@ fun ClinicalDosageAndRenalTab(copy: NursingHubCopy) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
             .navigationBarsPadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .imePadding()
-                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .animateContentSize()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -711,7 +708,8 @@ internal fun NumericInputField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
+        label = { Text(label, softWrap = true) },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (isInteger) KeyboardType.Number else KeyboardType.Decimal,
@@ -762,17 +760,22 @@ internal fun ResultBanner(
                     )
                     Text(
                         text = lines.firstOrNull().orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = ClinicalMonoFamily),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = ClinicalMonoFamily,
+                            textDirection = TextDirection.Content
+                        ),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        softWrap = true
                     )
                 }
                 lines.drop(1).forEach { line ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.2f))
                     Text(
                         text = line,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        softWrap = true
                     )
                 }
             } else {
@@ -783,12 +786,16 @@ internal fun ResultBanner(
                     Text(
                         text = line,
                         style = if (idx == 0) {
-                            MaterialTheme.typography.bodyMedium.copy(fontFamily = ClinicalMonoFamily)
+                            MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = ClinicalMonoFamily,
+                                textDirection = TextDirection.Content
+                            )
                         } else {
-                            MaterialTheme.typography.bodySmall
+                            MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content)
                         },
                         fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        softWrap = true
                     )
                 }
             }

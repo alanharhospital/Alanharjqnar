@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +13,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -44,13 +48,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
 import com.example.domain.model.LibraryItem
@@ -64,8 +73,47 @@ import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.openExternalUrl
 import com.example.ui.components.shareArticleText
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
+enum class DiscoverSubTopicFilter(
+    val labelEn: String,
+    val labelAr: String
+) {
+    ALL_EVIDENCE("All Evidence", "الكل"),
+    LATEST_GUIDELINES("Latest Guidelines", "أحدث الإرشادات"),
+    TREATMENT_DOSING("Treatment & Dosing", "أنماط المعالجة والجرعات"),
+    ACUTE_ICU("Acute & ICU", "الطوارئ والعناية المركزة"),
+    TRIALS_REVIEWS("Trials & Reviews", "التجارب والمراجعات المنهجية"),
+    BOOKS_GLOBAL_REVIEWS("Books & Global Reviews", "الكتب والمراجعات العالمية")
+}
+
+private fun matchesSubTopicFilter(article: ResearchArticle, subTopic: DiscoverSubTopicFilter): Boolean {
+    if (subTopic == DiscoverSubTopicFilter.ALL_EVIDENCE) return true
+    val text = "${article.title} ${article.abstractText} ${article.publicationType} ${article.journal} ${article.keywords.joinToString(" ")}".lowercase()
+    return when (subTopic) {
+        DiscoverSubTopicFilter.ALL_EVIDENCE -> true
+        DiscoverSubTopicFilter.LATEST_GUIDELINES ->
+            text.contains("guideline") || text.contains("consensus") || text.contains("practice") ||
+                text.contains("recommendation") || text.contains("protocol")
+        DiscoverSubTopicFilter.TREATMENT_DOSING ->
+            text.contains("treatment") || text.contains("therapy") || text.contains("dosing") ||
+                text.contains("dose") || text.contains("regimen") || text.contains("management") ||
+                text.contains("infusion") || text.contains("pharmac")
+        DiscoverSubTopicFilter.ACUTE_ICU ->
+            text.contains("icu") || text.contains("intensive care") || text.contains("critical care") ||
+                text.contains("acute") || text.contains("emergency") || text.contains("ventilation") ||
+                text.contains("shock") || text.contains("resuscitation")
+        DiscoverSubTopicFilter.TRIALS_REVIEWS ->
+            text.contains("trial") || text.contains("randomized") || text.contains("randomised") ||
+                text.contains("systematic review") || text.contains("meta-analysis") || text.contains("cohort")
+        DiscoverSubTopicFilter.BOOKS_GLOBAL_REVIEWS ->
+            text.contains("book") || text.contains("bookshelf") || text.contains("statpearls") ||
+                text.contains("chapter") || text.contains("systematic review") || text.contains("review") ||
+                text.contains("monograph") || article.openAccess || article.fullTextAvailable || article.pdfUrl.isNotBlank()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun DiscoverScreen(
     filters: SearchFilters,
@@ -85,12 +133,21 @@ fun DiscoverScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val searchBringRequester = remember { BringIntoViewRequester() }
+    val authorBringRequester = remember { BringIntoViewRequester() }
+    val journalBringRequester = remember { BringIntoViewRequester() }
+    val yearBringRequester = remember { BringIntoViewRequester() }
     val bookmarkedMap = remember(libraryItems) { libraryItems.associateBy { it.articleKey } }
 
     var showAdvancedFilters by remember { mutableStateOf(false) }
     var showScholarImportDialog by remember { mutableStateOf(false) }
     var scholarEmailDraft by remember { mutableStateOf("") }
     var showMedicalUpdates by rememberSaveable { mutableStateOf(false) }
+    var selectedSubTopicName by rememberSaveable { mutableStateOf(DiscoverSubTopicFilter.ALL_EVIDENCE.name) }
+    val selectedSubTopic = DiscoverSubTopicFilter.entries.firstOrNull { it.name == selectedSubTopicName }
+        ?: DiscoverSubTopicFilter.ALL_EVIDENCE
 
     BackHandler(enabled = showMedicalUpdates) {
         showMedicalUpdates = false
@@ -104,16 +161,19 @@ fun DiscoverScreen(
     val allDatabases = listOf("PubMed", "Europe PMC", "OpenAlex", "Semantic Scholar", "Crossref", "DOAJ")
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
+        item(key = "discover_search_header", contentType = "search_header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = filters.query,
                     onValueChange = { q -> onUpdateFilters { it.copy(query = q) } },
                     label = { Text(strings.searchPlaceholder) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     singleLine = true,
                     trailingIcon = {
                         IconButton(
@@ -124,9 +184,18 @@ fun DiscoverScreen(
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        focusManager.clearFocus()
+                        onSearch()
+                    }),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewRequester(searchBringRequester)
+                        .onFocusEvent { state ->
+                            if (state.isFocused) {
+                                scope.launch { searchBringRequester.bringIntoView() }
+                            }
+                        }
                         .testTag("discover_search_input")
                 )
 
@@ -203,9 +272,37 @@ fun DiscoverScreen(
         }
 
         // Quick Toggles (OA, Free Full Text, Free PDF)
-        item {
+        item(key = "discover_quick_toggles", contentType = "quick_toggles") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
+                item(key = "toggle_books_reviews", contentType = "filter_chip") {
+                    val booksActive = filters.studyTypeFilter == StudyTypeFilter.BOOKS_AND_REVIEWS ||
+                        selectedSubTopic == DiscoverSubTopicFilter.BOOKS_GLOBAL_REVIEWS
+                    FilterChip(
+                        selected = booksActive,
+                        onClick = {
+                            val nextActive = !booksActive
+                            selectedSubTopicName = if (nextActive) {
+                                DiscoverSubTopicFilter.BOOKS_GLOBAL_REVIEWS.name
+                            } else {
+                                DiscoverSubTopicFilter.ALL_EVIDENCE.name
+                            }
+                            onUpdateFilters {
+                                it.copy(
+                                    studyTypeFilter = if (nextActive) StudyTypeFilter.BOOKS_AND_REVIEWS else StudyTypeFilter.ALL
+                                )
+                            }
+                            onSearch()
+                        },
+                        label = {
+                            Text(
+                                if (strings.isArabic) "الكتب والمراجعات العالمية (Books & Reviews)"
+                                else "Books & Global Reviews"
+                            )
+                        },
+                        modifier = Modifier.testTag("discover_toggle_books_global_reviews")
+                    )
+                }
+                item(key = "toggle_oa", contentType = "filter_chip") {
                     FilterChip(
                         selected = filters.openAccessOnly,
                         onClick = {
@@ -215,7 +312,7 @@ fun DiscoverScreen(
                         label = { Text(strings.openAccess) }
                     )
                 }
-                item {
+                item(key = "toggle_fft", contentType = "filter_chip") {
                     FilterChip(
                         selected = filters.freeFullTextOnly,
                         onClick = {
@@ -225,7 +322,7 @@ fun DiscoverScreen(
                         label = { Text(if (strings.isArabic) "نص كامل مجاني" else "Free Full Text") }
                     )
                 }
-                item {
+                item(key = "toggle_pdf", contentType = "filter_chip") {
                     FilterChip(
                         selected = filters.freePdfOnly,
                         onClick = {
@@ -235,7 +332,11 @@ fun DiscoverScreen(
                         label = { Text(if (strings.isArabic) "PDF متاح" else "Free PDF") }
                     )
                 }
-                items(SortOption.entries) { sort ->
+                items(
+                    items = SortOption.entries,
+                    key = { "sort_${it.name}" },
+                    contentType = { "sort_chip" }
+                ) { sort ->
                     FilterChip(
                         selected = filters.sortOption == sort,
                         onClick = {
@@ -249,7 +350,7 @@ fun DiscoverScreen(
         }
 
         if (showAdvancedFilters) {
-            item {
+            item(key = "discover_advanced_filters", contentType = "advanced_filters") {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
@@ -266,23 +367,59 @@ fun DiscoverScreen(
                                 value = filters.authorFilter,
                                 onValueChange = { v -> onUpdateFilters { it.copy(authorFilter = v) } },
                                 label = { Text(if (strings.isArabic) "المؤلف" else "Author") },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                 singleLine = true,
-                                modifier = Modifier.weight(1f)
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Next) }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .bringIntoViewRequester(authorBringRequester)
+                                    .onFocusEvent { state ->
+                                        if (state.isFocused) {
+                                            scope.launch { authorBringRequester.bringIntoView() }
+                                        }
+                                    }
                             )
                             OutlinedTextField(
                                 value = filters.journalFilter,
                                 onValueChange = { v -> onUpdateFilters { it.copy(journalFilter = v) } },
                                 label = { Text(if (strings.isArabic) "المجلة" else "Journal") },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                 singleLine = true,
-                                modifier = Modifier.weight(1f)
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Next) }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .bringIntoViewRequester(journalBringRequester)
+                                    .onFocusEvent { state ->
+                                        if (state.isFocused) {
+                                            scope.launch { journalBringRequester.bringIntoView() }
+                                        }
+                                    }
                             )
                         }
                         OutlinedTextField(
                             value = filters.yearFilter,
                             onValueChange = { v -> onUpdateFilters { it.copy(yearFilter = v) } },
                             label = { Text(if (strings.isArabic) "سنة النشر (مثلاً 2025)" else "Publication Year (e.g. 2025)") },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bringIntoViewRequester(yearBringRequester)
+                                .onFocusEvent { state ->
+                                    if (state.isFocused) {
+                                        scope.launch { yearBringRequester.bringIntoView() }
+                                    }
+                                }
                         )
 
                         Text(if (strings.isArabic) "النطاق الزمني" else "Publication Window", style = MaterialTheme.typography.labelLarge)
@@ -339,10 +476,116 @@ fun DiscoverScreen(
             }
         }
 
+        // Smart Sub-Topic FilterChips (6 branches incl. Books & Global Reviews) + Top Latest Protocol Banner when a disease query is present
+        if (filters.query.trim().isNotBlank()) {
+            item(key = "discover_smart_subtopic_chips", contentType = "subtopic_chips") {
+                val cleanDisease = filters.query.trim()
+                val expandedBooleanPreview = remember(cleanDisease) {
+                    com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery(cleanDisease)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (strings.isArabic) "تفرعات المرض والفلترة السريرية الذكية:" else "Smart Clinical Sub-Topic Branches:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(
+                            items = DiscoverSubTopicFilter.entries,
+                            key = { "subtopic_${it.name}" },
+                            contentType = { "subtopic_chip" }
+                        ) { subTopic ->
+                            FilterChip(
+                                selected = selectedSubTopic == subTopic,
+                                onClick = {
+                                    selectedSubTopicName = subTopic.name
+                                    if (subTopic == DiscoverSubTopicFilter.BOOKS_GLOBAL_REVIEWS &&
+                                        filters.studyTypeFilter != StudyTypeFilter.BOOKS_AND_REVIEWS
+                                    ) {
+                                        onUpdateFilters { it.copy(studyTypeFilter = StudyTypeFilter.BOOKS_AND_REVIEWS) }
+                                        onSearch()
+                                    } else if (subTopic != DiscoverSubTopicFilter.BOOKS_GLOBAL_REVIEWS &&
+                                        filters.studyTypeFilter == StudyTypeFilter.BOOKS_AND_REVIEWS
+                                    ) {
+                                        onUpdateFilters { it.copy(studyTypeFilter = StudyTypeFilter.ALL) }
+                                        onSearch()
+                                    }
+                                },
+                                label = {
+                                    Text(if (strings.isArabic) "${subTopic.labelAr} (${subTopic.labelEn})" else subTopic.labelEn)
+                                },
+                                modifier = Modifier.testTag("discover_subtopic_${subTopic.name}")
+                            )
+                        }
+                    }
+
+                    // One-click Top Protocol & Updates Card for the queried disease
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("discover_latest_protocol_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "أحدث بروتوكول علاجي وتحديثات لـ [$cleanDisease]"
+                                } else {
+                                    "Latest Treatment Protocol & Updates for [$cleanDisease]"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "الموسّع الطبي الذكي (MeSH): $expandedBooleanPreview"
+                                } else {
+                                    "Smart MeSH Boolean Expansion: $expandedBooleanPreview"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                maxLines = 2
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        selectedSubTopicName = DiscoverSubTopicFilter.LATEST_GUIDELINES.name
+                                        onUpdateFilters {
+                                            it.copy(
+                                                studyTypeFilter = StudyTypeFilter.GUIDELINE,
+                                                sortOption = SortOption.NEWEST
+                                            )
+                                        }
+                                        onSearch()
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("discover_jump_latest_protocol_btn")
+                                ) {
+                                    Text(
+                                        if (strings.isArabic) "عرض أحدث الإرشادات والبروتوكول"
+                                        else "View Latest Protocol & Guidelines",
+                                        maxLines = 1
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { showMedicalUpdates = true },
+                                    modifier = Modifier.testTag("discover_jump_updates_btn")
+                                ) {
+                                    Text(if (strings.isArabic) "التحديثات" else "Updates", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Results
         when (resultsState) {
             is UiState.Loading -> {
-                item {
+                item(key = "discover_loading", contentType = "loading") {
                     Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator()
@@ -356,49 +599,118 @@ fun DiscoverScreen(
                 }
             }
             is UiState.Error -> {
-                item {
+                item(key = "discover_error", contentType = "error") {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                         Text(
                             text = resultsState.message,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier.padding(16.dp),
+                            softWrap = true
                         )
                     }
                 }
             }
             is UiState.Success -> {
-                val list = resultsState.data
-                item {
+                val rawList = resultsState.data
+                val subFiltered = rawList.filter { matchesSubTopicFilter(it, selectedSubTopic) }
+                val list = if (subFiltered.isNotEmpty() || selectedSubTopic == DiscoverSubTopicFilter.ALL_EVIDENCE) subFiltered else rawList
+                item(key = "discover_result_count", contentType = "result_count") {
                     Text(
                         text = if (strings.isArabic) "تم العثور على ${list.size} بحث فريد (صفحة ${currentPage + 1})"
                         else "${list.size} deduplicated publications • Page ${currentPage + 1}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        softWrap = true
                     )
                 }
                 if (list.isEmpty()) {
-                    item {
+                    item(key = "discover_empty", contentType = "empty") {
                         Card {
                             Text(
                                 text = if (strings.isArabic) "لم يتم العثور على نتائج مطابقة. جرب توسيع الفلاتر أو البحث بالإنجليزية."
                                 else "No matching publications found. Try broadening your date range or removing strict PDF/OA filters.",
                                 modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                softWrap = true
                             )
                         }
                     }
                 } else {
-                    items(list, key = { "disc_${it.articleKey}" }) { article ->
+                    items(
+                        items = list,
+                        key = { "disc_${it.articleKey}" },
+                        contentType = { "research_article_card" }
+                    ) { article ->
                         val lib = bookmarkedMap[article.articleKey]
-                        ResearchArticleCard(
-                            article = article,
-                            isBookmarked = lib?.bookmarked == true,
-                            onClick = { onOpenArticle(article) },
-                            onToggleBookmark = { onToggleBookmark(article, lib) },
-                            onShare = { shareArticleText(context, article) }
-                        )
+                        val evidenceBadge = remember(article.articleKey) {
+                            com.example.data.remote.MultiDatabaseSearchService.classifyEvidenceBadge(article)
+                        }
+                        val bm25Score = remember(article.articleKey, filters.query) {
+                            com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(article, filters.query)
+                        }
+                        val hasFullTextOrPdf = article.pdfUrl.isNotBlank() || article.openAccess || article.fullTextAvailable
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val badgeColor = when (evidenceBadge) {
+                                    com.example.data.remote.EvidenceBadgeType.PRACTICE_GUIDELINE ->
+                                        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                                    com.example.data.remote.EvidenceBadgeType.MEDICAL_BOOK_CHAPTER ->
+                                        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                                    com.example.data.remote.EvidenceBadgeType.SYSTEMATIC_REVIEW ->
+                                        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                                    com.example.data.remote.EvidenceBadgeType.RCT_CLINICAL_TRIAL ->
+                                        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                                    com.example.data.remote.EvidenceBadgeType.CLINICAL_STUDY ->
+                                        MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = badgeColor.first)
+                                ) {
+                                    Text(
+                                        text = if (strings.isArabic) evidenceBadge.labelAr else evidenceBadge.labelEn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeColor.second,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                if (hasFullTextOrPdf) {
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                                    ) {
+                                        Text(
+                                            text = if (strings.isArabic) "Open PDF / Full Text • نص كامل" else "Open PDF / Full Text",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                if (filters.query.isNotBlank()) {
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                                    ) {
+                                        Text(
+                                            text = "BM25F: ${String.format(java.util.Locale.US, "%.1f", bm25Score)}",
+                                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            ResearchArticleCard(
+                                article = article,
+                                isBookmarked = lib?.bookmarked == true,
+                                onClick = { onOpenArticle(article) },
+                                onToggleBookmark = { onToggleBookmark(article, lib) },
+                                onShare = { shareArticleText(context, article) }
+                            )
+                        }
                     }
-                    item {
+                    item(key = "discover_pagination", contentType = "pagination") {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -421,7 +733,7 @@ fun DiscoverScreen(
                 }
             }
         }
-        item(key = "discover_copyright_footer") {
+        item(key = "discover_copyright_footer", contentType = "footer") {
             CopyrightFooter(testTag = "discover_copyright_footer")
         }
     }

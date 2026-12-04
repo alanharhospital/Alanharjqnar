@@ -93,8 +93,10 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -109,9 +111,12 @@ private class MedicalUpdatesController(
     val uid: String
         get() = Firebase.auth.currentUser?.uid ?: "local"
 
-    val allUpdates = repository.observeAllUpdates()
-    val guidelines = repository.observeGuidelines()
-    val evidence = repository.observeEvidence()
+    val allUpdates: StateFlow<List<MedicalUpdateEntity>> = repository.observeAllUpdates()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    val guidelines: StateFlow<List<MedicalUpdateEntity>> = repository.observeGuidelines()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000L), emptyList())
+    val evidence: StateFlow<List<MedicalUpdateEntity>> = repository.observeEvidence()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000L), emptyList())
     val topics = repository.preferences.topicsState
     val lastSyncMillis = repository.preferences.lastSyncMillis
     val sourceStatuses = repository.preferences.sourceStatuses
@@ -125,6 +130,9 @@ private class MedicalUpdatesController(
     fun onOpened() {
         repository.preferences.refreshForUser(uid)
         repository.ensurePeriodicSyncScheduled()
+        scope.launch {
+            repository.ensureAll58DiseasesSeeded()
+        }
     }
 
     fun triggerSync() {
@@ -185,7 +193,7 @@ private class MedicalUpdatesController(
     }
 
     fun quickAddSuggestions(): List<Triple<String, String, String>> =
-        repository.preferences.quickAddSuggestions()
+        repository.all58TaxonomyDiseases()
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -203,9 +211,9 @@ fun MedicalUpdatesScreen(
         controller.onOpened()
     }
 
-    val allUpdates by controller.allUpdates.collectAsStateWithLifecycle(initialValue = emptyList())
-    val guidelineUpdates by controller.guidelines.collectAsStateWithLifecycle(initialValue = emptyList())
-    val evidenceUpdates by controller.evidence.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allUpdates by controller.allUpdates.collectAsStateWithLifecycle()
+    val guidelineUpdates by controller.guidelines.collectAsStateWithLifecycle()
+    val evidenceUpdates by controller.evidence.collectAsStateWithLifecycle()
     val topics by controller.topics.collectAsStateWithLifecycle()
     val lastSyncMillis by controller.lastSyncMillis.collectAsStateWithLifecycle()
     val sourceStatuses by controller.sourceStatuses.collectAsStateWithLifecycle()
@@ -214,6 +222,7 @@ fun MedicalUpdatesScreen(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedTopicFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var diseaseSearchQuery by rememberSaveable { mutableStateOf("") }
     var discussionArticle by remember { mutableStateOf<ResearchArticle?>(null) }
 
     if (discussionArticle != null) {
@@ -341,6 +350,24 @@ fun MedicalUpdatesScreen(
                 )
             }
 
+            // Instant search across all 58 diseases & medical updates
+            item(key = "disease_instant_search_bar") {
+                OutlinedTextField(
+                    value = diseaseSearchQuery,
+                    onValueChange = { diseaseSearchQuery = it },
+                    label = {
+                        Text(
+                            if (appStrings.isArabic) "بحث فوري في 58 تخصصاً ومرضاً والتحديثات الطبية..."
+                            else "Instant search across all 58 diseases, specialties & updates..."
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("medical_updates_disease_search_input")
+                )
+            }
+
             if (safeTab in 0..1 && topics.isNotEmpty()) {
                 item(key = "topic_filter_row") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,7 +394,7 @@ fun MedicalUpdatesScreen(
 
             when (safeTab) {
                 0 -> {
-                    val filtered = filterByTopic(allUpdates, selectedTopicFilter)
+                    val filtered = filterByTopic(allUpdates, selectedTopicFilter, diseaseSearchQuery)
                     if (topics.isEmpty() && filtered.isEmpty()) {
                         item(key = "empty_no_topics") {
                             EmptyUpdatesCard(
@@ -403,7 +430,7 @@ fun MedicalUpdatesScreen(
                     }
                 }
                 1 -> {
-                    val filtered = filterByTopic(evidenceUpdates, selectedTopicFilter)
+                    val filtered = filterByTopic(evidenceUpdates, selectedTopicFilter, diseaseSearchQuery)
                     if (topics.isEmpty() && filtered.isEmpty()) {
                         item(key = "empty_evidence_no_topics") {
                             EmptyUpdatesCard(
@@ -486,6 +513,7 @@ fun MedicalUpdatesScreen(
                             copy = copy,
                             existingTopics = topics,
                             suggestions = controller.quickAddSuggestions(),
+                            searchFilter = diseaseSearchQuery,
                             onQuickAdd = { label, query ->
                                 controller.addTopic(
                                     label = label,
@@ -508,13 +536,25 @@ fun MedicalUpdatesScreen(
 
 private fun filterByTopic(
     items: List<MedicalUpdateEntity>,
-    topicLabel: String?
+    topicLabel: String?,
+    searchQuery: String = ""
 ): List<MedicalUpdateEntity> {
-    if (topicLabel.isNullOrBlank()) return items
-    return items.filter { entity ->
-        entity.topicKeys.split(",")
-            .map { it.trim() }
-            .any { it.equals(topicLabel, ignoreCase = true) }
+    val byTopic = if (topicLabel.isNullOrBlank()) {
+        items
+    } else {
+        items.filter { entity ->
+            entity.topicKeys.split(",")
+                .map { it.trim() }
+                .any { it.equals(topicLabel, ignoreCase = true) }
+        }
+    }
+    val q = searchQuery.trim()
+    if (q.isEmpty()) return byTopic
+    return byTopic.filter { entity ->
+        entity.title.contains(q, ignoreCase = true) ||
+            entity.topicKeys.contains(q, ignoreCase = true) ||
+            entity.journalOrSource.contains(q, ignoreCase = true) ||
+            entity.authors.contains(q, ignoreCase = true)
     }
 }
 
@@ -1059,13 +1099,26 @@ private fun QuickAddSpecialtiesCard(
     copy: MedicalUpdatesCopy,
     existingTopics: List<FollowedTopic>,
     suggestions: List<Triple<String, String, String>>,
+    searchFilter: String = "",
     onQuickAdd: (String, String) -> Unit
 ) {
     val existingLabels = remember(existingTopics) {
         existingTopics.map { it.label.lowercase() }.toSet()
     }
+    val filteredSuggestions = remember(suggestions, searchFilter) {
+        val q = searchFilter.trim()
+        if (q.isEmpty()) {
+            suggestions
+        } else {
+            suggestions.filter { (enLabel, arLabel, query) ->
+                enLabel.contains(q, ignoreCase = true) ||
+                    arLabel.contains(q, ignoreCase = true) ||
+                    query.contains(q, ignoreCase = true)
+            }
+        }
+    }
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("all_58_diseases_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -1073,7 +1126,7 @@ private fun QuickAddSpecialtiesCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = copy.quickAddHeader,
+                text = "${copy.quickAddHeader} (${filteredSuggestions.size} / ${suggestions.size})",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1086,7 +1139,7 @@ private fun QuickAddSpecialtiesCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                suggestions.take(24).forEach { (enLabel, arLabel, query) ->
+                filteredSuggestions.forEach { (enLabel, arLabel, query) ->
                     val displayLabel = if (copy.isArabic) arLabel else enLabel
                     val alreadyAdded = enLabel.lowercase() in existingLabels || arLabel.lowercase() in existingLabels
                     FilterChip(

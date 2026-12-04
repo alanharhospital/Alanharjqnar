@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
+import com.example.data.remote.PdfDownloadService
 import com.example.domain.model.LibraryItem
 import com.example.domain.model.PaperAiAnalysis
 import com.example.domain.model.PaperDiscussionMessage
@@ -82,6 +85,7 @@ import com.example.ui.theme.PreprintAmber
 import com.example.ui.theme.PreprintAmberBg
 import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -113,11 +117,17 @@ fun ArticleDetailScreen(
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val pdfService = remember(context) { PdfDownloadService(context) }
     var noteDraft by remember(libraryItem?.personalNotes) {
         mutableStateOf(libraryItem?.personalNotes.orEmpty())
     }
     var showCollectionDialog by remember { mutableStateOf(false) }
     var copiedStudyToast by remember { mutableStateOf(false) }
+    var showCitationDialog by remember { mutableStateOf(false) }
+    var showInAppPdfReader by remember { mutableStateOf(false) }
+
+    val localPdf = libraryItem?.localPdfPath.orEmpty()
+    val hasLocalPdfFile = remember(localPdf) { localPdf.isNotBlank() && File(localPdf).exists() }
 
     Scaffold(
         topBar = {
@@ -129,7 +139,16 @@ fun ArticleDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { shareArticleText(context, article) }, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    IconButton(
+                        onClick = { showCitationDialog = true },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("detail_top_cite_button")
+                    ) {
+                        Icon(Icons.Filled.FormatQuote, contentDescription = "Cite")
+                    }
+                    IconButton(
+                        onClick = { pdfService.sharePdfOrCitation(article, localPdf) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
                         Icon(Icons.Filled.Share, contentDescription = "Share")
                     }
                 }
@@ -207,15 +226,28 @@ fun ArticleDetailScreen(
                     }
 
                     // NEVER create fake PDF download buttons: only render enabled download when legal PDF URL exists!
-                    val localPdf = libraryItem?.localPdfPath.orEmpty()
                     if (localPdf.isNotBlank()) {
                         Button(
+                            onClick = {
+                                if (File(localPdf).exists()) {
+                                    showInAppPdfReader = true
+                                } else {
+                                    onOpenLocalPdf(localPdf)
+                                }
+                            },
+                            modifier = Modifier.testTag("detail_open_inapp_pdf_reader")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (strings.isArabic) "قارئ الكتب المدمج (PDF Reader)" else "In-App PDF Reader")
+                        }
+                        OutlinedButton(
                             onClick = { onOpenLocalPdf(localPdf) },
                             modifier = Modifier.testTag("detail_open_local_pdf")
                         ) {
                             Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (strings.isArabic) "فتح PDF المحفوظ" else "Open Downloaded PDF")
+                            Text(if (strings.isArabic) "فتح PDF خارجي" else "Open External PDF")
                         }
                     } else if (article.pdfUrl.isNotBlank()) {
                         OutlinedButton(
@@ -226,6 +258,27 @@ fun ArticleDetailScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(if (strings.isArabic) "تنزيل PDF قانوني" else "Download Legal PDF")
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showCitationDialog = true },
+                        modifier = Modifier.testTag("detail_cite_button")
+                    ) {
+                        Icon(Icons.Filled.FormatQuote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (strings.isArabic) "استشهاد (Cite)" else "Cite (Vancouver/AMA/BibTeX)")
+                    }
+
+                    OutlinedButton(
+                        onClick = { pdfService.sharePdfOrCitation(article, localPdf) },
+                        modifier = Modifier.testTag("detail_share_pdf_or_citation")
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (hasLocalPdfFile) (if (strings.isArabic) "مشاركة PDF (Share PDF)" else "Share PDF")
+                            else (if (strings.isArabic) "مشاركة مع استشهاد" else "Share with Citation")
+                        )
                     }
 
                     OutlinedButton(onClick = onToggleSave, modifier = Modifier.testTag("detail_save_button")) {
@@ -464,6 +517,32 @@ fun ArticleDetailScreen(
             confirmButton = {
                 TextButton(onClick = { showCollectionDialog = false }) {
                     Text(if (strings.isArabic) "تم" else "Done")
+                }
+            }
+        )
+    }
+
+    if (showCitationDialog) {
+        ScientificCitationDialog(
+            article = article,
+            localPdfPath = localPdf,
+            onDismiss = { showCitationDialog = false },
+            onDiscussWithAi = {
+                if (paperAiState !is UiState.Success && paperAiState !is UiState.Loading) {
+                    onAnalyzeWithAi()
+                }
+            }
+        )
+    }
+
+    if (showInAppPdfReader && localPdf.isNotBlank()) {
+        InAppPdfBookReaderDialog(
+            localPdfPath = localPdf,
+            article = article,
+            onDismiss = { showInAppPdfReader = false },
+            onDiscussWithAi = {
+                if (paperAiState !is UiState.Success && paperAiState !is UiState.Loading) {
+                    onAnalyzeWithAi()
                 }
             }
         )

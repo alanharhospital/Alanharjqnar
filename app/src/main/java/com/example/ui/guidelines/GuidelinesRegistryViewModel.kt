@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -262,22 +263,45 @@ class GuidelinesRegistryViewModel(
     }
 
     private suspend fun fetchLiveGuidelines(trimmedQuery: String): List<ResearchArticle> {
-        val pubmedFilters = SearchFilters(
-            query = "$trimmedQuery guideline[Title]",
+        val expanded = com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery(trimmedQuery)
+        val englishQuery = com.example.data.remote.MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(trimmedQuery)
+        val pubmedGuidelineFilters = SearchFilters(
+            query = "($expanded) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus\"[Title] OR guideline[Title])",
+            sortOption = SortOption.NEWEST,
+            enabledDatabases = setOf("PubMed")
+        )
+        val pubmedTherapyFilters = SearchFilters(
+            query = "($expanded) AND (\"Systematic Review\"[pt] OR \"drug therapy\"[Subheading] OR therapy[Title/Abstract])",
             sortOption = SortOption.NEWEST,
             enabledDatabases = setOf("PubMed")
         )
         var lastError: Throwable? = null
 
-        val pubmedResults = try {
-            withTimeoutOrNull(LIVE_SEARCH_TIMEOUT_MS) {
-                academicClients.searchPubMed(pubmedFilters, page = 0, pageSize = LIVE_PAGE_SIZE)
-            } ?: emptyList()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            lastError = e
-            emptyList()
+        val pubmedResults = kotlinx.coroutines.coroutineScope {
+            val gDeferred = async {
+                try {
+                    withTimeoutOrNull(LIVE_SEARCH_TIMEOUT_MS) {
+                        academicClients.searchPubMed(pubmedGuidelineFilters, page = 0, pageSize = LIVE_PAGE_SIZE)
+                    } ?: emptyList()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    emptyList()
+                }
+            }
+            val tDeferred = async {
+                try {
+                    withTimeoutOrNull(LIVE_SEARCH_TIMEOUT_MS) {
+                        academicClients.searchPubMed(pubmedTherapyFilters, page = 0, pageSize = 8)
+                    } ?: emptyList()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+            (gDeferred.await() + tDeferred.await()).distinctBy { it.articleKey }
         }
 
         if (pubmedResults.isNotEmpty()) {
@@ -285,7 +309,7 @@ class GuidelinesRegistryViewModel(
         }
 
         val epmcFilters = SearchFilters(
-            query = "$trimmedQuery guideline",
+            query = "$englishQuery guideline",
             sortOption = SortOption.NEWEST,
             enabledDatabases = setOf("Europe PMC")
         )
@@ -301,7 +325,7 @@ class GuidelinesRegistryViewModel(
         }
 
         if (epmcResults.isEmpty() && lastError != null) {
-            throw lastError
+            throw lastError!!
         }
         return epmcResults
     }

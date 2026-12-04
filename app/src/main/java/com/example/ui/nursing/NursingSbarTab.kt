@@ -64,6 +64,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.pdf.ClinicalPdfExporter
 import com.example.core.pdf.ClinicalPdfReportPayload
@@ -108,6 +109,18 @@ fun SbarHandoverTab(
     var generatedReport by rememberSaveable { mutableStateOf("") }
     var statusMessage by rememberSaveable { mutableStateOf("") }
     var pendingPdfPayload by remember { mutableStateOf<ClinicalPdfReportPayload?>(null) }
+
+    val pendingInsertedResults by com.example.ui.screens.ClinicalResultInsertionBridge.pendingResults.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pendingInsertedResults) {
+        if (pendingInsertedResults.isNotEmpty()) {
+            val consumed = com.example.ui.screens.ClinicalResultInsertionBridge.consumeAll()
+            if (consumed.isNotEmpty()) {
+                val block = consumed.joinToString("\n") { "• $it" }
+                assessment = if (assessment.isBlank()) block else "${assessment.trim()}\n$block"
+                statusMessage = if (isArabic) "✓ تم إدراج نتائج الحاسبات/المقاييس تلقائياً في التقييم (A)" else "✓ Calculator/Scale results automatically inserted into Assessment (A)"
+            }
+        }
+    }
 
     val selectedAcuity = SbarAcuityLevel.entries.firstOrNull { it.name == acuityName } ?: SbarAcuityLevel.ROUTINE
 
@@ -194,18 +207,21 @@ fun SbarHandoverTab(
         )
     }
 
+    val moveFocusDownOrNext = {
+        if (!focusManager.moveFocus(FocusDirection.Down)) {
+            focusManager.moveFocus(FocusDirection.Next)
+        }
+    }
+
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .navigationBarsPadding()
+        modifier = Modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .imePadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .animateContentSize()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -229,7 +245,7 @@ fun SbarHandoverTab(
                         onValueChange = { patientBed = it },
                         label = copy.patientBedLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_patient_bed"
                     )
                     SbarField(
@@ -237,7 +253,7 @@ fun SbarHandoverTab(
                         onValueChange = { unitName = it },
                         label = copy.unitLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_unit"
                     )
 
@@ -265,7 +281,7 @@ fun SbarHandoverTab(
                         label = copy.situationLabel,
                         minLines = 2,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_situation"
                     )
                     SbarField(
@@ -273,7 +289,7 @@ fun SbarHandoverTab(
                         onValueChange = { vitalsNote = it },
                         label = copy.vitalsLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_vitals"
                     )
                     SbarField(
@@ -282,7 +298,7 @@ fun SbarHandoverTab(
                         label = copy.backgroundLabel,
                         minLines = 2,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_background"
                     )
                     SbarField(
@@ -290,7 +306,7 @@ fun SbarHandoverTab(
                         onValueChange = { respiratoryNote = it },
                         label = copy.respiratoryLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_respiratory"
                     )
                     SbarField(
@@ -298,7 +314,7 @@ fun SbarHandoverTab(
                         onValueChange = { ivFluidsNote = it },
                         label = copy.ivFluidsLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_iv_fluids"
                     )
                     SbarField(
@@ -306,7 +322,7 @@ fun SbarHandoverTab(
                         onValueChange = { medicationsNote = it },
                         label = copy.medicationsLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_meds"
                     )
                     SbarField(
@@ -315,7 +331,7 @@ fun SbarHandoverTab(
                         label = copy.assessmentLabel,
                         minLines = 2,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_assessment"
                     )
                     SbarField(
@@ -324,7 +340,7 @@ fun SbarHandoverTab(
                         label = copy.recommendationLabel,
                         minLines = 2,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_recommendation"
                     )
                     SbarField(
@@ -332,7 +348,7 @@ fun SbarHandoverTab(
                         onValueChange = { pendingTasksNote = it },
                         label = copy.pendingTasksLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_pending_tasks"
                     )
                     SbarField(
@@ -340,7 +356,7 @@ fun SbarHandoverTab(
                         onValueChange = { outgoingNurse = it },
                         label = copy.outgoingNurseLabel,
                         imeAction = ImeAction.Next,
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) },
+                        onNext = moveFocusDownOrNext,
                         testTag = "sbar_outgoing_nurse"
                     )
                     SbarField(
@@ -466,8 +482,12 @@ fun SbarHandoverTab(
                         )
                         Text(
                             text = generatedReport,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = ClinicalMonoFamily),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = ClinicalMonoFamily,
+                                textDirection = TextDirection.Content
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            softWrap = true
                         )
                     }
                 }
@@ -531,8 +551,8 @@ fun SbarHandoverTab(
                                     if (rec.situation.isNotBlank()) {
                                         Text(
                                             text = rec.situation,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 2
+                                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                            softWrap = true
                                         )
                                     }
                                     HorizontalDivider()
@@ -630,6 +650,7 @@ private fun SbarField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         minLines = minLines,
         singleLine = minLines == 1,
         keyboardOptions = KeyboardOptions(
