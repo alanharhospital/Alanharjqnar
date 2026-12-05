@@ -193,7 +193,6 @@ fun CalculatorsScreen(
             matchesFilter && matchesQuery
         }
     }
-    }
 
     val groupedCalculators = remember(filteredCalculators) {
         CalculatorCategory.entries.mapNotNull { cat ->
@@ -386,6 +385,7 @@ fun CalculatorsScreen(
                 }
             }
         }
+    }
     }
 
     if (showHistoryDialog) {
