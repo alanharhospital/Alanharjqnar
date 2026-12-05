@@ -161,6 +161,29 @@ fun DiscoverScreen(
     val selectedSubTopic = DiscoverSubTopicFilter.entries.firstOrNull { it.name == selectedSubTopicName }
         ?: DiscoverSubTopicFilter.ALL_EVIDENCE
 
+    val respiratoryRepo = remember(context) {
+        com.example.data.repository.RespiratoryKnowledgeRepository.getInstance(context.applicationContext)
+    }
+    var matchingRespiratoryCapsules by remember {
+        mutableStateOf<List<com.example.domain.model.RespiratoryCapsule>>(emptyList())
+    }
+    var trieTopicSuggestions by remember {
+        mutableStateOf<List<String>>(emptyList())
+    }
+
+    androidx.compose.runtime.LaunchedEffect(filters.query) {
+        val q = filters.query.trim()
+        matchingRespiratoryCapsules = respiratoryRepo.searchCapsules(
+            query = q.ifBlank { "mechanical ventilation peep driving pressure" },
+            limit = 6
+        )
+        trieTopicSuggestions = if (q.length >= 2) {
+            respiratoryRepo.suggestTopics(q, limit = 8)
+        } else {
+            emptyList()
+        }
+    }
+
     BackHandler(enabled = showMedicalUpdates) {
         showMedicalUpdates = false
     }
@@ -187,6 +210,7 @@ fun DiscoverScreen(
                     label = { Text(strings.searchPlaceholder) },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     singleLine = true,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                     trailingIcon = {
                         IconButton(
                             onClick = onSearch,
@@ -211,13 +235,35 @@ fun DiscoverScreen(
                         .testTag("discover_search_input")
                 )
 
+                if (trieTopicSuggestions.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.testTag("discover_trie_suggestions_row")
+                    ) {
+                        items(trieTopicSuggestions, key = { "trie_sug_$it" }) { suggestion ->
+                            FilterChip(
+                                selected = filters.query.equals(suggestion, ignoreCase = true),
+                                onClick = {
+                                    onUpdateFilters { it.copy(query = suggestion) }
+                                    onSearch()
+                                },
+                                label = { Text(suggestion) },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = onSearch,
-                        modifier = Modifier.weight(1f).testTag("discover_run_search_button")
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("discover_run_search_button")
                     ) {
                         Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -225,7 +271,9 @@ fun DiscoverScreen(
                     }
                     OutlinedButton(
                         onClick = { showAdvancedFilters = !showAdvancedFilters },
-                        modifier = Modifier.testTag("discover_toggle_filters_button")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("discover_toggle_filters_button")
                     ) {
                         Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -594,19 +642,52 @@ fun DiscoverScreen(
             }
         }
 
+        // Offline Respiratory Knowledge Engine Capsules (Zero-Latency)
+        if (matchingRespiratoryCapsules.isNotEmpty()) {
+            item(key = "discover_respiratory_capsules_header", contentType = "respiratory_capsules_header") {
+                Text(
+                    text = if (strings.isArabic)
+                        "كبسولات محرك المعرفة التنفسية (دون اتصال • ${matchingRespiratoryCapsules.size} مراجع مطابقة)"
+                    else
+                        "Offline Respiratory Knowledge Engine Capsules (${matchingRespiratoryCapsules.size} matched)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("discover_respiratory_capsules_header")
+                )
+            }
+            items(
+                items = matchingRespiratoryCapsules,
+                key = { "resp_cap_disc_${it.id}" },
+                contentType = { "respiratory_capsule_card" }
+            ) { capsule ->
+                com.example.ui.components.RespiratoryCapsuleCard(
+                    capsule = capsule,
+                    isArabic = strings.isArabic,
+                    onOpenAsArticle = onOpenArticle
+                )
+            }
+        }
+
         // Results
         when (resultsState) {
             is UiState.Loading -> {
                 item(key = "discover_loading", contentType = "loading") {
-                    Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = if (strings.isArabic) "جاري البحث في قواعد البيانات الطبية..." else "Querying academic databases & deduplicating...",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (strings.isArabic) "جاري البحث في قواعد البيانات الطبية..." else "Querying academic databases & deduplicating...",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
+                        com.example.ui.components.ShimmerClinicalCardSkeleton(testTag = "discover_shimmer_skeleton_1")
+                        com.example.ui.components.ShimmerClinicalCardSkeleton(testTag = "discover_shimmer_skeleton_2")
                     }
                 }
             }

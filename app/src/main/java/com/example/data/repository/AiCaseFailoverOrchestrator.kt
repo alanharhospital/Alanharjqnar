@@ -12,6 +12,8 @@ import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.FailoverAnalysisOutcome
 import com.example.domain.model.ProviderAttemptFailure
 import com.example.domain.model.ResearchArticle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -20,7 +22,9 @@ class AiCaseFailoverOrchestrator(
     private val providers: Map<AiProviderId, AiCaseProvider>,
     private val keyVault: KeyVaultReader,
     private val prefsStore: AiProviderPreferencesStore,
-    private val clockMillis: () -> Long = { System.currentTimeMillis() }
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val tierTimeoutMs: Long = AI_TIER_TIMEOUT_MS,
+    private val totalCeilingMs: Long = AI_TOTAL_CEILING_MS
 ) {
 
     fun hasActiveExternalProvider(): Boolean {
@@ -57,69 +61,106 @@ class AiCaseFailoverOrchestrator(
         val failures = mutableListOf<ProviderAttemptFailure>()
         val cooldownEndTimes = mutableListOf<Long>()
 
-        for (id in configuredIds) {
-            val provider = providers[id] ?: continue
-            val cooldownUntil = prefsStore.getCooldownUntilMillis(id)
-            if (cooldownUntil > now) {
-                val secLeft = ((cooldownUntil - now + 999L) / 1000L).coerceAtLeast(1L)
-                cooldownEndTimes += cooldownUntil
-                failures += ProviderAttemptFailure(
-                    providerId = id,
-                    kind = AiFailureKind.RATE_LIMIT_429,
-                    shortReasonEn = "${id.displayNameEn}: cooling down (${secLeft}s remaining).",
-                    shortReasonAr = "${id.displayNameAr}: في فترة تهدئة (متبقي ${secLeft}ث).",
-                    retryAtMillis = cooldownUntil
-                )
-                continue
-            }
+        val outcomeWithinCeiling = withTimeoutOrNull(totalCeilingMs) {
+            for (id in configuredIds) {
+                val provider = providers[id] ?: continue
+                val cooldownUntil = prefsStore.getCooldownUntilMillis(id)
+                if (cooldownUntil > now) {
+                    val secLeft = ((cooldownUntil - now + 999L) / 1000L).coerceAtLeast(1L)
+                    cooldownEndTimes += cooldownUntil
+                    failures += ProviderAttemptFailure(
+                        providerId = id,
+                        kind = AiFailureKind.RATE_LIMIT_429,
+                        shortReasonEn = "${id.displayNameEn}: cooling down (${secLeft}s remaining).",
+                        shortReasonAr = "${id.displayNameAr}: في فترة تهدئة (متبقي ${secLeft}ث).",
+                        retryAtMillis = cooldownUntil
+                    )
+                    continue
+                }
 
-            val apiKey = if (id.requiresKey) keyVault.getKey(id) else null
-            val resolvedModelId = if (id.requiresKey) {
-                val modelResult = resolveModelForProvider(id, provider, apiKey.orEmpty(), now)
-                modelResult.fold(
-                    onSuccess = { it },
-                    onFailure = { err ->
-                        val callEx = toCallException(id, err)
-                        val retryAt = recordFailureAndCheckStop(id, callEx, now, failures, cooldownEndTimes)
-                        if (!callEx.kind.shouldFailOver) {
-                            return FailoverAnalysisOutcome.Failure(
-                                combinedMessage = formatSingleDirectError(callEx, isArabic),
-                                failures = failures.toList(),
-                                earliestRetryAtMillis = retryAt
-                            )
+                val apiKey = if (id.requiresKey) keyVault.getKey(id) else null
+                val resolvedModelId = if (id.requiresKey) {
+                    val modelResult = resolveModelForProvider(id, provider, apiKey.orEmpty(), now)
+                    modelResult.fold(
+                        onSuccess = { it },
+                        onFailure = { err ->
+                            val callEx = toCallException(id, err)
+                            val retryAt = recordFailureAndCheckStop(id, callEx, now, failures, cooldownEndTimes)
+                            if (!callEx.kind.shouldFailOver) {
+                                return@withTimeoutOrNull FailoverAnalysisOutcome.Failure(
+                                    combinedMessage = formatSingleDirectError(callEx, isArabic),
+                                    failures = failures.toList(),
+                                    earliestRetryAtMillis = retryAt
+                                )
+                            }
+                            null
                         }
-                        null
-                    }
-                ) ?: continue
-            } else {
-                null
-            }
+                    ) ?: continue
+                } else {
+                    null
+                }
 
-            // Exactly ONE attempt per provider per user action
-            val attemptResult = provider.analyzeCase(
-                caseInput = caseInput,
-                evidenceRefs = evidenceRefs,
-                isArabic = isArabic,
-                apiKey = apiKey,
-                modelId = resolvedModelId
-            )
-
-            if (attemptResult.isSuccess) {
-                val data = attemptResult.getOrThrow()
-                return FailoverAnalysisOutcome.Success(data)
-            }
-
-            val err = attemptResult.exceptionOrNull()!!
-            val callEx = toCallException(id, err)
-            val retryAt = recordFailureAndCheckStop(id, callEx, now, failures, cooldownEndTimes)
-
-            if (!callEx.kind.shouldFailOver) {
-                return FailoverAnalysisOutcome.Failure(
-                    combinedMessage = formatSingleDirectError(callEx, isArabic),
-                    failures = failures.toList(),
-                    earliestRetryAtMillis = retryAt
+                // Attempt 1 with AI_TIER_TIMEOUT_MS (15,000ms)
+                var attemptResult = executeSingleAttemptWithTimeout(
+                    id = id,
+                    provider = provider,
+                    caseInput = caseInput,
+                    evidenceRefs = evidenceRefs,
+                    isArabic = isArabic,
+                    apiKey = apiKey,
+                    modelId = resolvedModelId
                 )
+
+                if (attemptResult.isSuccess) {
+                    val data = attemptResult.getOrThrow().copy(isCached = false)
+                    return@withTimeoutOrNull FailoverAnalysisOutcome.Success(data)
+                }
+
+                var callEx = toCallException(id, attemptResult.exceptionOrNull()!!)
+
+                // HARDEN-1 Batch 2: Exactly ONE retry on timeout or transient network/5xx error (ZERO retries on 4xx / rate-limit 429)
+                if (isRetryableTransientFailure(callEx.kind)) {
+                    attemptResult = executeSingleAttemptWithTimeout(
+                        id = id,
+                        provider = provider,
+                        caseInput = caseInput,
+                        evidenceRefs = evidenceRefs,
+                        isArabic = isArabic,
+                        apiKey = apiKey,
+                        modelId = resolvedModelId
+                    )
+                    if (attemptResult.isSuccess) {
+                        val data = attemptResult.getOrThrow().copy(isCached = false)
+                        return@withTimeoutOrNull FailoverAnalysisOutcome.Success(data)
+                    }
+                    callEx = toCallException(id, attemptResult.exceptionOrNull()!!)
+                }
+
+                val retryAt = recordFailureAndCheckStop(id, callEx, now, failures, cooldownEndTimes)
+
+                if (!callEx.kind.shouldFailOver) {
+                    return@withTimeoutOrNull FailoverAnalysisOutcome.Failure(
+                        combinedMessage = formatSingleDirectError(callEx, isArabic),
+                        failures = failures.toList(),
+                        earliestRetryAtMillis = retryAt
+                    )
+                }
             }
+            null
+        }
+
+        if (outcomeWithinCeiling != null) {
+            return outcomeWithinCeiling
+        }
+
+        if (failures.isEmpty()) {
+            val timeoutErr = IllegalStateException("AI analysis timed out after 60 seconds. Please retry.")
+            val mappedMsg = ClinicalErrorMapper.mapAiError(timeoutErr, isArabic)
+            return FailoverAnalysisOutcome.Failure(
+                combinedMessage = mappedMsg,
+                failures = emptyList(),
+                earliestRetryAtMillis = null
+            )
         }
 
         val earliestRetryAt = cooldownEndTimes.filter { it > now }.minOrNull()
@@ -129,6 +170,39 @@ class AiCaseFailoverOrchestrator(
             failures = failures.toList(),
             earliestRetryAtMillis = earliestRetryAt
         )
+    }
+
+    private suspend fun executeSingleAttemptWithTimeout(
+        id: AiProviderId,
+        provider: AiCaseProvider,
+        caseInput: ClinicalCaseInput,
+        evidenceRefs: List<ResearchArticle>,
+        isArabic: Boolean,
+        apiKey: String?,
+        modelId: String?
+    ): Result<ClinicalCaseAnalysisResult> {
+        return try {
+            withTimeoutOrNull(tierTimeoutMs) {
+                provider.analyzeCase(
+                    caseInput = caseInput,
+                    evidenceRefs = evidenceRefs,
+                    isArabic = isArabic,
+                    apiKey = apiKey,
+                    modelId = modelId
+                )
+            } ?: Result.failure(
+                AiProviderCallException(
+                    providerId = id,
+                    kind = AiFailureKind.TIMEOUT,
+                    shortReasonEn = "${id.displayNameEn}: timed out after ${tierTimeoutMs}ms.",
+                    shortReasonAr = "${id.displayNameAr}: انتهت المهلة (${tierTimeoutMs}ms)."
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
     }
 
     suspend fun refreshModels(providerId: AiProviderId, forceRefresh: Boolean = true): Result<List<AiModelOption>> {
@@ -265,7 +339,37 @@ class AiCaseFailoverOrchestrator(
     }
 
     companion object {
+        const val AI_TIER_TIMEOUT_MS = 15_000L
+        const val AI_TOTAL_CEILING_MS = 45_000L
         const val DEFAULT_COOLDOWN_SECONDS = 60L
+
+        fun isRetryableTransientFailure(kind: AiFailureKind): Boolean {
+            return when (kind) {
+                AiFailureKind.TIMEOUT,
+                AiFailureKind.NETWORK,
+                AiFailureKind.SERVER_5XX -> true
+                // Zero retry on 4xx (400, 401/403, 429) or content validation
+                AiFailureKind.RATE_LIMIT_429,
+                AiFailureKind.BAD_REQUEST_400,
+                AiFailureKind.INVALID_KEY_401_403,
+                AiFailureKind.APP_CHECK,
+                AiFailureKind.CONTENT_OR_VALIDATION -> false
+            }
+        }
+
+        fun isRetryableTransientThrowable(error: Throwable?): Boolean {
+            if (error == null) return true // null from withTimeoutOrNull indicates timeout -> retryable
+            if (error is AiProviderCallException) return isRetryableTransientFailure(error.kind)
+            return when (ClinicalErrorMapper.classify(error)) {
+                ClinicalErrorMapper.ErrorCategory.LOCAL_TIMEOUT,
+                ClinicalErrorMapper.ErrorCategory.NETWORK,
+                ClinicalErrorMapper.ErrorCategory.SERVER_ERROR -> true
+                ClinicalErrorMapper.ErrorCategory.QUOTA_RATE_LIMIT,
+                ClinicalErrorMapper.ErrorCategory.APP_CHECK,
+                ClinicalErrorMapper.ErrorCategory.PERMISSION_AUTH,
+                ClinicalErrorMapper.ErrorCategory.UNKNOWN -> false
+            }
+        }
 
         private data class LocalFormularyGuidance(
             val genericName: String,
@@ -535,7 +639,9 @@ class AiCaseFailoverOrchestrator(
                     "Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O"
                 ),
                 traceableReferences = refs,
-                providerLabel = "Level-4 Local Clinical & Pharmacological Engine (Offline Safety/Dosage Synthesis)"
+                providerLabel = "Level-4 Local Clinical & Pharmacological Engine (Offline Safety/Dosage Synthesis)",
+                isCached = true,
+                cachedAtLabel = com.example.core.i18n.HardenCacheStrings.defaultTimestampLabel()
             )
         }
 

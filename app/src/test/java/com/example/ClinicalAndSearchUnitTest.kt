@@ -544,4 +544,619 @@ class ClinicalAndSearchUnitTest {
             assertFalse(art.abstractText.startsWith("Peer-reviewed publication indexed"))
         }
     }
+
+    @Test
+    fun statusFix1_batch2_protocolsCircuitBreakerNeverFailsAndUsesPtFilter() {
+        assertEquals(
+            com.example.ui.viewmodel.ClinicalIntelligenceViewModel.PUBMED_GUIDELINE_PT_FILTER,
+            com.example.ui.guidelines.GuidelinesRegistryViewModel.STRICT_PUBMED_GUIDELINE_PT_FILTER
+        )
+        assertTrue(
+            com.example.ui.guidelines.GuidelinesRegistryViewModel.STRICT_PUBMED_GUIDELINE_PT_FILTER.contains(
+                "\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus Development Conference\"[pt] OR \"Systematic Review\"[pt]"
+            )
+        )
+
+        val fallbackArds = com.example.ui.guidelines.GuidelinesRegistryViewModel.buildCircuitBreakerFallbackGuidelines(
+            "mechanical ventilation and ards"
+        )
+        assertTrue(fallbackArds.isNotEmpty())
+        assertTrue(fallbackArds.all { it.title.isNotBlank() && it.abstractText.contains("Verified Clinical Protocol Summary") })
+        assertTrue(fallbackArds.none { it.abstractText.contains("Unable to fetch", ignoreCase = true) || it.abstractText.contains("Failed", ignoreCase = true) })
+    }
+
+    @Test
+    fun statusFix1_batch3_medicalUpdatesReldate90And58SpecialtiesAndRefreshNow() {
+        assertEquals(58, com.example.domain.taxonomy.MedicalTaxonomy.allDefaultCategories.size)
+        val fetcher = com.example.data.remote.MedicalUpdatesFetcher()
+        val esearchUrl = fetcher.buildPubMedEsearchUrl("ARDS", guidelinesOnly = true, retMax = 12)
+        assertTrue(esearchUrl.contains("reldate=90"))
+        assertTrue(esearchUrl.contains("sort=pub+date"))
+        assertTrue(esearchUrl.contains("%22Practice+Guideline%22%5Bpt%5D"))
+
+        val defaultTopics = com.example.data.repository.MedicalUpdatesRepository.defaultTaxonomyFollowedTopics(limit = 58)
+        assertEquals(58, defaultTopics.size)
+        assertTrue(defaultTopics.all { it.enabled && it.isFromTaxonomy && it.query.isNotBlank() })
+    }
+
+    @Test
+    fun statusFix1_batch4_calculatorsZeroStateLeakageAcrossAll31Calculators() {
+        val allCalcs = com.example.domain.calculators.MedicalCalculatorRegistry.allCalculators
+        assertTrue(allCalcs.size >= 31)
+        assertEquals(allCalcs.size, allCalcs.map { it.id }.distinct().size)
+
+        // Verify switching from calculator A to calculator B resets all numeric/text inputs and leaves zero shared mutable state
+        val calcA = allCalcs[0]
+        val calcB = allCalcs[1]
+
+        val stateA = com.example.ui.screens.buildInitialCalculatorInputs(calcA).toMutableMap()
+        val firstNumericA = calcA.inputs.first {
+            it.type == com.example.domain.calculators.CalculatorInputType.DECIMAL ||
+                it.type == com.example.domain.calculators.CalculatorInputType.INTEGER
+        }
+        stateA[firstNumericA.id] = "75"
+
+        val stateB = com.example.ui.screens.buildInitialCalculatorInputs(calcB)
+        assertFalse(stateB.containsKey(firstNumericA.id) && stateB[firstNumericA.id] == "75")
+
+        // Every calculator's initial state must have blank values for all DECIMAL and INTEGER text inputs
+        allCalcs.forEach { calc ->
+            val initMap = com.example.ui.screens.buildInitialCalculatorInputs(calc)
+            calc.inputs.filter {
+                it.type == com.example.domain.calculators.CalculatorInputType.DECIMAL ||
+                    it.type == com.example.domain.calculators.CalculatorInputType.INTEGER
+            }.forEach { numericField ->
+                assertFalse("Numeric field ${numericField.id} in ${calc.id} must start empty", initMap.containsKey(numericField.id))
+            }
+        }
+    }
+
+    @Test
+    fun harden1_batch1_isCachedTrueForFallbackAndFalseForLive() {
+        // 1. Live models default to isCached = false
+        val liveArticle = com.example.domain.model.ResearchArticle(
+            articleKey = "live_pmid_1",
+            title = "Live PubMed Trial on ARDS",
+            authors = "Trial Group",
+            journal = "NEJM",
+            publicationDate = "2026-02-20",
+            abstractText = "Live study abstract"
+        )
+        assertFalse("Live ResearchArticle must default to isCached = false", liveArticle.isCached)
+
+        val liveGuideline = com.example.domain.model.GuidelineRecord(
+            id = "live_g_1",
+            title = "ESICM ARDS Live Guideline",
+            organization = "ESICM"
+        )
+        assertFalse("Live GuidelineRecord must default to isCached = false", liveGuideline.isCached)
+
+        val liveCaseResult = com.example.domain.model.ClinicalCaseAnalysisResult(
+            identifiedTopic = "ARDS",
+            availableInformationSummary = "Live summary",
+            establishedMedicalEvidence = "Live evidence",
+            publishedGuidelinesSummary = "Live guidelines",
+            researchFindingsSummary = "Live findings",
+            aiEducationalInterpretation = "Live AI interpretation",
+            missingInformation = emptyList(),
+            assessmentChecklist = emptyList(),
+            differentialDiagnoses = emptyList(),
+            relevantInvestigations = emptyList(),
+            traceableReferences = emptyList(),
+            providerLabel = "Gemini"
+        )
+        assertFalse("Live ClinicalCaseAnalysisResult must default to isCached = false", liveCaseResult.isCached)
+
+        // 2. Fallback / cache builders raise isCached = true
+        val fallbackCaseResult = com.example.data.repository.AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+            caseInput = ClinicalCaseInput(chiefComplaint = "Acute respiratory failure"),
+            evidenceRefs = listOf(liveArticle),
+            isArabic = false
+        )
+        assertTrue("Level-4 fallback case analysis must set isCached = true", fallbackCaseResult.isCached)
+        assertTrue(fallbackCaseResult.cachedAtLabel.isNotBlank())
+
+        val fallbackGuidelines = com.example.ui.guidelines.GuidelinesRegistryViewModel.buildCircuitBreakerFallbackGuidelines(
+            "mechanical ventilation and ards"
+        )
+        assertTrue("Circuit-breaker fallback guidelines must not be empty", fallbackGuidelines.isNotEmpty())
+        assertTrue("All circuit-breaker fallback guidelines must set isCached = true", fallbackGuidelines.all { it.isCached })
+
+        // 3. Verify bilingual strings in HardenCacheStrings
+        assertEquals("محتوى مخزَّن — غير محدَّث الآن", com.example.core.i18n.HardenCacheStrings.CACHED_BADGE_AR)
+        assertEquals("Cached content — not live", com.example.core.i18n.HardenCacheStrings.CACHED_BADGE_EN)
+        assertTrue(com.example.core.i18n.HardenCacheStrings.cachedBadgeLabel(true, "2026-03-01").contains("محتوى مخزَّن — غير محدَّث الآن"))
+        assertTrue(com.example.core.i18n.HardenCacheStrings.cachedBadgeLabel(false, "2026-03-01").contains("Cached content — not live"))
+    }
+
+    @Test
+    fun harden1_batch2_timeout15sWithSingleRetryAnd10sLiveSuccess() = kotlinx.coroutines.test.runTest {
+        assertEquals(15_000L, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS)
+        assertEquals(45_000L, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS)
+        assertEquals(
+            com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS,
+            com.example.ui.guidelines.GuidelinesRegistryViewModel.LIVE_SEARCH_TIMEOUT_MS
+        )
+
+        val dummyVault = object : com.example.core.security.KeyVaultReader {
+            override fun getKey(providerId: com.example.domain.model.AiProviderId): String = "test_key"
+            override fun hasKey(providerId: com.example.domain.model.AiProviderId): Boolean = true
+            override fun maskedKey(providerId: com.example.domain.model.AiProviderId): String = "••••test"
+        }
+        val dummyPrefs = object : com.example.core.security.AiProviderPreferencesStore {
+            private val enabled = mutableMapOf(
+                com.example.domain.model.AiProviderId.GEMINI to true,
+                com.example.domain.model.AiProviderId.GROQ to true,
+                com.example.domain.model.AiProviderId.OPENROUTER to false
+            )
+            override fun isEnabled(providerId: com.example.domain.model.AiProviderId): Boolean = enabled[providerId] ?: false
+            override fun setEnabled(providerId: com.example.domain.model.AiProviderId, value: Boolean) { enabled[providerId] = value }
+            override fun hasConsent(providerId: com.example.domain.model.AiProviderId): Boolean = true
+            override fun setConsent(providerId: com.example.domain.model.AiProviderId, accepted: Boolean) {}
+            override fun getSelectedModelId(providerId: com.example.domain.model.AiProviderId): String = "model-free"
+            override fun setSelectedModelId(providerId: com.example.domain.model.AiProviderId, modelId: String?) {}
+            override fun getCachedModels(providerId: com.example.domain.model.AiProviderId) =
+                com.example.core.security.CachedProviderModels(
+                    listOf(com.example.domain.model.AiModelOption("model-free", "Model Free", true)),
+                    1_000_000L
+                )
+            override fun saveCachedModels(providerId: com.example.domain.model.AiProviderId, models: List<com.example.domain.model.AiModelOption>, fetchedAtMillis: Long) {}
+            override fun clearCachedModels(providerId: com.example.domain.model.AiProviderId) {}
+            override fun getCooldownUntilMillis(providerId: com.example.domain.model.AiProviderId): Long = 0L
+            override fun setCooldownUntilMillis(providerId: com.example.domain.model.AiProviderId, untilMillis: Long) {}
+        }
+
+        // Case 1: Fake provider taking 10s (< 15_000ms) -> succeeds with live response (isCached = false), no fallback
+        var gemini10sCalls = 0
+        val gemini10sProvider = object : com.example.data.repository.AiCaseProvider {
+            override val providerId = com.example.domain.model.AiProviderId.GEMINI
+            override suspend fun analyzeCase(
+                caseInput: ClinicalCaseInput,
+                evidenceRefs: List<com.example.domain.model.ResearchArticle>,
+                isArabic: Boolean,
+                apiKey: String?,
+                modelId: String?
+            ): Result<com.example.domain.model.ClinicalCaseAnalysisResult> {
+                gemini10sCalls++
+                kotlinx.coroutines.delay(10_000L)
+                return Result.success(
+                    com.example.domain.model.ClinicalCaseAnalysisResult(
+                        identifiedTopic = "Live 10s Gemini Result",
+                        availableInformationSummary = "Live summary",
+                        establishedMedicalEvidence = "Live evidence",
+                        publishedGuidelinesSummary = "Live guidelines",
+                        researchFindingsSummary = "Live research",
+                        aiEducationalInterpretation = "Live 10s response",
+                        missingInformation = emptyList(),
+                        assessmentChecklist = emptyList(),
+                        differentialDiagnoses = emptyList(),
+                        relevantInvestigations = emptyList(),
+                        traceableReferences = emptyList(),
+                        providerLabel = "Gemini Live"
+                    )
+                )
+            }
+            override suspend fun fetchAvailableModels(apiKey: String) = Result.success(emptyList<com.example.domain.model.AiModelOption>())
+            override suspend fun testConnection(apiKey: String?, modelId: String?, isArabic: Boolean) = Result.success("OK")
+        }
+
+        val orchestrator10s = com.example.data.repository.AiCaseFailoverOrchestrator(
+            providers = mapOf(com.example.domain.model.AiProviderId.GEMINI to gemini10sProvider),
+            keyVault = dummyVault,
+            prefsStore = dummyPrefs,
+            clockMillis = { 1_000_000L }
+        )
+        val outcome10s = orchestrator10s.analyzeCase(ClinicalCaseInput(chiefComplaint = "ARDS"), emptyList(), false)
+        assertTrue("10s provider must succeed within 15s timeout", outcome10s is com.example.domain.model.FailoverAnalysisOutcome.Success)
+        val liveRes = (outcome10s as com.example.domain.model.FailoverAnalysisOutcome.Success).result
+        assertFalse("Live 10s response must have isCached = false", liveRes.isCached)
+        assertEquals(1, gemini10sCalls)
+
+        // Case 2: Fake provider exceeding 15s (takes 16s) -> times out at 15s, retries once (2 attempts total), then fails over to Groq
+        var gemini16sCalls = 0
+        val gemini16sProvider = object : com.example.data.repository.AiCaseProvider {
+            override val providerId = com.example.domain.model.AiProviderId.GEMINI
+            override suspend fun analyzeCase(
+                caseInput: ClinicalCaseInput,
+                evidenceRefs: List<com.example.domain.model.ResearchArticle>,
+                isArabic: Boolean,
+                apiKey: String?,
+                modelId: String?
+            ): Result<com.example.domain.model.ClinicalCaseAnalysisResult> {
+                gemini16sCalls++
+                kotlinx.coroutines.delay(16_000L)
+                return Result.success(liveRes)
+            }
+            override suspend fun fetchAvailableModels(apiKey: String) = Result.success(emptyList<com.example.domain.model.AiModelOption>())
+            override suspend fun testConnection(apiKey: String?, modelId: String?, isArabic: Boolean) = Result.success("OK")
+        }
+
+        var groqCalls = 0
+        val groqFastProvider = object : com.example.data.repository.AiCaseProvider {
+            override val providerId = com.example.domain.model.AiProviderId.GROQ
+            override suspend fun analyzeCase(
+                caseInput: ClinicalCaseInput,
+                evidenceRefs: List<com.example.domain.model.ResearchArticle>,
+                isArabic: Boolean,
+                apiKey: String?,
+                modelId: String?
+            ): Result<com.example.domain.model.ClinicalCaseAnalysisResult> {
+                groqCalls++
+                return Result.success(liveRes.copy(providerLabel = "Groq Tier-2 Live"))
+            }
+            override suspend fun fetchAvailableModels(apiKey: String) =
+                Result.success(listOf(com.example.domain.model.AiModelOption("model-free", "Model Free", true)))
+            override suspend fun testConnection(apiKey: String?, modelId: String?, isArabic: Boolean) = Result.success("OK")
+        }
+
+        val orchestratorTimeout = com.example.data.repository.AiCaseFailoverOrchestrator(
+            providers = mapOf(
+                com.example.domain.model.AiProviderId.GEMINI to gemini16sProvider,
+                com.example.domain.model.AiProviderId.GROQ to groqFastProvider
+            ),
+            keyVault = dummyVault,
+            prefsStore = dummyPrefs,
+            clockMillis = { 1_000_000L }
+        )
+        val outcomeFailover = orchestratorTimeout.analyzeCase(ClinicalCaseInput(chiefComplaint = "ARDS"), emptyList(), false)
+        assertTrue("Must transition to next tier after 15s timeout + 1 retry", outcomeFailover is com.example.domain.model.FailoverAnalysisOutcome.Success)
+        assertEquals("Timed-out tier must be attempted initial + 1 retry = 2 times", 2, gemini16sCalls)
+        assertEquals(1, groqCalls)
+        assertEquals("Groq Tier-2 Live", (outcomeFailover as com.example.domain.model.FailoverAnalysisOutcome.Success).result.providerLabel)
+
+        // Case 3: HTTP 4xx (e.g. 400 or 401/403 or 429) -> zero retries on that tier
+        assertFalse(com.example.data.repository.AiCaseFailoverOrchestrator.isRetryableTransientFailure(com.example.domain.model.AiFailureKind.BAD_REQUEST_400))
+        assertFalse(com.example.data.repository.AiCaseFailoverOrchestrator.isRetryableTransientFailure(com.example.domain.model.AiFailureKind.INVALID_KEY_401_403))
+        assertFalse(com.example.data.repository.AiCaseFailoverOrchestrator.isRetryableTransientFailure(com.example.domain.model.AiFailureKind.RATE_LIMIT_429))
+        assertTrue(com.example.data.repository.AiCaseFailoverOrchestrator.isRetryableTransientFailure(com.example.domain.model.AiFailureKind.TIMEOUT))
+        assertTrue(com.example.data.repository.AiCaseFailoverOrchestrator.isRetryableTransientFailure(com.example.domain.model.AiFailureKind.SERVER_5XX))
+    }
+
+    @Test
+    fun harden1_batch3_workerSyncsFollowedOnlyAndSingleSpecialtyFailureContinues() = kotlinx.coroutines.test.runTest {
+        val inMemoryRows = mutableListOf<com.example.data.local.MedicalUpdateEntity>()
+        val fakeDao = object : com.example.data.local.MedicalUpdateDao {
+            override fun observeAll() = kotlinx.coroutines.flow.flowOf(inMemoryRows.toList())
+            override fun observeGuidelines() = kotlinx.coroutines.flow.flowOf(inMemoryRows.filter { it.isGuideline })
+            override fun observeEvidence() = kotlinx.coroutines.flow.flowOf(inMemoryRows.filter { !it.isGuideline })
+            override suspend fun getAllSnapshot(): List<com.example.data.local.MedicalUpdateEntity> = inMemoryRows.toList()
+            override suspend fun getAllIds(): List<String> = inMemoryRows.map { it.id }
+            override suspend fun countAll(): Int = inMemoryRows.size
+            override suspend fun upsertAll(items: List<com.example.data.local.MedicalUpdateEntity>) {
+                items.forEach { entity ->
+                    inMemoryRows.removeAll { it.id == entity.id }
+                    inMemoryRows.add(entity)
+                }
+            }
+            override suspend fun markOpened(id: String) {}
+            override suspend fun pruneNonGuidelinesBeyondCap(maxTotalRows: Int): Int = 0
+        }
+
+        val httpCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val noOpLimiter = com.example.data.remote.HostRateLimiter(nowMillis = { 0L }, sleepMillis = {})
+        val okHttp = okhttp3.OkHttpClient.Builder()
+            .addInterceptor(okhttp3.Interceptor { chain ->
+                val count = httpCalls.incrementAndGet()
+                val req = chain.request()
+                // Force the 3rd specialty's network call to fail with an exception to verify per-specialty isolation
+                if (count == 3) {
+                    throw RuntimeException("Simulated specialty failure on request #3")
+                }
+                val body = """{"resultList":{"result":[{"title":"Specialty Study #$count","authorString":"Al-Anhar Team","journalTitle":"ICM","firstPublicationDate":"2026-03-01","doi":"10.1000/spec.$count","pmid":"8800$count","pubTypeList":{"pubType":["Practice Guideline"]}}]}}"""
+                okhttp3.Response.Builder()
+                    .request(req)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(okhttp3.ResponseBody.Companion.run { body.toResponseBody(okhttp3.MediaType.Companion.run { "application/json".toMediaType() }) })
+                    .build()
+            })
+            .build()
+
+        val fetcher = com.example.data.remote.MedicalUpdatesFetcher(okHttp, noOpLimiter, nowMillis = { 1768470000000L })
+        val inMemoryStorage = object : com.example.data.local.KeyValueStorage {
+            private val strings = mutableMapOf<String, String>()
+            private val longs = mutableMapOf<String, Long>()
+            override fun getString(key: String): String? = strings[key]
+            override fun putString(key: String, value: String) { strings[key] = value }
+            override fun getLong(key: String, default: Long): Long = longs[key] ?: default
+            override fun putLong(key: String, value: Long) { longs[key] = value }
+        }
+        val prefs = com.example.data.local.MedicalUpdatesPreferences(com.example.data.local.FollowedTopicsStore(inMemoryStorage))
+        val testUid = "harden1_batch3_empty_user"
+
+        val repo = com.example.data.repository.MedicalUpdatesRepository(
+            context = null,
+            dao = fakeDao,
+            preferences = prefs,
+            fetcher = fetcher
+        )
+
+        // 1. Background worker path (`syncUserTopicsOnly`): when 0 topics are followed, 0 network requests are made
+        httpCalls.set(0)
+        val workerReport = repo.syncUserTopicsOnly(testUid)
+        assertEquals("Background sync with no followed topics must fetch 0 items", 0, workerReport.insertedOrUpdatedCount)
+        assertEquals("Background sync with no followed topics must make 0 HTTP calls", 0, httpCalls.get())
+
+        // 2. Manual "Refresh Now" path (`syncAllSpecialties`): iterates all 58 specialties and isolates single-specialty failure
+        val progressSteps = mutableListOf<Pair<Int, Int>>()
+        val allReport = repo.syncAllSpecialties(
+            uid = testUid,
+            delayBetweenSpecialtiesMs = 0L,
+            onProgress = { completed, total -> progressSteps.add(completed to total) }
+        )
+        assertEquals(58, com.example.data.repository.MedicalUpdatesRepository.all58SpecialtyTopics().size)
+        assertEquals("Progress must start at 0/58", 0 to 58, progressSteps.first())
+        assertEquals("Progress must reach 58/58 even when 1 specialty fails", 58 to 58, progressSteps.last())
+        assertTrue("Remaining 57 specialties must still persist updates after 1 failure", allReport.insertedOrUpdatedCount >= 50)
+    }
+
+    @Test
+    fun harden1_batch4_asthmaSearchReturnsAtLeast10RelevantResults() {
+        val dataset = buildList {
+            for (i in 1..12) {
+                add(
+                    com.example.domain.model.ResearchArticle(
+                        articleKey = "asthma_$i",
+                        title = "GINA Clinical Practice Guideline and Management of Severe Bronchial Asthma Study #$i",
+                        authors = "Reddel HK, FitzGerald JM",
+                        journal = "European Respiratory Journal",
+                        publicationDate = "2025-0${(i % 9) + 1}-15",
+                        abstractText = "Evidence-based clinical trial evaluating inhaled corticosteroids, biologics, and airway inflammation in acute and severe asthma exacerbations (Cohort #$i).",
+                        doi = "10.1183/asthma.2025.$i",
+                        pmid = "411001${i.toString().padStart(2, '0')}",
+                        publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/411001${i.toString().padStart(2, '0')}/",
+                        sourceDatabase = "PubMed",
+                        keywords = listOf("Asthma", "Bronchial Hyperreactivity", "GINA")
+                    )
+                )
+            }
+            // Add unrelated articles that must obtain score == 0.0 and be filtered out
+            for (j in 1..4) {
+                add(
+                    com.example.domain.model.ResearchArticle(
+                        articleKey = "ortho_$j",
+                        title = "Total Hip Arthroplasty Biomechanics #$j",
+                        authors = "Ortho Team",
+                        journal = "Bone Joint J",
+                        publicationDate = "2026-03-01",
+                        abstractText = "Orthopedic fixation and femoral stem stability.",
+                        doi = "10.1302/ortho.2026.$j",
+                        pmid = "4199000$j"
+                    )
+                )
+            }
+        }
+
+        val ranked = com.example.data.remote.MultiDatabaseSearchService.rankAndFilterByBm25f(dataset, "asthma")
+        assertTrue("Search for 'asthma' must return >= 10 relevant results (got ${ranked.size})", ranked.size >= 10)
+        assertEquals(12, ranked.size)
+        assertTrue(ranked.all { it.title.contains("Asthma", ignoreCase = true) })
+    }
+
+    @Test
+    fun harden1_batch4_diabetesSearchReturnsAtLeast10RelevantResults() {
+        val dataset = buildList {
+            for (i in 1..12) {
+                add(
+                    com.example.domain.model.ResearchArticle(
+                        articleKey = "diabetes_$i",
+                        title = "ADA Standards of Care in Type 2 Diabetes Mellitus and Diabetic Ketoacidosis Trial #$i",
+                        authors = "ElSayed NA, Gabbay RA",
+                        journal = "Diabetes Care",
+                        publicationDate = "2025-0${(i % 9) + 1}-10",
+                        abstractText = "Glycemic control, SGLT2 inhibitors, GLP-1 receptor agonists, and insulin therapy in hospitalized patients with diabetes mellitus and DKA (#$i).",
+                        doi = "10.2337/dc25-00$i",
+                        pmid = "412002${i.toString().padStart(2, '0')}",
+                        publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/412002${i.toString().padStart(2, '0')}/",
+                        sourceDatabase = "PubMed",
+                        keywords = listOf("Diabetes Mellitus", "Glycemic Control", "DKA")
+                    )
+                )
+            }
+            // Unrelated studies
+            for (j in 1..3) {
+                add(
+                    com.example.domain.model.ResearchArticle(
+                        articleKey = "derm_$j",
+                        title = "Dermatologic Laser Resurfacing Protocol #$j",
+                        authors = "Derm Group",
+                        journal = "J Dermatol",
+                        publicationDate = "2026-02-20",
+                        abstractText = "Cosmetic epidermal laser ablation.",
+                        doi = "10.1000/derm.$j",
+                        pmid = "4188000$j"
+                    )
+                )
+            }
+        }
+
+        val ranked = com.example.data.remote.MultiDatabaseSearchService.rankAndFilterByBm25f(dataset, "diabetes")
+        assertTrue("Search for 'diabetes' must return >= 10 relevant results (got ${ranked.size})", ranked.size >= 10)
+        assertEquals(12, ranked.size)
+        assertTrue(ranked.all { it.title.contains("Diabetes", ignoreCase = true) })
+    }
+
+    @Test
+    fun verify1b_initialForegroundSync_emptyRuns_recentSkips_offlineSkips_andRoomArticleIsCached() = kotlinx.coroutines.test.runTest {
+        com.example.data.repository.MedicalUpdatesRepository.resetSessionForegroundSyncTrackerForTests()
+
+        val inMemoryRows = mutableListOf<com.example.data.local.MedicalUpdateEntity>()
+        val fakeDao = object : com.example.data.local.MedicalUpdateDao {
+            override fun observeAll() = kotlinx.coroutines.flow.flowOf(inMemoryRows.toList())
+            override fun observeGuidelines() = kotlinx.coroutines.flow.flowOf(inMemoryRows.filter { it.isGuideline })
+            override fun observeEvidence() = kotlinx.coroutines.flow.flowOf(inMemoryRows.filter { !it.isGuideline })
+            override suspend fun getAllSnapshot(): List<com.example.data.local.MedicalUpdateEntity> = inMemoryRows.toList()
+            override suspend fun getAllIds(): List<String> = inMemoryRows.map { it.id }
+            override suspend fun countAll(): Int = inMemoryRows.size
+            override suspend fun upsertAll(items: List<com.example.data.local.MedicalUpdateEntity>) {
+                items.forEach { entity ->
+                    inMemoryRows.removeAll { it.id == entity.id }
+                    inMemoryRows.add(entity)
+                }
+            }
+            override suspend fun markOpened(id: String) {}
+            override suspend fun pruneNonGuidelinesBeyondCap(maxTotalRows: Int): Int = 0
+        }
+
+        val httpCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val noOpLimiter = com.example.data.remote.HostRateLimiter(nowMillis = { 0L }, sleepMillis = {})
+        val okHttp = okhttp3.OkHttpClient.Builder()
+            .addInterceptor(okhttp3.Interceptor { chain ->
+                val count = httpCalls.incrementAndGet()
+                val req = chain.request()
+                val body = """{"resultList":{"result":[{"title":"AutoSync Study #$count","authorString":"Al-Anhar Team","journalTitle":"ICM","firstPublicationDate":"2026-03-01","doi":"10.1000/autosync.$count","pmid":"7700$count","pubTypeList":{"pubType":["Practice Guideline"]}}]}}"""
+                okhttp3.Response.Builder()
+                    .request(req)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(okhttp3.ResponseBody.Companion.run { body.toResponseBody(okhttp3.MediaType.Companion.run { "application/json".toMediaType() }) })
+                    .build()
+            })
+            .build()
+
+        val fetcher = com.example.data.remote.MedicalUpdatesFetcher(okHttp, noOpLimiter, nowMillis = { 1768470000000L })
+        val inMemoryStorage = object : com.example.data.local.KeyValueStorage {
+            private val strings = mutableMapOf<String, String>()
+            private val longs = mutableMapOf<String, Long>()
+            override fun getString(key: String): String? = strings[key]
+            override fun putString(key: String, value: String) { strings[key] = value }
+            override fun getLong(key: String, default: Long): Long = longs[key] ?: default
+            override fun putLong(key: String, value: Long) { longs[key] = value }
+        }
+        val prefs = com.example.data.local.MedicalUpdatesPreferences(com.example.data.local.FollowedTopicsStore(inMemoryStorage))
+        val repo = com.example.data.repository.MedicalUpdatesRepository(
+            context = null,
+            dao = fakeDao,
+            preferences = prefs,
+            fetcher = fetcher
+        )
+        val nowMillis = 2_000_000_000_000L
+
+        // 1. Offline -> does NOT run even when table is empty
+        httpCalls.set(0)
+        val offlineReport = repo.syncAllSpecialtiesIfNeededOnOpen(
+            uid = "user_verify1b",
+            isNetworkConnected = false,
+            nowMillis = nowMillis,
+            delayBetweenSpecialtiesMs = 0L
+        )
+        assertEquals(null, offlineReport)
+        assertEquals("Offline must make 0 HTTP calls", 0, httpCalls.get())
+
+        // 2. Empty table (or stale >24h) + online -> runs syncAllSpecialties automatically once
+        inMemoryRows.clear()
+        httpCalls.set(0)
+        val emptyRunReport = repo.syncAllSpecialtiesIfNeededOnOpen(
+            uid = "user_verify1b",
+            isNetworkConnected = true,
+            nowMillis = nowMillis,
+            delayBetweenSpecialtiesMs = 0L
+        )
+        assertTrue("Empty table online must run initial auto-sync", emptyRunReport != null)
+        assertTrue("Auto-sync must perform network requests across specialties", httpCalls.get() >= 58)
+
+        // 3. Same session repeat -> does NOT run a second time in the same session
+        val callsAfterFirstRun = httpCalls.get()
+        val sameSessionRepeat = repo.syncAllSpecialtiesIfNeededOnOpen(
+            uid = "user_verify1b",
+            isNetworkConnected = true,
+            nowMillis = nowMillis + 1_000L,
+            delayBetweenSpecialtiesMs = 0L
+        )
+        assertEquals(null, sameSessionRepeat)
+        assertEquals(callsAfterFirstRun, httpCalls.get())
+
+        // 4. New session, non-empty table, recent sync (< 24h) -> does NOT run
+        com.example.data.repository.MedicalUpdatesRepository.resetSessionForegroundSyncTrackerForTests()
+        prefs.recordSyncMetadata("user_verify1b", nowMillis - (2L * 60L * 60L * 1000L), emptyList()) // 2 hours ago (< 24h)
+        val recentReport = repo.syncAllSpecialtiesIfNeededOnOpen(
+            uid = "user_verify1b",
+            isNetworkConnected = true,
+            nowMillis = nowMillis,
+            delayBetweenSpecialtiesMs = 0L
+        )
+        assertEquals("Recent sync (<24h) with populated table must NOT re-run", null, recentReport)
+        assertEquals(callsAfterFirstRun, httpCalls.get())
+
+        // 5. Room CachedArticleEntity converted for UI/ViewModel must have isCached = true without touching JournalDatabase.kt
+        val roomEntity = com.example.data.local.CachedArticleEntity(
+            articleKey = "room_cached_1",
+            title = "Cached Room Study on ARDS",
+            authors = "Al-Anhar ICU",
+            journal = "Intensive Care Med",
+            publicationDate = "2026-02-15",
+            abstractText = "Room cached abstract",
+            doi = "10.1000/room.1",
+            pmid = "41005555",
+            pmcid = "",
+            publicationType = "Practice Guideline",
+            sourceDatabase = "PubMed",
+            citationCount = 12,
+            publisherUrl = "https://pubmed.ncbi.nlm.nih.gov/41005555/",
+            openAccess = true,
+            fullTextAvailable = true,
+            pdfUrl = "",
+            localPdfPath = "",
+            preprint = false,
+            retracted = false,
+            retrievedAt = "2026-03-01 10:00",
+            specialtyTrack = "CRITICAL_CARE",
+            cachedAtMillis = 1768470000000L
+        )
+        val uiArticle = com.example.core.i18n.HardenCacheStrings.toCachedResearchArticle(roomEntity)
+        assertTrue("Room cached article converted via ViewModel/UI helper must have isCached = true", uiArticle.isCached)
+        assertEquals("2026-03-01 10:00", uiArticle.cachedAtLabel)
+    }
+
+    @Test
+    fun part2And3_searchAcceleratorAndRespiratoryKnowledgeEngine_parses983CapsulesAndSupportsTypoTolerantSearch() = kotlinx.coroutines.test.runTest {
+        // 1. Arabic diacritic stripping, alef/ta-marbuta normalization, and light stemming
+        val normalizedAr = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText("الأَزْمَةُ التَّنَفُّسِيَّةُ وَالإِنْتَانُ وَآلَامُ الصَّدْرِ")
+        assertTrue(normalizedAr.contains("الازمه"))
+        assertTrue(normalizedAr.contains("انتان"))
+        assertTrue(normalizedAr.contains("الام"))
+
+        val stemmedAsthma = com.example.core.search.MedicalSearchAccelerator.lightStemArabicToken("الأزمة")
+        assertEquals("ازمه", stemmedAsthma)
+
+        // 2. Bounded Levenshtein distance (maxEdits = 2)
+        val dist1 = com.example.core.search.MedicalSearchAccelerator.levenshteinDistance("ventilation", "ventilaton", maxEdits = 2)
+        assertEquals(1, dist1)
+        assertTrue(com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch("ventilaton", "ventilation", maxEdits = 2))
+        assertTrue(com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch("drivng", "driving", maxEdits = 2))
+        assertFalse(com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch("cardiology", "ventilation", maxEdits = 2))
+
+        // 3. In-memory Prefix Trie
+        val trie = com.example.core.search.MedicalPrefixTrie()
+        trie.insert("Mechanical Ventilation", "CAP-1")
+        trie.insert("Driving Pressure", "CAP-2")
+        trie.insert("التهوية الميكانيكية", "CAP-3")
+
+        val prefixMatches = trie.searchPrefix("mech", limit = 5)
+        assertTrue(prefixMatches.any { it.equals("Mechanical Ventilation", ignoreCase = true) })
+
+        val typoPayloadIds = trie.searchPayloadIdsWithTypoTolerance("ventilaton", maxEdits = 2)
+        assertTrue("CAP-1" in typoPayloadIds)
+
+        // 4. RespiratoryKnowledgeRepository lazy parsing of 983 capsules on Dispatchers.IO
+        val repo = com.example.data.repository.RespiratoryKnowledgeRepository(context = null)
+        val allCapsules = repo.getAllCapsules()
+        assertEquals("Must parse all 983 capsules from respiratory_master_database.json", 983, allCapsules.size)
+
+        val drivingResults = repo.searchCapsules("driving pressure", limit = 20)
+        assertTrue("Search for 'driving pressure' must return matching capsules", drivingResults.isNotEmpty())
+        assertTrue(drivingResults.first().toResearchArticle().isCached)
+        assertTrue(drivingResults.first().toGuidelineRecord().isCached)
+
+        // Typo-tolerant search ("ventilaton" -> matches "ventilation")
+        val typoResults = repo.searchCapsules("ventilaton", limit = 20)
+        assertTrue("Typo-tolerant search for 'ventilaton' must return respiratory capsules", typoResults.isNotEmpty())
+
+        // Arabic bilingual search ("تهوية ميكانيكية" / "ربو")
+        val arabicResults = repo.searchCapsules("تهوية ميكانيكية", limit = 20)
+        assertTrue("Arabic search for 'تهوية ميكانيكية' must return matching capsules", arabicResults.isNotEmpty())
+    }
 }
+

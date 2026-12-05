@@ -98,9 +98,15 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.i18n.CachedContentBanner
+import com.example.core.i18n.HardenCacheStrings
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.ReferenceClinicalStrings
+import com.example.core.i18n.ReferenceClinicalStringsProvider
 import com.example.core.pdf.ClinicalPdfExporter
 import com.example.core.pdf.ClinicalPdfReportPayload
 import com.example.core.pdf.ClinicalPdfSection
@@ -109,6 +115,9 @@ import com.example.domain.dosage.ClinicalDosageEngine
 import com.example.domain.drugs.ClinicalSourceReference
 import com.example.domain.drugs.DrugMonograph
 import com.example.domain.drugs.PregnancyRiskTier
+import com.example.domain.drugs.ReferenceAuthorityTier
+import com.example.domain.drugs.ReferenceDrugVaultLoader
+import com.example.domain.drugs.StructuredDrugVaultProfile
 import com.example.ui.theme.HospitalIndigo
 import com.example.ui.theme.HospitalIndigoBg
 import com.example.ui.theme.OpenAccessEmerald
@@ -599,13 +608,18 @@ private fun ClinicalDrugCard(
         }
     }
 
+    val vaultProfile = remember(drug.id, drug.referenceSource) {
+        ReferenceDrugVaultLoader.getStructuredProfileForDrug(drug)
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .animateContentSize()
             .clickable(onClick = onClick)
             .testTag("drug_card_${drug.id}"),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -664,10 +678,28 @@ private fun ClinicalDrugCard(
                 }
             }
 
+            val isArabic = LocalAppStrings.current.isArabic
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (drug.isCached) {
+                    Surface(
+                        color = PreprintAmberBg,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, PreprintAmber.copy(alpha = 0.5f)),
+                        modifier = Modifier.testTag("drug_card_cached_badge_${drug.id}")
+                    ) {
+                        Text(
+                            text = if (isArabic) HardenCacheStrings.CACHED_BADGE_AR else HardenCacheStrings.CACHED_BADGE_EN,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = PreprintAmber,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(6.dp)
@@ -768,9 +800,40 @@ private fun ClinicalDrugCard(
                 }
             }
 
+            // Verified Source Book + Exact Page Citation Badge
+            Surface(
+                color = OpenAccessEmeraldBg.copy(alpha = 0.85f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, OpenAccessEmerald.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("drug_card_citation_badge_${drug.id}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = OpenAccessEmerald,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = vaultProfile.citationBadgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                        fontWeight = FontWeight.Bold,
+                        color = OpenAccessEmerald,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -835,6 +898,11 @@ private fun DrugMonographBottomSheetContent(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val isArabic = LocalAppStrings.current.isArabic
+    val refStrings = remember(isArabic) { ReferenceClinicalStringsProvider.get(isArabic) }
+    val vaultProfile = remember(drug.id, drug.referenceSource) {
+        ReferenceDrugVaultLoader.getStructuredProfileForDrug(drug)
+    }
     val clipboardManager = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
     var copiedBannerVisible by remember(drug.id) { mutableStateOf(false) }
@@ -913,6 +981,58 @@ private fun DrugMonographBottomSheetContent(
                     text = "${drug.tradeNames.joinToString(", ")} — ${drug.drugClass}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        if (drug.isCached) {
+            CachedContentBanner(
+                isArabic = isArabic,
+                lastUpdated = drug.cachedAtLabel,
+                testTag = "drug_monograph_cached_banner_${drug.id}"
+            )
+        }
+
+        // Verified Citation Badge + Authority Hierarchy Badge in Monograph Sheet
+        Surface(
+            color = OpenAccessEmeraldBg.copy(alpha = 0.9f),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, OpenAccessEmerald.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("monograph_verified_citation_banner")
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = OpenAccessEmerald,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = vaultProfile.citationBadgeText,
+                        style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
+                        fontWeight = FontWeight.Bold,
+                        color = OpenAccessEmerald
+                    )
+                }
+                val authorityText = when (vaultProfile.authorityTier) {
+                    ReferenceAuthorityTier.HANDBOOK_OF_DRUGS_IN_INTENSIVE_CARE -> refStrings.authorityTierHandbookBadge
+                    ReferenceAuthorityTier.MARINO_ICU -> refStrings.authorityTierMarinoBadge
+                    ReferenceAuthorityTier.SPECIALIZED_PHARMACOLOGY_GUIDE -> refStrings.authorityTierSpecializedBadge
+                }
+                Text(
+                    text = authorityText,
+                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -1069,6 +1189,21 @@ private fun DrugMonographBottomSheetContent(
                 }
             }
         }
+
+        HorizontalDivider()
+
+        // Interactive Weight-Based Live Dosage, Bolus & Continuous Infusion Calculator (All Drugs)
+        WeightBasedLiveDosageCalculatorCard(
+            drug = drug,
+            profile = vaultProfile,
+            refStrings = refStrings
+        )
+
+        // Structured ICU Drug Vault Profile Card
+        StructuredDrugVaultProfileCard(
+            profile = vaultProfile,
+            refStrings = refStrings
+        )
 
         HorizontalDivider()
 
@@ -1366,7 +1501,7 @@ private fun IcuInteractiveInfusionCalculatorCard(
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.5.dp, HospitalIndigo),
         modifier = Modifier
             .fillMaxWidth()
@@ -2281,12 +2416,12 @@ private fun MonographSectionCard(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
@@ -2304,3 +2439,383 @@ private fun MonographSectionCard(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun WeightBasedLiveDosageCalculatorCard(
+    drug: DrugMonograph,
+    profile: StructuredDrugVaultProfile,
+    refStrings: ReferenceClinicalStrings
+) {
+    val haptics = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val calcScope = rememberCoroutineScope()
+    val weightBringIntoView = remember { BringIntoViewRequester() }
+
+    var patientWeightKgText by remember(drug.id) { mutableStateOf("70") }
+    val parsedWeightKg = patientWeightKgText.replace(',', '.').toDoubleOrNull() ?: 0.0
+
+    val liveDosage = remember(
+        parsedWeightKg,
+        profile.defaultStandardDoseMgPerKg,
+        profile.defaultBolusDoseMgPerKg,
+        profile.defaultInfusionMcgPerKgPerMin,
+        profile.defaultConcentrationMcgPerMl
+    ) {
+        ClinicalDosageEngine.calculateWeightBasedLiveDosage(
+            weightKg = parsedWeightKg,
+            standardDoseMgPerKg = profile.defaultStandardDoseMgPerKg,
+            bolusDoseMgPerKg = profile.defaultBolusDoseMgPerKg,
+            infusionRateMcgPerKgPerMin = profile.defaultInfusionMcgPerKgPerMin,
+            solutionConcentrationMcgPerMl = profile.defaultConcentrationMcgPerMl
+        )
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .testTag("weight_based_live_dosage_card_${drug.id}"),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Calculate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = refStrings.weightBasedDosageEngineTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = refStrings.weightBasedDosageEngineSubtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Quick Patient Weight Presets (48.dp touch target via minimumInteractiveComponentSize)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(50, 60, 70, 80, 90, 100).forEach { kg ->
+                    val isSelected = patientWeightKgText.trim() == kg.toString()
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            patientWeightKgText = kg.toString()
+                        },
+                        label = {
+                            Text(
+                                text = "$kg kg",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("live_dosage_weight_chip_$kg")
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = patientWeightKgText,
+                onValueChange = { patientWeightKgText = it },
+                label = {
+                    Text(
+                        text = refStrings.patientWeightKgLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content)
+                    )
+                },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { focusManager.clearFocus() }
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .bringIntoViewRequester(weightBringIntoView)
+                    .onFocusEvent { state ->
+                        if (state.isFocused) {
+                            calcScope.launch { weightBringIntoView.bringIntoView() }
+                        }
+                    }
+                    .testTag("live_dosage_weight_input")
+            )
+
+            // Live Computed Weight-Based Outputs
+            Surface(
+                color = HospitalIndigoBg.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("live_dosage_computed_panel")
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val totalDoseStr = if (liveDosage.isValid) {
+                        String.format(
+                            Locale.US,
+                            "%.1f mg (%.2f mg/kg × %.1f kg)",
+                            liveDosage.totalStandardDoseMg,
+                            profile.defaultStandardDoseMgPerKg,
+                            liveDosage.weightKg
+                        )
+                    } else "0.0 mg"
+
+                    val loadingBolusStr = if (liveDosage.isValid) {
+                        String.format(
+                            Locale.US,
+                            "%.1f mg (%.2f mg/kg × %.1f kg)",
+                            liveDosage.loadingBolusDoseMg,
+                            profile.defaultBolusDoseMgPerKg,
+                            liveDosage.weightKg
+                        )
+                    } else "0.0 mg"
+
+                    val mlPerHrStr = if (liveDosage.isValid) {
+                        String.format(Locale.US, "%.2f ml/hr", liveDosage.continuousInfusionMlPerHr)
+                    } else "0.00 ml/hr"
+
+                    val mgPerKgPerHrStr = if (liveDosage.isValid) {
+                        String.format(Locale.US, "%.3f mg/kg/hr", liveDosage.continuousInfusionMgPerKgPerHr)
+                    } else "0.000 mg/kg/hr"
+
+                    val mcgPerKgPerMinStr = if (liveDosage.isValid) {
+                        String.format(Locale.US, "%.2f mcg/kg/min", liveDosage.continuousInfusionMcgPerKgPerMin)
+                    } else "0.00 mcg/kg/min"
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = refStrings.computedTotalSingleDoseLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = totalDoseStr,
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = HospitalIndigo,
+                            modifier = Modifier.testTag("live_dosage_total_dose_value")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = refStrings.computedLoadingBolusLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = loadingBolusStr,
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = OpenAccessEmerald,
+                            modifier = Modifier.testTag("live_dosage_bolus_value")
+                        )
+                    }
+
+                    HorizontalDivider(color = HospitalIndigo.copy(alpha = 0.25f))
+
+                    Text(
+                        text = refStrings.computedContinuousInfusionLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                        fontWeight = FontWeight.Bold,
+                        color = HospitalIndigo
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = "${refStrings.rateMlPerHrLabel} $mlPerHrStr",
+                                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = HospitalIndigo,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .testTag("live_dosage_ml_hr_value")
+                            )
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = "${refStrings.rateMgPerKgPerHrLabel} $mgPerKgPerHrStr",
+                                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .testTag("live_dosage_mg_kg_hr_value")
+                            )
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = "${refStrings.rateMcgPerKgPerMinLabel} $mcgPerKgPerMinStr",
+                                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .testTag("live_dosage_mcg_kg_min_value")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StructuredDrugVaultProfileCard(
+    profile: StructuredDrugVaultProfile,
+    refStrings: ReferenceClinicalStrings
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("structured_drug_vault_profile_${profile.id}"),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = refStrings.structuredProfileHeader,
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            StructuredProfileFieldRow(
+                label = refStrings.genericNameLabel,
+                value = profile.genericName
+            )
+
+            if (profile.primaryIndications.isNotEmpty()) {
+                StructuredProfileFieldRow(
+                    label = refStrings.primaryIndicationsLabel,
+                    value = profile.primaryIndications.joinToString(" • ")
+                )
+            }
+
+            StructuredProfileFieldRow(
+                label = refStrings.standardAndLoadingDoseLabel,
+                value = profile.standardAndLoadingDose
+            )
+
+            StructuredProfileFieldRow(
+                label = refStrings.infusionAndTitrationLabel,
+                value = profile.infusionAndTitrationProtocol
+            )
+
+            if (profile.criticalWarnings.isNotEmpty()) {
+                StructuredProfileFieldRow(
+                    label = refStrings.criticalWarningsLabel,
+                    value = profile.criticalWarnings.joinToString(" • "),
+                    isWarning = true
+                )
+            }
+
+            StructuredProfileFieldRow(
+                label = refStrings.sourceCitationLabel,
+                value = profile.citationBadgeText
+            )
+        }
+    }
+}
+
+@Composable
+private fun StructuredProfileFieldRow(
+    label: String,
+    value: String,
+    isWarning: Boolean = false
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+            fontWeight = FontWeight.Bold,
+            color = if (isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+            color = if (isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            softWrap = true
+        )
+    }
+}
+

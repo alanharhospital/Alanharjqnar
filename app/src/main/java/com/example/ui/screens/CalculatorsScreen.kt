@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -64,6 +67,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +77,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +88,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.i18n.ReferenceClinicalStringsProvider
 import com.example.domain.calculators.CalculatorCategory
 import com.example.domain.calculators.CalculatorDefinition
 import com.example.domain.calculators.CalculatorEvaluation
@@ -100,7 +107,9 @@ import com.example.domain.calculators.CalculatorHistoryEntry
 import com.example.domain.calculators.CalculatorInputFieldSpec
 import com.example.domain.calculators.CalculatorInputType
 import com.example.domain.calculators.CalculatorSubGroup
+import com.example.domain.calculators.ExtractedReferenceFormulaEntry
 import com.example.domain.calculators.MedicalCalculatorRegistry
+import com.example.domain.calculators.ReferenceCalculatorVault
 import com.example.domain.calculators.UnitSystem
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.StatusPill
@@ -126,6 +135,7 @@ fun CalculatorsScreen(
     onRecordHistory: (CalculatorHistoryEntry) -> Unit,
     onClearHistory: () -> Unit
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     val isArabic = strings.isArabic
     val unitSystem = if (unitSystemName == UnitSystem.SI.name) UnitSystem.SI else UnitSystem.CONVENTIONAL
@@ -136,6 +146,13 @@ fun CalculatorsScreen(
     var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
     var showNursingHub by rememberSaveable { mutableStateOf(false) }
     var showDrugCenter by rememberSaveable { mutableStateOf(false) }
+    var extractedReferenceFormulas by remember {
+        mutableStateOf<List<ExtractedReferenceFormulaEntry>>(emptyList())
+    }
+
+    LaunchedEffect(Unit) {
+        extractedReferenceFormulas = ReferenceCalculatorVault.loadFromAssetsOnIo(context)
+    }
 
     if (showNursingHub) {
         NursingHubScreen(onBack = { showNursingHub = false })
@@ -150,12 +167,16 @@ fun CalculatorsScreen(
         selectedCalculatorId?.let { MedicalCalculatorRegistry.getById(it) }
     }
 
-    val filteredCalculators = remember(searchQuery, selectedFilter, favoriteIds) {
+    val filteredCalculators = remember(searchQuery, selectedFilter, favoriteIds, extractedReferenceFormulas) {
         val q = searchQuery.trim().lowercase(Locale.ROOT)
         MedicalCalculatorRegistry.allCalculators.filter { calc ->
             val matchesFilter = when (selectedFilter) {
                 "ALL" -> true
                 "FAVORITES" -> calc.id in favoriteIds
+                "REFERENCE_FORMULAS" -> ReferenceCalculatorVault.isReferenceFormulaCalculator(
+                    calculatorId = calc.id,
+                    entries = extractedReferenceFormulas
+                )
                 else -> calc.category.name == selectedFilter
             }
             val matchesQuery = q.isBlank() ||
@@ -281,6 +302,7 @@ fun CalculatorsScreen(
                         onSelectFilter = { selectedFilter = it },
                         favoriteIds = favoriteIds,
                         groupedCalculators = groupedCalculators,
+                        extractedReferenceFormulas = extractedReferenceFormulas,
                         selectedCalculatorId = activeCalculator?.id,
                         onSetUnitSystem = onSetUnitSystem,
                         onSelectCalculator = { selectedCalculatorId = it.id },
@@ -297,16 +319,18 @@ fun CalculatorsScreen(
                     ) {
                         val shownCalc = activeCalculator ?: filteredCalculators.firstOrNull()
                             ?: MedicalCalculatorRegistry.allCalculators.first()
-                        CalculatorWorkspacePane(
-                            calculator = shownCalc,
-                            strings = strings,
-                            unitSystem = unitSystem,
-                            isFavorite = shownCalc.id in favoriteIds,
-                            onSetUnitSystem = onSetUnitSystem,
-                            onToggleFavorite = { onToggleFavorite(shownCalc.id) },
-                            onRecordHistory = onRecordHistory,
-                            showFooterAtBottom = false
-                        )
+                        key(shownCalc.id) {
+                            CalculatorWorkspacePane(
+                                calculator = shownCalc,
+                                strings = strings,
+                                unitSystem = unitSystem,
+                                isFavorite = shownCalc.id in favoriteIds,
+                                onSetUnitSystem = onSetUnitSystem,
+                                onToggleFavorite = { onToggleFavorite(shownCalc.id) },
+                                onRecordHistory = onRecordHistory,
+                                showFooterAtBottom = false
+                            )
+                        }
                     }
                 }
             } else {
@@ -327,6 +351,7 @@ fun CalculatorsScreen(
                             onSelectFilter = { selectedFilter = it },
                             favoriteIds = favoriteIds,
                             groupedCalculators = groupedCalculators,
+                            extractedReferenceFormulas = extractedReferenceFormulas,
                             selectedCalculatorId = null,
                             onSetUnitSystem = onSetUnitSystem,
                             onSelectCalculator = { selectedCalculatorId = it.id },
@@ -336,16 +361,18 @@ fun CalculatorsScreen(
                             showFooterAtBottom = true
                         )
                     } else {
-                        CalculatorWorkspacePane(
-                            calculator = activeCalculator,
-                            strings = strings,
-                            unitSystem = unitSystem,
-                            isFavorite = activeCalculator.id in favoriteIds,
-                            onSetUnitSystem = onSetUnitSystem,
-                            onToggleFavorite = { onToggleFavorite(activeCalculator.id) },
-                            onRecordHistory = onRecordHistory,
-                            showFooterAtBottom = true
-                        )
+                        key(activeCalculator.id) {
+                            CalculatorWorkspacePane(
+                                calculator = activeCalculator,
+                                strings = strings,
+                                unitSystem = unitSystem,
+                                isFavorite = activeCalculator.id in favoriteIds,
+                                onSetUnitSystem = onSetUnitSystem,
+                                onToggleFavorite = { onToggleFavorite(activeCalculator.id) },
+                                onRecordHistory = onRecordHistory,
+                                showFooterAtBottom = true
+                            )
+                        }
                     }
                 }
             }
@@ -445,6 +472,7 @@ fun CalculatorsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CalculatorCatalogPane(
     modifier: Modifier,
@@ -456,6 +484,7 @@ private fun CalculatorCatalogPane(
     onSelectFilter: (String) -> Unit,
     favoriteIds: Set<String>,
     groupedCalculators: List<Pair<CalculatorCategory, List<CalculatorDefinition>>>,
+    extractedReferenceFormulas: List<ExtractedReferenceFormulaEntry>,
     selectedCalculatorId: String?,
     onSetUnitSystem: (UnitSystem) -> Unit,
     onSelectCalculator: (CalculatorDefinition) -> Unit,
@@ -465,7 +494,67 @@ private fun CalculatorCatalogPane(
     showFooterAtBottom: Boolean
 ) {
     val isArabic = strings.isArabic
+    val refStrings = remember(isArabic) { ReferenceClinicalStringsProvider.get(isArabic) }
     val focusManager = LocalFocusManager.current
+    var showExtractedReferenceSnippets by rememberSaveable { mutableStateOf(false) }
+    var inlineActiveCalcId by rememberSaveable { mutableStateOf("static_compliance") }
+    var inlineInputValues by remember(inlineActiveCalcId) {
+        val def = MedicalCalculatorRegistry.getById(inlineActiveCalcId)
+        val initialMap = def?.inputs?.associate { field ->
+            val sampleDefault = when (inlineActiveCalcId to field.id) {
+                "static_compliance" to "vt_ml" -> "450"
+                "static_compliance" to "pplat" -> "22"
+                "static_compliance" to "peep" -> "7"
+                "dynamic_compliance" to "vt_ml" -> "450"
+                "dynamic_compliance" to "pip" -> "30"
+                "dynamic_compliance" to "peep" -> "7"
+                "driving_pressure" to "pplat" -> "24"
+                "driving_pressure" to "peep" -> "10"
+                "pf_ratio" to "pao2" -> "80"
+                "pf_ratio" to "fio2" -> "0.50"
+                "oxygenation_index" to "fio2" -> "0.60"
+                "oxygenation_index" to "mpaw" -> "15"
+                "oxygenation_index" to "pao2" -> "75"
+                "anion_gap" to "na" -> "140"
+                "anion_gap" to "cl" -> "102"
+                "anion_gap" to "hco3" -> "18"
+                "anion_gap" to "albumin" -> "4.0"
+                "map" to "sbp" -> "120"
+                "map" to "dbp" -> "75"
+                "aa_gradient" to "fio2" -> "0.21"
+                "aa_gradient" to "pao2" -> "85"
+                "aa_gradient" to "paco2" -> "40"
+                "aa_gradient" to "patm" -> "760"
+                "aa_gradient" to "rq" -> "0.8"
+                "serum_osmolality" to "na" -> "140"
+                "serum_osmolality" to "glucose" -> "100"
+                "serum_osmolality" to "bun" -> "14"
+                "serum_osmolality" to "measured_osm" -> "295"
+                else -> field.defaultValue
+            }
+            field.id to sampleDefault
+        }.orEmpty()
+        mutableStateOf(initialMap)
+    }
+
+    val keyFormulas = remember {
+        ReferenceCalculatorVault.keyInteractiveCalculatorIds.mapNotNull { id ->
+            MedicalCalculatorRegistry.getById(id)
+        }
+    }
+
+    val filteredReferenceSnippets = remember(extractedReferenceFormulas, searchQuery) {
+        val q = searchQuery.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) {
+            extractedReferenceFormulas.take(40)
+        } else {
+            extractedReferenceFormulas.filter { entry ->
+                entry.cleanBookTitle.lowercase(Locale.ROOT).contains(q) ||
+                    entry.formulaOrExcerpt.lowercase(Locale.ROOT).contains(q) ||
+                    entry.keywords.any { it.lowercase(Locale.ROOT).contains(q) }
+            }.take(40)
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -490,12 +579,16 @@ private fun CalculatorCatalogPane(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
+                            IconButton(
+                                onClick = { onSearchQueryChange("") },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
                                 Icon(Icons.Filled.Clear, contentDescription = if (isArabic) "مسح" else "Clear")
                             }
                         }
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Search
@@ -519,6 +612,7 @@ private fun CalculatorCatalogPane(
                         FilterChip(
                             selected = selectedFilter == "ALL",
                             onClick = { onSelectFilter("ALL") },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                             label = {
                                 Text(if (isArabic) "الكل (${MedicalCalculatorRegistry.allCalculators.size})" else "All (${MedicalCalculatorRegistry.allCalculators.size})")
                             }
@@ -528,6 +622,7 @@ private fun CalculatorCatalogPane(
                         FilterChip(
                             selected = selectedFilter == "FAVORITES",
                             onClick = { onSelectFilter("FAVORITES") },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                             leadingIcon = {
                                 Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
@@ -536,12 +631,365 @@ private fun CalculatorCatalogPane(
                             }
                         )
                     }
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == "REFERENCE_FORMULAS",
+                            onClick = { onSelectFilter("REFERENCE_FORMULAS") },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("calculators_filter_reference_formulas"),
+                            leadingIcon = {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(refStrings.referenceFormulasCategoryChip)
+                            }
+                        )
+                    }
                     items(CalculatorCategory.entries) { cat ->
                         FilterChip(
                             selected = selectedFilter == cat.name,
                             onClick = { onSelectFilter(cat.name) },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                             label = { Text(if (isArabic) cat.titleAr else cat.titleEn) }
                         )
+                    }
+                }
+            }
+        }
+
+        // Verified Reference Formula Vault (Static/Dynamic Compliance, Driving Pressure, P/F, OI, MAP, A-a, Osmolar Gap + alanhar_calculators.json)
+        item(key = "verified_reference_formula_vault_card") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize()
+                    .testTag("reference_formula_vault_card"),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = refStrings.referenceFormulaVaultTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = refStrings.referenceFormulaVaultSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (extractedReferenceFormulas.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "${extractedReferenceFormulas.size} ${refStrings.extractedFormulasCountBadge}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = refStrings.keyInteractiveFormulasHeader,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        keyFormulas.forEach { calc ->
+                            val citation = remember(calc.id) {
+                                ReferenceCalculatorVault.getCitationForCalculator(calc.id)
+                            }
+                            val isInlineActive = inlineActiveCalcId == calc.id
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("key_ref_calc_chip_${calc.id}")
+                                    .clickable {
+                                        inlineActiveCalcId = calc.id
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    width = if (isInlineActive) 1.5.dp else 1.dp,
+                                    color = if (isInlineActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isInlineActive || selectedCalculatorId == calc.id) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    }
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${calc.abbreviation} • ${if (isArabic) calc.nameAr else calc.nameEn}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = { onSelectCalculator(calc) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("open_full_ref_calc_${calc.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Calculate,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = refStrings.openInteractiveCalculatorLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (isArabic) calc.formulaAr else calc.formulaEn,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = ClinicalMonoFamily,
+                                            textDirection = TextDirection.Content
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    VerifiedBookCitationPill(
+                                        badgeText = citation.badgeFor(isArabic),
+                                        testTag = "key_ref_citation_badge_${calc.id}"
+                                    )
+
+                                    // Inline Interactive Live Input Fields when this key formula card is active
+                                    if (isInlineActive) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = 4.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                        Text(
+                                            text = refStrings.inlineLiveCalculationHeader,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        calc.inputs.forEach { field ->
+                                            val fieldLabel = if (isArabic) field.labelAr else field.labelEn
+                                            val fieldUnit = field.unitSpec?.unitFor(unitSystem).orEmpty()
+                                            val labelWithUnit = if (fieldUnit.isNotBlank()) "$fieldLabel ($fieldUnit)" else fieldLabel
+                                            OutlinedTextField(
+                                                value = inlineInputValues[field.id].orEmpty(),
+                                                onValueChange = { newVal ->
+                                                    inlineInputValues = inlineInputValues.toMutableMap().apply {
+                                                        put(field.id, newVal)
+                                                    }
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = labelWithUnit,
+                                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content)
+                                                    )
+                                                },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(12.dp),
+                                                keyboardOptions = KeyboardOptions(
+                                                    keyboardType = KeyboardType.Decimal,
+                                                    imeAction = ImeAction.Done
+                                                ),
+                                                keyboardActions = KeyboardActions(
+                                                    onDone = { focusManager.clearFocus() }
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("inline_ref_calc_input_${calc.id}_${field.id}")
+                                            )
+                                        }
+
+                                        val inlineEvaluation = remember(calc.id, inlineInputValues, unitSystem) {
+                                            MedicalCalculatorRegistry.evaluate(calc.id, inlineInputValues, unitSystem)
+                                        }
+                                        when (inlineEvaluation) {
+                                            is CalculatorEvaluation.Success -> {
+                                                val res = inlineEvaluation.result
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("inline_ref_calc_result_${calc.id}")
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "${res.primaryValueFormatted} ${res.primaryUnit}",
+                                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                                fontFamily = ClinicalMonoFamily,
+                                                                textDirection = TextDirection.Content
+                                                            ),
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                        )
+                                                        val interp = if (isArabic) res.interpretationAr else res.interpretationEn
+                                                        if (interp.isNotBlank()) {
+                                                            Text(
+                                                                text = interp,
+                                                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            is CalculatorEvaluation.ValidationError -> {
+                                                Text(
+                                                    text = if (isArabic) inlineEvaluation.messageAr else inlineEvaluation.messageEn,
+                                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val isReferenceFilterActive = selectedFilter == "REFERENCE_FORMULAS"
+                    val effectiveShowSnippets = showExtractedReferenceSnippets || isReferenceFilterActive
+
+                    if (extractedReferenceFormulas.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { showExtractedReferenceSnippets = !showExtractedReferenceSnippets },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("toggle_extracted_ref_formulas_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (showExtractedReferenceSnippets) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (showExtractedReferenceSnippets) {
+                                    refStrings.hideExtractedFormulasLabel
+                                } else {
+                                    "${refStrings.browseExtractedFormulasLabel} (${filteredReferenceSnippets.size})"
+                                },
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (effectiveShowSnippets && filteredReferenceSnippets.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            filteredReferenceSnippets.forEach { snippet ->
+                                val linkedCalc = remember(snippet.linkedCalculatorId) {
+                                    snippet.linkedCalculatorId?.let { MedicalCalculatorRegistry.getById(it) }
+                                }
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("extracted_formula_card_${snippet.id}"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        VerifiedBookCitationPill(
+                                            badgeText = snippet.badgeFor(isArabic),
+                                            testTag = "extracted_formula_citation_${snippet.id}"
+                                        )
+                                        Text(
+                                            text = if (snippet.isExplicitFormula) {
+                                                refStrings.formulaSnippetLabel
+                                            } else {
+                                                refStrings.textbookExcerptLabel
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = snippet.formulaOrExcerpt,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = if (snippet.isExplicitFormula) ClinicalMonoFamily else MaterialTheme.typography.bodySmall.fontFamily,
+                                                textDirection = TextDirection.Content
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (linkedCalc != null) {
+                                            OutlinedButton(
+                                                onClick = { onSelectCalculator(linkedCalc) },
+                                                shape = RoundedCornerShape(14.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("open_linked_calc_btn_${snippet.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Calculate,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = "${refStrings.openInteractiveCalculatorLabel}: ${linkedCalc.abbreviation}",
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -552,8 +1000,11 @@ private fun CalculatorCatalogPane(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
                     .testTag("open_nursing_hub_from_calculators")
                     .clickable { onOpenNursingHub() },
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Row(
@@ -588,8 +1039,11 @@ private fun CalculatorCatalogPane(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
                     .testTag("open_drug_center_from_calculators")
                     .clickable { onOpenDrugCenter() },
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
             ) {
                 Row(
@@ -621,7 +1075,11 @@ private fun CalculatorCatalogPane(
 
         // Plain Educational Disclaimer
         item(key = "calc_disclaimer") {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -648,7 +1106,11 @@ private fun CalculatorCatalogPane(
 
         if (groupedCalculators.isEmpty()) {
             item(key = "calc_empty") {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
                     Text(
                         text = if (isArabic) "لا توجد حاسبات مطابقة للبحث." else "No calculators match your current filter.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -694,11 +1156,17 @@ private fun CalculatorCatalogPane(
                     items(subList, key = { "calc_${it.id}" }) { calc ->
                         val isFav = calc.id in favoriteIds
                         val isSelected = calc.id == selectedCalculatorId
+                        val citationBadge = remember(calc.id) {
+                            ReferenceCalculatorVault.getCitationForCalculator(calc.id)
+                        }
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .testTag("calc_card_${calc.id}")
                                 .clickable { onSelectCalculator(calc) },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isSelected) {
                                     MaterialTheme.colorScheme.primaryContainer
@@ -713,7 +1181,7 @@ private fun CalculatorCatalogPane(
                             ) {
                                 SurfaceBadgeNumber(number = calc.number, abbreviation = calc.abbreviation)
                                 Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
                                         text = if (isArabic) calc.nameAr else calc.nameEn,
                                         style = MaterialTheme.typography.titleSmall,
@@ -729,6 +1197,10 @@ private fun CalculatorCatalogPane(
                                             )
                                         }
                                     }
+                                    VerifiedBookCitationPill(
+                                        badgeText = citationBadge.badgeFor(isArabic),
+                                        testTag = "calc_citation_badge_${calc.id}"
+                                    )
                                     Text(
                                         text = if (isArabic) calc.purposeAr else calc.purposeEn,
                                         style = MaterialTheme.typography.bodySmall,
@@ -758,6 +1230,39 @@ private fun CalculatorCatalogPane(
                 Spacer(Modifier.height(6.dp))
                 CalculatorsScrollFooter()
             }
+        }
+    }
+}
+
+@Composable
+private fun VerifiedBookCitationPill(
+    badgeText: String,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Verified,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                softWrap = true
+            )
         }
     }
 }
@@ -807,17 +1312,11 @@ private fun CalculatorWorkspacePane(
 
     val inputValues = remember(calculator.id) {
         mutableStateMapOf<String, String>().apply {
-            calculator.inputs.forEach { spec ->
-                if ((spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) &&
-                    spec.defaultValue.isNotBlank()
-                ) {
-                    put(spec.id, spec.defaultValue)
-                }
-            }
+            putAll(buildInitialCalculatorInputs(calculator))
         }
     }
     var evaluation by remember(calculator.id, unitSystem) { mutableStateOf<CalculatorEvaluation?>(null) }
-    var showMetadataDetails by rememberSaveable(calculator.id) { mutableStateOf(true) }
+    var showMetadataDetails by remember(calculator.id) { mutableStateOf(true) }
 
     val snapshotInputs = inputValues.toMap()
     LaunchedEffect(calculator.id, unitSystem, snapshotInputs) {
@@ -837,6 +1336,7 @@ private fun CalculatorWorkspacePane(
 
     val scrollState = rememberScrollState()
     LaunchedEffect(calculator.id) {
+        focusManager.clearFocus()
         scrollState.scrollTo(0)
     }
 
@@ -854,7 +1354,14 @@ private fun CalculatorWorkspacePane(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
         // Header Card
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        val workspaceCitation = remember(calculator.id) {
+            ReferenceCalculatorVault.getCitationForCalculator(calculator.id)
+        }
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -884,6 +1391,10 @@ private fun CalculatorWorkspacePane(
                         )
                     }
                 }
+                VerifiedBookCitationPill(
+                    badgeText = workspaceCitation.badgeFor(isArabic),
+                    testTag = "workspace_citation_badge_${calculator.id}"
+                )
                 Text(
                     text = if (isArabic) calculator.nameAr else calculator.nameEn,
                     style = MaterialTheme.typography.titleMedium,
@@ -908,6 +1419,8 @@ private fun CalculatorWorkspacePane(
         // Inputs Card
         Card(
             modifier = Modifier.animateContentSize(),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -930,20 +1443,22 @@ private fun CalculatorWorkspacePane(
                 }
                 visibleInputs.forEachIndexed { idx, spec ->
                     val isLastTextInput = idx == lastTextInputIndex
-                    CalculatorFieldInput(
-                        spec = spec,
-                        value = inputValues[spec.id].orEmpty(),
-                        unitSystem = unitSystem,
-                        isArabic = isArabic,
-                        imeAction = if (isLastTextInput) ImeAction.Done else ImeAction.Next,
-                        onNext = {
-                            if (!focusManager.moveFocus(FocusDirection.Down)) {
-                                focusManager.moveFocus(FocusDirection.Next)
-                            }
-                        },
-                        onDone = { focusManager.clearFocus() },
-                        onValueChange = { next -> inputValues[spec.id] = next }
-                    )
+                    key(calculator.id, spec.id) {
+                        CalculatorFieldInput(
+                            spec = spec,
+                            value = inputValues[spec.id].orEmpty(),
+                            unitSystem = unitSystem,
+                            isArabic = isArabic,
+                            imeAction = if (isLastTextInput) ImeAction.Done else ImeAction.Next,
+                            onNext = {
+                                if (!focusManager.moveFocus(FocusDirection.Down)) {
+                                    focusManager.moveFocus(FocusDirection.Next)
+                                }
+                            },
+                            onDone = { focusManager.clearFocus() },
+                            onValueChange = { next -> inputValues[spec.id] = next }
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1145,7 +1660,11 @@ private fun CalculatorWorkspacePane(
         }
 
         // Fixed Practitioner Verification Disclaimer
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        ) {
             Text(
                 text = if (isArabic) {
                     "إخلاء مسؤولية التحقق: جميع النتائج تمثل علاقات حسابية بحتة، ويقع التحقق منها على عاتق الممارس الصحي وفق البروتوكول المحلي المعتمد."
@@ -1161,6 +1680,8 @@ private fun CalculatorWorkspacePane(
         // Full Published Metadata Card (Formula, Worked Example, Limitations, Reference, Review Date)
         Card(
             modifier = Modifier.animateContentSize(),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -1172,6 +1693,7 @@ private fun CalculatorWorkspacePane(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
                         .clickable { showMetadataDetails = !showMetadataDetails },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1191,6 +1713,10 @@ private fun CalculatorWorkspacePane(
 
                 if (showMetadataDetails) {
                     HorizontalDivider()
+                    MetadataRow(
+                        title = if (isArabic) "التوثيق المرجعي المعتمد (الكتاب ورقم الصفحة)" else "Verified Book & Page Citation",
+                        body = workspaceCitation.badgeFor(isArabic)
+                    )
                     MetadataRow(
                         title = if (isArabic) "المعادلة العلمية" else "Published Formula",
                         body = if (isArabic) calculator.formulaAr else calculator.formulaEn,
@@ -1330,7 +1856,7 @@ private fun CalculatorFieldInput(
         }
 
         CalculatorInputType.DECIMAL, CalculatorInputType.INTEGER -> {
-            val bringIntoViewRequester = remember { BringIntoViewRequester() }
+            val bringIntoViewRequester = remember(spec.id) { BringIntoViewRequester() }
             val coroutineScope = rememberCoroutineScope()
             val placeholderHint = remember(spec.id, unitSystem) {
                 if (spec.defaultValue.isNotBlank() && spec.unitSpec != null) {
@@ -1430,6 +1956,18 @@ object ClinicalResultInsertionBridge {
         val current = _pendingResults.value
         _pendingResults.value = emptyList()
         return current
+    }
+}
+
+internal fun buildInitialCalculatorInputs(calculator: CalculatorDefinition): Map<String, String> {
+    return buildMap {
+        calculator.inputs.forEach { spec ->
+            if ((spec.type == CalculatorInputType.CHOICE || spec.type == CalculatorInputType.BOOLEAN) &&
+                spec.defaultValue.isNotBlank()
+            ) {
+                put(spec.id, spec.defaultValue)
+            }
+        }
     }
 }
 

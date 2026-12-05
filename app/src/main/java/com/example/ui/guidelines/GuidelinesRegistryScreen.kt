@@ -1,5 +1,6 @@
 package com.example.ui.guidelines
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -91,8 +92,43 @@ fun GuidelinesRegistryScreen(
     val context = LocalContext.current
     val toggleFollow = onToggleFollow ?: uiState.onToggleFollowAction
 
+    val respiratoryRepo = remember(context) {
+        com.example.data.repository.RespiratoryKnowledgeRepository.getInstance(context.applicationContext)
+    }
+    val respiratoryCapsulesState = remember {
+        androidx.compose.runtime.mutableStateOf<List<com.example.domain.model.RespiratoryCapsule>>(emptyList())
+    }
+    val trieSuggestionsState = remember {
+        androidx.compose.runtime.mutableStateOf<List<String>>(emptyList())
+    }
+    val discussionArticleState = remember {
+        androidx.compose.runtime.mutableStateOf<ResearchArticle?>(null)
+    }
+
     LaunchedEffect(context, uiState.onBindContextAction) {
         uiState.onBindContextAction(context)
+    }
+
+    LaunchedEffect(uiState.query) {
+        val q = uiState.query.trim()
+        respiratoryCapsulesState.value = respiratoryRepo.searchCapsules(
+            query = q.ifBlank { "mechanical ventilation peep ards copd" },
+            limit = 6
+        )
+        trieSuggestionsState.value = if (q.length >= 2) {
+            respiratoryRepo.suggestTopics(q, limit = 8)
+        } else {
+            emptyList()
+        }
+    }
+
+    val activeDiscussionArticle = discussionArticleState.value
+    if (activeDiscussionArticle != null) {
+        com.example.ui.screens.PaperDiscussionScreen(
+            article = activeDiscussionArticle,
+            onBack = { discussionArticleState.value = null }
+        )
+        return
     }
 
     BoxWithConstraints(
@@ -155,6 +191,25 @@ fun GuidelinesRegistryScreen(
                             .testTag("guidelines_search_input")
                     )
 
+                    if (trieSuggestionsState.value.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("guidelines_trie_suggestions_row"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            trieSuggestionsState.value.forEach { sug ->
+                                FilterChip(
+                                    selected = uiState.query.equals(sug, ignoreCase = true),
+                                    onClick = { onQueryChange(sug) },
+                                    label = { Text(sug, maxLines = 1) },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -216,6 +271,31 @@ fun GuidelinesRegistryScreen(
                         liveGuidelines = uiState.liveGuidelines,
                         isArabic = appStrings.isArabic,
                         onOpenSource = { url -> openExternalUrl(context, url) }
+                    )
+                }
+            }
+
+            if (respiratoryCapsulesState.value.isNotEmpty()) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_respiratory_capsules_header") {
+                    Text(
+                        text = if (appStrings.isArabic)
+                            "كبسولات محرك المعرفة التنفسية والإرشادات المرجعية (دون اتصال • ${respiratoryCapsulesState.value.size})"
+                        else
+                            "Offline Respiratory Knowledge & Guideline Capsules (${respiratoryCapsulesState.value.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("guidelines_respiratory_capsules_header")
+                    )
+                }
+                items(
+                    items = respiratoryCapsulesState.value,
+                    key = { "guide_resp_cap_${it.id}" }
+                ) { capsule ->
+                    com.example.ui.components.RespiratoryCapsuleCard(
+                        capsule = capsule,
+                        isArabic = appStrings.isArabic,
+                        onOpenAsArticle = { article -> discussionArticleState.value = article }
                     )
                 }
             }
@@ -572,10 +652,11 @@ private fun RegistrySourceCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .testTag("registry_card_${record.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -830,10 +911,11 @@ private fun LiveGuidelineCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .testTag("live_guideline_card_${article.articleKey}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -842,6 +924,13 @@ private fun LiveGuidelineCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (article.isCached) {
+                com.example.core.i18n.CachedContentBanner(
+                    isArabic = copy.isArabic,
+                    lastUpdated = article.cachedAtLabel.ifBlank { yearLabel },
+                    testTag = "live_guideline_cached_banner_${article.articleKey}"
+                )
+            }
             Text(
                 text = article.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -969,9 +1058,10 @@ private fun SynthesizedClinicalProtocolCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .testTag("clinical_protocol_synthesis_card"),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
         )

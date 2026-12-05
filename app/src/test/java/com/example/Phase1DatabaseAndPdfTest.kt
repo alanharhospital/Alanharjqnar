@@ -114,7 +114,7 @@ class Phase1DatabaseAndPdfTest {
 
         // 3. Re-open through Room v2 DB and confirm all v1 records remain intact + new DAO works
         val roomDb = Room.databaseBuilder(context, JournalDatabase::class.java, TEST_DB_NAME)
-            .addMigrations(JournalDatabase.MIGRATION_1_2)
+            .addMigrations(JournalDatabase.MIGRATION_1_2, JournalDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {

@@ -24,7 +24,7 @@ class MedicalUpdatesWorker(
         val uid = Firebase.auth.currentUser?.uid ?: return Result.success()
         return try {
             val repository = MedicalUpdatesRepository(applicationContext)
-            repository.syncFollowedTopics(uid)
+            repository.syncUserTopicsOnly(uid)
             Result.success()
         } catch (e: Exception) {
             Log.w(TAG, "Medical updates background sync failed: ${e.message}")

@@ -226,10 +226,13 @@ class MultiDatabaseSearchService(
         fun expandAndBuildClinicalQuery(rawQuery: String): String {
             val trimmed = rawQuery.trim()
             if (trimmed.isBlank()) return buildClinicalQuery(trimmed)
-            val norm = trimmed.lowercase()
+            val norm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(trimmed)
             val matchedGroups = mutableListOf<String>()
             for ((triggers, meshClauses) in BILINGUAL_CLINICAL_MESH_MAP) {
-                if (triggers.any { t -> norm == t.lowercase() || (t.any { c -> c in '\u0600'..'\u06FF' } && norm.contains(t.lowercase())) }) {
+                if (triggers.any { t ->
+                        val tNorm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(t)
+                        norm == tNorm || (t.any { c -> c in '\u0600'..'\u06FF' } && norm.contains(tNorm))
+                    }) {
                     matchedGroups += "(${meshClauses.joinToString(" OR ")})"
                 }
             }
@@ -449,12 +452,18 @@ class MultiDatabaseSearchService(
 
             for (term in terms) {
                 val expanded = CLINICAL_ACRONYM_EXPANSIONS[term]
-                val tfTitle = titleTokens.count { it == term || it.startsWith(term) } +
-                    (if (expanded != null && titleLower.contains(expanded)) 2 else 0)
-                val tfKeywords = keywordTokens.count { it == term || it.startsWith(term) } +
-                    (if (expanded != null && keywordsLower.contains(expanded)) 1 else 0)
-                val tfAbstract = abstractTokens.count { it == term || it.startsWith(term) } +
-                    (if (expanded != null && abstractLower.contains(expanded)) 2 else 0)
+                val tfTitle = titleTokens.count {
+                    it == term || it.startsWith(term) ||
+                        com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch(term, it, maxEdits = 2)
+                } + (if (expanded != null && titleLower.contains(expanded)) 2 else 0)
+                val tfKeywords = keywordTokens.count {
+                    it == term || it.startsWith(term) ||
+                        com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch(term, it, maxEdits = 2)
+                } + (if (expanded != null && keywordsLower.contains(expanded)) 1 else 0)
+                val tfAbstract = abstractTokens.count {
+                    it == term || it.startsWith(term) ||
+                        com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch(term, it, maxEdits = 2)
+                } + (if (expanded != null && abstractLower.contains(expanded)) 2 else 0)
 
                 val normTitle = if (tfTitle > 0) {
                     wTitle * (tfTitle.toDouble() / (1.0 - b + b * (titleTokens.size.coerceAtLeast(1) / avgTitleLen)))

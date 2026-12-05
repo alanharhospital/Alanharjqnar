@@ -341,7 +341,9 @@ data class ClinicalCaseAnalysisResult(
     val differentialDiagnoses: List<DifferentialDiagnosisItem>,
     val relevantInvestigations: List<String>,
     val traceableReferences: List<String>,
-    val providerLabel: String = ""
+    val providerLabel: String = "",
+    val isCached: Boolean = false,
+    val cachedAtLabel: String = ""
 )
 
 data class DiagnosisKnowledgeReport(
@@ -363,7 +365,9 @@ data class DiagnosisKnowledgeReport(
     val monitoringConsiderations: String,
     val prognosticIndicators: String,
     val latestGuidelinesSummary: String,
-    val traceableReferences: List<String>
+    val traceableReferences: List<String>,
+    val isCached: Boolean = false,
+    val cachedAtLabel: String = ""
 )
 
 data class PaperAiAnalysis(
@@ -389,7 +393,9 @@ data class EvidenceComparisonResult(
     val areasOfAgreement: List<String>,
     val areasOfDisagreement: List<String>,
     val updatedRecommendations: List<String>,
-    val supportingEvidenceAndTrials: List<String>
+    val supportingEvidenceAndTrials: List<String>,
+    val isCached: Boolean = false,
+    val cachedAtLabel: String = ""
 )
 
 @Keep

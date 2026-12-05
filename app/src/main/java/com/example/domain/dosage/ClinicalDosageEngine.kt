@@ -522,6 +522,65 @@ object ClinicalDosageEngine {
         )
     }
 
+    /**
+     * Unified weight-based live dosage, bolus/loading dose, and continuous infusion engine.
+     * Given patient weight in kg, computes:
+     * - totalStandardDoseMg (weightKg * standardDoseMgPerKg)
+     * - loadingBolusDoseMg (weightKg * bolusDoseMgPerKg)
+     * - continuousInfusionMlPerHr, continuousInfusionMgPerKgPerHr, continuousInfusionMcgPerKgPerMin
+     */
+    fun calculateWeightBasedLiveDosage(
+        weightKg: Double,
+        standardDoseMgPerKg: Double = 1.0,
+        bolusDoseMgPerKg: Double = 0.5,
+        infusionRateMcgPerKgPerMin: Double = 0.5,
+        solutionConcentrationMcgPerMl: Double = 100.0
+    ): WeightBasedLiveDosageResult {
+        if (!weightKg.isFinitePositive() || weightKg > 500.0 ||
+            !standardDoseMgPerKg.isFiniteNonNegative() ||
+            !bolusDoseMgPerKg.isFiniteNonNegative() ||
+            !infusionRateMcgPerKgPerMin.isFiniteNonNegative() ||
+            !solutionConcentrationMcgPerMl.isFinitePositive()
+        ) {
+            return WeightBasedLiveDosageResult(
+                weightKg = 0.0,
+                totalStandardDoseMg = 0.0,
+                loadingBolusDoseMg = 0.0,
+                continuousInfusionMlPerHr = 0.0,
+                continuousInfusionMgPerKgPerHr = 0.0,
+                continuousInfusionMcgPerKgPerMin = 0.0,
+                isValid = false
+            )
+        }
+
+        val totalStandardMg = weightKg * standardDoseMgPerKg
+        val loadingBolusMg = weightKg * bolusDoseMgPerKg
+        val mgPerKgPerHr = (infusionRateMcgPerKgPerMin * 60.0) / 1000.0
+        val totalMcgPerHr = infusionRateMcgPerKgPerMin * weightKg * 60.0
+        val mlPerHr = totalMcgPerHr / solutionConcentrationMcgPerMl
+
+        return WeightBasedLiveDosageResult(
+            weightKg = weightKg,
+            totalStandardDoseMg = totalStandardMg,
+            loadingBolusDoseMg = loadingBolusMg,
+            continuousInfusionMlPerHr = mlPerHr,
+            continuousInfusionMgPerKgPerHr = mgPerKgPerHr,
+            continuousInfusionMcgPerKgPerMin = infusionRateMcgPerKgPerMin,
+            isValid = true
+        )
+    }
+
     private fun Double.isFiniteNonNegative(): Boolean = isFinite() && this >= 0.0
     private fun Double.isFinitePositive(): Boolean = isFinite() && this > 0.0
 }
+
+data class WeightBasedLiveDosageResult(
+    val weightKg: Double,
+    val totalStandardDoseMg: Double,
+    val loadingBolusDoseMg: Double,
+    val continuousInfusionMlPerHr: Double,
+    val continuousInfusionMgPerKgPerHr: Double,
+    val continuousInfusionMcgPerKgPerMin: Double,
+    val isValid: Boolean
+)
+

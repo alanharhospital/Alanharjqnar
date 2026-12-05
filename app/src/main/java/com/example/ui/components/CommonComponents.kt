@@ -44,8 +44,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -176,6 +187,73 @@ fun StatusPill(
     }
 }
 
+@Composable
+fun Modifier.shimmerEffect(): Modifier {
+    val transition = rememberInfiniteTransition(label = "clinical_shimmer")
+    val translateAnim = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = 1200,
+                easing = FastOutSlowInEasing
+            ),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "clinical_shimmer_translate"
+    )
+    val baseColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val highlightColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+    val brush = androidx.compose.ui.graphics.Brush.linearGradient(
+        colors = listOf(baseColor, highlightColor, baseColor),
+        start = androidx.compose.ui.geometry.Offset.Zero,
+        end = androidx.compose.ui.geometry.Offset(x = translateAnim.value, y = translateAnim.value)
+    )
+    return this.background(brush)
+}
+
+@Composable
+fun ShimmerClinicalCardSkeleton(
+    modifier: Modifier = Modifier,
+    testTag: String = "shimmer_clinical_card_skeleton"
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.38f)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .shimmerEffect()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .shimmerEffect()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.75f)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .shimmerEffect()
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResearchArticleCard(
@@ -190,13 +268,23 @@ fun ResearchArticleCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize()
             .testTag("article_card_${article.articleKey.take(24)}")
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            if (article.isCached) {
+                com.example.core.i18n.CachedContentBanner(
+                    isArabic = strings.isArabic,
+                    lastUpdated = article.cachedAtLabel.ifBlank { article.retrievedAt.ifBlank { article.publicationDate } },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    testTag = "article_cached_banner_${article.articleKey.take(20)}"
+                )
+            }
             if (article.retracted || article.preprint) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -383,8 +471,11 @@ fun EditorialPostCard(
     }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -393,7 +484,7 @@ fun EditorialPostCard(
                 if (post.specialty.isNotBlank()) {
                     Text(
                         text = post.specialty,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -401,13 +492,13 @@ fun EditorialPostCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (isArabic && post.titleAr.isNotBlank()) post.titleAr else post.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = post.summary.ifBlank { post.body },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis
@@ -420,7 +511,7 @@ fun EditorialPostCard(
             ) {
                 Text(
                     text = "${post.authorName} • ${post.publicationDate.ifBlank { post.verifiedDate }}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (post.externalUrl.isNotBlank()) {
@@ -434,6 +525,118 @@ fun EditorialPostCard(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RespiratoryCapsuleCard(
+    capsule: com.example.domain.model.RespiratoryCapsule,
+    isArabic: Boolean,
+    onOpenAsArticle: (ResearchArticle) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by rememberSaveable(capsule.id) {
+        mutableStateOf(false)
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .clickable { expanded = !expanded }
+            .testTag("respiratory_capsule_card_${capsule.id.take(24)}"),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val specialtyLabel = when (capsule.specialty.uppercase()) {
+                "INTERNAL_MEDICINE" -> if (isArabic) "الباطنية (Internal Medicine)" else "Internal Medicine"
+                "SURGERY" -> if (isArabic) "الجراحة (Surgery)" else "Surgery"
+                "ICU_CRITICAL_CARE" -> if (isArabic) "العناية المركزة (ICU)" else "ICU & Critical Care"
+                else -> if (isArabic) "الرعاية التنفسية (Respiratory)" else "Respiratory Care"
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StatusPill(
+                    text = if (isArabic) com.example.core.i18n.HardenCacheStrings.CACHED_BADGE_AR else com.example.core.i18n.HardenCacheStrings.CACHED_BADGE_EN,
+                    containerColor = PreprintAmberBg,
+                    contentColor = PreprintAmber
+                )
+                StatusPill(
+                    text = "مرجع موثق: ${capsule.cleanSourceBookTitle} - صـ ${capsule.page}",
+                    containerColor = OpenAccessEmeraldBg,
+                    contentColor = OpenAccessEmerald,
+                    icon = Icons.Filled.Verified
+                )
+                StatusPill(
+                    text = specialtyLabel,
+                    containerColor = HospitalIndigoBg,
+                    contentColor = HospitalIndigo
+                )
+                capsule.topics.take(4).forEach { topic ->
+                    StatusPill(
+                        text = topic,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+
+            Text(
+                text = capsule.cleanSourceBookTitle,
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = capsule.summary,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        if (expanded) "اضغط لطي الملخص" else "اضغط لعرض النص الكامل للكبسولة (ص ${capsule.page}/${capsule.totalBookPages})"
+                    } else {
+                        if (expanded) "Tap to collapse summary" else "Tap to expand full capsule (p. ${capsule.page}/${capsule.totalBookPages})"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = ClinicalMonoFamily,
+                        textDirection = TextDirection.Content
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+
+                androidx.compose.material3.TextButton(
+                    onClick = { onOpenAsArticle(capsule.toResearchArticle()) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("open_capsule_article_${capsule.id.take(16)}")
+                ) {
+                    Text(
+                        text = if (isArabic) "فتح ومناقشة" else "Open & Discuss",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

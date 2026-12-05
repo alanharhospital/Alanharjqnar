@@ -117,7 +117,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://www.atsjournals.org/doi/10.1164/rccm.202311-2011ST",
             fullTextAvailable = true,
             protocolScope = "INTERNATIONAL_GUIDELINE",
-            doi = "10.1164/rccm.202311-2011ST"
+            doi = "10.1164/rccm.202311-2011ST",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         ),
         GuidelineRecord(
             id = "ref_esicm_ards_2023",
@@ -135,7 +137,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://link.springer.com/article/10.1007/s00134-023-07050-7",
             fullTextAvailable = true,
             protocolScope = "INTERNATIONAL_GUIDELINE",
-            doi = "10.1007/s00134-023-07050-7"
+            doi = "10.1007/s00134-023-07050-7",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         ),
         GuidelineRecord(
             id = "ref_ssc_sepsis_2021",
@@ -153,7 +157,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://link.springer.com/article/10.1007/s00134-021-06506-y",
             fullTextAvailable = true,
             protocolScope = "INTERNATIONAL_GUIDELINE",
-            doi = "10.1007/s00134-021-06506-y"
+            doi = "10.1007/s00134-021-06506-y",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         ),
         GuidelineRecord(
             id = "ref_ers_hfnc_2022",
@@ -171,7 +177,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://erj.ersjournals.com/content/59/4/2101574",
             fullTextAvailable = true,
             protocolScope = "INTERNATIONAL_GUIDELINE",
-            doi = "10.1183/13993003.01574-2021"
+            doi = "10.1183/13993003.01574-2021",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         ),
         GuidelineRecord(
             id = "ref_gold_copd_2025",
@@ -189,7 +197,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://goldcopd.org/",
             fullTextAvailable = true,
             protocolScope = "INTERNATIONAL_GUIDELINE",
-            doi = ""
+            doi = "",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         ),
         GuidelineRecord(
             id = "ref_aarc_weaning_2023",
@@ -207,7 +217,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://rc.rcjournal.com/",
             fullTextAvailable = false,
             protocolScope = "INSTITUTIONAL_PROTOCOL",
-            doi = ""
+            doi = "",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         ),
         GuidelineRecord(
             id = "ref_sccm_padis_2018",
@@ -225,7 +237,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://journals.lww.com/ccmjournal/",
             fullTextAvailable = true,
             protocolScope = "INTERNATIONAL_GUIDELINE",
-            doi = "10.1097/CCM.0000000000003299"
+            doi = "10.1097/CCM.0000000000003299",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         ),
         GuidelineRecord(
             id = "ref_kdigo_aki_summary",
@@ -243,7 +257,9 @@ object MedicalTaxonomy {
             sourceUrl = "https://kdigo.org/guidelines/acute-kidney-injury/",
             fullTextAvailable = true,
             protocolScope = "EDUCATIONAL_SUMMARY",
-            doi = ""
+            doi = "",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         )
     )
 

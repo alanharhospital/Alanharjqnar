@@ -159,13 +159,16 @@ class FollowedTopicsStore(
     private fun sourceStatusKey(uid: String) = "source_status_v1_${uid.ifBlank { "local" }}"
 }
 
-class MedicalUpdatesPreferences(context: Context) {
-
-    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(
-        PREFS_NAME,
-        Context.MODE_PRIVATE
+class MedicalUpdatesPreferences(
+    private val store: FollowedTopicsStore
+) {
+    constructor(context: Context) : this(
+        FollowedTopicsStore(
+            SharedPreferencesStorage(
+                context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            )
+        )
     )
-    private val store = FollowedTopicsStore(SharedPreferencesStorage(prefs))
 
     private val _topicsState = MutableStateFlow<List<FollowedTopic>>(emptyList())
     val topicsState: StateFlow<List<FollowedTopic>> = _topicsState.asStateFlow()
@@ -183,6 +186,8 @@ class MedicalUpdatesPreferences(context: Context) {
     }
 
     fun getTopics(uid: String): List<FollowedTopic> = store.getTopics(uid)
+
+    fun getLastSyncMillis(uid: String): Long = store.getLastSyncMillis(uid)
 
     fun addTopic(
         uid: String,

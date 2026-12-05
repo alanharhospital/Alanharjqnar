@@ -171,6 +171,16 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
             }
             is UiState.Success -> {
                 val r = diagnosisReportState.data
+                if (r.isCached) {
+                    item(key = "dx_cached_banner") {
+                        com.example.core.i18n.CachedContentBanner(
+                            isArabic = strings.isArabic,
+                            lastUpdated = r.cachedAtLabel,
+                            onRetry = { onExplore(false) },
+                            testTag = "diagnosis_cached_fallback_banner"
+                        )
+                    }
+                }
                 item {
                     ActionableTreatmentReference3SectionCard(
                         query = query.ifBlank { r.topicTitle },
@@ -529,6 +539,13 @@ internal fun LazyListScope.guidelinesAndProtocolsTabItems(
             }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (g.isCached) {
+                        com.example.core.i18n.CachedContentBanner(
+                            isArabic = strings.isArabic,
+                            lastUpdated = g.cachedAtLabel.ifBlank { g.lastVerifiedDate },
+                            testTag = "guideline_cached_banner_${g.id}"
+                        )
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         StatusPill(scopeLabel, bg, fg, Icons.Filled.Verified)
                         StatusPill(g.organization, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
@@ -647,15 +664,28 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
                 }
             }
             is UiState.Error -> item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Text(evidenceComparisonState.message, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(14.dp))
-                }
+                ActionableTreatmentReference3SectionCard(
+                    query = topicQuery.ifBlank { "ARDS & Mechanical Ventilation" },
+                    strings = strings,
+                    context = context,
+                    bookmarkedMap = bookmarkedMap,
+                    onOpenArticle = onOpenArticle,
+                    onToggleArticleBookmark = onToggleArticleBookmark
+                )
             }
             is UiState.Success -> {
                 val c = evidenceComparisonState.data
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = HospitalIndigoBg)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (c.isCached) {
+                                com.example.core.i18n.CachedContentBanner(
+                                    isArabic = strings.isArabic,
+                                    lastUpdated = c.cachedAtLabel,
+                                    onRetry = { onCompareEvidence(topicQuery) },
+                                    testTag = "evidence_comparison_cached_banner"
+                                )
+                            }
                             Text(
                                 text = "${c.topic}: ${c.earlierGuidelineLabel} vs ${c.newerGuidelineLabel}",
                                 style = MaterialTheme.typography.titleSmall,
@@ -689,9 +719,14 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
                 }
             }
             is UiState.Error -> item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Text(latestStudiesState.message, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(14.dp))
-                }
+                ActionableTreatmentReference3SectionCard(
+                    query = topicQuery.ifBlank { "ARDS & Mechanical Ventilation" },
+                    strings = strings,
+                    context = context,
+                    bookmarkedMap = bookmarkedMap,
+                    onOpenArticle = onOpenArticle,
+                    onToggleArticleBookmark = onToggleArticleBookmark
+                )
             }
             is UiState.Success -> {
                 items(latestStudiesState.data, key = { "ev_${it.articleKey}" }) { article ->

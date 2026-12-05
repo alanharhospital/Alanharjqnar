@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.i18n.toCachedResearchArticle
 import com.example.data.local.CachedArticleDao
 import com.example.data.local.CachedArticleEntity
 import com.example.data.local.PreferencesManager
@@ -101,7 +102,7 @@ class JournalViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val offlineCachedArticles: StateFlow<List<ResearchArticle>> = cachedArticleDao.observeCachedArticles()
-        .map { list -> list.map { it.toResearchArticle() } }
+        .map { list -> list.map { it.toCachedResearchArticle() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     private val _homeFeedState = MutableStateFlow<UiState<HomeJournalFeed>>(UiState.Loading)
@@ -282,7 +283,9 @@ class JournalViewModel(
                 }
 
                 if (everySourceFailed || latestEmptyWithFailure || wholeFeedEmptyWithFailure) {
-                    val cached = cachedArticleDao.observeCachedArticles().first().map { it.toResearchArticle() }
+                    val cached = cachedArticleDao.observeCachedArticles().first().map {
+                        it.toCachedResearchArticle()
+                    }
                     val failedOutcomes = if (everySourceFailed || wholeFeedEmptyWithFailure) allOutcomes else listOf(latestOutcome)
                     val reasonsEn = formatFailureReasons(failedOutcomes, isArabic = false).ifBlank { "source error" }
                     val reasonsAr = formatFailureReasons(failedOutcomes, isArabic = true).ifBlank { "خطأ بالمصدر" }
@@ -364,7 +367,9 @@ class JournalViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load journal home feeds", e)
-                val cached = cachedArticleDao.observeCachedArticles().first().map { it.toResearchArticle() }
+                val cached = cachedArticleDao.observeCachedArticles().first().map {
+                    it.toCachedResearchArticle()
+                }
                 if (cached.isNotEmpty()) {
                     _homeFeedState.value = UiState.Success(
                         HomeJournalFeed(

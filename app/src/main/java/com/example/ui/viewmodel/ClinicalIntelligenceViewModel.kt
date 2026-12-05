@@ -359,57 +359,58 @@ class ClinicalIntelligenceViewModel(
                     .joinToString(" ")
                     .ifBlank { "acute respiratory failure critical care" }
 
-                val guidelineFilteredSeed = buildPubMedGuidelineFilteredQuery(querySeed)
-                val studies = withTimeoutOrNull(6000L) {
-                    runCatching {
-                        searchService.searchAcrossDatabases(
-                            SearchFilters(
-                                query = guidelineFilteredSeed,
-                                timeFilter = TimeFilter.LAST_5_YEARS,
-                                sortOption = SortOption.NEWEST,
-                                enabledDatabases = setOf("PubMed", "Europe PMC")
-                            )
-                        ).getOrNull()
-                    }.getOrNull()
-                }.orEmpty().ifEmpty {
-                    withTimeoutOrNull(4000L) {
+                val finalAnalysis = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+                    val guidelineFilteredSeed = buildPubMedGuidelineFilteredQuery(querySeed)
+                    val studies = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
                         runCatching {
                             searchService.searchAcrossDatabases(
                                 SearchFilters(
-                                    query = querySeed,
+                                    query = guidelineFilteredSeed,
                                     timeFilter = TimeFilter.LAST_5_YEARS,
-                                    sortOption = SortOption.RELEVANCE,
+                                    sortOption = SortOption.NEWEST,
                                     enabledDatabases = setOf("PubMed", "Europe PMC")
                                 )
-                            ).getOrDefault(emptyList())
-                        }.getOrDefault(emptyList())
-                    }.orEmpty()
-                }
-                val enrichedStudies = mergeStudiesWithSocietyGuidelines(querySeed, studies)
-                _caseSupportingStudies.value = enrichedStudies
-
-                val aiAnalysis: ClinicalCaseAnalysisResult? = if (orchestrator != null) {
-                    withTimeoutOrNull(6000L) {
-                        runCatching {
-                            when (val outcome = orchestrator.analyzeCase(input, enrichedStudies, isArabic)) {
-                                is FailoverAnalysisOutcome.Success -> outcome.result
-                                is FailoverAnalysisOutcome.Failure -> null
-                            }
+                            ).getOrNull()
                         }.getOrNull()
+                    }.orEmpty().ifEmpty {
+                        withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
+                            runCatching {
+                                searchService.searchAcrossDatabases(
+                                    SearchFilters(
+                                        query = querySeed,
+                                        timeFilter = TimeFilter.LAST_5_YEARS,
+                                        sortOption = SortOption.RELEVANCE,
+                                        enabledDatabases = setOf("PubMed", "Europe PMC")
+                                    )
+                                ).getOrDefault(emptyList())
+                            }.getOrDefault(emptyList())
+                        }.orEmpty()
                     }
-                } else {
-                    withTimeoutOrNull(6000L) {
-                        runCatching {
-                            geminiAssistant.analyzeClinicalCase(input, enrichedStudies, isArabic).getOrNull()
-                        }.getOrNull()
-                    }
-                }
+                    val enrichedStudies = mergeStudiesWithSocietyGuidelines(querySeed, studies)
+                    _caseSupportingStudies.value = enrichedStudies
 
-                val finalAnalysis = aiAnalysis?.copy(
-                    providerLabel = aiAnalysis.providerLabel.ifBlank {
-                        "Gemini (${GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL})"
+                    val aiAnalysis: ClinicalCaseAnalysisResult? = if (orchestrator != null) {
+                        withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+                            runCatching {
+                                when (val outcome = orchestrator.analyzeCase(input, enrichedStudies, isArabic)) {
+                                    is FailoverAnalysisOutcome.Success -> outcome.result.copy(isCached = false)
+                                    is FailoverAnalysisOutcome.Failure -> null
+                                }
+                            }.getOrNull()
+                        }
+                    } else {
+                        runWithSingleTransientRetry {
+                            geminiAssistant.analyzeClinicalCase(input, enrichedStudies, isArabic)
+                        }?.copy(isCached = false)
                     }
-                ) ?: buildLocalCaseProtocolFallback(input, querySeed, enrichedStudies, isArabic)
+
+                    aiAnalysis?.copy(
+                        providerLabel = aiAnalysis.providerLabel.ifBlank {
+                            "Gemini (${GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL})"
+                        },
+                        isCached = false
+                    ) ?: buildLocalCaseProtocolFallback(input, querySeed, enrichedStudies, isArabic)
+                } ?: buildLocalCaseProtocolFallback(input, querySeed, _caseSupportingStudies.value, isArabic)
 
                 _caseAnalysisState.value = UiState.Success(finalAnalysis)
                 refreshProvidersSnapshot()
@@ -418,7 +419,8 @@ class ClinicalIntelligenceViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (err: Throwable) {
+                val _mapped = ClinicalErrorMapper.mapAiError(err, isArabic)
                 val fallbackSeed = listOf(input.preliminaryDiagnosis, input.chiefComplaint, input.medicalHistory)
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
@@ -441,6 +443,34 @@ class ClinicalIntelligenceViewModel(
                 }
             }
         }
+    }
+
+    private suspend fun <T> runWithSingleTransientRetry(
+        timeoutMs: Long = AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS,
+        block: suspend () -> Result<T>
+    ): T? {
+        val firstAttempt: Result<T>? = try {
+            withTimeoutOrNull(timeoutMs) { block() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        if (firstAttempt != null && firstAttempt.isSuccess) {
+            return firstAttempt.getOrNull()
+        }
+        val firstError = firstAttempt?.exceptionOrNull()
+        if (!AiCaseFailoverOrchestrator.isRetryableTransientThrowable(firstError)) {
+            return null
+        }
+        val secondAttempt: Result<T>? = try {
+            withTimeoutOrNull(timeoutMs) { block() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        return secondAttempt?.getOrNull()
     }
 
     private suspend fun persistAnalyzedSession(
@@ -521,88 +551,124 @@ class ClinicalIntelligenceViewModel(
         if (cleanQuery.isBlank()) return
         viewModelScope.launch {
             _diagnosisReportState.value = UiState.Loading
-            val track = if (cleanQuery.contains("sepsis", true) || cleanQuery.contains("shock", true) || cleanQuery.contains("kidney", true)) {
-                "CRITICAL_CARE"
-            } else {
-                "RESPIRATORY_CARE"
-            }
-            runCatching { firestoreRepo.recordClinicalTopic(currentUserId, cleanQuery, track, bookmarkTopic) }
-
-            // Batch 10 & 14: Parallel retrieval of (1) Latest Guidelines ("Practice Guideline"[pt] OR "Guideline"[pt] OR "Consensus"[Title])
-            // and (2) Latest Treatment Studies ("Systematic Review"[pt] OR "drug therapy"[Subheading]) sorted by newest (sort=pub+date)
-            val expandedCore = MultiDatabaseSearchService.expandAndBuildClinicalQuery(cleanQuery)
-            val guidelinePubMedQuery = "($expandedCore) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus\"[Title])"
-            val treatmentPubMedQuery = "($expandedCore) AND (\"Systematic Review\"[pt] OR \"drug therapy\"[Subheading] OR \"therapy\"[Title/Abstract])"
-
-            val (guidelineStudies, treatmentStudies) = kotlinx.coroutines.coroutineScope {
-                val gJob = async {
-                    withTimeoutOrNull(6000L) {
-                        runCatching {
-                            searchService.searchAcrossDatabases(
-                                SearchFilters(
-                                    query = guidelinePubMedQuery,
-                                    timeFilter = TimeFilter.LAST_5_YEARS,
-                                    sortOption = SortOption.NEWEST,
-                                    enabledDatabases = setOf("PubMed", "Europe PMC")
-                                )
-                            ).getOrNull()
-                        }.getOrNull()
-                    }.orEmpty()
+            try {
+                val track = if (cleanQuery.contains("sepsis", true) || cleanQuery.contains("shock", true) || cleanQuery.contains("kidney", true)) {
+                    "CRITICAL_CARE"
+                } else {
+                    "RESPIRATORY_CARE"
                 }
-                val tJob = async {
-                    withTimeoutOrNull(6000L) {
-                        runCatching {
-                            searchService.searchAcrossDatabases(
-                                SearchFilters(
-                                    query = treatmentPubMedQuery,
-                                    timeFilter = TimeFilter.LAST_5_YEARS,
-                                    sortOption = SortOption.NEWEST,
-                                    enabledDatabases = setOf("PubMed", "Europe PMC", "OpenAlex")
-                                )
-                            ).getOrNull()
-                        }.getOrNull()
-                    }.orEmpty()
+                launch {
+                    withTimeoutOrNull(1500L) {
+                        runCatching { firestoreRepo.recordClinicalTopic(currentUserId, cleanQuery, track, bookmarkTopic) }
+                    }
                 }
-                gJob.await() to tJob.await()
+
+                val finalReport = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+
+                    val expandedCore = MultiDatabaseSearchService.expandAndBuildClinicalQuery(cleanQuery)
+                    val guidelinePubMedQuery = "($expandedCore) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus\"[Title])"
+                    val treatmentPubMedQuery = "($expandedCore) AND (\"Systematic Review\"[pt] OR \"drug therapy\"[Subheading] OR \"therapy\"[Title/Abstract])"
+
+                    val (guidelineStudies, treatmentStudies) = kotlinx.coroutines.coroutineScope {
+                        val gJob = async {
+                            withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
+                                runCatching {
+                                    searchService.searchAcrossDatabases(
+                                        SearchFilters(
+                                            query = guidelinePubMedQuery,
+                                            timeFilter = TimeFilter.LAST_5_YEARS,
+                                            sortOption = SortOption.NEWEST,
+                                            enabledDatabases = setOf("PubMed", "Europe PMC")
+                                        )
+                                    ).getOrNull()
+                                }.getOrNull()
+                            }.orEmpty()
+                        }
+                        val tJob = async {
+                            withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
+                                runCatching {
+                                    searchService.searchAcrossDatabases(
+                                        SearchFilters(
+                                            query = treatmentPubMedQuery,
+                                            timeFilter = TimeFilter.LAST_5_YEARS,
+                                            sortOption = SortOption.NEWEST,
+                                            enabledDatabases = setOf("PubMed", "Europe PMC", "OpenAlex")
+                                        )
+                                    ).getOrNull()
+                                }.getOrNull()
+                            }.orEmpty()
+                        }
+                        gJob.await() to tJob.await()
+                    }
+
+                    val mergedStudies = mergeStudiesWithSocietyGuidelines(
+                        cleanQuery,
+                        (guidelineStudies + treatmentStudies).distinctBy { it.articleKey.ifBlank { it.title } }
+                    )
+                    _diagnosisStudies.value = mergedStudies
+
+                    val matchedGuidelines = matchGuidelinesAndSocieties(cleanQuery)
+                    val enrichedPromptQuery = buildEvidenceAugmentedQuery(cleanQuery, matchedGuidelines, mergedStudies)
+
+                    val isGeminiEnabled = providerPrefsStore?.isEnabled(AiProviderId.GEMINI) != false
+                    val aiReport = if (isGeminiEnabled) {
+                        runWithSingleTransientRetry {
+                            geminiAssistant.exploreDiagnosis(
+                                enrichedPromptQuery,
+                                mergedStudies,
+                                matchedGuidelines,
+                                isArabic
+                            )
+                        }
+                    } else null
+
+                    val localProtocolReport = buildLocalClinicalProtocolReport(
+                        query = cleanQuery,
+                        matchedGuidelines = matchedGuidelines,
+                        studies = mergedStudies,
+                        isArabic = isArabic
+                    )
+
+                    aiReport?.takeIf {
+                        it.definition.isNotBlank() && !it.definition.contains("Failed", ignoreCase = true)
+                    }?.copy(
+                        latestGuidelinesSummary = aiReport.latestGuidelinesSummary.ifBlank { localProtocolReport.latestGuidelinesSummary },
+                        evidenceBasedManagementPrinciples = aiReport.evidenceBasedManagementPrinciples.ifBlank { localProtocolReport.evidenceBasedManagementPrinciples },
+                        traceableReferences = (aiReport.traceableReferences + localProtocolReport.traceableReferences).distinct(),
+                        isCached = false
+                    ) ?: localProtocolReport
+                } ?: buildLocalClinicalProtocolReport(
+                    query = cleanQuery,
+                    matchedGuidelines = matchGuidelinesAndSocieties(cleanQuery),
+                    studies = _diagnosisStudies.value,
+                    isArabic = isArabic
+                )
+
+                _diagnosisReportState.value = UiState.Success(finalReport)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Throwable) {
+                val _mapped = ClinicalErrorMapper.mapAiError(err, isArabic)
+                _diagnosisReportState.value = UiState.Success(
+                    buildLocalClinicalProtocolReport(
+                        query = cleanQuery,
+                        matchedGuidelines = matchGuidelinesAndSocieties(cleanQuery),
+                        studies = _diagnosisStudies.value,
+                        isArabic = isArabic
+                    )
+                )
+            } finally {
+                if (_diagnosisReportState.value is UiState.Loading) {
+                    _diagnosisReportState.value = UiState.Success(
+                        buildLocalClinicalProtocolReport(
+                            query = cleanQuery,
+                            matchedGuidelines = matchGuidelinesAndSocieties(cleanQuery),
+                            studies = _diagnosisStudies.value,
+                            isArabic = isArabic
+                        )
+                    )
+                }
             }
-
-            val mergedStudies = mergeStudiesWithSocietyGuidelines(
-                cleanQuery,
-                (guidelineStudies + treatmentStudies).distinctBy { it.articleKey.ifBlank { it.title } }
-            )
-            _diagnosisStudies.value = mergedStudies
-
-            val matchedGuidelines = matchGuidelinesAndSocieties(cleanQuery)
-            val enrichedPromptQuery = buildEvidenceAugmentedQuery(cleanQuery, matchedGuidelines, mergedStudies)
-
-            // Batch 2 (Circuit-Breaker Never-Fail): 6000ms timeout + deterministic local clinical protocol fallback
-            val aiReport = withTimeoutOrNull(6000L) {
-                runCatching {
-                    geminiAssistant.exploreDiagnosis(
-                        enrichedPromptQuery,
-                        mergedStudies,
-                        matchedGuidelines,
-                        isArabic
-                    ).getOrNull()
-                }.getOrNull()
-            }
-
-            val localProtocolReport = buildLocalClinicalProtocolReport(
-                query = cleanQuery,
-                matchedGuidelines = matchedGuidelines,
-                studies = mergedStudies,
-                isArabic = isArabic
-            )
-
-            val finalReport = aiReport?.takeIf {
-                it.definition.isNotBlank() && !it.definition.contains("Failed", ignoreCase = true)
-            }?.copy(
-                latestGuidelinesSummary = aiReport.latestGuidelinesSummary.ifBlank { localProtocolReport.latestGuidelinesSummary },
-                evidenceBasedManagementPrinciples = aiReport.evidenceBasedManagementPrinciples.ifBlank { localProtocolReport.evidenceBasedManagementPrinciples },
-                traceableReferences = (aiReport.traceableReferences + localProtocolReport.traceableReferences).distinct()
-            ) ?: localProtocolReport
-
-            _diagnosisReportState.value = UiState.Success(finalReport)
         }
     }
 
@@ -616,39 +682,53 @@ class ClinicalIntelligenceViewModel(
         viewModelScope.launch {
             _latestClinicalStudiesState.value = UiState.Loading
             val effectiveQuery = topicQuery.trim().ifBlank { "ARDS mechanical ventilation sepsis" }
-            val guidelineFilteredQuery = buildPubMedGuidelineFilteredQuery(effectiveQuery)
+            try {
+                val guidelineFilteredQuery = buildPubMedGuidelineFilteredQuery(effectiveQuery)
 
-            val guidelineResults = withTimeoutOrNull(6000L) {
-                runCatching {
-                    searchService.searchAcrossDatabases(
-                        SearchFilters(
-                            query = guidelineFilteredQuery,
-                            timeFilter = timeFilter,
-                            sortOption = SortOption.NEWEST,
-                            enabledDatabases = setOf("PubMed", "Europe PMC")
-                        )
-                    ).getOrNull()
-                }.getOrNull()
-            }.orEmpty()
+                val guidelineResults = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
+                    runCatching {
+                        searchService.searchAcrossDatabases(
+                            SearchFilters(
+                                query = guidelineFilteredQuery,
+                                timeFilter = timeFilter,
+                                sortOption = SortOption.NEWEST,
+                                enabledDatabases = setOf("PubMed", "Europe PMC")
+                            )
+                        ).getOrNull()
+                    }.getOrNull()
+                }.orEmpty()
 
-            val generalResults = withTimeoutOrNull(5000L) {
-                runCatching {
-                    searchService.searchAcrossDatabases(
-                        SearchFilters(
-                            query = effectiveQuery,
-                            timeFilter = timeFilter,
-                            sortOption = SortOption.NEWEST,
-                            enabledDatabases = setOf("PubMed", "Europe PMC", "OpenAlex", "Crossref", "DOAJ")
-                        )
-                    ).getOrNull()
-                }.getOrNull()
-            }.orEmpty()
+                val generalResults = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
+                    runCatching {
+                        searchService.searchAcrossDatabases(
+                            SearchFilters(
+                                query = effectiveQuery,
+                                timeFilter = timeFilter,
+                                sortOption = SortOption.NEWEST,
+                                enabledDatabases = setOf("PubMed", "Europe PMC", "OpenAlex", "Crossref", "DOAJ")
+                            )
+                        ).getOrNull()
+                    }.getOrNull()
+                }.orEmpty()
 
-            val combined = mergeStudiesWithSocietyGuidelines(
-                effectiveQuery,
-                (guidelineResults + generalResults).distinctBy { it.articleKey.ifBlank { it.title } }
-            )
-            _latestClinicalStudiesState.value = UiState.Success(combined)
+                val combined = mergeStudiesWithSocietyGuidelines(
+                    effectiveQuery,
+                    (guidelineResults + generalResults).distinctBy { it.articleKey.ifBlank { it.title } }
+                )
+                _latestClinicalStudiesState.value = UiState.Success(combined)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _latestClinicalStudiesState.value = UiState.Success(
+                    mergeStudiesWithSocietyGuidelines(effectiveQuery, emptyList())
+                )
+            } finally {
+                if (_latestClinicalStudiesState.value is UiState.Loading) {
+                    _latestClinicalStudiesState.value = UiState.Success(
+                        mergeStudiesWithSocietyGuidelines(effectiveQuery, emptyList())
+                    )
+                }
+            }
         }
     }
 
@@ -656,33 +736,50 @@ class ClinicalIntelligenceViewModel(
         viewModelScope.launch {
             _evidenceComparisonState.value = UiState.Loading
             val cleanTopic = topic.trim().ifBlank { "ARDS mechanical ventilation" }
-            val matched = matchGuidelinesAndSocieties(cleanTopic)
-            val guidelinePubMedQuery = buildPubMedGuidelineFilteredQuery(cleanTopic)
-            val studies = withTimeoutOrNull(6000L) {
-                runCatching {
-                    searchService.searchAcrossDatabases(
-                        SearchFilters(
-                            query = guidelinePubMedQuery,
-                            timeFilter = TimeFilter.LAST_5_YEARS,
-                            sortOption = SortOption.NEWEST,
-                            enabledDatabases = setOf("PubMed", "Europe PMC")
-                        )
-                    ).getOrNull()
-                }.getOrNull()
-            }.orEmpty()
-            val enrichedStudies = mergeStudiesWithSocietyGuidelines(cleanTopic, studies)
+            try {
+                val finalComparison = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+                    val matched = matchGuidelinesAndSocieties(cleanTopic)
+                    val guidelinePubMedQuery = buildPubMedGuidelineFilteredQuery(cleanTopic)
+                    val studies = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
+                        runCatching {
+                            searchService.searchAcrossDatabases(
+                                SearchFilters(
+                                    query = guidelinePubMedQuery,
+                                    timeFilter = TimeFilter.LAST_5_YEARS,
+                                    sortOption = SortOption.NEWEST,
+                                    enabledDatabases = setOf("PubMed", "Europe PMC")
+                                )
+                            ).getOrNull()
+                        }.getOrNull()
+                    }.orEmpty()
+                    val enrichedStudies = mergeStudiesWithSocietyGuidelines(cleanTopic, studies)
 
-            // Batch 2 (Circuit-Breaker Never-Fail): 6000ms timeout + deterministic local comparison card
-            val aiComparison = withTimeoutOrNull(6000L) {
-                runCatching {
-                    geminiAssistant.compareClinicalEvidence(cleanTopic, matched, enrichedStudies, isArabic).getOrNull()
-                }.getOrNull()
+                    val isGeminiEnabled = providerPrefsStore?.isEnabled(AiProviderId.GEMINI) != false
+                    val aiComparison = if (isGeminiEnabled) {
+                        runWithSingleTransientRetry {
+                            geminiAssistant.compareClinicalEvidence(cleanTopic, matched, enrichedStudies, isArabic)
+                        }
+                    } else null
+                    aiComparison?.takeIf {
+                        it.updatedRecommendations.isNotEmpty() || it.areasOfAgreement.isNotEmpty()
+                    }?.copy(isCached = false) ?: buildLocalEvidenceComparison(cleanTopic, matched, enrichedStudies, isArabic)
+                } ?: buildLocalEvidenceComparison(cleanTopic, matchGuidelinesAndSocieties(cleanTopic), emptyList(), isArabic)
+
+                _evidenceComparisonState.value = UiState.Success(finalComparison)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Throwable) {
+                val _mapped = ClinicalErrorMapper.mapAiError(err, isArabic)
+                _evidenceComparisonState.value = UiState.Success(
+                    buildLocalEvidenceComparison(cleanTopic, matchGuidelinesAndSocieties(cleanTopic), emptyList(), isArabic)
+                )
+            } finally {
+                if (_evidenceComparisonState.value is UiState.Loading) {
+                    _evidenceComparisonState.value = UiState.Success(
+                        buildLocalEvidenceComparison(cleanTopic, matchGuidelinesAndSocieties(cleanTopic), emptyList(), isArabic)
+                    )
+                }
             }
-            val finalComparison = aiComparison?.takeIf {
-                it.updatedRecommendations.isNotEmpty() || it.areasOfAgreement.isNotEmpty()
-            } ?: buildLocalEvidenceComparison(cleanTopic, matched, enrichedStudies, isArabic)
-
-            _evidenceComparisonState.value = UiState.Success(finalComparison)
         }
     }
 
@@ -739,7 +836,9 @@ class ClinicalIntelligenceViewModel(
                     "3. Re-evaluate clinical trajectory every 2-4 hours and consult Al-Anhar Specialized Hospital ICU protocol checklists.",
                 evidenceCertainty = "High-to-Moderate (GRADE A/B Consensus)",
                 changesSummary = "Integrates 2024-2026 $society & multi-society systematic review updates for ${cat.nameEn}.",
-                sourceUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=${java.net.URLEncoder.encode(buildPubMedGuidelineFilteredQuery(cat.nameEn), "UTF-8")}"
+                sourceUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=${java.net.URLEncoder.encode(buildPubMedGuidelineFilteredQuery(cat.nameEn), "UTF-8")}",
+                isCached = true,
+                cachedAtLabel = "2026-03-01"
             )
         }
     }
@@ -767,7 +866,9 @@ class ClinicalIntelligenceViewModel(
                 pdfUrl = "",
                 openAccess = true,
                 fullTextAvailable = true,
-                specialtyTrack = g.specialtyTrack
+                specialtyTrack = g.specialtyTrack,
+                isCached = true,
+                cachedAtLabel = g.lastVerifiedDate.ifBlank { g.latestUpdateDate.ifBlank { "${g.publicationYear}-01-01" } }
             )
         }
         return (liveStudies + syntheticStudies).distinctBy { it.articleKey.ifBlank { it.title } }
@@ -866,7 +967,9 @@ class ClinicalIntelligenceViewModel(
                     }
                 }.trim(),
                 criteriaVsImpressionDistinction = "بطاقة بروتوكول سريري محلي مهيكل (Circuit-Breaker Evidence Synthesis) مدمج مع إرشادات PubMed والجمعيات الـ 22 — للأغراض التعليمية ودعم القرار السريري.",
-                traceableReferences = refs
+                traceableReferences = refs,
+                isCached = true,
+                cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
             )
         } else {
             DiagnosisKnowledgeReport(
@@ -896,7 +999,9 @@ class ClinicalIntelligenceViewModel(
                     }
                 }.trim(),
                 criteriaVsImpressionDistinction = "Structured Clinical Protocol Synthesis (Batch 10 PubMed Guideline Filter + Batch 2 Circuit-Breaker Never-Fail) — Educational clinical knowledge support.",
-                traceableReferences = refs
+                traceableReferences = refs,
+                isCached = true,
+                cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
             )
         }
     }
@@ -982,7 +1087,9 @@ class ClinicalIntelligenceViewModel(
                 "${s.title} (${s.journal}, ${s.publicationDate})"
             }.ifEmpty {
                 matchedGuidelines.map { g -> "${g.organization} (${g.publicationYear}): ${g.title}" }
-            }
+            },
+            isCached = true,
+            cachedAtLabel = g2?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
         )
     }
 

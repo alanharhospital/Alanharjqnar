@@ -1,0 +1,202 @@
+[
+  {
+    "id": "CORE-ICU-001",
+    "source_book": "Marino's The ICU Book (4th Edition)",
+    "specialty": "ICU_CRITICAL_CARE",
+    "page_number": 203,
+    "matched_topics": [
+      "septic shock",
+      "sepsis",
+      "norepinephrine",
+      "mean arterial pressure",
+      "الصدمة الإنتانية",
+      "الإنتان",
+      "العناية المركزة"
+    ],
+    "clinical_summary": "Septic Shock Hemodynamic Resuscitation Pearl (Marino ICU / Surviving Sepsis): Target Mean Arterial Pressure (MAP) >= 65 mmHg using Norepinephrine as first-line vasopressor. Administer crystalloid resuscitation (30 mL/kg within first 3 hours for sepsis-induced hypoperfusion or lactate >= 4 mmol/L) guided by dynamic preload responsiveness (pulse pressure variation, passive leg raise) and serial lactate clearance.",
+    "total_book_pages": 1075
+  },
+  {
+    "id": "CORE-ICU-002",
+    "source_book": "Marino's The ICU Book (4th Edition)",
+    "specialty": "ICU_CRITICAL_CARE",
+    "page_number": 451,
+    "matched_topics": [
+      "ards",
+      "acute respiratory distress syndrome",
+      "lung protective ventilation",
+      "driving pressure",
+      "متلازمة الضائقة التنفسية الحادة",
+      "التهوية الواقية للرئة"
+    ],
+    "clinical_summary": "ARDS Lung-Protective Ventilation Pearl (Marino ICU / ARDSNet): Maintain tidal volume (VT) at 4-6 mL/kg Predicted Body Weight (PBW), plateau pressure (Pplat) <= 30 cmH2O, and driving pressure (Pplat - PEEP) < 15 cmH2O. For moderate-to-severe ARDS with PaO2/FiO2 < 150 mmHg, early prone positioning for >= 16 hours/day significantly reduces 28-day and 90-day ICU mortality.",
+    "total_book_pages": 1075
+  },
+  {
+    "id": "CORE-ICU-003",
+    "source_book": "Handbook of Drugs in Intensive Care (7E)",
+    "specialty": "ICU_CRITICAL_CARE",
+    "page_number": 118,
+    "matched_topics": [
+      "vasopressors",
+      "vasopressin",
+      "epinephrine",
+      "refractory shock",
+      "قابضات الأوعية",
+      "الصدمة المعندة"
+    ],
+    "clinical_summary": "ICU Vasopressor Escalation Pearl (Handbook of Drugs in Intensive Care): When MAP remains < 65 mmHg despite Norepinephrine at 0.25-0.5 mcg/kg/min, add fixed-dose Vasopressin (up to 0.03 units/min) rather than escalating Norepinephrine alone. Consider IV Hydrocortisone (200 mg/day) for refractory vasopressor-dependent septic shock.",
+    "total_book_pages": 320
+  },
+  {
+    "id": "CORE-ICU-004",
+    "source_book": "Marino's The ICU Book (4th Edition)",
+    "specialty": "ICU_CRITICAL_CARE",
+    "page_number": 594,
+    "matched_topics": [
+      "metabolic acidosis",
+      "anion gap",
+      "diabetic ketoacidosis",
+      "dka",
+      "الحماض الاستقلابي",
+      "الحماض الكيتوني السكري",
+      "فجوة الأنيون"
+    ],
+    "clinical_summary": "High Anion Gap Metabolic Acidosis & DKA ICU Pearl (Marino ICU): Always correct the Anion Gap for hypoalbuminemia: Corrected AG = Measured AG + 2.5 x (4.0 - Albumin g/dL). In DKA, restore intravascular volume with isotropic crystalloids first, verify serum potassium >= 3.3 mEq/L before initiating regular insulin infusion (0.1 units/kg/hr), and continue IV insulin until Anion Gap closes.",
+    "total_book_pages": 1075
+  },
+  {
+    "id": "CORE-ICU-005",
+    "source_book": "Marino's The ICU Book (4th Edition)",
+    "specialty": "ICU_CRITICAL_CARE",
+    "page_number": 712,
+    "matched_topics": [
+      "acute kidney injury",
+      "aki",
+      "crrt",
+      "renal replacement therapy",
+      "القصور الكلوي الحاد",
+      "الغسيل الكلوي المستمر"
+    ],
+    "clinical_summary": "ICU Acute Kidney Injury & CRRT Pearl (Marino ICU / KDIGO): Emergent indications for Renal Replacement Therapy (RRT) include refractory hyperkalemia (K > 6.5 mEq/L with ECG changes), refractory acidemia (pH < 7.15), diuretic-resistant pulmonary edema, and uremic encephalopathy/pericarditis. Prefer Continuous Renal Replacement Therapy (CRRT) with delivered effluent dose of 20-25 mL/kg/hr in hemodynamically unstable ICU patients.",
+    "total_book_pages": 1075
+  },
+  {
+    "id": "CORE-IM-001",
+    "source_book": "Harrison's Principles of Internal Medicine (21st Edition)",
+    "specialty": "INTERNAL_MEDICINE",
+    "page_number": 1984,
+    "matched_topics": [
+      "internal medicine",
+      "heart failure",
+      "acute decompensated heart failure",
+      "pulmonary edema",
+      "الباطنية",
+      "قصور القلب الحاد",
+      "وذمة الرئة"
+    ],
+    "clinical_summary": "Internal Medicine Heart Failure Pearl (Harrison's Internal Medicine): Classify Acute Decompensated Heart Failure by hemodynamic profile (Warm/Cold vs. Wet/Dry). For 'Warm and Wet' acute cardiogenic pulmonary edema, initiate early Non-Invasive Positive Pressure Ventilation (CPAP/BiPAP), IV loop diuretics (Furosemide at >= 1-2.5x home oral dose), and vasodilators (IV Nitroglycerin) when systolic blood pressure > 110 mmHg.",
+    "total_book_pages": 4096
+  },
+  {
+    "id": "CORE-IM-002",
+    "source_book": "Harrison's Principles of Internal Medicine (21st Edition)",
+    "specialty": "INTERNAL_MEDICINE",
+    "page_number": 2115,
+    "matched_topics": [
+      "internal medicine",
+      "pulmonary embolism",
+      "venous thromboembolism",
+      "anticoagulation",
+      "الانصمام الرئوي",
+      "الجلطة الرئوية",
+      "الباطنية"
+    ],
+    "clinical_summary": "Internal Medicine Pulmonary Embolism Risk Stratification Pearl (Harrison's / ESC Guidelines): Stratify acute Pulmonary Embolism (PE) using hemodynamic stability, sPESI score, RV/LV ratio >= 1.0 on CTPA/Echo, and cardiac troponin/BNP. High-risk (massive) PE with systolic BP < 90 mmHg warrants immediate systemic thrombolysis or catheter-directed embolectomy alongside unfractionated heparin anticoagulation.",
+    "total_book_pages": 4096
+  },
+  {
+    "id": "CORE-IM-003",
+    "source_book": "Harrison's Principles of Internal Medicine (21st Edition)",
+    "specialty": "INTERNAL_MEDICINE",
+    "page_number": 1042,
+    "matched_topics": [
+      "internal medicine",
+      "community acquired pneumonia",
+      "curb-65",
+      "severe cap",
+      "الالتهاب الرئوي المكتسب",
+      "الباطنية"
+    ],
+    "clinical_summary": "Internal Medicine Severe Pneumonia Pearl (Harrison's / ATS-IDSA): Use CURB-65 and ATS/IDSA minor criteria (PaO2/FiO2 <= 250, multilobar infiltrates, respiratory rate >= 30/min, BUN >= 20 mg/dL, confusion, platelets < 100,000) to guide ICU admission. Empiric inpatient therapy for severe CAP without MRSA/Pseudomonas risk factors requires a beta-lactam (Ceftriaxone/Cefotaxime) plus either a macrolide (Azithromycin) or respiratory fluoroquinolone.",
+    "total_book_pages": 4096
+  },
+  {
+    "id": "CORE-IM-004",
+    "source_book": "Harrison's Principles of Internal Medicine (21st Edition)",
+    "specialty": "INTERNAL_MEDICINE",
+    "page_number": 388,
+    "matched_topics": [
+      "internal medicine",
+      "hyponatremia",
+      "osmolar gap",
+      "sodium correction",
+      "نقص صوديوم الدم",
+      "الأسمولالية",
+      "الباطنية"
+    ],
+    "clinical_summary": "Internal Medicine Hyponatremia Correction Pearl (Harrison's Internal Medicine): Differentiate hypotonic hyponatremia by measured serum osmolality (< 275 mOsm/kg), volume status, and urine sodium/osmolality. To prevent Osmotic Demyelination Syndrome (ODS), limit serum sodium correction to <= 8 mEq/L (maximum 10 mEq/L) in any 24-hour period, or <= 6 mEq/L/24h in high-risk patients (severe malnutrition, cirrhosis, hypokalemia).",
+    "total_book_pages": 4096
+  },
+  {
+    "id": "CORE-SURG-001",
+    "source_book": "Sabiston Textbook of Surgery (21st Edition)",
+    "specialty": "SURGERY",
+    "page_number": 412,
+    "matched_topics": [
+      "surgery",
+      "hemorrhagic shock",
+      "damage control resuscitation",
+      "massive transfusion",
+      "الجراحة",
+      "الصدمة النزفية",
+      "نقل الدم الكتلي"
+    ],
+    "clinical_summary": "Surgical Trauma & Damage Control Resuscitation Pearl (Sabiston Surgery / ATLS): In acute hemorrhagic shock, activate Massive Transfusion Protocol with a balanced 1:1:1 ratio of Packed RBCs, Fresh Frozen Plasma, and Platelets. Minimize crystalloid hemodilution, administer early Tranexamic Acid (TXA 1 g IV within 3 hours of injury), prevent lethal triad (hypothermia, acidosis, coagulopathy), and maintain ionized calcium > 1.1 mmol/L.",
+    "total_book_pages": 2176
+  },
+  {
+    "id": "CORE-SURG-002",
+    "source_book": "Sabiston Textbook of Surgery (21st Edition)",
+    "specialty": "SURGERY",
+    "page_number": 1148,
+    "matched_topics": [
+      "surgery",
+      "acute abdomen",
+      "perforated viscus",
+      "abdominal compartment syndrome",
+      "البطن الجراحي الحاد",
+      "متلازمة الحيز البطني",
+      "الجراحة"
+    ],
+    "clinical_summary": "Surgical Acute Abdomen & Intra-Abdominal Hypertension Pearl (Sabiston Surgery): Intra-Abdominal Hypertension (IAH) is defined as sustained bladder pressure (IAP) >= 12 mmHg; Abdominal Compartment Syndrome (ACS) occurs when sustained IAP > 20 mmHg (with Abdominal Perfusion Pressure = MAP - IAP < 60 mmHg) is accompanied by new organ dysfunction (oliguria, elevated peak/plateau airway pressures). Decompressive laparotomy is indicated when medical decompression fails.",
+    "total_book_pages": 2176
+  },
+  {
+    "id": "CORE-SURG-003",
+    "source_book": "Sabiston Textbook of Surgery (21st Edition)",
+    "specialty": "SURGERY",
+    "page_number": 274,
+    "matched_topics": [
+      "surgery",
+      "postoperative respiratory failure",
+      "atelectasis",
+      "thoracic surgery",
+      "المضاعفات التنفسية بعد الجراحة",
+      "انخماص الرئة",
+      "الجراحة"
+    ],
+    "clinical_summary": "Surgical Postoperative Pulmonary Complications Pearl (Sabiston Surgery): Early postoperative hypoxemia within 48 hours of upper abdominal or thoracic surgery is most commonly driven by basal atelectasis and diaphragmatic splinting. Optimize multimodal analgesia (epidural or regional nerve blocks), initiate early ambulation, incentive spirometry, and prophylactic NIV/HFNC in high-risk post-extubation surgical patients.",
+    "total_book_pages": 2176
+  }
+]

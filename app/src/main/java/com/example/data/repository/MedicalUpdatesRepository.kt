@@ -29,12 +29,12 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class MedicalUpdatesRepository(
-    context: Context,
-    private val dao: MedicalUpdateDao = JournalDatabase.getInstance(context).medicalUpdateDao(),
-    val preferences: MedicalUpdatesPreferences = MedicalUpdatesPreferences(context),
+    context: Context? = null,
+    private val dao: MedicalUpdateDao = JournalDatabase.getInstance(requireNotNull(context)).medicalUpdateDao(),
+    val preferences: MedicalUpdatesPreferences = MedicalUpdatesPreferences(requireNotNull(context)),
     private val fetcher: MedicalUpdatesFetcher = MedicalUpdatesFetcher()
 ) {
-    private val appContext = context.applicationContext
+    private val appContext = context?.applicationContext
 
     fun observeAllUpdates(): Flow<List<MedicalUpdateEntity>> =
         dao.observeAll().map { list ->
@@ -129,10 +129,77 @@ class MedicalUpdatesRepository(
         dao.markOpened(id)
     }
 
+    /**
+     * HARDEN-1 Batch 3: Background sync (`MedicalUpdatesWorker`) ONLY syncs user-followed topics.
+     * If the user has not explicitly followed any enabled topics, returns immediately with 0 items
+     * without fetching the 58 specialties in the background.
+     */
+    suspend fun syncUserTopicsOnly(uid: String): MedicalUpdatesSyncReport {
+        ensureAll58DiseasesSeeded()
+        val userTopics: List<FollowedTopic> = preferences.getTopics(uid).filter { it.enabled }
+        if (userTopics.isEmpty()) {
+            val now = System.currentTimeMillis()
+            return MedicalUpdatesSyncReport(
+                syncedAtMillis = now,
+                sourceResults = emptyList(),
+                insertedOrUpdatedCount = 0,
+                newItemsDiscovered = 0
+            )
+        }
+        val fetchOutput = fetcher.fetchUpdatesForTopics(userTopics)
+        return persistFetchedUpdates(uid, fetchOutput.drafts, fetchOutput.sourceResults)
+    }
+
+    /**
+     * HARDEN-1 Batch 3: Manual "Refresh Now" button syncs all 58 specialties sequentially with
+     * NCBI 340ms rate-limiting, per-specialty `try/catch` isolation so 1 failure does not abort
+     * the remaining 57 specialties, live `n/58` progress callback, and cancellation support.
+     */
+    suspend fun syncAllSpecialties(
+        uid: String,
+        delayBetweenSpecialtiesMs: Long = 340L,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
+    ): MedicalUpdatesSyncReport {
+        ensureAll58DiseasesSeeded()
+        val allTopics = all58SpecialtyTopics()
+        val total = allTopics.size
+        val aggregatedDrafts = mutableListOf<MedicalUpdateDraft>()
+        val aggregatedSourceResults = mutableListOf<SourceSyncResult>()
+
+        onProgress(0, total)
+        for ((index, topic) in allTopics.withIndex()) {
+            if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) {
+                throw kotlinx.coroutines.CancellationException("Sync cancelled by user")
+            }
+            try {
+                val out = fetcher.fetchUpdatesForTopics(listOf(topic))
+                aggregatedDrafts.addAll(out.drafts)
+                if (aggregatedSourceResults.isEmpty()) {
+                    aggregatedSourceResults.addAll(out.sourceResults)
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Per-specialty isolation: one specialty failure never aborts the other 57
+            }
+            onProgress(index + 1, total)
+            if (index < total - 1 && delayBetweenSpecialtiesMs > 0L) {
+                kotlinx.coroutines.delay(delayBetweenSpecialtiesMs)
+            }
+        }
+        return persistFetchedUpdates(uid, aggregatedDrafts, aggregatedSourceResults)
+    }
+
     suspend fun syncFollowedTopics(uid: String): MedicalUpdatesSyncReport {
-        val topics: List<FollowedTopic> = preferences.getTopics(uid)
-        val fetchOutput = fetcher.fetchUpdatesForTopics(topics)
-        val deduplicatedDrafts = MedicalUpdateDeduplicator.deduplicate(fetchOutput.drafts)
+        return syncUserTopicsOnly(uid)
+    }
+
+    private suspend fun persistFetchedUpdates(
+        uid: String,
+        drafts: List<MedicalUpdateDraft>,
+        sourceResults: List<SourceSyncResult>
+    ): MedicalUpdatesSyncReport {
+        val deduplicatedDrafts = MedicalUpdateDeduplicator.deduplicate(drafts)
 
         val existingSnapshot = dao.getAllSnapshot()
         val existingById = existingSnapshot.associateBy { it.id }
@@ -186,17 +253,18 @@ class MedicalUpdatesRepository(
 
         dao.upsertAndPrune(entities, MedicalUpdatesConstants.MAX_CACHED_UPDATES_ROWS)
         val now = System.currentTimeMillis()
-        preferences.recordSyncMetadata(uid, now, fetchOutput.sourceResults)
+        preferences.recordSyncMetadata(uid, now, sourceResults)
 
         return MedicalUpdatesSyncReport(
             syncedAtMillis = now,
-            sourceResults = fetchOutput.sourceResults,
+            sourceResults = sourceResults,
             insertedOrUpdatedCount = entities.size,
             newItemsDiscovered = newlyDiscovered
         )
     }
 
     fun ensurePeriodicSyncScheduled() {
+        val ctx = appContext ?: return
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -206,7 +274,7 @@ class MedicalUpdatesRepository(
         )
             .setConstraints(constraints)
             .build()
-        WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
             WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             request
@@ -236,7 +304,106 @@ class MedicalUpdatesRepository(
         isNew = isNew
     )
 
+    suspend fun shouldRunInitialForegroundSync(
+        uid: String,
+        isNetworkConnected: Boolean = isNetworkAvailable(),
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (!isNetworkConnected) return false
+        if (synchronized(sessionForegroundSyncUids) { uid in sessionForegroundSyncUids }) return false
+        val rowCount = dao.countAll()
+        val lastSync = preferences.getLastSyncMillis(uid)
+        val isStaleOrNeverSynced = lastSync <= 0L || (nowMillis - lastSync) > INITIAL_SYNC_STALE_THRESHOLD_MS
+        return rowCount == 0 || isStaleOrNeverSynced
+    }
+
+    /**
+     * VERIFY-1-B: Foreground initial auto-sync when Medical Updates screen is opened.
+     * Runs `syncAllSpecialties` automatically at most once per app session ONLY if connected
+     * to the internet AND (`medical_updates` table is empty OR `lastSyncMillis` is older than 24 hours).
+     */
+    suspend fun syncAllSpecialtiesIfNeededOnOpen(
+        uid: String,
+        isNetworkConnected: Boolean = isNetworkAvailable(),
+        nowMillis: Long = System.currentTimeMillis(),
+        delayBetweenSpecialtiesMs: Long = 340L,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
+    ): MedicalUpdatesSyncReport? {
+        if (!isNetworkConnected) {
+            ensureAll58DiseasesSeeded()
+            return null
+        }
+        val shouldSync = shouldRunInitialForegroundSync(
+            uid = uid,
+            isNetworkConnected = isNetworkConnected,
+            nowMillis = nowMillis
+        )
+        if (!shouldSync) {
+            ensureAll58DiseasesSeeded()
+            return null
+        }
+        val claimed = synchronized(sessionForegroundSyncUids) {
+            sessionForegroundSyncUids.add(uid)
+        }
+        if (!claimed) {
+            ensureAll58DiseasesSeeded()
+            return null
+        }
+        return syncAllSpecialties(
+            uid = uid,
+            delayBetweenSpecialtiesMs = delayBetweenSpecialtiesMs,
+            onProgress = onProgress
+        )
+    }
+
+    fun isNetworkAvailable(): Boolean {
+        val ctx = appContext ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return@runCatching false
+            val network = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(false)
+    }
+
     companion object {
         const val WORK_NAME = "al_anhar_medical_updates_sync"
+        const val TOTAL_SPECIALTIES_COUNT = 58
+        const val INITIAL_SYNC_STALE_THRESHOLD_MS = 24L * 60L * 60L * 1000L
+
+        private val sessionForegroundSyncUids = mutableSetOf<String>()
+
+        fun resetSessionForegroundSyncTrackerForTests() {
+            synchronized(sessionForegroundSyncUids) {
+                sessionForegroundSyncUids.clear()
+            }
+        }
+
+        fun all58SpecialtyTopics(): List<FollowedTopic> {
+            return MedicalTaxonomy.allDefaultCategories.mapIndexed { index, cat ->
+                FollowedTopic(
+                    id = "tax_58_${cat.id}",
+                    label = cat.nameEn,
+                    query = cat.nameEn,
+                    enabled = true,
+                    guidelinesOnly = index % 2 == 0,
+                    isFromTaxonomy = true
+                )
+            }
+        }
+
+        fun defaultTaxonomyFollowedTopics(limit: Int = 8): List<FollowedTopic> {
+            return MedicalTaxonomy.allDefaultCategories.take(limit).mapIndexed { index, cat ->
+                FollowedTopic(
+                    id = "tax_default_${cat.id}",
+                    label = cat.nameEn,
+                    query = cat.nameEn,
+                    enabled = true,
+                    guidelinesOnly = index % 2 == 0,
+                    isFromTaxonomy = true
+                )
+            }
+        }
     }
 }

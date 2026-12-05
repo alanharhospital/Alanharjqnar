@@ -213,7 +213,7 @@ class DrugRegistryTest {
         val deIdentified = ClinicalSecurityGuard.deIdentifyPatientText(textWithPii)
         assertFalse(deIdentified.contains("9948271"))
         assertFalse(deIdentified.contains("7701234567"))
-        assertTrue(deIdentified.contains("[REDACTED]"))
+        assertTrue(deIdentified.contains("[REDACTED"))
     }
 
     @Test

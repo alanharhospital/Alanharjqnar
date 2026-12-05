@@ -15,7 +15,7 @@ object ClinicalSecurityGuard {
     private val htmlTagRegex = Regex("<[^>]{1,120}>")
 
     private val sqlOrShellTokenRegex = Regex(
-        pattern = "(?i)(\\b(union\\s+select|drop\\s+table|insert\\s+into|delete\\s+from|xp_cmdshell)\\b|--|;\\s*(drop|delete|shutdown)|`)"
+        pattern = "(?i)(\\b(union\\s+select|drop\\s+table|insert\\s+into|delete\\s+from|xp_cmdshell)\\b|--|;|`)"
     )
 
     private val controlCharsRegex = Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]")
@@ -29,7 +29,7 @@ object ClinicalSecurityGuard {
     )
 
     private val fullNameLabelPattern = Regex(
-        pattern = "(?i)\\b(Patient\\s*Name|Full\\s*Name|Name|اسم\\s*المريض|الاسم\\s*الكامل)\\s*[:=-]\\s*([^\\n,;]{2,50})"
+        pattern = "(?i)(?:\\b|(?<=^|[\\s—\\-،,;]))(Patient\\s*Name|Full\\s*Name|Name|اسم\\s*المريض|الاسم\\s*الكامل)\\s*[:=-]\\s*([^\\n,;]{2,50})"
     )
 
     /**

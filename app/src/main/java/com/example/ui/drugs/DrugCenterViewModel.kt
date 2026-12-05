@@ -3,13 +3,16 @@ package com.example.ui.drugs
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.example.domain.drugs.DrugFilterCategory
 import com.example.domain.drugs.DrugMonograph
 import com.example.domain.drugs.DrugRegistryLoader
+import com.example.domain.drugs.ReferenceDrugVaultLoader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class DrugCenterUiState(
     val allDrugs: List<DrugMonograph> = emptyList(),
@@ -60,6 +63,26 @@ class DrugCenterViewModel(
             allDrugs = loaded,
             filteredDrugs = loaded
         )
+        viewModelScope.launch {
+            val unified = ReferenceDrugVaultLoader.loadUnifiedDrugVaultOnIo(appContext)
+            if (unified.isNotEmpty()) {
+                _uiState.update { current ->
+                    current.copy(
+                        allDrugs = unified,
+                        filteredDrugs = computeFiltered(
+                            allDrugs = unified,
+                            query = current.searchQuery,
+                            primarySection = current.selectedPrimarySection,
+                            icuSubcategory = current.selectedIcuSubcategory,
+                            category = current.selectedCategory,
+                            pregnancyFilter = current.selectedPregnancyFilter,
+                            onlyHighAlert = current.onlyHighAlert,
+                            onlyRenalAdjusted = current.onlyRenalAdjusted
+                        )
+                    )
+                }
+            }
+        }
     }
 
     fun onSearchQueryChange(newQuery: String) {

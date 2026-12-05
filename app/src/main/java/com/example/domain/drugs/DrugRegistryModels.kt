@@ -112,7 +112,9 @@ data class DrugMonograph(
     @Json(name = "dosing_calculator_spec") val dosingCalculatorSpec: DosingCalculatorSpec? = null,
     @Json(name = "infusion_protocol_spec") val infusionProtocolSpec: InfusionProtocolSpec? = null,
     @Json(name = "source_comparisons") val sourceComparisons: List<ClinicalSourceReference> = emptyList(),
-    @Json(name = "discrepancy_note") val discrepancyNote: String? = null
+    @Json(name = "discrepancy_note") val discrepancyNote: String? = null,
+    @Json(name = "is_cached") val isCached: Boolean = true,
+    @Json(name = "cached_at_label") val cachedAtLabel: String = "Offline ICU Drug Vault"
 ) {
     val hasVerifiedPregnancyCategory: Boolean
         get() {

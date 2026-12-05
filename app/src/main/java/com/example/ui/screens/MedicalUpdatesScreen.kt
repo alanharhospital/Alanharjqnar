@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Context
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,27 +125,61 @@ private class MedicalUpdatesController(
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
+    private val _syncProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val syncProgress: StateFlow<Pair<Int, Int>?> = _syncProgress.asStateFlow()
+
+    private var activeSyncJob: kotlinx.coroutines.Job? = null
+
     private val _topicActionError = MutableStateFlow<String?>(null)
     val topicActionError: StateFlow<String?> = _topicActionError.asStateFlow()
 
     fun onOpened() {
         repository.preferences.refreshForUser(uid)
         repository.ensurePeriodicSyncScheduled()
-        scope.launch {
-            repository.ensureAll58DiseasesSeeded()
+        if (_isSyncing.value) return
+        activeSyncJob = scope.launch {
+            val shouldAutoSync = repository.shouldRunInitialForegroundSync(uid)
+            if (!shouldAutoSync) {
+                repository.ensureAll58DiseasesSeeded()
+                return@launch
+            }
+            _isSyncing.value = true
+            _syncProgress.value = 0 to MedicalUpdatesRepository.TOTAL_SPECIALTIES_COUNT
+            try {
+                repository.syncAllSpecialtiesIfNeededOnOpen(
+                    uid = uid,
+                    delayBetweenSpecialtiesMs = 340L
+                ) { completed, total ->
+                    _syncProgress.value = completed to total
+                }
+            } finally {
+                _isSyncing.value = false
+                _syncProgress.value = null
+            }
         }
     }
 
     fun triggerSync() {
         if (_isSyncing.value) return
-        scope.launch {
+        activeSyncJob = scope.launch {
             _isSyncing.value = true
+            _syncProgress.value = 0 to MedicalUpdatesRepository.TOTAL_SPECIALTIES_COUNT
             try {
-                repository.syncFollowedTopics(uid)
+                repository.syncAllSpecialties(uid) { completed, total ->
+                    _syncProgress.value = completed to total
+                }
             } finally {
                 _isSyncing.value = false
+                _syncProgress.value = null
             }
         }
+    }
+
+    fun cancelSync() {
+        activeSyncJob?.cancel()
+        activeSyncJob = null
+        _isSyncing.value = false
+        _syncProgress.value = null
     }
 
     fun markOpened(id: String) {
@@ -218,6 +253,7 @@ fun MedicalUpdatesScreen(
     val lastSyncMillis by controller.lastSyncMillis.collectAsStateWithLifecycle()
     val sourceStatuses by controller.sourceStatuses.collectAsStateWithLifecycle()
     val isSyncing by controller.isSyncing.collectAsStateWithLifecycle()
+    val syncProgress by controller.syncProgress.collectAsStateWithLifecycle()
     val topicActionError by controller.topicActionError.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -273,16 +309,23 @@ fun MedicalUpdatesScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                OutlinedButton(
-                    onClick = { controller.triggerSync() },
-                    enabled = !isSyncing && topics.any { it.enabled },
-                    modifier = Modifier.testTag("medical_updates_refresh_button")
-                ) {
-                    if (isSyncing) {
+                if (isSyncing) {
+                    val progressLabel = syncProgress?.let { (done, total) -> "$done/$total" } ?: "0/58"
+                    OutlinedButton(
+                        onClick = { controller.cancelSync() },
+                        modifier = Modifier.testTag("medical_updates_cancel_sync_button")
+                    ) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(6.dp))
-                        Text(copy.syncing)
-                    } else {
+                        Text(
+                            text = if (appStrings.isArabic) "تحديث ($progressLabel) • إلغاء" else "Syncing ($progressLabel) • Cancel"
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { controller.triggerSync() },
+                        modifier = Modifier.testTag("medical_updates_refresh_button")
+                    ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(copy.refresh)
@@ -411,7 +454,7 @@ fun MedicalUpdatesScreen(
                                 body = copy.emptyNoItemsBody,
                                 buttonText = copy.refresh,
                                 onAction = { controller.triggerSync() },
-                                actionEnabled = topics.any { it.enabled } && !isSyncing
+                                actionEnabled = !isSyncing
                             )
                         }
                     } else {
@@ -447,7 +490,7 @@ fun MedicalUpdatesScreen(
                                 body = copy.emptyNoItemsBody,
                                 buttonText = copy.refresh,
                                 onAction = { controller.triggerSync() },
-                                actionEnabled = topics.any { it.enabled } && !isSyncing
+                                actionEnabled = !isSyncing
                             )
                         }
                     } else {
@@ -701,12 +744,16 @@ private fun MedicalUpdateCard(
 ) {
     val studyType = remember(item.studyType) { MedicalUpdateStudyType.fromStorage(item.studyType) }
     val resolvedUrl = remember(item) { resolveItemUrl(item) }
+    val cachedArticle = remember(item) { com.example.core.i18n.HardenCacheStrings.toCachedResearchArticle(item) }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .clickable(enabled = resolvedUrl.isNotBlank()) { onOpen() }
             .testTag("medical_update_card_${item.id.take(12)}"),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -717,6 +764,11 @@ private fun MedicalUpdateCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                StatusPill(
+                    text = if (copy.isArabic) com.example.core.i18n.HardenCacheStrings.CACHED_BADGE_AR else com.example.core.i18n.HardenCacheStrings.CACHED_BADGE_EN,
+                    containerColor = PreprintAmberBg,
+                    contentColor = PreprintAmber
+                )
                 if (item.isNew) {
                     StatusPill(
                         text = copy.newBadge,
@@ -749,7 +801,7 @@ private fun MedicalUpdateCard(
 
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -757,7 +809,7 @@ private fun MedicalUpdateCard(
             if (item.authors.isNotBlank()) {
                 Text(
                     text = item.authors,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2
                 )
@@ -771,27 +823,13 @@ private fun MedicalUpdateCard(
                 val dateSuffix = if (item.publishedDate.isNotBlank()) " • ${item.publishedDate}" else ""
                 Text(
                     text = "${item.journalOrSource}$dateSuffix",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(
-                        onClick = {
-                            val art = ResearchArticle(
-                                articleKey = item.id,
-                                title = item.title,
-                                authors = item.authors,
-                                journal = item.journalOrSource,
-                                publicationDate = item.publishedDate,
-                                abstractText = "",
-                                doi = item.doi,
-                                pmid = item.pmid,
-                                publisherUrl = item.url,
-                                sourceDatabase = item.sourceId
-                            )
-                            onOpenDiscussion(art)
-                        },
+                        onClick = { onOpenDiscussion(cachedArticle) },
                         modifier = Modifier.minimumInteractiveComponentSize().testTag("medical_update_discuss_${item.id.take(8)}")
                     ) {
                         Icon(
@@ -818,7 +856,7 @@ private fun MedicalUpdateCard(
             if (item.doi.isNotBlank()) {
                 Text(
                     text = "${copy.doiLabel} ${item.doi}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

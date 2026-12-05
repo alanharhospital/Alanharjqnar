@@ -902,6 +902,14 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                 item(key = "case_result_success") {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (res.isCached) {
+                                com.example.core.i18n.CachedContentBanner(
+                                    isArabic = strings.isArabic,
+                                    lastUpdated = res.cachedAtLabel,
+                                    onRetry = onAnalyzeCase,
+                                    testTag = "case_cached_fallback_banner"
+                                )
+                            }
                             Text(
                                 text = res.identifiedTopic,
                                 style = MaterialTheme.typography.titleMedium,

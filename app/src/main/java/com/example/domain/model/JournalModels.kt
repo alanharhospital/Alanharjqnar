@@ -96,7 +96,9 @@ data class ResearchArticle(
     val preprint: Boolean = false,
     val retracted: Boolean = false,
     val retrievedAt: String = "",
-    val specialtyTrack: String = ""
+    val specialtyTrack: String = "",
+    val isCached: Boolean = false,
+    val cachedAtLabel: String = ""
 )
 
 @Keep
@@ -224,7 +226,9 @@ data class GuidelineRecord(
     val protocolScope: String = "INTERNATIONAL_GUIDELINE",
     val doi: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    @get:com.google.firebase.firestore.Exclude val isCached: Boolean = false,
+    @get:com.google.firebase.firestore.Exclude val cachedAtLabel: String = ""
 )
 
 @Keep
