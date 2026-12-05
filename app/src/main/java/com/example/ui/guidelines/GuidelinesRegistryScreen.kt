@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +70,8 @@ import com.example.domain.registry.AccessCode
 import com.example.domain.registry.SourceRegistryNormalizer
 import com.example.domain.registry.SourceRegistryRecord
 import com.example.ui.components.CopyrightFooter
+import com.example.ui.components.consumeAncestorWindowInsets
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ClinicalMonoFamily
 import com.example.ui.theme.OpenAccessEmerald
@@ -92,6 +95,22 @@ fun GuidelinesRegistryScreen(
     val context = LocalContext.current
     val toggleFollow = onToggleFollow ?: uiState.onToggleFollowAction
 
+    val clinicalKnowledgeRepo = remember(context) {
+        com.example.data.repository.ClinicalKnowledgeRepository.getInstance(context.applicationContext)
+    }
+    val clinicalScopeState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(com.example.domain.model.ClinicalKnowledgeScope.ALL.name)
+    }
+    val activeClinicalScope = com.example.domain.model.ClinicalKnowledgeScope.entries
+        .firstOrNull { it.name == clinicalScopeState.value }
+        ?: com.example.domain.model.ClinicalKnowledgeScope.ALL
+    val clinicalPearlsState = remember {
+        androidx.compose.runtime.mutableStateOf<List<com.example.domain.model.ClinicalKnowledgePearl>>(emptyList())
+    }
+    val refClinicalStrings = remember(appStrings.isArabic) {
+        com.example.core.i18n.ReferenceClinicalStringsProvider.get(appStrings.isArabic)
+    }
+
     val respiratoryRepo = remember(context) {
         com.example.data.repository.RespiratoryKnowledgeRepository.getInstance(context.applicationContext)
     }
@@ -109,14 +128,21 @@ fun GuidelinesRegistryScreen(
         uiState.onBindContextAction(context)
     }
 
-    LaunchedEffect(uiState.query) {
+    LaunchedEffect(uiState.query, clinicalScopeState.value) {
         val q = uiState.query.trim()
+        clinicalPearlsState.value = clinicalKnowledgeRepo.searchPearls(
+            query = q,
+            scope = activeClinicalScope,
+            limit = 6
+        )
         respiratoryCapsulesState.value = respiratoryRepo.searchCapsules(
             query = q.ifBlank { "mechanical ventilation peep ards copd" },
             limit = 6
         )
         trieSuggestionsState.value = if (q.length >= 2) {
-            respiratoryRepo.suggestTopics(q, limit = 8)
+            (clinicalKnowledgeRepo.suggestTopics(q, limit = 4) + respiratoryRepo.suggestTopics(q, limit = 6))
+                .distinct()
+                .take(8)
         } else {
             emptyList()
         }
@@ -134,6 +160,8 @@ fun GuidelinesRegistryScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .consumeAncestorWindowInsets()
+            .imePadding()
             .testTag("guidelines_registry_screen")
     ) {
         val columns = if (maxWidth >= 680.dp) 2 else 1
@@ -185,6 +213,12 @@ fun GuidelinesRegistryScreen(
                             }
                         },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                        ),
+                        keyboardOptions = noExtractKeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -216,6 +250,32 @@ fun GuidelinesRegistryScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        RegistryFilterChipItem(
+                            label = refClinicalStrings.harrisonVaultChip,
+                            selected = activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT,
+                            onClick = {
+                                clinicalScopeState.value =
+                                    if (activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT) {
+                                        com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                                    } else {
+                                        com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT.name
+                                    }
+                            },
+                            testTag = "guidelines_filter_harrison_vault"
+                        )
+                        RegistryFilterChipItem(
+                            label = refClinicalStrings.diagnosticTreatmentProtocolsChip,
+                            selected = activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS,
+                            onClick = {
+                                clinicalScopeState.value =
+                                    if (activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS) {
+                                        com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                                    } else {
+                                        com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS.name
+                                    }
+                            },
+                            testTag = "guidelines_filter_diagnostic_treatment"
+                        )
                         RegistryFilterChipItem(
                             label = filterChipText(copy.filterAll, uiState.filterCounts[RegistryFilter.ALL]),
                             selected = uiState.selectedFilter == RegistryFilter.ALL,
@@ -271,6 +331,45 @@ fun GuidelinesRegistryScreen(
                         liveGuidelines = uiState.liveGuidelines,
                         isArabic = appStrings.isArabic,
                         onOpenSource = { url -> openExternalUrl(context, url) }
+                    )
+                }
+            }
+
+            item(span = { GridItemSpan(columns) }, key = "guidelines_clinical_vault_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${refClinicalStrings.harrisonSectionHeader} (${clinicalPearlsState.value.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("guidelines_clinical_vault_header")
+                    )
+                    com.example.ui.components.ClinicalKnowledgeScopeSelectorRow(
+                        selectedScope = activeClinicalScope,
+                        isArabic = appStrings.isArabic,
+                        onSelectScope = { clinicalScopeState.value = it.name },
+                        testTagPrefix = "guidelines_clinical_scope"
+                    )
+                }
+            }
+
+            if (clinicalPearlsState.value.isNotEmpty()) {
+                items(
+                    items = clinicalPearlsState.value,
+                    key = { "guide_ckv_${it.id}" }
+                ) { pearl ->
+                    com.example.ui.components.ClinicalKnowledgePearlCard(
+                        pearl = pearl,
+                        isArabic = appStrings.isArabic,
+                        onOpenAsArticle = { article -> discussionArticleState.value = article }
+                    )
+                }
+            } else if (trimmedProtocolQuery.isNotEmpty()) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_clinical_vault_empty") {
+                    Text(
+                        text = refClinicalStrings.noMatchingPearlsLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

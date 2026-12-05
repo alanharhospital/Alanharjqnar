@@ -103,6 +103,8 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.i18n.CachedContentBanner
+import com.example.ui.components.consumeAncestorWindowInsets
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.core.i18n.HardenCacheStrings
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.ReferenceClinicalStrings
@@ -158,7 +160,8 @@ fun DrugCenterScreen(
 
     Scaffold(
         modifier = modifier
-            .fillMaxSize(),
+            .fillMaxSize()
+            .consumeAncestorWindowInsets(),
         topBar = {
             TopAppBar(
                 title = {
@@ -291,7 +294,7 @@ fun DrugCenterScreen(
                         textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = { focusManager.clearFocus() }
                         ),

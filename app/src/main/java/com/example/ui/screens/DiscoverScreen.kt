@@ -54,11 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
@@ -69,8 +69,13 @@ import com.example.domain.model.SortOption
 import com.example.domain.model.StudyTypeFilter
 import com.example.domain.model.TimeFilter
 import com.example.domain.model.UiState
+import com.example.ui.components.ClinicalPinnedSearchBar
 import com.example.ui.components.CopyrightFooter
+import com.example.ui.components.NoExtractImeContainer
 import com.example.ui.components.ResearchArticleCard
+import com.example.ui.components.bringIntoViewOnFocus
+import com.example.ui.components.consumeAncestorWindowInsets
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.components.openExternalUrl
 import com.example.ui.components.shareArticleText
 import kotlinx.coroutines.launch
@@ -135,10 +140,10 @@ fun DiscoverScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val searchBringRequester = remember { BringIntoViewRequester() }
     val authorBringRequester = remember { BringIntoViewRequester() }
     val journalBringRequester = remember { BringIntoViewRequester() }
     val yearBringRequester = remember { BringIntoViewRequester() }
+    val scholarBringRequester = remember { BringIntoViewRequester() }
     val bookmarkedMap = remember(libraryItems) {
         buildMap {
             for (item in libraryItems) {
@@ -161,6 +166,22 @@ fun DiscoverScreen(
     val selectedSubTopic = DiscoverSubTopicFilter.entries.firstOrNull { it.name == selectedSubTopicName }
         ?: DiscoverSubTopicFilter.ALL_EVIDENCE
 
+    val clinicalKnowledgeRepo = remember(context) {
+        com.example.data.repository.ClinicalKnowledgeRepository.getInstance(context.applicationContext)
+    }
+    var clinicalKnowledgeScopeName by rememberSaveable {
+        mutableStateOf(com.example.domain.model.ClinicalKnowledgeScope.ALL.name)
+    }
+    val clinicalKnowledgeScope = com.example.domain.model.ClinicalKnowledgeScope.entries
+        .firstOrNull { it.name == clinicalKnowledgeScopeName }
+        ?: com.example.domain.model.ClinicalKnowledgeScope.ALL
+    var matchingClinicalPearls by remember {
+        mutableStateOf<List<com.example.domain.model.ClinicalKnowledgePearl>>(emptyList())
+    }
+    val refClinicalStrings = remember(strings.isArabic) {
+        com.example.core.i18n.ReferenceClinicalStringsProvider.get(strings.isArabic)
+    }
+
     val respiratoryRepo = remember(context) {
         com.example.data.repository.RespiratoryKnowledgeRepository.getInstance(context.applicationContext)
     }
@@ -171,14 +192,21 @@ fun DiscoverScreen(
         mutableStateOf<List<String>>(emptyList())
     }
 
-    androidx.compose.runtime.LaunchedEffect(filters.query) {
+    androidx.compose.runtime.LaunchedEffect(filters.query, clinicalKnowledgeScopeName) {
         val q = filters.query.trim()
+        matchingClinicalPearls = clinicalKnowledgeRepo.searchPearls(
+            query = q,
+            scope = clinicalKnowledgeScope,
+            limit = 6
+        )
         matchingRespiratoryCapsules = respiratoryRepo.searchCapsules(
             query = q.ifBlank { "mechanical ventilation peep driving pressure" },
             limit = 6
         )
         trieTopicSuggestions = if (q.length >= 2) {
-            respiratoryRepo.suggestTopics(q, limit = 8)
+            (clinicalKnowledgeRepo.suggestTopics(q, limit = 4) + respiratoryRepo.suggestTopics(q, limit = 6))
+                .distinct()
+                .take(8)
         } else {
             emptyList()
         }
@@ -195,47 +223,33 @@ fun DiscoverScreen(
 
     val allDatabases = listOf("PubMed", "Europe PMC", "OpenAlex", "Semantic Scholar", "Crossref", "DOAJ")
 
-    LazyColumn(
+    NoExtractImeContainer {
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .consumeAncestorWindowInsets()
+            .imePadding()
     ) {
-        item(key = "discover_search_header", contentType = "search_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = filters.query,
-                    onValueChange = { q -> onUpdateFilters { it.copy(query = q) } },
-                    label = { Text(strings.searchPlaceholder) },
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-                    singleLine = true,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = onSearch,
-                            modifier = Modifier.minimumInteractiveComponentSize().testTag("discover_search_submit")
-                        ) {
-                            Icon(Icons.Filled.Search, contentDescription = "Search")
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        focusManager.clearFocus()
-                        onSearch()
-                    }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .bringIntoViewRequester(searchBringRequester)
-                        .onFocusEvent { state ->
-                            if (state.isFocused) {
-                                scope.launch { searchBringRequester.bringIntoView() }
-                            }
-                        }
-                        .testTag("discover_search_input")
-                )
+        ClinicalPinnedSearchBar(
+            query = filters.query,
+            onQueryChange = { q -> onUpdateFilters { it.copy(query = q) } },
+            label = strings.searchPlaceholder,
+            onSearch = onSearch,
+            onClear = { onUpdateFilters { it.copy(query = "") } },
+            inputTestTag = "discover_search_input",
+            submitTestTag = "discover_search_submit",
+            clearContentDescription = if (strings.isArabic) "مسح" else "Clear"
+        )
 
-                if (trieTopicSuggestions.isNotEmpty()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (trieTopicSuggestions.isNotEmpty()) {
+                item(key = "discover_trie_suggestions", contentType = "trie_suggestions") {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.testTag("discover_trie_suggestions_row")
@@ -253,6 +267,10 @@ fun DiscoverScreen(
                         }
                     }
                 }
+            }
+
+            item(key = "discover_search_header", contentType = "search_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -331,9 +349,43 @@ fun DiscoverScreen(
             }
         }
 
-        // Quick Toggles (OA, Free Full Text, Free PDF)
+        // Quick Toggles (Harrison Vault, Diagnostic & Treatment Protocols, OA, Free Full Text, Free PDF)
         item(key = "discover_quick_toggles", contentType = "quick_toggles") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "toggle_harrison_vault", contentType = "filter_chip") {
+                    val active = clinicalKnowledgeScope == com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT
+                    FilterChip(
+                        selected = active,
+                        onClick = {
+                            clinicalKnowledgeScopeName = if (active) {
+                                com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                            } else {
+                                com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT.name
+                            }
+                        },
+                        label = { Text(refClinicalStrings.harrisonVaultChip, maxLines = 1) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("discover_toggle_harrison_vault")
+                    )
+                }
+                item(key = "toggle_diagnostic_treatment_protocols", contentType = "filter_chip") {
+                    val active = clinicalKnowledgeScope == com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS
+                    FilterChip(
+                        selected = active,
+                        onClick = {
+                            clinicalKnowledgeScopeName = if (active) {
+                                com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                            } else {
+                                com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS.name
+                            }
+                        },
+                        label = { Text(refClinicalStrings.diagnosticTreatmentProtocolsChip, maxLines = 1) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("discover_toggle_diagnostic_treatment")
+                    )
+                }
                 item(key = "toggle_books_reviews", contentType = "filter_chip") {
                     val booksActive = filters.studyTypeFilter == StudyTypeFilter.BOOKS_AND_REVIEWS ||
                         selectedSubTopic == DiscoverSubTopicFilter.BOOKS_GLOBAL_REVIEWS
@@ -429,18 +481,13 @@ fun DiscoverScreen(
                                 label = { Text(if (strings.isArabic) "المؤلف" else "Author") },
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(
                                     onNext = { focusManager.moveFocus(FocusDirection.Next) }
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .bringIntoViewRequester(authorBringRequester)
-                                    .onFocusEvent { state ->
-                                        if (state.isFocused) {
-                                            scope.launch { authorBringRequester.bringIntoView() }
-                                        }
-                                    }
+                                    .bringIntoViewOnFocus(authorBringRequester, scope)
                             )
                             OutlinedTextField(
                                 value = filters.journalFilter,
@@ -448,18 +495,13 @@ fun DiscoverScreen(
                                 label = { Text(if (strings.isArabic) "المجلة" else "Journal") },
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(
                                     onNext = { focusManager.moveFocus(FocusDirection.Next) }
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .bringIntoViewRequester(journalBringRequester)
-                                    .onFocusEvent { state ->
-                                        if (state.isFocused) {
-                                            scope.launch { journalBringRequester.bringIntoView() }
-                                        }
-                                    }
+                                    .bringIntoViewOnFocus(journalBringRequester, scope)
                             )
                         }
                         OutlinedTextField(
@@ -468,18 +510,16 @@ fun DiscoverScreen(
                             label = { Text(if (strings.isArabic) "سنة النشر (مثلاً 2025)" else "Publication Year (e.g. 2025)") },
                             textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardOptions = noExtractKeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
                             keyboardActions = KeyboardActions(
                                 onDone = { focusManager.clearFocus() }
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .bringIntoViewRequester(yearBringRequester)
-                                .onFocusEvent { state ->
-                                    if (state.isFocused) {
-                                        scope.launch { yearBringRequester.bringIntoView() }
-                                    }
-                                }
+                                .bringIntoViewOnFocus(yearBringRequester, scope)
                         )
 
                         Text(if (strings.isArabic) "النطاق الزمني" else "Publication Window", style = MaterialTheme.typography.labelLarge)
@@ -639,6 +679,45 @@ fun DiscoverScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Offline Harrison's Internal Medicine & Master Clinical Knowledge Vault
+        item(key = "discover_clinical_vault_header", contentType = "clinical_vault_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${refClinicalStrings.harrisonSectionHeader} (${matchingClinicalPearls.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("discover_clinical_vault_header")
+                )
+                com.example.ui.components.ClinicalKnowledgeScopeSelectorRow(
+                    selectedScope = clinicalKnowledgeScope,
+                    isArabic = strings.isArabic,
+                    onSelectScope = { clinicalKnowledgeScopeName = it.name },
+                    testTagPrefix = "discover_clinical_scope"
+                )
+            }
+        }
+        if (matchingClinicalPearls.isNotEmpty()) {
+            items(
+                items = matchingClinicalPearls,
+                key = { "ckv_disc_${it.id}" },
+                contentType = { "clinical_knowledge_card" }
+            ) { pearl ->
+                com.example.ui.components.ClinicalKnowledgePearlCard(
+                    pearl = pearl,
+                    isArabic = strings.isArabic,
+                    onOpenAsArticle = onOpenArticle
+                )
+            }
+        } else if (filters.query.trim().isNotEmpty()) {
+            item(key = "discover_clinical_vault_empty", contentType = "clinical_vault_empty") {
+                Text(
+                    text = refClinicalStrings.noMatchingPearlsLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -831,6 +910,7 @@ fun DiscoverScreen(
             CopyrightFooter(testTag = "discover_copyright_footer")
         }
     }
+    }
 
     if (showScholarImportDialog) {
         AlertDialog(
@@ -847,9 +927,13 @@ fun DiscoverScreen(
                         value = scholarEmailDraft,
                         onValueChange = { scholarEmailDraft = it },
                         label = { Text(if (strings.isArabic) "محتوى التنبيه" else "Alert Email Content") },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Default),
                         minLines = 5,
                         maxLines = 8,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocus(scholarBringRequester, scope)
                     )
                 }
             },
@@ -869,5 +953,6 @@ fun DiscoverScreen(
                 }
             }
         )
+    }
     }
 }

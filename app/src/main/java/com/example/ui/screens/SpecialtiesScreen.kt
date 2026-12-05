@@ -59,6 +59,8 @@ import com.example.domain.model.ScientificCategory
 import com.example.domain.model.UiState
 import com.example.domain.taxonomy.MedicalTaxonomy
 import com.example.ui.components.CopyrightFooter
+import com.example.ui.components.consumeAncestorWindowInsets
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.drugs.DrugCenterScreen
 import com.example.ui.nursing.NursingHubScreen
 import kotlinx.coroutines.launch
@@ -103,6 +105,7 @@ fun SpecialtiesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .consumeAncestorWindowInsets()
             .imePadding()
     ) {
         TabRow(selectedTabIndex = selectedTab) {
@@ -137,7 +140,7 @@ fun SpecialtiesScreen(
                     textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
                         onSearch = { focusManager.clearFocus() }
                     ),

@@ -101,6 +101,7 @@ import com.example.domain.taxonomy.MedicalTaxonomy
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.consumeAncestorWindowInsets
 import com.example.ui.components.shareArticleText
 import com.example.ui.theme.ClinicalMonoFamily
 import com.example.ui.theme.HospitalIndigo
@@ -181,7 +182,11 @@ fun ClinicalIntelligenceScreen(
 
     val safeSubTab = selectedSubTab.coerceIn(0, subTabs.lastIndex)
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .consumeAncestorWindowInsets()
+    ) {
         ScrollableTabRow(
             selectedTabIndex = safeSubTab,
             edgePadding = 12.dp

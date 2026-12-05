@@ -37,7 +37,16 @@ data class ReferenceClinicalStrings(
     val criticalWarningsLabel: String,
     val sourceCitationLabel: String,
     val referenceFormulasCategoryChip: String,
-    val inlineLiveCalculationHeader: String
+    val inlineLiveCalculationHeader: String,
+    val harrisonVaultChip: String = "Harrison Vault",
+    val diagnosticTreatmentProtocolsChip: String = "Diagnostic & Treatment Protocols",
+    val allClinicalVaultChip: String = "All Clinical Vault",
+    val cachedClinicalContentBadge: String = "Cached Clinical Content",
+    val harrisonSectionHeader: String = "Harrison's Internal Medicine & Master Clinical Knowledge Vault (Offline)",
+    val tapToExpandPearl: String = "Tap to expand full clinical pearl",
+    val tapToCollapsePearl: String = "Tap to collapse summary",
+    val openInReaderLabel: String = "Open & Discuss",
+    val noMatchingPearlsLabel: String = "No matching entries found in the offline clinical knowledge vault."
 ) {
     fun formatCitationBadge(bookTitle: String, pageNumber: Int): String {
         val cleanBook = bookTitle.trim().ifEmpty { "Handbook / Marino" }
@@ -83,7 +92,16 @@ object ReferenceClinicalStringsProvider {
         criticalWarningsLabel = "التحذيرات الحرجة وموانع الاستعمال:",
         sourceCitationLabel = "المرجع العلمي ورقم الصفحة:",
         referenceFormulasCategoryChip = "معادلات وحاسبات المراجع",
-        inlineLiveCalculationHeader = "الحساب التفاعلي المباشر للمؤشرات السريرية (Static/Dynamic Compliance • PaO2/FiO2 • ΔP • Anion Gap • MAP)"
+        inlineLiveCalculationHeader = "الحساب التفاعلي المباشر للمؤشرات السريرية (Static/Dynamic Compliance • PaO2/FiO2 • ΔP • Anion Gap • MAP)",
+        harrisonVaultChip = "هاريسون للباطنية",
+        diagnosticTreatmentProtocolsChip = "التشخيص والمعالجة",
+        allClinicalVaultChip = "كل الخزينة السريرية",
+        cachedClinicalContentBadge = "محتوى سريري مخزَّن",
+        harrisonSectionHeader = "موسوعة هاريسون للطب الباطني والخزينة السريرية الموحدة (دون اتصال)",
+        tapToExpandPearl = "اضغط لعرض النص السريري الكامل",
+        tapToCollapsePearl = "اضغط لطي الملخص",
+        openInReaderLabel = "فتح ومناقشة",
+        noMatchingPearlsLabel = "لا توجد نتائج مطابقة في الخزينة السريرية الموحدة لهذا البحث."
     )
 
     private val english = ReferenceClinicalStrings(
@@ -118,7 +136,16 @@ object ReferenceClinicalStringsProvider {
         criticalWarningsLabel = "Critical Warnings & Precautions:",
         sourceCitationLabel = "Source Reference & Page:",
         referenceFormulasCategoryChip = "Reference Formulas",
-        inlineLiveCalculationHeader = "Inline Live Interactive Calculator (Static/Dynamic Compliance • PaO2/FiO2 • ΔP • Anion Gap • MAP)"
+        inlineLiveCalculationHeader = "Inline Live Interactive Calculator (Static/Dynamic Compliance • PaO2/FiO2 • ΔP • Anion Gap • MAP)",
+        harrisonVaultChip = "Harrison Vault",
+        diagnosticTreatmentProtocolsChip = "Diagnostic & Treatment Protocols",
+        allClinicalVaultChip = "All Clinical Vault",
+        cachedClinicalContentBadge = "Cached Clinical Content",
+        harrisonSectionHeader = "Harrison's Internal Medicine & Master Clinical Knowledge Vault (Offline)",
+        tapToExpandPearl = "Tap to expand full clinical pearl",
+        tapToCollapsePearl = "Tap to collapse summary",
+        openInReaderLabel = "Open & Discuss",
+        noMatchingPearlsLabel = "No matching entries found in the offline clinical knowledge vault."
     )
 
     fun get(isArabic: Boolean): ReferenceClinicalStrings = if (isArabic) arabic else english

@@ -87,7 +87,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -112,7 +111,11 @@ import com.example.domain.calculators.MedicalCalculatorRegistry
 import com.example.domain.calculators.ReferenceCalculatorVault
 import com.example.domain.calculators.UnitSystem
 import com.example.ui.components.CopyrightFooter
+import com.example.ui.components.NoExtractImeContainer
 import com.example.ui.components.StatusPill
+import com.example.ui.components.bringIntoViewOnFocus
+import com.example.ui.components.consumeAncestorWindowInsets
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.drugs.DrugCenterScreen
 import com.example.ui.nursing.NursingHubScreen
 import com.example.ui.theme.ClinicalMonoFamily
@@ -190,6 +193,7 @@ fun CalculatorsScreen(
             matchesFilter && matchesQuery
         }
     }
+    }
 
     val groupedCalculators = remember(filteredCalculators) {
         CalculatorCategory.entries.mapNotNull { cat ->
@@ -199,7 +203,12 @@ fun CalculatorsScreen(
     }
     val totalToolCount = MedicalCalculatorRegistry.allCalculators.size
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    NoExtractImeContainer {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .consumeAncestorWindowInsets()
+    ) {
         val isTabletWide = maxWidth >= 760.dp
 
         if (!isTabletWide && activeCalculator != null) {
@@ -472,7 +481,7 @@ fun CalculatorsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CalculatorCatalogPane(
     modifier: Modifier,
@@ -556,56 +565,70 @@ private fun CalculatorCatalogPane(
         }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .imePadding()
-            .navigationBarsPadding()
-            .animateContentSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Offline & Unit System Header Controls
-        item(key = "calc_controls") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    label = {
-                        Text(
-                            if (isArabic) "ابحث بالاسم أو الاختصار (مثل P/F, APACHE, SOFA...)"
-                            else "Search calculators by name or abbreviation (e.g., P/F, ROX, SOFA)"
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { onSearchQueryChange("") },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Icon(Icons.Filled.Clear, contentDescription = if (isArabic) "مسح" else "Clear")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Search
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onSearch = { focusManager.clearFocus() }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("calculators_search_input")
-                )
+    val searchBringRequester = remember { BringIntoViewRequester() }
+    val searchScope = rememberCoroutineScope()
 
-                UnitSystemSegmentedSelector(
-                    unitSystem = unitSystem,
-                    isArabic = isArabic,
-                    onSetUnitSystem = onSetUnitSystem
-                )
+    Column(
+        modifier = modifier.imePadding()
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                label = {
+                    Text(
+                        if (isArabic) "ابحث بالاسم أو الاختصار (مثل P/F, APACHE, SOFA...)"
+                        else "Search calculators by name or abbreviation (e.g., P/F, ROX, SOFA)"
+                    )
+                },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Filled.Clear, contentDescription = if (isArabic) "مسح" else "Clear")
+                        }
+                    }
+                },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = noExtractKeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Search
+                ),
+                keyboardActions = KeyboardActions(
+                    onSearch = { focusManager.clearFocus() }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .bringIntoViewOnFocus(searchBringRequester, searchScope)
+                    .testTag("calculators_search_input")
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Offline & Unit System Header Controls
+            item(key = "calc_controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    UnitSystemSegmentedSelector(
+                        unitSystem = unitSystem,
+                        isArabic = isArabic,
+                        onSetUnitSystem = onSetUnitSystem
+                    )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
@@ -810,10 +833,13 @@ private fun CalculatorCatalogPane(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        calc.inputs.forEach { field ->
+                                        calc.inputs.forEachIndexed { idx, field ->
+                                            val isLastInlineField = idx == calc.inputs.lastIndex
                                             val fieldLabel = if (isArabic) field.labelAr else field.labelEn
                                             val fieldUnit = field.unitSpec?.unitFor(unitSystem).orEmpty()
                                             val labelWithUnit = if (fieldUnit.isNotBlank()) "$fieldLabel ($fieldUnit)" else fieldLabel
+                                            val inlineBringRequester = remember(calc.id, field.id) { BringIntoViewRequester() }
+                                            val inlineFieldScope = rememberCoroutineScope()
                                             OutlinedTextField(
                                                 value = inlineInputValues[field.id].orEmpty(),
                                                 onValueChange = { newVal ->
@@ -827,18 +853,27 @@ private fun CalculatorCatalogPane(
                                                         style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content)
                                                     )
                                                 },
+                                                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                                 singleLine = true,
                                                 shape = RoundedCornerShape(12.dp),
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Decimal,
-                                                    imeAction = ImeAction.Done
+                                                keyboardOptions = noExtractKeyboardOptions(
+                                                    keyboardType = if (field.type == CalculatorInputType.INTEGER) KeyboardType.Number else KeyboardType.Decimal,
+                                                    imeAction = ImeAction.Next
                                                 ),
                                                 keyboardActions = KeyboardActions(
+                                                    onNext = {
+                                                        if (isLastInlineField) {
+                                                            focusManager.clearFocus()
+                                                        } else if (!focusManager.moveFocus(FocusDirection.Down)) {
+                                                            focusManager.moveFocus(FocusDirection.Next)
+                                                        }
+                                                    },
                                                     onDone = { focusManager.clearFocus() }
                                                 ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .minimumInteractiveComponentSize()
+                                                    .bringIntoViewOnFocus(inlineBringRequester, inlineFieldScope)
                                                     .testTag("inline_ref_calc_input_${calc.id}_${field.id}")
                                             )
                                         }
@@ -1231,6 +1266,7 @@ private fun CalculatorCatalogPane(
                 CalculatorsScrollFooter()
             }
         }
+        }
     }
 }
 
@@ -1341,15 +1377,14 @@ private fun CalculatorWorkspacePane(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .navigationBarsPadding()
                 .verticalScroll(scrollState)
-                .animateContentSize()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1449,9 +1484,11 @@ private fun CalculatorWorkspacePane(
                             value = inputValues[spec.id].orEmpty(),
                             unitSystem = unitSystem,
                             isArabic = isArabic,
-                            imeAction = if (isLastTextInput) ImeAction.Done else ImeAction.Next,
+                            imeAction = ImeAction.Next,
                             onNext = {
-                                if (!focusManager.moveFocus(FocusDirection.Down)) {
+                                if (isLastTextInput) {
+                                    focusManager.clearFocus()
+                                } else if (!focusManager.moveFocus(FocusDirection.Down)) {
                                     focusManager.moveFocus(FocusDirection.Next)
                                 }
                             },
@@ -1891,7 +1928,7 @@ private fun CalculatorFieldInput(
                 } else null,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(
+                keyboardOptions = noExtractKeyboardOptions(
                     keyboardType = if (spec.type == CalculatorInputType.INTEGER) KeyboardType.Number else KeyboardType.Decimal,
                     imeAction = imeAction
                 ),
@@ -1901,14 +1938,7 @@ private fun CalculatorFieldInput(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .bringIntoViewRequester(bringIntoViewRequester)
-                    .onFocusEvent { focusState ->
-                        if (focusState.isFocused) {
-                            coroutineScope.launch {
-                                bringIntoViewRequester.bringIntoView()
-                            }
-                        }
-                    }
+                    .bringIntoViewOnFocus(bringIntoViewRequester, coroutineScope)
                     .testTag("calc_input_${spec.id}")
             )
         }
