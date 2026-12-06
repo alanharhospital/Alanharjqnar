@@ -101,12 +101,34 @@ fun GuidelinesRegistryScreen(
     val clinicalScopeState = androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableStateOf(com.example.domain.model.ClinicalKnowledgeScope.ALL.name)
     }
+    val clinicalCategoryState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf<String?>(null)
+    }
+    val clinicalSpecialtyState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(com.example.domain.model.ClinicalSpecialtyFacet.ALL.name)
+    }
+    val clinicalRedFlagsState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
     val activeClinicalScope = com.example.domain.model.ClinicalKnowledgeScope.entries
         .firstOrNull { it.name == clinicalScopeState.value }
         ?: com.example.domain.model.ClinicalKnowledgeScope.ALL
-    val clinicalPearlsState = remember {
-        androidx.compose.runtime.mutableStateOf<List<com.example.domain.model.ClinicalKnowledgePearl>>(emptyList())
+    val activeCategoryTag = clinicalCategoryState.value?.let { name ->
+        com.example.domain.model.ClinicalCategoryTag.entries.firstOrNull { it.name == name }
     }
+    val activeSpecialty = com.example.domain.model.ClinicalSpecialtyFacet.entries
+        .firstOrNull { it.name == clinicalSpecialtyState.value }
+        ?: com.example.domain.model.ClinicalSpecialtyFacet.ALL
+    val activeFacetFilter = com.example.domain.model.ClinicalFacetFilter(
+        scope = activeClinicalScope,
+        categoryTag = activeCategoryTag,
+        specialty = activeSpecialty,
+        hasRedFlagsOnly = clinicalRedFlagsState.value
+    )
+    val facetedResultState = remember {
+        androidx.compose.runtime.mutableStateOf(com.example.domain.model.FacetedClinicalSearchResult())
+    }
+    val clinicalPearls = facetedResultState.value.pearls
     val refClinicalStrings = remember(appStrings.isArabic) {
         com.example.core.i18n.ReferenceClinicalStringsProvider.get(appStrings.isArabic)
     }
@@ -128,12 +150,18 @@ fun GuidelinesRegistryScreen(
         uiState.onBindContextAction(context)
     }
 
-    LaunchedEffect(uiState.query, clinicalScopeState.value) {
+    LaunchedEffect(
+        uiState.query,
+        clinicalScopeState.value,
+        clinicalCategoryState.value,
+        clinicalSpecialtyState.value,
+        clinicalRedFlagsState.value
+    ) {
         val q = uiState.query.trim()
-        clinicalPearlsState.value = clinicalKnowledgeRepo.searchPearls(
+        facetedResultState.value = clinicalKnowledgeRepo.searchPearlsFaceted(
             query = q,
-            scope = activeClinicalScope,
-            limit = 6
+            facets = activeFacetFilter,
+            limit = 8
         )
         respiratoryCapsulesState.value = respiratoryRepo.searchCapsules(
             query = q.ifBlank { "mechanical ventilation peep ards copd" },
@@ -251,6 +279,19 @@ fun GuidelinesRegistryScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         RegistryFilterChipItem(
+                            label = refClinicalStrings.davidsonVaultChip,
+                            selected = activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT,
+                            onClick = {
+                                clinicalScopeState.value =
+                                    if (activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT) {
+                                        com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                                    } else {
+                                        com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT.name
+                                    }
+                            },
+                            testTag = "guidelines_filter_davidson_vault"
+                        )
+                        RegistryFilterChipItem(
                             label = refClinicalStrings.harrisonVaultChip,
                             selected = activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT,
                             onClick = {
@@ -338,24 +379,30 @@ fun GuidelinesRegistryScreen(
             item(span = { GridItemSpan(columns) }, key = "guidelines_clinical_vault_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "${refClinicalStrings.harrisonSectionHeader} (${clinicalPearlsState.value.size})",
+                        text = "${refClinicalStrings.harrisonSectionHeader} (${facetedResultState.value.totalMatches})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("guidelines_clinical_vault_header")
                     )
-                    com.example.ui.components.ClinicalKnowledgeScopeSelectorRow(
-                        selectedScope = activeClinicalScope,
+                    com.example.ui.components.ClinicalFacetedFilterPanel(
+                        facets = activeFacetFilter,
+                        searchResult = facetedResultState.value,
                         isArabic = appStrings.isArabic,
-                        onSelectScope = { clinicalScopeState.value = it.name },
+                        onUpdateFacets = { next ->
+                            clinicalScopeState.value = next.scope.name
+                            clinicalCategoryState.value = next.categoryTag?.name
+                            clinicalSpecialtyState.value = next.specialty.name
+                            clinicalRedFlagsState.value = next.hasRedFlagsOnly
+                        },
                         testTagPrefix = "guidelines_clinical_scope"
                     )
                 }
             }
 
-            if (clinicalPearlsState.value.isNotEmpty()) {
+            if (clinicalPearls.isNotEmpty()) {
                 items(
-                    items = clinicalPearlsState.value,
+                    items = clinicalPearls,
                     key = { "guide_ckv_${it.id}" }
                 ) { pearl ->
                     com.example.ui.components.ClinicalKnowledgePearlCard(

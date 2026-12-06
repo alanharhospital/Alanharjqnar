@@ -2,7 +2,8 @@ package com.example.core.i18n
 
 /**
  * Dedicated bilingual (Arabic/English) string repository for Reference Calculators
- * (`alanhar_calculators.json`) and ICU Drug Vault (`alanhar_drugs.json`) integrations.
+ * (`alanhar_calculators.json`), ICU Drug Vault (`alanhar_drugs.json`),
+ * Harrison's, Davidson's, Brunner & Suddarth's Nursing Vault, and Faceted Clinical Search.
  * Keeps `AppStrings.kt` 100% untouched per SHA-256 protection policy.
  */
 data class ReferenceClinicalStrings(
@@ -39,14 +40,51 @@ data class ReferenceClinicalStrings(
     val referenceFormulasCategoryChip: String,
     val inlineLiveCalculationHeader: String,
     val harrisonVaultChip: String = "Harrison Vault",
+    val davidsonVaultChip: String = "Davidson Vault",
+    val brunnerNursingVaultChip: String = "Brunner Nursing",
     val diagnosticTreatmentProtocolsChip: String = "Diagnostic & Treatment Protocols",
     val allClinicalVaultChip: String = "All Clinical Vault",
     val cachedClinicalContentBadge: String = "Cached Clinical Content",
-    val harrisonSectionHeader: String = "Harrison's Internal Medicine & Master Clinical Knowledge Vault (Offline)",
+    val harrisonSectionHeader: String = "Harrison's, Davidson's & Master Clinical Knowledge Vault (Offline)",
     val tapToExpandPearl: String = "Tap to expand full clinical pearl",
     val tapToCollapsePearl: String = "Tap to collapse summary",
     val openInReaderLabel: String = "Open & Discuss",
-    val noMatchingPearlsLabel: String = "No matching entries found in the offline clinical knowledge vault."
+    val noMatchingPearlsLabel: String = "No matching entries found in the offline clinical knowledge vault.",
+    val facetedSearchToggleLabel: String = "Faceted Filters",
+    val facetSourceVaultLabel: String = "Reference Book / Vault:",
+    val facetCategoryLabel: String = "Clinical Category:",
+    val facetSpecialtyLabel: String = "Clinical Specialty:",
+    val facetRedFlagsOnlyLabel: String = "Red Flags Only",
+    val allCategoriesChip: String = "All Categories",
+    val resetFacetsLabel: String = "Reset Facets",
+    val diagnosticCriteriaHeader: String = "Diagnostic Criteria:",
+    val pharmacotherapyHeader: String = "Pharmacotherapy & Management:",
+    val criticalPearlHeader: String = "Critical Clinical Pearl:",
+    val redFlagsHeader: String = "Critical Red Flags:",
+    val clinicalImportanceHeader: String = "Clinical Importance & Interpretation:",
+    val normalRangePrefix: String = "Normal:",
+    val unitLabelPrefix: String = "Unit:",
+    val calculateButtonShort: String = "Calculate",
+    val fullWorkspaceLabel: String = "Full Workspace & References",
+    val deduplicatedVaultBadge: String = "Respiratory Vault (Deduplicated)",
+    val discoverTabNursing: String = "🩺 Nursing Plan (Brunner)",
+    val discoverTabReferences: String = "📖 Medical References (Harrison & Davidson)",
+    val discoverTabResearch: String = "📰 Modern Research (PubMed)",
+    val discoverTabCalculators: String = "🧮 Calculators",
+    val askAiAssistantButtonLabel: String = "✨ اسأل المساعد السريري",
+    val aiActionSimplifyLabel: String = "اشرح لي هذه النتيجة سريرياً وببساطة",
+    val aiActionTakeawaysLabel: String = "لخص أهم التوصيات العملية والجرعات",
+    val aiActionWarningsLabel: String = "استخرج المحاذير وعلامات الخطر والجرعات",
+    val generateArabicNursingPlanLabel: String = "📋 لخص خطة الرعاية التمريضية بالعربي",
+    val nursingAssessmentSectionHeader: String = "🔍 التقييم التمريضي (Assessment)",
+    val nursingInterventionsSectionHeader: String = "💉 التدخلات التمريضية المباشرة (Nursing Interventions)",
+    val nursingRedFlagsSectionHeader: String = "🚨 علامات الخطر والمراقبة السريرية (Red Flags)",
+    val aiSheetTitle: String = "المساعد السريري الذكي",
+    val aiSynthesizingLabel: String = "Synthesizing clinical insight via 4-stage AI engine...",
+    val aiCoveredByBrunnerBadge: String = "Brunner Care Plan Available",
+    val zeroNoiseActiveBadge: String = "High-Precision Primary Match (Zero-Noise)",
+    val noNursingPlanFoundHint: String = "No matching pre-authored Brunner care plan for this topic. Check Modern Research (PubMed) to synthesize an Arabic Nursing Plan from recent studies.",
+    val noCalculatorsMatchedHint: String = "No clinical calculator directly matched this query."
 ) {
     fun formatCitationBadge(bookTitle: String, pageNumber: Int): String {
         val cleanBook = bookTitle.trim().ifEmpty { "Handbook / Marino" }
@@ -54,6 +92,16 @@ data class ReferenceClinicalStrings(
             "$verifiedCitationPrefix $cleanBook - $pageLabelPrefix $pageNumber"
         } else {
             "$verifiedCitationPrefix $cleanBook"
+        }
+    }
+
+    fun formatCitationWithRange(bookTitle: String, pageRange: String, fallbackPage: Int): String {
+        val cleanBook = bookTitle.trim().ifEmpty { "Clinical Reference" }
+        val cleanRange = pageRange.trim()
+        return when {
+            cleanRange.isNotEmpty() -> "$verifiedCitationPrefix $cleanBook - $pageLabelPrefix $cleanRange"
+            fallbackPage > 0 -> "$verifiedCitationPrefix $cleanBook - $pageLabelPrefix $fallbackPage"
+            else -> "$verifiedCitationPrefix $cleanBook"
         }
     }
 }
@@ -94,14 +142,51 @@ object ReferenceClinicalStringsProvider {
         referenceFormulasCategoryChip = "معادلات وحاسبات المراجع",
         inlineLiveCalculationHeader = "الحساب التفاعلي المباشر للمؤشرات السريرية (Static/Dynamic Compliance • PaO2/FiO2 • ΔP • Anion Gap • MAP)",
         harrisonVaultChip = "هاريسون للباطنية",
+        davidsonVaultChip = "ديفيدسون للباطنية",
+        brunnerNursingVaultChip = "برونر للتمريض",
         diagnosticTreatmentProtocolsChip = "التشخيص والمعالجة",
         allClinicalVaultChip = "كل الخزينة السريرية",
         cachedClinicalContentBadge = "محتوى سريري مخزَّن",
-        harrisonSectionHeader = "موسوعة هاريسون للطب الباطني والخزينة السريرية الموحدة (دون اتصال)",
+        harrisonSectionHeader = "خزينة المعرفة السريرية الموحدة (هاريسون • ديفيدسون • برونر للتمريض • دون اتصال)",
         tapToExpandPearl = "اضغط لعرض النص السريري الكامل",
         tapToCollapsePearl = "اضغط لطي الملخص",
         openInReaderLabel = "فتح ومناقشة",
-        noMatchingPearlsLabel = "لا توجد نتائج مطابقة في الخزينة السريرية الموحدة لهذا البحث."
+        noMatchingPearlsLabel = "لا توجد نتائج مطابقة في الخزينة السريرية الموحدة لهذا البحث.",
+        facetedSearchToggleLabel = "البحث المصفّى المتعدد (Facets)",
+        facetSourceVaultLabel = "المرجع العلمي / الخزينة:",
+        facetCategoryLabel = "الفئة السريرية:",
+        facetSpecialtyLabel = "التخصص السريري:",
+        facetRedFlagsOnlyLabel = "علامات الخطر فقط (Red Flags)",
+        allCategoriesChip = "كل الفئات",
+        resetFacetsLabel = "إعادة ضبط الفلاتر",
+        diagnosticCriteriaHeader = "المعايير التشخيصية والفحوصات:",
+        pharmacotherapyHeader = "المعالجة الدوائية والتدبير:",
+        criticalPearlHeader = "لؤلؤة سريرية حرجة:",
+        redFlagsHeader = "علامات الخطر الحرجة (Red Flags):",
+        clinicalImportanceHeader = "الأهمية السريرية والتفسير:",
+        normalRangePrefix = "الطبيعي:",
+        unitLabelPrefix = "الوحدة:",
+        calculateButtonShort = "احسب",
+        fullWorkspaceLabel = "التفاصيل والمصادر الكاملة",
+        deduplicatedVaultBadge = "خزينة العناية التنفسية",
+        discoverTabNursing = "🩺 خطة التمريض (Brunner)",
+        discoverTabReferences = "📖 المراجع الطبية (Harrison & Davidson)",
+        discoverTabResearch = "📰 الأبحاث الحديثة (PubMed)",
+        discoverTabCalculators = "🧮 الحاسبات",
+        askAiAssistantButtonLabel = "✨ اسأل المساعد السريري",
+        aiActionSimplifyLabel = "اشرح لي هذه النتيجة سريرياً وببساطة",
+        aiActionTakeawaysLabel = "لخص أهم التوصيات العملية والجرعات",
+        aiActionWarningsLabel = "استخرج المحاذير وعلامات الخطر والجرعات",
+        generateArabicNursingPlanLabel = "📋 لخص خطة الرعاية التمريضية بالعربي",
+        nursingAssessmentSectionHeader = "🔍 التقييم التمريضي (Assessment)",
+        nursingInterventionsSectionHeader = "💉 التدخلات التمريضية المباشرة (Nursing Interventions)",
+        nursingRedFlagsSectionHeader = "🚨 علامات الخطر والمراقبة السريرية (Red Flags)",
+        aiSheetTitle = "المساعد السريري الذكي",
+        aiSynthesizingLabel = "جاري التحليل السريري عبر سلسلة الذكاء الاصطناعي الرباعية...",
+        aiCoveredByBrunnerBadge = "متوفر في خطط برونر المعتمدة",
+        zeroNoiseActiveBadge = "بحث عالي الدقة (مطابقة العناوين والكلمات المفتاحية)",
+        noNursingPlanFoundHint = "لا توجد خطة جاهزة في برونر لهذا البحث. انتقل لتبويب الأبحاث الحديثة لتوليد خطة تمريضية بالعربي من الدراسات.",
+        noCalculatorsMatchedHint = "لا توجد حاسبة سريرية مرتبطة مباشرةً بهذا البحث."
     )
 
     private val english = ReferenceClinicalStrings(
@@ -138,14 +223,51 @@ object ReferenceClinicalStringsProvider {
         referenceFormulasCategoryChip = "Reference Formulas",
         inlineLiveCalculationHeader = "Inline Live Interactive Calculator (Static/Dynamic Compliance • PaO2/FiO2 • ΔP • Anion Gap • MAP)",
         harrisonVaultChip = "Harrison Vault",
+        davidsonVaultChip = "Davidson Vault",
+        brunnerNursingVaultChip = "Brunner Nursing",
         diagnosticTreatmentProtocolsChip = "Diagnostic & Treatment Protocols",
         allClinicalVaultChip = "All Clinical Vault",
         cachedClinicalContentBadge = "Cached Clinical Content",
-        harrisonSectionHeader = "Harrison's Internal Medicine & Master Clinical Knowledge Vault (Offline)",
+        harrisonSectionHeader = "Unified Offline Vault (Harrison's • Davidson's • Brunner Nursing)",
         tapToExpandPearl = "Tap to expand full clinical pearl",
         tapToCollapsePearl = "Tap to collapse summary",
         openInReaderLabel = "Open & Discuss",
-        noMatchingPearlsLabel = "No matching entries found in the offline clinical knowledge vault."
+        noMatchingPearlsLabel = "No matching entries found in the offline clinical knowledge vault.",
+        facetedSearchToggleLabel = "Faceted Search Filters",
+        facetSourceVaultLabel = "Source Book / Vault:",
+        facetCategoryLabel = "Clinical Category:",
+        facetSpecialtyLabel = "Clinical Specialty:",
+        facetRedFlagsOnlyLabel = "Red Flags Only",
+        allCategoriesChip = "All Categories",
+        resetFacetsLabel = "Reset Facets",
+        diagnosticCriteriaHeader = "Diagnostic Criteria:",
+        pharmacotherapyHeader = "Pharmacotherapy & Management:",
+        criticalPearlHeader = "Critical Clinical Pearl:",
+        redFlagsHeader = "Critical Red Flags:",
+        clinicalImportanceHeader = "Clinical Importance & Interpretation:",
+        normalRangePrefix = "Normal:",
+        unitLabelPrefix = "Unit:",
+        calculateButtonShort = "Calculate",
+        fullWorkspaceLabel = "Full Workspace & References",
+        deduplicatedVaultBadge = "Respiratory Vault",
+        discoverTabNursing = "🩺 خطة التمريض (Brunner)",
+        discoverTabReferences = "📖 المراجع الطبية (Harrison & Davidson)",
+        discoverTabResearch = "📰 الأبحاث الحديثة (PubMed)",
+        discoverTabCalculators = "🧮 الحاسبات",
+        askAiAssistantButtonLabel = "✨ Ask Clinical AI",
+        aiActionSimplifyLabel = "Explain this result simply & clinically",
+        aiActionTakeawaysLabel = "Summarize practical recommendations & dosing",
+        aiActionWarningsLabel = "Extract warnings, red flags & dosing",
+        generateArabicNursingPlanLabel = "📋 لخص خطة الرعاية التمريضية بالعربي",
+        nursingAssessmentSectionHeader = "🔍 التقييم التمريضي (Assessment)",
+        nursingInterventionsSectionHeader = "💉 التدخلات التمريضية المباشرة (Nursing Interventions)",
+        nursingRedFlagsSectionHeader = "🚨 علامات الخطر والمراقبة السريرية (Red Flags)",
+        aiSheetTitle = "Clinical AI Assistant",
+        aiSynthesizingLabel = "Synthesizing clinical insight via 4-stage AI engine...",
+        aiCoveredByBrunnerBadge = "Brunner Care Plan Available",
+        zeroNoiseActiveBadge = "Zero-Noise Primary Field Match",
+        noNursingPlanFoundHint = "No pre-authored Brunner care plan matches this query. Switch to Modern Research (PubMed) to synthesize an Arabic Nursing Plan from studies.",
+        noCalculatorsMatchedHint = "No clinical calculator directly matched this query."
     )
 
     fun get(isArabic: Boolean): ReferenceClinicalStrings = if (isArabic) arabic else english

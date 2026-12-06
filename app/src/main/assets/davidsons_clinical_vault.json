@@ -1,0 +1,74 @@
+{
+  "vault_name": "Davidson's Principles and Practice of Medicine Vault",
+  "edition": "24th International Edition",
+  "total_summaries": 5,
+  "clinical_modules": [
+    {
+      "topic_id": "dav_heart_failure",
+      "disease_ar": "فشل القلب الحاد والمزمن",
+      "disease_en": "Heart Failure (Reduced & Preserved EF)",
+      "chapter": "Cardiovascular Disease",
+      "page_reference": "pp. 542-560",
+      "diagnostic_criteria": [
+        "معايير فرامنغهام وتشخيص النمط السريري (Warm-Wet, Cold-Wet, Cold-Dry)",
+        "فحص NT-proBNP (> 125 pg/mL يستوجب الإيكو فوراً)",
+        "Echocardiography لتقييم LVEF وحركات الجدار وحجم الأذين"
+      ],
+      "pharmacotherapy": [
+        "الرباعي الذهبي المثبت لخفض الوفيات (Fantastic Four): ARNI/ACEi + Beta-Blocker + MRA (Spironolactone) + SGLT2i (Dapagliflozin)",
+        "Loop Diuretics (Furosemide 40-80mg IV) لعلاج الاحتقان فقط دون تأثير على البقيا"
+      ],
+      "critical_pearls": "تجنب إيقاف حاصرات بيتا فجأة أثناء نوبة الفشل الحاد إلا في حال الصدمة القلبية أو بطء القلب الشديد.",
+      "red_flags": [
+        "Systolic BP < 85 mmHg مع برودة أطراف (Cardiogenic shock)",
+        "انقطاع البول المقاوم للمدرات العالية"
+      ]
+    },
+    {
+      "topic_id": "dav_respiratory_failure",
+      "disease_ar": "الفشل التنفسي الحاد والانسداد الرئوي المزمن",
+      "disease_en": "Acute Exacerbation of COPD & Type 2 Resp Failure",
+      "chapter": "Respiratory Medicine",
+      "page_reference": "pp. 620-635",
+      "diagnostic_criteria": [
+        "تحليل غازات الدم ABG: (PaO2 < 8 kPa, PaCO2 > 6 kPa, pH < 7.35)",
+        "تصنيف Anthonisen لتحديد الحاجة للصادات (زيادة ضيق التنفس، زيادة حجم القشع، تغير لونه للقيحي)"
+      ],
+      "pharmacotherapy": [
+        "Controlled Oxygen عبر قناع Venturi 24% or 28% (هدف الأكسجة 88-92%)",
+        "Nebulised Salbutamol 5mg + Ipratropium 500mcg driven by AIR",
+        "Oral Prednisolone 30mg daily for 5 days",
+        "NIV (BiPAP) indicator: persistent acidosis (pH < 7.35) despite 1 hour optimal medical therapy"
+      ],
+      "critical_pearls": "إعطاء أكسجين عالي التدفق لمريض COPD يحبس CO2 يؤدي إلى تثبيط التنبيه التنفسي والغيبوبة الكاربونية.",
+      "red_flags": [
+        "pH < 7.25 رغم استخدام NIV (مؤشر تنبيب وتهوية غازية)",
+        "خمول، رفرفة عضلية (Asterixis)، وتشوش ذهني حاد"
+      ]
+    },
+    {
+      "topic_id": "dav_sepsis",
+      "disease_ar": "الإنتان وتدبير الصدمة الإنتانية",
+      "disease_en": "Sepsis-3 & Septic Shock Guidelines",
+      "chapter": "Infectious Diseases & Critical Care",
+      "page_reference": "pp. 290-308",
+      "diagnostic_criteria": [
+        "SOFA score change ≥ 2 or qSOFA ≥ 2 (RR ≥ 22, Altered GCS, SBP ≤ 100)",
+        "Lactate > 2 mmol/L with persistent hypotension requiring vasopressors"
+      ],
+      "pharmacotherapy": [
+        "حزمة الساعة الأولى (Hour-1 Bundle):",
+        "1. قياس لاكتات الدم فوراً",
+        "2. سحب مزرعتي دم قبل المضاد الحيوي",
+        "3. إعطاء مضاد واسع الطيف خلال 60 دقيقة",
+        "4. تسريب 30 مل/كغ كريستالويد لهبوط الضغط أو لاكتات ≥ 4",
+        "5. بدء Norepinephrine إذا بقي MAP < 65"
+      ],
+      "critical_pearls": "تأخير أول جرعة مضاد حيوي ساعة واحدة يزيد الوفيات بنسبة 7.6%.",
+      "red_flags": [
+        "Lactate clearance failure (< 20% drop in 2h)",
+        "DIC development (نزف من مواقع الحقن)"
+      ]
+    }
+  ]
+}

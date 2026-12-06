@@ -88,7 +88,7 @@ jobs:
       - name: Build Debug APK
         run: |
           echo "::remove-matcher owner=java::"
-          gradle :app:assembleDebug --no-daemon -Djava.awt.headless=true
+          gradle :app:assembleDebug --no-daemon --max-workers=2 -Djava.awt.headless=true "-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
 
       - name: Prepare APK file
         run: cp app/build/outputs/apk/debug/app-debug.apk Al-Anhar-Journal.apk

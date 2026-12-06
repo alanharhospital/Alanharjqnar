@@ -95,7 +95,14 @@ data class NursingHubCopy(
     val exportSbarPdfButton: String,
     val exportCalculationsPdfButton: String,
     val pdfExportSuccessMessage: String,
-    val pdfExportErrorMessage: String
+    val pdfExportErrorMessage: String,
+    // Brunner & Suddarth NANDA Care Plans Tab
+    val tabCarePlans: String = "NANDA Care Plans",
+    val carePlansHeader: String = "Brunner & Suddarth 5-Step NANDA Care Plans",
+    val carePlansSearchLabel: String = "Search nursing plans, NANDA dx, interventions...",
+    val insertCarePlanToSbarLabel: String = "Insert into SBAR",
+    val insertedToSbarLabel: String = "Inserted into SBAR",
+    val openInReaderLabel: String = "Open & Discuss"
 )
 
 fun nursingHubCopy(isArabic: Boolean): NursingHubCopy = if (isArabic) {
@@ -189,7 +196,13 @@ fun nursingHubCopy(isArabic: Boolean): NursingHubCopy = if (isArabic) {
         exportSbarPdfButton = "تصدير تقرير SBAR كملف PDF",
         exportCalculationsPdfButton = "تصدير حسابات السوائل والجرعات PDF",
         pdfExportSuccessMessage = "تم حفظ ملف PDF السريري الرسمي بنجاح (Zero-PII)",
-        pdfExportErrorMessage = "تعذر تصدير ملف PDF، يرجى المحاولة مرة أخرى"
+        pdfExportErrorMessage = "تعذر تصدير ملف PDF، يرجى المحاولة مرة أخرى",
+        tabCarePlans = "خطط الرعاية NANDA",
+        carePlansHeader = "خطط الرعاية التمريضية الخمس (Brunner & Suddarth 15e)",
+        carePlansSearchLabel = "ابحث في خطط الرعاية، NANDA، التدخلات أو علامات الخطر...",
+        insertCarePlanToSbarLabel = "إدراج الخطة في تسليم SBAR",
+        insertedToSbarLabel = "تم الإدراج في SBAR",
+        openInReaderLabel = "فتح ومناقشة"
     )
 } else {
     NursingHubCopy(
@@ -282,6 +295,12 @@ fun nursingHubCopy(isArabic: Boolean): NursingHubCopy = if (isArabic) {
         exportSbarPdfButton = "Export SBAR PDF",
         exportCalculationsPdfButton = "Export Calculations PDF",
         pdfExportSuccessMessage = "Official de-identified clinical PDF report exported successfully",
-        pdfExportErrorMessage = "Failed to export PDF file, please try again"
+        pdfExportErrorMessage = "Failed to export PDF file, please try again",
+        tabCarePlans = "NANDA Care Plans",
+        carePlansHeader = "Brunner & Suddarth 5-Step NANDA Care Plans (15th Ed)",
+        carePlansSearchLabel = "Search nursing plans, NANDA dx, interventions, red flags...",
+        insertCarePlanToSbarLabel = "Insert Plan into SBAR",
+        insertedToSbarLabel = "Inserted into SBAR",
+        openInReaderLabel = "Open & Discuss"
     )
 }

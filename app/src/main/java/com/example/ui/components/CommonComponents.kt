@@ -354,7 +354,10 @@ fun ResearchArticleCard(
     onClick: () -> Unit,
     onToggleBookmark: () -> Unit,
     onShare: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onExplainWithAi: (() -> Unit)? = null,
+    onGenerateArabicNursingPlan: (() -> Unit)? = null,
+    hasBrunnerCoverage: Boolean = false
 ) {
     val strings = LocalAppStrings.current
     Card(
@@ -542,6 +545,39 @@ fun ResearchArticleCard(
                     }
                 }
             }
+
+            if (onExplainWithAi != null || onGenerateArabicNursingPlan != null || hasBrunnerCoverage) {
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (hasBrunnerCoverage) {
+                        val refStrings = remember(strings.isArabic) {
+                            com.example.core.i18n.ReferenceClinicalStringsProvider.get(strings.isArabic)
+                        }
+                        StatusPill(
+                            text = refStrings.aiCoveredByBrunnerBadge,
+                            containerColor = OpenAccessEmeraldBg,
+                            contentColor = OpenAccessEmerald,
+                            icon = Icons.Filled.Verified
+                        )
+                    }
+                    if (onExplainWithAi != null) {
+                        InlineAiExplainButton(
+                            onClick = onExplainWithAi,
+                            isArabic = strings.isArabic,
+                            testTag = "inline_ai_explain_btn_${article.articleKey.take(20)}",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (onGenerateArabicNursingPlan != null) {
+                        GenerateArabicNursingPlanButton(
+                            onClick = onGenerateArabicNursingPlan,
+                            isArabic = strings.isArabic,
+                            testTag = "inline_generate_nursing_plan_btn_${article.articleKey.take(20)}",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -629,7 +665,8 @@ fun RespiratoryCapsuleCard(
     capsule: com.example.domain.model.RespiratoryCapsule,
     isArabic: Boolean,
     onOpenAsArticle: (ResearchArticle) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onExplainWithAi: (() -> Unit)? = null
 ) {
     var expanded by rememberSaveable(capsule.id) {
         mutableStateOf(false)
@@ -730,6 +767,15 @@ fun RespiratoryCapsuleCard(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
+
+            if (onExplainWithAi != null) {
+                InlineAiExplainButton(
+                    onClick = onExplainWithAi,
+                    isArabic = isArabic,
+                    testTag = "inline_ai_explain_btn_${capsule.id.take(20)}",
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
