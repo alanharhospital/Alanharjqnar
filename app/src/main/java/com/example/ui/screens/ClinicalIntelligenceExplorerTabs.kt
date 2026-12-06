@@ -31,12 +31,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,8 +51,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
+import com.example.domain.clinical.CaseDifferentialAnalysis
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.DiagnosisKnowledgeReport
 import com.example.domain.model.EvidenceComparisonResult
@@ -61,6 +67,7 @@ import com.example.domain.model.UiState
 import com.example.domain.taxonomy.MedicalTaxonomy
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.components.openExternalUrl
 import com.example.ui.components.shareArticleText
 import com.example.ui.theme.ClinicalMonoFamily
@@ -70,6 +77,8 @@ import com.example.ui.theme.OpenAccessEmerald
 import com.example.ui.theme.OpenAccessEmeraldBg
 import com.example.ui.theme.PreprintAmber
 import com.example.ui.theme.PreprintAmberBg
+import com.example.ui.theme.UrgentCrimson
+import com.example.ui.theme.UrgentCrimsonBg
 
 internal fun LazyListScope.diagnosisExplorerTabItems(
     strings: AppStrings,
@@ -158,15 +167,19 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
             }
             is UiState.Error -> {
                 item {
-                    ActionableTreatmentReference3SectionCard(
-                        query = query.ifBlank { "ARDS & Mechanical Ventilation" },
-                        strings = strings,
-                        context = context,
-                        liveStudies = diagnosisStudies,
-                        bookmarkedMap = bookmarkedMap,
-                        onOpenArticle = onOpenArticle,
-                        onToggleArticleBookmark = onToggleArticleBookmark
-                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.fillMaxWidth().testTag("diagnosis_error_card")
+                    ) {
+                        Text(
+                            text = diagnosisReportState.message.ifBlank {
+                                if (strings.isArabic) "تعذر إنشاء التقرير لـ \"$query\"." else "Could not generate report for \"$query\"."
+                            },
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
                 }
             }
             is UiState.Success -> {
@@ -261,7 +274,8 @@ internal fun ActionableTreatmentReference3SectionCard(
     customRegimensText: String = "",
     customGuidelinesText: String = ""
 ) {
-    val cleanQuery = query.trim().ifBlank { "Mechanical Ventilation & ARDS" }
+    val cleanQuery = query.trim()
+    if (cleanQuery.isBlank()) return
     val matchedGuidelines = remember(cleanQuery) {
         val tokens = cleanQuery.lowercase().split(Regex("[^a-z0-9\\u0600-\\u06FF]+")).filter { it.length >= 2 }
         MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
@@ -269,9 +283,9 @@ internal fun ActionableTreatmentReference3SectionCard(
                 g.title.contains(cleanQuery, true) ||
                 g.recommendations.contains(cleanQuery, true) ||
                 tokens.any { t -> g.topic.contains(t, true) || g.title.contains(t, true) || g.recommendations.contains(t, true) }
-        }.ifEmpty { MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3) }
+        }
     }
-    val structuredRegimen = remember(cleanQuery, customRegimensText) {
+    val structuredRegimen = remember(cleanQuery, customRegimensText, matchedGuidelines) {
         if (customRegimensText.isNotBlank()) {
             customRegimensText
         } else {
@@ -281,10 +295,17 @@ internal fun ActionableTreatmentReference3SectionCard(
                     "• First-Line (GINA Track 1): Low-dose ICS-formoterol (budesonide/formoterol 160/4.5 mcg) as maintenance-and-reliever therapy (MART).\n• Acute Severe / ICU Regimen: Controlled O2 (target SpO2 93-95%), back-to-back salbutamol 5 mg + ipratropium 0.5 mg nebulized q20min x3, IV methylprednisolone 40-60 mg (or hydrocortisone 100 mg q6h), IV MgSO4 2 g over 20 min.\n• Ventilator Targets (if intubated): RR 10-14/min, Vt 6-8 mL/kg PBW, prolonged expiratory time (I:E 1:4) to prevent dynamic hyperinflation."
                 q.contains("diabetes") || q.contains("سكري") || q.contains("dka") ->
                     "• Outpatient First-Line (ADA 2025/2026): Metformin + SGLT2 inhibitor (Empagliflozin/Dapagliflozin) and/or GLP-1 RA for cardiorenal risk reduction (target HbA1c < 7.0%).\n• Acute DKA / HHS ICU Protocol: Hour-1 balanced crystalloid resuscitation (15-20 mL/kg/hr), verify K+ >= 3.3 mEq/L before starting regular insulin IV infusion at 0.1 units/kg/hr (pump titration).\n• Transition Targets: Add Dextrose 5% when BG reaches 200-250 mg/dL; transition to subcutaneous basal insulin with 2-hour IV overlap once anion gap <= 12 mEq/L."
-                q.contains("sepsis") || q.contains("septic") || q.contains("إنتان") ->
+                q.contains("sepsis") || q.contains("septic") || q.contains("إنتان") || q.contains("انتان") ->
                     "• Hour-1 Bundle (Surviving Sepsis / SCCM): Measure serum lactate, obtain 2 sets of blood cultures prior to antimicrobials, administer broad-spectrum IV empirical antibiotics within 60 min.\n• Hemodynamic & ICU Pump Regimen: 30 mL/kg IV balanced crystalloid for hypotension or lactate >= 4 mmol/L; First-line vasopressor: Norepinephrine 0.05-0.5 mcg/kg/min (target MAP >= 65 mmHg); Second-line: add Vasopressin 0.03 units/min.\n• Refractory Shock: IV Hydrocortisone 200 mg/day (50 mg q6h)."
-                else ->
-                    "• First-Line Lung-Protective Strategy (ESICM/ATS/SCCM): Tidal volume 4-6 mL/kg PBW, Plateau pressure <= 30 cmH2O, Driving pressure (Pplat - PEEP) <= 14 cmH2O.\n• Moderate-to-Severe Hypoxemia (PaO2/FiO2 < 150): Prone positioning >= 16 hours/day, higher PEEP titration with recruitment assessment, conservative fluid management.\n• ICU Sedation & Analgesia Pump Targets: Analgosedation first (Fentanyl/Remifentanil + Propofol or Dexmedetomidine) targeting RASS 0 to -1; daily SBT readiness screening."
+                q.contains("liver") || q.contains("hepatic") || q.contains("cirrhosis") || q.contains("jaundice") || q.contains("كبد") || q.contains("تليف") || q.contains("يرقان") || q.contains("استسقاء") ->
+                    "• Cirrhosis & Ascites (EASL/AASLD): Diagnostic paracentesis (SAAG >= 1.1 g/dL, PMN >= 250/mm³ rules in SBP), sodium restriction (< 2 g/day), Spironolactone ± Furosemide, IV Albumin 20% for LVP > 5 L or SBP.\n• Hepatic Encephalopathy: Lactulose titrated to 2–3 soft stools/day + Rifaximin 550 mg BID; correct precipitants (bleed, infection, electrolyte shifts).\n• Variceal Hemorrhage: Terlipressin/Octreotide + Ceftriaxone 1 g IV daily + urgent endoscopy <= 12h."
+                q.contains("heart failure") || q.contains("pulmonary edema") || q.contains("فشل القلب") || q.contains("وذمة رئوية") ->
+                    "• Acute Decompensated HF (ESC/AHA): Upright posture, early CPAP/BiPAP for respiratory distress, IV Furosemide guided by hourly urine output and electrolytes.\n• Chronic GDMT: Quadruple therapy (ARNI/ACEi + Beta-blocker + MRA + SGLT2i)."
+                q.contains("ards") || q.contains("ventil") || q.contains("hypoxem") || q.contains("تنفس صناعي") ->
+                    "• First-Line Lung-Protective Strategy (ESICM/ATS/SCCM): Tidal volume 4-6 mL/kg PBW, Plateau pressure <= 30 cmH2O, Driving pressure (Pplat - PEEP) <= 14 cmH2O.\n• Moderate-to-Severe Hypoxemia (PaO2/FiO2 < 150): Prone positioning >= 16 hours/day, higher PEEP titration with recruitment assessment, conservative fluid management.\n• ICU Sedation & Analgesia Pump Targets: Analgosedation first targeting RASS 0 to -1; daily SBT readiness screening."
+                else -> matchedGuidelines.firstOrNull()?.recommendations
+                    ?: if (strings.isArabic) "لا يوجد بروتوكول محلي جاهز لـ \"$cleanQuery\". راجع الدراسات الحية أو الجمعيات المطابقة."
+                    else "No pre-built local treatment regimen matched \"$cleanQuery\". Consult live verified studies or matched societies."
             }
         }
     }
@@ -328,7 +349,7 @@ internal fun ActionableTreatmentReference3SectionCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = HospitalIndigo
                         )
-                    } else {
+                    } else if (matchedGuidelines.isNotEmpty()) {
                         matchedGuidelines.take(3).forEach { g ->
                             Text(
                                 text = "• [${g.organization} • ${g.publicationYear}] ${g.title} — ${g.recommendations}",
@@ -336,6 +357,12 @@ internal fun ActionableTreatmentReference3SectionCard(
                                 color = HospitalIndigo
                             )
                         }
+                    } else {
+                        Text(
+                            text = if (strings.isArabic) "لا توجد إرشادات محلية مطابقة مباشرة لـ \"$cleanQuery\"." else "No local guideline entries directly matched \"$cleanQuery\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HospitalIndigo
+                        )
                     }
                 }
             }
@@ -465,8 +492,6 @@ internal fun LazyListScope.guidelinesAndProtocolsTabItems(
             g.recommendations.contains(protocolSearchQuery, ignoreCase = true) ||
             g.organization.contains(protocolSearchQuery, ignoreCase = true)
         matchSoc && matchScope && matchQuery
-    }.ifEmpty {
-        MedicalTaxonomy.referenceGuidelinesAndProtocols
     }
         item {
             Text(
@@ -479,11 +504,13 @@ internal fun LazyListScope.guidelinesAndProtocolsTabItems(
                 onValueChange = onProtocolSearchQueryChange,
                 label = {
                     Text(
-                        if (strings.isArabic) "ابحث عن أي بروتوكول أو حالة (مثل الربو، مرض السكري، mechanical ventilation and ards)"
-                        else "Search protocol or condition (e.g., asthma, diabetes, mechanical ventilation and ards)"
+                        if (strings.isArabic) "ابحث عن أي بروتوكول أو حالة (مثل الربو، مرض السكري، أو أمراض الكبد)"
+                        else "Search protocol or condition (e.g., asthma, diabetes, liver disease)"
                     )
                 },
                 singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().testTag("protocols_tab_search_input")
             )
             Spacer(Modifier.height(6.dp))
@@ -521,13 +548,32 @@ internal fun LazyListScope.guidelinesAndProtocolsTabItems(
             }
         }
 
-        if (protocolSearchQuery.trim().length >= 2) {
+        if (protocolSearchQuery.trim().length >= 2 && filtered.isNotEmpty()) {
             item(key = "protocols_tab_actionable_reference") {
                 ActionableTreatmentReference3SectionCard(
                     query = protocolSearchQuery.trim(),
                     strings = strings,
                     context = context
                 )
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item(key = "protocols_tab_empty_state") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth().testTag("protocols_tab_empty_state")
+                ) {
+                    Text(
+                        text = if (strings.isArabic) {
+                            "لم يتم العثور على إرشادات مطابقة لـ \"${protocolSearchQuery.trim()}\" ضمن النطاق ($selectedScope) والجمعية ($selectedSociety)."
+                        } else {
+                            "No protocols matched \"${protocolSearchQuery.trim()}\" for scope ($selectedScope) and society ($selectedSociety)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
             }
         }
 
@@ -600,7 +646,11 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
     onFetchEvidence: (String, TimeFilter) -> Unit,
     onCompareEvidence: (String) -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
-    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
+    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
+    caseScenarioDraft: String = "",
+    onCaseScenarioDraftChange: (String) -> Unit = {},
+    autoDifferential: CaseDifferentialAnalysis = CaseDifferentialAnalysis(),
+    onExploreDifferentialReference: (String) -> Unit = {}
 ) {
     val bookmarkedMap = libraryItems.associateBy { it.articleKey }
     val windows = listOf(
@@ -610,6 +660,20 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
         TimeFilter.LAST_12_MONTHS,
         TimeFilter.LAST_5_YEARS
     )
+
+    item(key = "evidence_case_scenario_auto_diff") {
+        CaseScenarioAutoDifferentialCard(
+            strings = strings,
+            scenarioDraft = caseScenarioDraft,
+            onScenarioDraftChange = onCaseScenarioDraftChange,
+            analysis = autoDifferential,
+            onExploreReference = { refQuery ->
+                onTopicQueryChange(refQuery)
+                onExploreDifferentialReference(refQuery)
+            },
+            testTagPrefix = "evidence_scenario"
+        )
+    }
 
     item {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -621,8 +685,10 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
                 OutlinedTextField(
                     value = topicQuery,
                     onValueChange = onTopicQueryChange,
-                    label = { Text(if (strings.isArabic) "الموضوع السريري" else "Clinical Topic (e.g., ARDS, Sepsis, NIV, Weaning)") },
-                    modifier = Modifier.fillMaxWidth()
+                    label = { Text(if (strings.isArabic) "الموضوع السريري (مثل: Liver Cirrhosis, ARDS, Sepsis)" else "Clinical Topic (e.g., Liver Cirrhosis, Sepsis, NIV)") },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().testTag("evidence_topic_input")
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     windows.forEach { tf ->
@@ -633,10 +699,12 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
                         )
                     }
                 }
+                    val hasTopic = topicQuery.trim().isNotBlank()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { onFetchEvidence(topicQuery, selectedWindow) },
-                            modifier = Modifier.weight(1f)
+                            enabled = hasTopic,
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("evidence_fetch_btn")
                         ) {
                             Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -644,7 +712,8 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
                         }
                         OutlinedButton(
                             onClick = { onCompareEvidence(topicQuery) },
-                            modifier = Modifier.weight(1f)
+                            enabled = hasTopic,
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("evidence_compare_btn")
                         ) {
                             Icon(Icons.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -664,14 +733,19 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
                 }
             }
             is UiState.Error -> item {
-                ActionableTreatmentReference3SectionCard(
-                    query = topicQuery.ifBlank { "ARDS & Mechanical Ventilation" },
-                    strings = strings,
-                    context = context,
-                    bookmarkedMap = bookmarkedMap,
-                    onOpenArticle = onOpenArticle,
-                    onToggleArticleBookmark = onToggleArticleBookmark
-                )
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth().testTag("evidence_comparison_error_card")
+                ) {
+                    Text(
+                        text = evidenceComparisonState.message.ifBlank {
+                            if (strings.isArabic) "لم تتوفر مقارنة لـ \"$topicQuery\"." else "No guideline comparison available for \"$topicQuery\"."
+                        },
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
             }
             is UiState.Success -> {
                 val c = evidenceComparisonState.data
@@ -719,28 +793,326 @@ internal fun LazyListScope.latestEvidenceAndComparisonTabItems(
                 }
             }
             is UiState.Error -> item {
-                ActionableTreatmentReference3SectionCard(
-                    query = topicQuery.ifBlank { "ARDS & Mechanical Ventilation" },
-                    strings = strings,
-                    context = context,
-                    bookmarkedMap = bookmarkedMap,
-                    onOpenArticle = onOpenArticle,
-                    onToggleArticleBookmark = onToggleArticleBookmark
-                )
-            }
-            is UiState.Success -> {
-                items(latestStudiesState.data, key = { "ev_${it.articleKey}" }) { article ->
-                    val lib = bookmarkedMap[article.articleKey]
-                    ResearchArticleCard(
-                        article = article,
-                        isBookmarked = lib?.bookmarked == true,
-                        onClick = { onOpenArticle(article) },
-                        onToggleBookmark = { onToggleArticleBookmark(article, lib) },
-                        onShare = { shareArticleText(context, article) }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth().testTag("evidence_studies_error_card")
+                ) {
+                    Text(
+                        text = latestStudiesState.message.ifBlank {
+                            if (strings.isArabic) "لم يتم العثور على دراسات لـ \"$topicQuery\"." else "Could not retrieve studies for \"$topicQuery\"."
+                        },
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
+            is UiState.Success -> {
+                if (latestStudiesState.data.isEmpty()) {
+                    item(key = "ev_empty") {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth().testTag("evidence_studies_empty_card")
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "لا توجد دراسات منشورة مطابقة للاستعلام \"${topicQuery.trim()}\"."
+                                } else {
+                                    "No published studies matched \"${topicQuery.trim()}\"."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(latestStudiesState.data, key = { "ev_${it.articleKey}" }) { article ->
+                        val lib = bookmarkedMap[article.articleKey]
+                        ResearchArticleCard(
+                            article = article,
+                            isBookmarked = lib?.bookmarked == true,
+                            onClick = { onOpenArticle(article) },
+                            onToggleBookmark = { onToggleArticleBookmark(article, lib) },
+                            onShare = { shareArticleText(context, article) }
+                        )
+                    }
+                }
+            }
         }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CaseScenarioAutoDifferentialCard(
+    strings: AppStrings,
+    scenarioDraft: String,
+    onScenarioDraftChange: (String) -> Unit,
+    analysis: CaseDifferentialAnalysis,
+    onExploreReference: (String) -> Unit,
+    testTagPrefix: String
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_auto_diff_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StatusPill(
+                    text = if (strings.isArabic) "التشخيص التفريقي التلقائي للحالة" else "Case Auto-Differential Engine",
+                    containerColor = HospitalIndigoBg,
+                    contentColor = HospitalIndigo,
+                    icon = Icons.Filled.MedicalInformation
+                )
+                StatusPill(
+                    text = if (strings.isArabic) "مرجع طبي + خطة برونر التمريضية" else "Medical Ref + Brunner 15th Ed NANDA",
+                    containerColor = OpenAccessEmeraldBg,
+                    contentColor = OpenAccessEmerald
+                )
+            }
+
+            OutlinedTextField(
+                value = scenarioDraft,
+                onValueChange = onScenarioDraftChange,
+                label = {
+                    Text(
+                        if (strings.isArabic) "أدخل سيناريو الحالة (مثال: يرقان، استسقاء، حمى، لاكتات 4.5، هبوط ضغط)"
+                        else "Enter clinical scenario (e.g., jaundice, ascites, fever, lactate 4.5, orthopnea)"
+                    )
+                },
+                minLines = 2,
+                maxLines = 4,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Default),
+                trailingIcon = if (scenarioDraft.isNotEmpty()) {
+                    {
+                        TextButton(
+                            onClick = { onScenarioDraftChange("") },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("${testTagPrefix}_clear_btn")
+                        ) {
+                            Text(if (strings.isArabic) "مسح" else "Clear")
+                        }
+                    }
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${testTagPrefix}_input")
+            )
+
+            if (analysis.extractedKeywords.isNotEmpty()) {
+                Text(
+                    text = if (strings.isArabic) {
+                        "الكلمات السريرية المستخرجة (${analysis.extractedKeywords.size}):"
+                    } else {
+                        "Extracted Clinical Keywords (${analysis.extractedKeywords.size}):"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("${testTagPrefix}_keywords_row")
+                ) {
+                    analysis.extractedKeywords.forEach { kw ->
+                        StatusPill(
+                            text = if (strings.isArabic) kw.labelAr else kw.labelEn,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+
+            val cleanInput = scenarioDraft.trim()
+            if (cleanInput.isEmpty() && analysis.suggestedDifferentials.isEmpty()) {
+                Text(
+                    text = if (strings.isArabic) {
+                        "اكتب أعراض المريض أو العلامات الحيوية والمخبرية لتوليد التشخيص التفريقي المرتبط بالمرجع الطبي وخطة برونر التمريضية تلقائياً."
+                    } else {
+                        "Type patient symptoms, vitals, or labs above to automatically generate ranked differentials linked to Harrison/Davidson and Brunner NANDA Care Plans."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (analysis.suggestedDifferentials.isEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth().testTag("${testTagPrefix}_no_match_card")
+                ) {
+                    Text(
+                        text = if (strings.isArabic) {
+                            "لم تُكتشف مؤشرات متلازمة محددة في \"$cleanInput\". أضف أعراضاً أو علامات مخبرية (مثل: يرقان، استسقاء، لاكتات، خراخر، ضيق نفس)."
+                        } else {
+                            "No specific syndrome cues matched \"$cleanInput\". Add clinical symptoms or labs (e.g., jaundice, ascites, lactate, crackles, hypoxemia)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = if (strings.isArabic) {
+                        "التشخيص التفريقي المقترح (${analysis.suggestedDifferentials.size}):"
+                    } else {
+                        "Suggested Differential Diagnoses (${analysis.suggestedDifferentials.size}):"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                analysis.suggestedDifferentials.forEach { diff ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("${testTagPrefix}_diff_${diff.id}")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isArabic) diff.conditionAr else diff.conditionEn,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                StatusPill(
+                                    text = if (strings.isArabic) diff.confidenceLabelAr else diff.confidenceLabelEn,
+                                    containerColor = PreprintAmberBg,
+                                    contentColor = PreprintAmber
+                                )
+                            }
+
+                            Text(
+                                text = (if (strings.isArabic) "المؤشرات المطابقة: " else "Matched cues: ") +
+                                    diff.matchedKeywords.joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            HorizontalDivider()
+
+                            // 1) Linked Medical Reference
+                            Surface(
+                                color = HospitalIndigoBg,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (strings.isArabic) "1. المرجع الطبي والإرشادات المعتمدة" else "1. Medical Reference & Society Guideline",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = HospitalIndigo
+                                    )
+                                    Text(
+                                        text = "${diff.medicalReference.bookAndEdition} • ${diff.medicalReference.societyGuideline}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = HospitalIndigo
+                                    )
+                                    Text(
+                                        text = if (strings.isArabic) diff.medicalReference.managementFocusAr else diff.medicalReference.managementFocusEn,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+
+                            // 2) Linked Brunner Nursing Care Plan
+                            Surface(
+                                color = OpenAccessEmeraldBg.copy(alpha = 0.7f),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (strings.isArabic) {
+                                            "2. الخطة التمريضية (برونر وسودارث 15 • ${diff.nursingCarePlan.page})"
+                                        } else {
+                                            "2. Brunner & Suddarth 15th Ed NANDA Care Plan (${diff.nursingCarePlan.page})"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = OpenAccessEmerald
+                                    )
+                                    Text(
+                                        text = if (strings.isArabic) diff.nursingCarePlan.diseaseAr else diff.nursingCarePlan.diseaseEn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = OpenAccessEmerald
+                                    )
+                                    if (diff.nursingCarePlan.nandaDiagnoses.isNotEmpty()) {
+                                        Text(
+                                            text = "NANDA: " + diff.nursingCarePlan.nandaDiagnoses.take(2).joinToString(" • "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    if (diff.nursingCarePlan.keyInterventions.isNotEmpty()) {
+                                        Text(
+                                            text = (if (strings.isArabic) "التدخلات: " else "Interventions: ") +
+                                                diff.nursingCarePlan.keyInterventions.take(2).joinToString(" • "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    if (diff.nursingCarePlan.redFlags.isNotEmpty()) {
+                                        Text(
+                                            text = (if (strings.isArabic) "⚠ علامة خطر: " else "⚠ Red Flag: ") +
+                                                diff.nursingCarePlan.redFlags.first(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = UrgentCrimson
+                                        )
+                                    }
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { onExploreReference(diff.medicalReference.explorerQuery) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("${testTagPrefix}_explore_${diff.id}")
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (strings.isArabic) "فتح التشخيص في مستكشف البروتوكولات"
+                                    else "Open in Diagnosis Explorer"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 internal fun LazyListScope.differentialAndChecklistTabItems(

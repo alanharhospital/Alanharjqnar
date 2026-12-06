@@ -50,7 +50,8 @@ class DrugCenterViewModel(
             "VASODILATORS",
             "BRONCHODILATORS",
             "DIURETICS",
-            "PPIS_GI_PROTECTION"
+            "PPIS_GI_PROTECTION",
+            "ANTIDOTES_REVERSAL"
         )
     }
 
@@ -272,7 +273,7 @@ class DrugCenterViewModel(
             icuSubcategoryFilter = icuSubcategory
         )
         return base.filter { drug ->
-            val matchesHighAlert = !onlyHighAlert || !drug.blackBoxWarning.isNullOrBlank()
+            val matchesHighAlert = !onlyHighAlert || drug.isHighAlert
             val matchesRenal = !onlyRenalAdjusted || drug.hasRenalWarning
             matchesHighAlert && matchesRenal
         }

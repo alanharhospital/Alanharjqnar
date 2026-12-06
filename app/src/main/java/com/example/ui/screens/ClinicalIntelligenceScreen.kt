@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,9 +79,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.i18n.LocalAppStrings
+import com.example.data.repository.NursingCarePlanRepository
+import com.example.domain.clinical.CaseDifferentialAnalysis
+import com.example.domain.clinical.CaseDifferentialEngine
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.ClinicalCaseSession
@@ -97,11 +103,13 @@ import com.example.domain.model.SafetyScreenResult
 import com.example.domain.model.SavedClinicalTopic
 import com.example.domain.model.TimeFilter
 import com.example.domain.model.UiState
+import com.example.domain.nursing.NursingCarePlan
 import com.example.domain.taxonomy.MedicalTaxonomy
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.consumeAncestorWindowInsets
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.components.shareArticleText
 import com.example.ui.theme.ClinicalMonoFamily
 import com.example.ui.theme.HospitalIndigo
@@ -158,9 +166,34 @@ fun ClinicalIntelligenceScreen(
     var quickQuery by rememberSaveable { mutableStateOf("") }
     var selectedSociety by rememberSaveable { mutableStateOf("ALL") }
     var selectedScope by rememberSaveable { mutableStateOf("ALL") }
-    var evidenceTopicQuery by rememberSaveable { mutableStateOf("ARDS mechanical ventilation sepsis") }
+    var evidenceTopicQuery by rememberSaveable { mutableStateOf("") }
+    var caseScenarioDraft by rememberSaveable { mutableStateOf("") }
     var evidenceSelectedWindow by remember { mutableStateOf(TimeFilter.LAST_3_MONTHS) }
     val caseAnalyzerFormState = rememberCaseAnalyzerFormState()
+
+    var loadedNursingPlans by remember { mutableStateOf<List<NursingCarePlan>>(emptyList()) }
+    var autoDifferential by remember { mutableStateOf(CaseDifferentialAnalysis()) }
+    val effectiveScenarioText = remember(caseScenarioDraft, caseInput) {
+        caseScenarioDraft.ifBlank { CaseDifferentialEngine.buildScenarioTextFromCaseInput(caseInput) }
+    }
+
+    LaunchedEffect(effectiveScenarioText, strings.isArabic) {
+        val clean = effectiveScenarioText.trim()
+        if (clean.isEmpty()) {
+            autoDifferential = CaseDifferentialAnalysis()
+        } else {
+            if (loadedNursingPlans.isEmpty()) {
+                loadedNursingPlans = runCatching {
+                    NursingCarePlanRepository.getInstance(context.applicationContext).getAllPlans()
+                }.getOrDefault(emptyList())
+            }
+            autoDifferential = CaseDifferentialEngine.analyzeScenarioOnDefault(
+                scenarioText = clean,
+                nursingPlans = loadedNursingPlans,
+                isArabic = strings.isArabic
+            )
+        }
+    }
 
     val subTabs = if (strings.isArabic) {
         listOf(
@@ -237,6 +270,9 @@ fun ClinicalIntelligenceScreen(
                     strings = strings,
                     quickQuery = quickQuery,
                     onQuickQueryChange = { quickQuery = it },
+                    caseScenarioDraft = caseScenarioDraft,
+                    onCaseScenarioDraftChange = { caseScenarioDraft = it },
+                    autoDifferential = autoDifferential,
                     savedCasesState = savedCasesState,
                     savedTopicsState = savedTopicsState,
                     onSearchDiagnosis = { query ->
@@ -296,7 +332,15 @@ fun ClinicalIntelligenceScreen(
                     onFetchEvidence = onFetchLatestEvidence,
                     onCompareEvidence = onCompareEvidence,
                     onOpenArticle = onOpenArticle,
-                    onToggleArticleBookmark = onToggleArticleBookmark
+                    onToggleArticleBookmark = onToggleArticleBookmark,
+                    caseScenarioDraft = caseScenarioDraft,
+                    onCaseScenarioDraftChange = { caseScenarioDraft = it },
+                    autoDifferential = autoDifferential,
+                    onExploreDifferentialReference = { refQuery ->
+                        diagnosisQuery = refQuery
+                        onExploreDiagnosis(refQuery, false)
+                        selectedSubTab = 2
+                    }
                 )
                 4 -> differentialAndChecklistTabItems(
                     strings = strings,
@@ -378,6 +422,9 @@ private fun LazyListScope.clinicalDashboardTabItems(
     strings: AppStrings,
     quickQuery: String,
     onQuickQueryChange: (String) -> Unit,
+    caseScenarioDraft: String,
+    onCaseScenarioDraftChange: (String) -> Unit,
+    autoDifferential: CaseDifferentialAnalysis,
     savedCasesState: UiState<List<ClinicalCaseSession>>,
     savedTopicsState: UiState<List<SavedClinicalTopic>>,
     onSearchDiagnosis: (String) -> Unit,
@@ -462,15 +509,18 @@ private fun LazyListScope.clinicalDashboardTabItems(
                         value = quickQuery,
                         onValueChange = onQuickQueryChange,
                         label = {
-                            Text(if (strings.isArabic) "مثال: ARDS, COPD, Sepsis, Ventilator Weaning..." else "e.g., ARDS, Sepsis, COPD Exacerbation, Pulmonary Embolism")
+                            Text(if (strings.isArabic) "مثال: Liver Cirrhosis, Sepsis, ARDS..." else "e.g., Liver Cirrhosis, Sepsis, COPD Exacerbation")
                         },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        keyboardOptions = noExtractKeyboardOptions(imeAction = ImeAction.Search),
                         modifier = Modifier.fillMaxWidth().testTag("clinical_dash_search_input")
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { if (quickQuery.isNotBlank()) onSearchDiagnosis(quickQuery) },
-                            modifier = Modifier.testTag("clinical_dash_explore_btn")
+                            enabled = quickQuery.trim().isNotBlank(),
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("clinical_dash_explore_btn")
                         ) {
                             Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -478,7 +528,7 @@ private fun LazyListScope.clinicalDashboardTabItems(
                         }
                         OutlinedButton(
                             onClick = onOpenCaseAnalyzer,
-                            modifier = Modifier.testTag("clinical_dash_case_btn")
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("clinical_dash_case_btn")
                         ) {
                             Icon(Icons.Filled.Analytics, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -487,6 +537,18 @@ private fun LazyListScope.clinicalDashboardTabItems(
                     }
                 }
             }
+        }
+
+        // Case Scenario Auto-Differential Engine (Bilingual Keywords -> Differential -> Harrison/Davidson + Brunner NANDA)
+        item(key = "dashboard_case_scenario_auto_diff") {
+            CaseScenarioAutoDifferentialCard(
+                strings = strings,
+                scenarioDraft = caseScenarioDraft,
+                onScenarioDraftChange = onCaseScenarioDraftChange,
+                analysis = autoDifferential,
+                onExploreReference = onSearchDiagnosis,
+                testTagPrefix = "dashboard_scenario"
+            )
         }
 
         // Separate Respiratory Care vs Critical Care Clinical Knowledge Sections

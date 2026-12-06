@@ -151,6 +151,23 @@ object ClinicalZeroNoiseSearchEngine {
             triggers = listOf("delirium", "هذيان", "الهذيان"),
             primaryKeywords = listOf("delirium", "agitation", "rass", "هذيان", "الهذيان"),
             calculatorIds = listOf("gcs")
+        ),
+        ClinicalConceptProfile(
+            id = "liver_disease",
+            triggers = listOf(
+                "liver disease", "liver", "hepatic", "cirrhosis", "hepatitis", "jaundice",
+                "ascites", "hepatic encephalopathy", "hepatorenal", "portal hypertension",
+                "esophageal varices", "acute liver failure",
+                "أمراض الكبد", "امراض الكبد", "الكبد", "كبد", "تليف الكبد", "تشمع الكبد",
+                "التهاب الكبد", "اليرقان", "يرقان", "استسقاء", "اعتلال دماغي كبدي", "فشل كبدي", "دوالي المريء"
+            ),
+            primaryKeywords = listOf(
+                "liver disease", "liver", "hepatic", "cirrhosis", "hepatitis", "jaundice",
+                "hyperbilirubinemia", "ascites", "hepatic encephalopathy", "hepatorenal",
+                "portal hypertension", "esophageal varices", "acute liver failure", "lft",
+                "الكبد", "تليف الكبد", "تشمع الكبد", "اليرقان", "استسقاء", "الاعتلال الدماغي الكبدي", "فشل كبدي"
+            ),
+            calculatorIds = listOf("sofa", "anion_gap", "serum_osmolality", "cockcroft_gault")
         )
     )
 
@@ -212,7 +229,13 @@ object ClinicalZeroNoiseSearchEngine {
         }
 
         val matchedPearls = searchPearlsZeroNoise(parsed, clinicalPearls, clinicalFacets, maxEdits)
-        val matchedCapsules = searchCapsulesZeroNoise(parsed, respiratoryCapsules, maxEdits)
+        val allowCapsulesInScope = clinicalFacets.scope == ClinicalKnowledgeScope.ALL ||
+            clinicalFacets.scope == ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS
+        val matchedCapsules = if (allowCapsulesInScope) {
+            searchCapsulesZeroNoise(parsed, respiratoryCapsules, maxEdits)
+        } else {
+            emptyList()
+        }
         val matchedArticles = filterResearchArticlesZeroNoise(parsed, researchArticles, maxEdits)
         val matchedCalculators = searchCalculatorsZeroNoise(parsed, calculators, maxEdits)
 

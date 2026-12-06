@@ -105,6 +105,10 @@ class ClinicalKnowledgeRepository(
                             ?.use { stream -> parsePearlsFromStream(stream, forceHarrison = true, idPrefix = "harrison") }
                             .orEmpty()
 
+                        val harrisonHepParsed = openAssetOrFallbackStream(context, HARRISON_HEPATOLOGY_ASSET_NAME)
+                            ?.use { stream -> parsePearlsFromStream(stream, forceHarrison = true, idPrefix = "harrison_hep") }
+                            .orEmpty()
+
                         val davidsonParsed = openAssetOrFallbackStream(context, davidsonAssetName)
                             ?.use { stream -> parseDavidsonVaultFromStream(stream) }
                             .orEmpty()
@@ -142,13 +146,13 @@ class ClinicalKnowledgeRepository(
                             .orEmpty()
 
                         val seenContentKeys = HashSet<String>(
-                            harrisonParsed.size + davidsonParsed.size + brunnerParsed.size + masterParsed.size
+                            harrisonParsed.size + harrisonHepParsed.size + davidsonParsed.size + brunnerParsed.size + masterParsed.size
                         )
                         val merged = ArrayList<ClinicalKnowledgePearl>(
-                            harrisonParsed.size + davidsonParsed.size + brunnerParsed.size + masterParsed.size
+                            harrisonParsed.size + harrisonHepParsed.size + davidsonParsed.size + brunnerParsed.size + masterParsed.size
                         )
 
-                        for (pearl in davidsonParsed + brunnerParsed + harrisonParsed + masterParsed) {
+                        for (pearl in harrisonHepParsed + davidsonParsed + brunnerParsed + harrisonParsed + masterParsed) {
                             val dedupKey = "${pearl.sourceVault.name}_${dedupKeyFor(pearl)}"
                             if (seenContentKeys.add(dedupKey)) {
                                 merged.add(pearl)
@@ -337,6 +341,7 @@ class ClinicalKnowledgeRepository(
 
     companion object {
         const val HARRISON_ASSET_NAME = "harrison_core_pearls.json"
+        const val HARRISON_HEPATOLOGY_ASSET_NAME = "harrison_hepatology_pearls.json"
         const val DAVIDSON_ASSET_NAME = "davidsons_clinical_vault.json"
         const val BRUNNER_NURSING_ASSET_NAME = "master_nursing_care_vault.json"
         const val MASTER_ASSET_NAME = "master_clinical_knowledge.json"
@@ -344,6 +349,7 @@ class ClinicalKnowledgeRepository(
         private const val GENERIC_EN_FALLBACK = "respiratory critical care intensive care guideline"
 
         private val INTERNAL_MED_ARABIC_SYNONYMS: List<Pair<List<String>, String>> = listOf(
+            listOf("كبد", "الكبد", "امراض الكبد", "تليف الكبد", "تشمع الكبد", "يرقان", "اليرقان", "استسقاء", "فشل كبدي", "اعتلال دماغي كبدي", "دوالي المريء", "التهاب الكبد") to "liver disease hepatic cirrhosis ascites jaundice encephalopathy varices hepatorenal hepatitis",
             listOf("كلوي", "الكلى", "فشل كلوي", "كلية", "كلى") to "kidney renal failure transplantation",
             listOf("سمنة", "بدانة", "السمنة") to "obesity",
             listOf("سكري", "السكري", "سكر", "حماض كيتوني", "كيتوني") to "diabetes mellitus hyperglycemia insulin dka ketoacidosis",

@@ -16,6 +16,8 @@ import com.example.data.repository.ClinicalSafetyScreener
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiCaseProvider
 import com.example.data.repository.GeminiScientificAssistant
+import com.example.domain.clinical.CaseDifferentialAnalysis
+import com.example.domain.clinical.CaseDifferentialEngine
 import com.example.domain.model.AiProviderId
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
@@ -97,6 +99,13 @@ class ClinicalIntelligenceViewModel(
     private val _reportExportMessage = MutableStateFlow<String?>(null)
     val reportExportMessage: StateFlow<String?> = _reportExportMessage.asStateFlow()
 
+    private val _caseScenarioDraft = MutableStateFlow("")
+    val caseScenarioDraft: StateFlow<String> = _caseScenarioDraft.asStateFlow()
+
+    private val _autoDifferentialState = MutableStateFlow(CaseDifferentialAnalysis())
+    val autoDifferentialState: StateFlow<CaseDifferentialAnalysis> = _autoDifferentialState.asStateFlow()
+
+    private var scenarioAnalysisJob: kotlinx.coroutines.Job? = null
     private var lastAnalyzeTriggerMs: Long = 0L
 
     val savedCasesState: StateFlow<UiState<List<ClinicalCaseSession>>> =
@@ -135,6 +144,26 @@ class ClinicalIntelligenceViewModel(
         _caseSaveError.value = null
         _pendingPiiWarning.value = null
         _caseSupportingStudies.value = emptyList()
+        if (_caseScenarioDraft.value.isBlank()) {
+            _autoDifferentialState.value = CaseDifferentialAnalysis()
+        }
+    }
+
+    fun updateCaseScenarioDraft(draft: String, isArabic: Boolean = false) {
+        _caseScenarioDraft.value = draft
+        scenarioAnalysisJob?.cancel()
+        val trimmed = draft.trim()
+        if (trimmed.isEmpty()) {
+            _autoDifferentialState.value = CaseDifferentialAnalysis()
+            return
+        }
+        scenarioAnalysisJob = viewModelScope.launch {
+            val result = CaseDifferentialEngine.analyzeScenarioOnDefault(
+                scenarioText = trimmed,
+                isArabic = isArabic
+            )
+            _autoDifferentialState.value = result
+        }
     }
 
     fun clearCaseSaveError() {
@@ -679,9 +708,13 @@ class ClinicalIntelligenceViewModel(
     }
 
     fun fetchLatestClinicalEvidence(topicQuery: String, timeFilter: TimeFilter) {
+        val effectiveQuery = topicQuery.trim()
+        if (effectiveQuery.isBlank()) {
+            _latestClinicalStudiesState.value = UiState.Error("Enter a clinical topic before fetching evidence.")
+            return
+        }
         viewModelScope.launch {
             _latestClinicalStudiesState.value = UiState.Loading
-            val effectiveQuery = topicQuery.trim().ifBlank { "ARDS mechanical ventilation sepsis" }
             try {
                 val guidelineFilteredQuery = buildPubMedGuidelineFilteredQuery(effectiveQuery)
 
@@ -733,9 +766,15 @@ class ClinicalIntelligenceViewModel(
     }
 
     fun compareEvidenceForTopic(topic: String, isArabic: Boolean) {
+        val cleanTopic = topic.trim()
+        if (cleanTopic.isBlank()) {
+            _evidenceComparisonState.value = UiState.Error(
+                if (isArabic) "أدخل موضوعاً سريرياً للمقارنة أولاً." else "Enter a clinical topic to compare guidelines."
+            )
+            return
+        }
         viewModelScope.launch {
             _evidenceComparisonState.value = UiState.Loading
-            val cleanTopic = topic.trim().ifBlank { "ARDS mechanical ventilation" }
             try {
                 val finalComparison = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
                     val matched = matchGuidelinesAndSocieties(cleanTopic)
@@ -784,21 +823,24 @@ class ClinicalIntelligenceViewModel(
     }
 
     private fun buildPubMedGuidelineFilteredQuery(rawQuery: String): String {
-        val cleaned = rawQuery.trim().ifBlank { "mechanical ventilation and ards" }
+        val cleaned = rawQuery.trim()
+        if (cleaned.isBlank()) return ""
         if (cleaned.contains("\"Practice Guideline\"[pt]", ignoreCase = true)) return cleaned
         return "($cleaned) $PUBMED_GUIDELINE_PT_FILTER"
     }
 
     private fun matchGuidelinesAndSocieties(rawQuery: String): List<GuidelineRecord> {
-        val tokens = rawQuery.lowercase()
+        val cleanRaw = rawQuery.trim()
+        if (cleanRaw.isBlank()) return emptyList()
+        val tokens = cleanRaw.lowercase()
             .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
             .filter { it.length >= 2 && it !in STOP_WORDS }
         val pool = (guidelinesState.value + MedicalTaxonomy.referenceGuidelinesAndProtocols)
             .distinctBy { it.id.ifBlank { it.title } }
         val direct = pool.filter { g ->
-            g.topic.contains(rawQuery, ignoreCase = true) ||
-                g.title.contains(rawQuery, ignoreCase = true) ||
-                g.recommendations.contains(rawQuery, ignoreCase = true) ||
+            g.topic.contains(cleanRaw, ignoreCase = true) ||
+                g.title.contains(cleanRaw, ignoreCase = true) ||
+                g.recommendations.contains(cleanRaw, ignoreCase = true) ||
                 tokens.any { tok ->
                     g.topic.contains(tok, ignoreCase = true) ||
                         g.title.contains(tok, ignoreCase = true) ||
@@ -808,16 +850,17 @@ class ClinicalIntelligenceViewModel(
         }
         if (direct.isNotEmpty()) return direct
 
-        // Fallback: synthesize GuidelineRecords from the 58 MedicalTaxonomy categories & 22 societies
+        // Fallback: synthesize GuidelineRecords ONLY from genuinely matched MedicalTaxonomy categories
         val matchedCategories = MedicalTaxonomy.allDefaultCategories.filter { cat ->
-            cat.nameEn.contains(rawQuery, ignoreCase = true) ||
-                cat.nameAr.contains(rawQuery, ignoreCase = true) ||
-                cat.searchQueryTerms.contains(rawQuery, ignoreCase = true) ||
+            cat.nameEn.contains(cleanRaw, ignoreCase = true) ||
+                cat.nameAr.contains(cleanRaw, ignoreCase = true) ||
+                cat.searchQueryTerms.contains(cleanRaw, ignoreCase = true) ||
                 tokens.any { tok ->
                     cat.nameEn.contains(tok, ignoreCase = true) ||
                         cat.searchQueryTerms.contains(tok, ignoreCase = true)
                 }
-        }.ifEmpty { MedicalTaxonomy.allDefaultCategories.take(3) }
+        }
+        if (matchedCategories.isEmpty()) return emptyList()
 
         return matchedCategories.take(4).mapIndexed { index, cat ->
             val society = CORE_22_SOCIETIES[index % CORE_22_SOCIETIES.size]
@@ -1036,14 +1079,35 @@ class ClinicalIntelligenceViewModel(
                     "• ICU Vasopressor Infusions: First-line Norepinephrine (0.05–0.5 mcg/kg/min); add Vasopressin (0.03 units/min) as second-line and IV Hydrocortisone 50 mg q6h for refractory shock.\n" +
                     "• Clinical Targets: MAP >= 65 mmHg, serial lactate clearance, capillary refill normalization, and urine output >= 0.5 mL/kg/hr."
             }
-            else -> if (isArabic) {
+            norm.contains("liver") || norm.contains("hepatic") || norm.contains("cirrhosis") || norm.contains("jaundice") || norm.contains("كبد") || norm.contains("تليف") || norm.contains("يرقان") || norm.contains("استسقاء") -> if (isArabic) {
+                "• الخط الأول (EASL / AASLD 2023–2024): بزل استسقاء تشخيصي لنفي التهاب الصفاق البكتيري العفوي (PMN >= 250/mm³)، تقييد الصوديوم (< 2 غ/يوم) ومدرّات Spironolactone ± Furosemide، مع الألبومين 20% عند البزل الواسع.\n" +
+                    "• الاعتلال الدماغي الكبدي: اللاكتولوز لهدف 2–3 تبرّزات رخوة يومياً + ريفاكسيمين 550 ملغ مرتين يومياً والبحث عن المسبب (نزيف، عدوى، شوارد).\n" +
+                    "• نزيف دوالي المريء: Terlipressin/Octreotide + Ceftriaxone 1 غ وريدياً + تنظير عاجل <= 12 ساعة."
+            } else {
+                "• First-Line (EASL / AASLD 2023–2024): Diagnostic paracentesis (SAAG >= 1.1 g/dL, PMN >= 250/mm³ for SBP), sodium restriction (< 2 g/day), Spironolactone ± Furosemide, IV Albumin 20% for LVP > 5 L or SBP.\n" +
+                    "• Hepatic Encephalopathy: Titrate Lactulose to 2–3 soft stools/day + add Rifaximin 550 mg BID; exclude GI bleed, infection, and electrolyte precipitants.\n" +
+                    "• Variceal Hemorrhage: Terlipressin or Octreotide infusion + Ceftriaxone 1 g IV daily + urgent EGD within 12 hours."
+            }
+            norm.contains("heart failure") || norm.contains("pulmonary edema") || norm.contains("فشل القلب") || norm.contains("وذمة رئوية") -> if (isArabic) {
+                "• الخط الأول (ESC / AHA-ACC): وضعية الجلوس، التهوية غير الباضعة CPAP/BiPAP، ومدرات العروة الوريدية (Furosemide) مع متابعة خارج البول بالساعة والكهارل.\n" +
+                    "• الرباعي العلاجي بعد الاستقرار (GDMT): ARNI/ACEi + Beta-blocker + MRA + SGLT2 inhibitor (Empagliflozin/Dapagliflozin)."
+            } else {
+                "• Acute Decompensated HF (ESC / AHA-ACC): Upright posture, early NIV (CPAP/BiPAP) for respiratory distress, IV loop diuretics (Furosemide) guided by hourly urine output and electrolytes.\n" +
+                    "• Chronic GDMT Optimization: Quadruple therapy (ARNI/ACEi + evidence-based Beta-blocker + MRA + SGLT2i)."
+            }
+            norm.contains("ards") || norm.contains("ventil") || norm.contains("ضائقة") || norm.contains("تنفس صناعي") -> if (isArabic) {
                 "• الخط الأول (ESICM / ATS / SCCM 2024–2026): تهوية رئوية حامية (Vt 4–6 mL/kg PBW، Pplat <= 30 cmH2O، Driving Pressure <= 15 cmH2O) مع ضبط PEEP/FiO2 تدريجياً.\n" +
                     "• البدائل وتدخلات العناية المركزة: وضعية الانبطاح (Prone Positioning >= 16h/day) عند PaO2/FiO2 < 150 mmHg، وموازنة السوائل التحفظية بعد استقرار الصدمة (MAP >= 65 mmHg).\n" +
-                    "• مضخات التخدير والدعم الدوراني: معايرة التسكين والتخدير وفق هدف RASS (-1 إلى 0) وفحص الجاهزية اليومية للفطام (SAT/SBT) مع ضبط الجرعات الكلوية حسب CrCl."
+                    "• مضخات التخدير والدعم الدوراني: معايرة التسكين والتخدير وفق هدف RASS (-1 إلى 0) وفحص الجاهزية اليومية للفطام (SAT/SBT)."
             } else {
                 "• First-Line Regimen (ESICM / ATS / SCCM 2024–2026): Lung-protective mechanical ventilation (Vt 4–6 mL/kg PBW, Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O) with individualized PEEP/FiO2 titration.\n" +
                     "• Second-Line & Rescue ICU Interventions: Early prone positioning (>= 16 hours/day) when PaO2/FiO2 < 150 mmHg; conservative fluid strategy post-stabilization; consider neuromuscular blockade or VV-ECMO evaluation if refractory.\n" +
-                    "• ICU Infusion & Monitoring Targets: Maintain SpO2 88–95% (PaO2 55–80 mmHg), MAP >= 65 mmHg (Norepinephrine 0.05–0.5 mcg/kg/min if hypotensive), light sedation targeting RASS 0 to -2, and renal CrCl dose verification."
+                    "• ICU Infusion & Monitoring Targets: Maintain SpO2 88–95%, MAP >= 65 mmHg, light sedation targeting RASS 0 to -2, and renal CrCl dose verification."
+            }
+            else -> if (isArabic) {
+                "• لم يطابق الاستعلام \"$rawQuery\" بروتوكولاً طارئاً محدداً؛ اعتمد التقييم السريري الموجه ومراجعة الإرشادات المرتبطة وملاءمة الجرعات حسب وظائف الكلى والكبد."
+            } else {
+                "• Query \"$rawQuery\" did not match a fixed ventilator/shock emergency template; rely on matched society guidelines above and organ-function (CrCl/hepatic) dose checks."
             }
         }
     }
@@ -1056,33 +1120,37 @@ class ClinicalIntelligenceViewModel(
     ): EvidenceComparisonResult {
         val g1 = matchedGuidelines.firstOrNull()
         val g2 = matchedGuidelines.getOrNull(1) ?: g1
+        val agreements = if (matchedGuidelines.isNotEmpty()) {
+            matchedGuidelines.take(3).map { g ->
+                "[${g.organization} ${g.publicationYear}] ${g.recommendations.take(220)}"
+            }
+        } else {
+            emptyList()
+        }
+        val divergences = if (matchedGuidelines.size >= 2) {
+            matchedGuidelines.take(3).mapNotNull { g ->
+                g.changesSummary.takeIf { it.isNotBlank() }?.let { "[${g.organization}] $it" }
+            }
+        } else {
+            emptyList()
+        }
+        val updates = matchedGuidelines.map { g ->
+            "[${g.organization} ${g.publicationYear}] ${g.title}: ${g.changesSummary.ifBlank { g.recommendations }}"
+        }
         return EvidenceComparisonResult(
             topic = topic,
-            earlierGuidelineLabel = g1?.let { "${it.organization} Baseline Standard" } ?: "Earlier Multi-Society Consensus (2016-2021)",
-            newerGuidelineLabel = g2?.let { "${it.organization} (${it.publicationYear}) Updated Guideline" } ?: "Updated International Society Guidelines (2023-2026)",
+            earlierGuidelineLabel = g1?.let { "${it.organization} Baseline Standard" }
+                ?: if (isArabic) "لا يوجد مرجع متطابق لـ \"$topic\"" else "No local guideline baseline matched \"$topic\"",
+            newerGuidelineLabel = g2?.let { "${it.organization} (${it.publicationYear}) Updated Guideline" }
+                ?: if (isArabic) "مراجعة الأدلة الحية" else "Live Literature Comparison",
             verificationNote = if (isArabic) {
-                "مقارنة سريرية مبنية على الدليل (Batch 10 PubMed Guideline Filter + Batch 2 Circuit-Breaker)"
+                "مقارنة سريرية مبنية على الدليل للموضوع ($topic)"
             } else {
-                "Verified via Batch 10 PubMed Guideline Filter & 22 Core Medical Societies Registry (Circuit-Breaker Synthesis)"
+                "Evidence comparison scoped dynamically to \"$topic\""
             },
-            areasOfAgreement = listOf(
-                "Lung-protective tidal volume (4-8 mL/kg PBW) and plateau pressure limit (<= 30 cmH2O) remain foundational.",
-                "Early prone positioning (>= 16h/day) in moderate-to-severe ARDS (PaO2/FiO2 < 150 mmHg) reduces mortality.",
-                "Conservative fluid strategy after shock stabilization improves ventilator-free days."
-            ),
-            areasOfDisagreement = listOf(
-                "Routine prolonged neuromuscular blockade vs individualized sedation/synchrony titration.",
-                "High-PEEP recruitment maneuvers: recent guidelines recommend against routine prolonged high-pressure staircase recruitment.",
-                "HFNC/NIV trial thresholds before intubation in non-cardiogenic acute hypoxemic respiratory failure."
-            ),
-            updatedRecommendations = matchedGuidelines.map { g ->
-                "[${g.organization} ${g.publicationYear}] ${g.title}: ${g.changesSummary.ifBlank { g.recommendations }}"
-            }.ifEmpty {
-                listOf(
-                    "Expanded ARDS definition includes HFNC >= 30 L/min and SpO2/FiO2 criteria when ABG is unavailable.",
-                    "Driving pressure (<= 15 cmH2O) and mechanical power monitoring integrated into bedside ventilator titration."
-                )
-            },
+            areasOfAgreement = agreements,
+            areasOfDisagreement = divergences,
+            updatedRecommendations = updates,
             supportingEvidenceAndTrials = studies.take(4).map { s ->
                 "${s.title} (${s.journal}, ${s.publicationDate})"
             }.ifEmpty {

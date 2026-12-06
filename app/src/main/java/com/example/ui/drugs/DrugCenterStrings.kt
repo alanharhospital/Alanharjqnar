@@ -24,6 +24,10 @@ data class DrugCenterStrings(
     val icuBronchodilatorsLabel: String,
     val icuDiureticsLabel: String,
     val icuPpisLabel: String,
+    val icuAntidotesReversalLabel: String,
+    val dilutionLabelTitle: String,
+    val dialysisNoteTitle: String,
+    val crclStagesTitle: String,
     val highAlertFilterLabel: String,
     val renalDoseFilterLabel: String,
     val noResultsTitle: String,
@@ -115,6 +119,7 @@ data class DrugCenterStrings(
             "BRONCHODILATORS" -> icuBronchodilatorsLabel
             "DIURETICS" -> icuDiureticsLabel
             "PPIS_GI_PROTECTION" -> icuPpisLabel
+            "ANTIDOTES_REVERSAL" -> icuAntidotesReversalLabel
             else -> subcategoryCode
         }
     }
@@ -145,6 +150,10 @@ object DrugCenterStringsProvider {
         icuBronchodilatorsLabel = "موسعات الشعب الهوائية",
         icuDiureticsLabel = "مدرات البول",
         icuPpisLabel = "مثبطات مضخة البروتون",
+        icuAntidotesReversalLabel = "الترياق وعكس التسمم",
+        dilutionLabelTitle = "بروتوكول التخفيف والتحضير الوريدي",
+        dialysisNoteTitle = "ملاحظات الغسيل الكلوي (HD / CRRT)",
+        crclStagesTitle = "تعديل الجرعة حسب تصفية الكرياتينين (CrCl)",
         highAlertFilterLabel = "أدوية عالية الخطورة فقط",
         renalDoseFilterLabel = "تعديل كلوي",
         noResultsTitle = "لا توجد أدوية مطابقة للبحث",
@@ -237,6 +246,10 @@ object DrugCenterStringsProvider {
         icuBronchodilatorsLabel = "Bronchodilators",
         icuDiureticsLabel = "Diuretics",
         icuPpisLabel = "PPIs",
+        icuAntidotesReversalLabel = "Antidotes & Reversal",
+        dilutionLabelTitle = "IV Preparation & Standard Dilution",
+        dialysisNoteTitle = "Dialysis & Renal Replacement (HD / CRRT)",
+        crclStagesTitle = "CrCl Staged Renal Dose Adjustments",
         highAlertFilterLabel = "High-Alert Only",
         renalDoseFilterLabel = "Renal Adjustment",
         noResultsTitle = "No Matching Medicines Found",

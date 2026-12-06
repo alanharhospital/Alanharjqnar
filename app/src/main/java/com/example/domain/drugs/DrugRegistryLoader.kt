@@ -147,22 +147,43 @@ object DrugRegistryLoader {
         tokens: List<String>
     ): Int {
         val genericLower = drug.genericName.lowercase(Locale.ROOT)
+        val nameArLower = drug.nameAr.lowercase(Locale.ROOT)
         val tradeLower = drug.tradeNames.map { it.lowercase(Locale.ROOT) }
         val classLower = drug.drugClass.lowercase(Locale.ROOT)
+        val classArLower = drug.drugClassAr.lowercase(Locale.ROOT)
         val indicationsLower = drug.indications.map { it.lowercase(Locale.ROOT) }
+        val indicationsArLower = drug.indicationsAr.map { it.lowercase(Locale.ROOT) }
         val idLower = drug.id.lowercase(Locale.ROOT)
         val icuSubLower = drug.icuSubcategory?.lowercase(Locale.ROOT).orEmpty()
         val genSubLower = drug.generalSubcategory?.lowercase(Locale.ROOT).orEmpty()
+        val masterCatLower = drug.masterCategory?.lowercase(Locale.ROOT).orEmpty()
 
         val searchableCorpus = buildString {
             append(idLower).append(' ')
             append(genericLower).append(' ')
+            append(nameArLower).append(' ')
             tradeLower.forEach { append(it).append(' ') }
             append(classLower).append(' ')
+            append(classArLower).append(' ')
             append(icuSubLower).append(' ')
             append(genSubLower).append(' ')
+            append(masterCatLower).append(' ')
             indicationsLower.forEach { append(it).append(' ') }
+            indicationsArLower.forEach { append(it).append(' ') }
+            append(drug.adultDosage.lowercase(Locale.ROOT)).append(' ')
+            append(drug.adultDosageAr.lowercase(Locale.ROOT)).append(' ')
+            append(drug.dilutionLabelEn.lowercase(Locale.ROOT)).append(' ')
+            append(drug.dilutionLabelAr.lowercase(Locale.ROOT)).append(' ')
             append(drug.renalAdjustment.lowercase(Locale.ROOT)).append(' ')
+            drug.renalAdjustments.forEach { stage ->
+                append(stage.crclStage.lowercase(Locale.ROOT)).append(' ')
+                append(stage.recommendationEn.lowercase(Locale.ROOT)).append(' ')
+                append(stage.recommendationAr.lowercase(Locale.ROOT)).append(' ')
+            }
+            append(drug.dialysisNoteEn.lowercase(Locale.ROOT)).append(' ')
+            append(drug.dialysisNoteAr.lowercase(Locale.ROOT)).append(' ')
+            append(drug.highAlertWarningEn.orEmpty().lowercase(Locale.ROOT)).append(' ')
+            append(drug.highAlertWarningAr.orEmpty().lowercase(Locale.ROOT)).append(' ')
             drug.sourceComparisons.forEach { src ->
                 append(src.sourceId.lowercase(Locale.ROOT)).append(' ')
                 append(src.sourceTitle.lowercase(Locale.ROOT)).append(' ')
@@ -176,13 +197,15 @@ object DrugRegistryLoader {
         }
 
         return when {
-            idLower == fullQuery || genericLower == fullQuery -> 100
-            genericLower.startsWith(fullQuery) -> 90
+            idLower == fullQuery || genericLower == fullQuery || nameArLower == fullQuery -> 100
+            genericLower.startsWith(fullQuery) || nameArLower.startsWith(fullQuery) -> 90
             tradeLower.any { it.startsWith(fullQuery) } -> 85
-            genericLower.contains(fullQuery) -> 75
+            genericLower.contains(fullQuery) || nameArLower.contains(fullQuery) -> 75
             tradeLower.any { it.contains(fullQuery) } -> 70
-            classLower.contains(fullQuery) || icuSubLower.contains(fullQuery) || genSubLower.contains(fullQuery) -> 55
-            indicationsLower.any { it.contains(fullQuery) } -> 45
+            classLower.contains(fullQuery) || classArLower.contains(fullQuery) ||
+                icuSubLower.contains(fullQuery) || genSubLower.contains(fullQuery) ||
+                masterCatLower.contains(fullQuery) -> 55
+            indicationsLower.any { it.contains(fullQuery) } || indicationsArLower.any { it.contains(fullQuery) } -> 45
             else -> 25
         }
     }

@@ -1,0 +1,65 @@
+[
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2367,
+    "category": "تشخيص ومعايير (Diagnosis)",
+    "keyword": "Liver Disease Approach & LFT Patterns (أمراض الكبد واختبارات الوظائف)",
+    "summary": "Approach to the Patient with Liver Disease (Harrison Ch. 336): Classify abnormal LFTs into hepatocellular pattern (AST/ALT predominant — viral hepatitis, ischemic hepatitis, DILI/acetaminophen toxicity, MASLD/NAFLD, autoimmune hepatitis) vs. cholestatic pattern (ALP & GGT predominant with conjugated bilirubin elevation — biliary obstruction, PBC, PSC, cholestatic DILI). Always check albumin and PT/INR as true markers of hepatic synthetic function."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2374,
+    "category": "تشخيص ومعايير (Diagnosis)",
+    "keyword": "Jaundice & Hyperbilirubinemia (اليرقان وفرط البيليروبين)",
+    "summary": "Evaluation of Jaundice & Hyperbilirubinemia (Harrison Ch. 337): Separate unconjugated (indirect) hyperbilirubinemia (hemolysis, ineffective erythropoiesis, Gilbert syndrome, Crigler-Najjar) from conjugated (direct) hyperbilirubinemia (hepatocellular dysfunction, intrahepatic cholestasis, extrahepatic biliary obstruction). Right upper quadrant ultrasound (RUQ US) is first-line to rule out biliary ductal dilation before ERCP/MRCP."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2442,
+    "category": "تشخيص ومعايير (Diagnosis)",
+    "keyword": "Liver Cirrhosis & Child-Pugh / MELD Scoring (تليف الكبد وتشمع الكبد)",
+    "summary": "Liver Cirrhosis & Portal Hypertension (Harrison Ch. 344): Decompensated cirrhosis manifests with ascites, variceal hemorrhage, hepatic encephalopathy, or jaundice. Stage prognosis using Child-Turcotte-Pugh (albumin, bilirubin, INR, ascites, encephalopathy) and MELD-Na score (bilirubin, creatinine, INR, sodium) for liver transplant listing and mortality prediction."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2448,
+    "category": "معالجة وأدوية (Treatment)",
+    "keyword": "Ascites & Spontaneous Bacterial Peritonitis (استسقاء البطن والتهاب الصفاق الجرثومي)",
+    "summary": "Ascites & SBP Management in Liver Disease (Harrison Ch. 344): Calculate SAAG (serum-ascites albumin gradient >= 1.1 g/dL confirms portal hypertension). Treat with sodium restriction (< 2 g/day) plus spironolactone and furosemide (100 mg : 40 mg ratio), plus albumin 6–8 g/L removed for large-volume paracentesis (> 5 L). Diagnostic paracentesis PMN >= 250 cells/mm3 defines SBP: start IV cefotaxime/ceftriaxone + IV albumin (1.5 g/kg Day 1, 1.0 g/kg Day 3) immediately."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2451,
+    "category": "معالجة وأدوية (Treatment)",
+    "keyword": "Hepatic Encephalopathy & Liver Failure (الاعتلال الدماغي الكبدي)",
+    "summary": "Hepatic Encephalopathy Management (Harrison Ch. 344): Identify and treat precipitating factors (GI bleeding, SBP/infection, hypokalemia, metabolic alkalosis, constipation, sedatives, TIPS). First-line pharmacotherapy is lactulose titrated to 2–3 soft stools daily, adding rifaximin 550 mg BID to prevent recurrence. Avoid benzodiazepines and monitor airway protection in West Haven Grade III–IV."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2445,
+    "category": "معالجة وأدوية (Treatment)",
+    "keyword": "Portal Hypertension & Esophageal Varices (فرط توتر وريد الباب ودوالي المريء)",
+    "summary": "Portal Hypertension & Acute Variceal Hemorrhage (Harrison Ch. 344): Resuscitate with restrictive RBC transfusion (Hb target 7–8 g/dL), start IV vasoactive therapy (octreotide or terlipressin) plus IV ceftriaxone 1 g daily prophylaxis immediately, and perform urgent upper endoscopy with band ligation (EVL) within 12 hours. Non-selective beta-blockers (carvedilol/propranolol) prevent first and recurrent bleeding."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2410,
+    "category": "معالجة وأدوية (Treatment)",
+    "keyword": "Acute Liver Failure & Hepatotoxicity (الفشل الكبدي الحاد والسمية الدوائية)",
+    "summary": "Acute Liver Failure (ALF) & Drug-Induced Liver Injury (Harrison Ch. 340–341): Defined by acute hepatocellular injury (< 26 weeks) with coagulopathy (INR >= 1.5) and hepatic encephalopathy without pre-existing cirrhosis. Acetaminophen toxicity is the leading cause: administer N-acetylcysteine (NAC) promptly (beneficial even in non-acetaminophen ALF), protect cerebral perfusion, avoid nephrotoxins, and evaluate urgently for liver transplantation (King's College Criteria)."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2453,
+    "category": "معالجة وأدوية (Treatment)",
+    "keyword": "Hepatorenal Syndrome & Cirrhosis AKI (المتلازمة الكبدية الكلوية)",
+    "summary": "Hepatorenal Syndrome (HRS-AKI) in Liver Cirrhosis (Harrison Ch. 344): Diagnose HRS-AKI after excluding shock, nephrotoxins, and intrinsic renal disease and failing 48 hours of diuretic withdrawal + IV albumin (1 g/kg/day up to 100 g). Treat with vasoconstrictors (terlipressin or norepinephrine in ICU; midodrine + octreotide if non-ICU) plus daily IV albumin until renal recovery or liver transplant."
+  },
+  {
+    "book": "Harrison's Internal Medicine (21st Ed)",
+    "page": 2385,
+    "category": "تشخيص ومعايير (Diagnosis)",
+    "keyword": "Viral Hepatitis B & C in Liver Disease (التهاب الكبد الفيروسي B و C)",
+    "summary": "Acute & Chronic Viral Hepatitis (Harrison Ch. 338–339): Screen HBsAg, anti-HBs, anti-HBc IgM/IgG, HBV DNA, and anti-HCV + HCV RNA. High-barrier nucleos(t)ide analogues (entecavir or tenofovir TAF/TDF) suppress HBV and prevent reactivation during immunosuppression/steroids; pan-genotypic direct-acting antivirals (sofosbuvir/velpatasvir or glecaprevir/pibrentasvir) achieve >95% SVR cure in chronic HCV."
+  }
+]

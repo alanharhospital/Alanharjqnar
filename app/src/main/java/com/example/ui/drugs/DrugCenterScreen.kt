@@ -597,7 +597,7 @@ private fun ClinicalDrugCard(
     strings: DrugCenterStrings,
     onClick: () -> Unit
 ) {
-    val isHighAlert = !drug.blackBoxWarning.isNullOrBlank()
+    val isHighAlert = drug.isHighAlert
     val hasInfusionProtocol = drug.infusionProtocolSpec != null || drug.sourceComparisons.isNotEmpty()
     val hasDualSources = drug.sourceComparisons.size > 1
     val hasDiscrepancy = !drug.discrepancyNote.isNullOrBlank()
@@ -649,8 +649,8 @@ private fun ClinicalDrugCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = drug.genericName,
-                        style = MaterialTheme.typography.titleMedium,
+                        text = if (drug.nameAr.isNotBlank()) "${drug.genericName} • ${drug.nameAr}" else drug.genericName,
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -708,8 +708,8 @@ private fun ClinicalDrugCard(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = drug.drugClass,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (isArabic && drug.drugClassAr.isNotBlank()) drug.drugClassAr else drug.drugClass,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -848,14 +848,35 @@ private fun ClinicalDrugCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
+                    val displayedDosage = if (isArabic && drug.adultDosageAr.isNotBlank()) {
+                        drug.adultDosageAr
+                    } else {
+                        drug.adultDosage
+                    }
                     Text(
-                        text = drug.adultDosage,
+                        text = displayedDosage,
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                         color = MaterialTheme.colorScheme.onSurface,
                         softWrap = true,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val displayedDilution = if (isArabic) {
+                        drug.dilutionLabelAr.ifBlank { drug.dilutionLabelEn }
+                    } else {
+                        drug.dilutionLabelEn.ifBlank { drug.dilutionLabelAr }
+                    }
+                    if (displayedDilution.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${strings.dilutionLabelTitle}: $displayedDilution",
+                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.SemiBold,
+                            color = HospitalIndigo,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -975,14 +996,19 @@ private fun DrugMonographBottomSheetContent(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = drug.genericName,
-                    style = MaterialTheme.typography.titleLarge,
+                    text = if (drug.nameAr.isNotBlank()) "${drug.genericName}\n${drug.nameAr}" else drug.genericName,
+                    style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                val classText = if (isArabic && drug.drugClassAr.isNotBlank()) {
+                    "${drug.drugClassAr} • ${drug.drugClass}"
+                } else {
+                    drug.drugClass
+                }
                 Text(
-                    text = "${drug.tradeNames.joinToString(", ")} — ${drug.drugClass}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "${drug.tradeNames.joinToString(", ")} — $classText",
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1234,11 +1260,39 @@ private fun DrugMonographBottomSheetContent(
             HorizontalDivider()
         }
 
+        val primaryAdultDoseText = buildString {
+            if (isArabic && drug.adultDosageAr.isNotBlank()) {
+                appendLine(drug.adultDosageAr)
+                if (drug.adultDosage.isNotBlank() && drug.adultDosage != drug.adultDosageAr) {
+                    appendLine(drug.adultDosage)
+                }
+            } else {
+                appendLine(drug.adultDosage)
+                if (drug.adultDosageAr.isNotBlank()) {
+                    appendLine(drug.adultDosageAr)
+                }
+            }
+        }.trim()
+
         MonographSectionCard(
             title = strings.standardDosageTitle,
-            content = drug.adultDosage,
+            content = primaryAdultDoseText,
             accentColor = MaterialTheme.colorScheme.primary
         )
+
+        val sheetDilutionText = buildString {
+            if (isArabic && drug.dilutionLabelAr.isNotBlank()) appendLine(drug.dilutionLabelAr)
+            if (drug.dilutionLabelEn.isNotBlank()) appendLine(drug.dilutionLabelEn)
+            if (!isArabic && drug.dilutionLabelAr.isNotBlank()) appendLine(drug.dilutionLabelAr)
+        }.trim()
+
+        if (sheetDilutionText.isNotBlank()) {
+            MonographSectionCard(
+                title = strings.dilutionLabelTitle,
+                content = sheetDilutionText,
+                accentColor = HospitalIndigo
+            )
+        }
 
         MonographSectionCard(
             title = strings.pediatricDosageTitle,
@@ -1252,10 +1306,89 @@ private fun DrugMonographBottomSheetContent(
             accentColor = PreprintAmber
         )
 
-        if (drug.indications.isNotEmpty()) {
+        if (drug.renalAdjustments.isNotEmpty()) {
+            Surface(
+                color = PreprintAmberBg.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, PreprintAmber.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("monograph_crcl_stages_card_${drug.id}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = strings.crclStagesTitle,
+                        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                        fontWeight = FontWeight.Bold,
+                        color = PreprintAmber
+                    )
+                    drug.renalAdjustments.forEach { stage ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, PreprintAmber.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stage.crclStage,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = HospitalIndigo
+                                )
+                                val stageRec = if (isArabic && stage.recommendationAr.isNotBlank()) {
+                                    "${stage.recommendationAr}\n${stage.recommendationEn}"
+                                } else {
+                                    listOf(stage.recommendationEn, stage.recommendationAr)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString("\n")
+                                }
+                                Text(
+                                    text = stageRec,
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                    val dialysisText = listOf(
+                        if (isArabic) drug.dialysisNoteAr else drug.dialysisNoteEn,
+                        if (isArabic) drug.dialysisNoteEn else drug.dialysisNoteAr
+                    ).filter { it.isNotBlank() }.distinct().joinToString("\n")
+                    if (dialysisText.isNotBlank()) {
+                        HorizontalDivider(color = PreprintAmber.copy(alpha = 0.3f))
+                        Text(
+                            text = strings.dialysisNoteTitle,
+                            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.Bold,
+                            color = PreprintAmber
+                        )
+                        Text(
+                            text = dialysisText,
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        val combinedIndications = if (isArabic && drug.indicationsAr.isNotEmpty()) {
+            (drug.indicationsAr + drug.indications).distinct()
+        } else {
+            (drug.indications + drug.indicationsAr).distinct()
+        }
+        if (combinedIndications.isNotEmpty()) {
             MonographSectionCard(
                 title = strings.administrationNotesTitle,
-                content = drug.indications.joinToString("\n• ", prefix = "• "),
+                content = combinedIndications.joinToString("\n• ", prefix = "• "),
                 accentColor = MaterialTheme.colorScheme.primary
             )
         }
@@ -2189,11 +2322,22 @@ private fun buildDrugMonographPdfPayload(
     sections.add(
         ClinicalPdfSection(
             sectionTitle = "Dosing & Renal Adjustment Protocols / الجرعات وتعديل وظائف الكلى",
-            lines = listOf(
-                "Adult Dosage: ${drug.adultDosage}",
-                "Pediatric Dosage: ${drug.pediatricDosage}",
-                "Renal Dose Adjustment: ${drug.renalAdjustment}"
-            )
+            lines = buildList {
+                if (drug.nameAr.isNotBlank()) add("Arabic Name: ${drug.nameAr}")
+                add("Adult Dosage: ${drug.adultDosage}")
+                if (drug.adultDosageAr.isNotBlank()) add("الجرعة القياسية: ${drug.adultDosageAr}")
+                if (drug.dilutionLabelEn.isNotBlank() || drug.dilutionLabelAr.isNotBlank()) {
+                    add("IV Dilution: ${listOf(drug.dilutionLabelEn, drug.dilutionLabelAr).filter { it.isNotBlank() }.joinToString(" | ")}")
+                }
+                add("Pediatric Dosage: ${drug.pediatricDosage}")
+                add("Renal Dose Adjustment: ${drug.renalAdjustment}")
+                drug.renalAdjustments.forEach { stage ->
+                    add("  • ${stage.crclStage}: ${stage.recommendationEn}${if (stage.recommendationAr.isNotBlank()) " / ${stage.recommendationAr}" else ""}")
+                }
+                if (drug.dialysisNoteEn.isNotBlank() || drug.dialysisNoteAr.isNotBlank()) {
+                    add("Dialysis (HD / CRRT): ${listOf(drug.dialysisNoteEn, drug.dialysisNoteAr).filter { it.isNotBlank() }.joinToString(" | ")}")
+                }
+            }
         )
     )
 

@@ -338,6 +338,8 @@ fun DiscoverScreen(
         }
     }
 
+    var lastSearchKey by remember { mutableStateOf("") }
+
     // Recompute Zero-Noise search snapshot & Trie suggestions strictly on Dispatchers.Default
     LaunchedEffect(
         filters.query,
@@ -354,8 +356,15 @@ fun DiscoverScreen(
         cachedRoomArticles
     ) {
         val q = filters.query.trim()
-        if (q.isNotEmpty()) {
-            kotlinx.coroutines.delay(90L)
+        val currentSearchKey = "$q|${clinicalFacetFilter.scope.name}|${clinicalFacetFilter.categoryTag?.name}|${clinicalFacetFilter.specialty.name}|${clinicalFacetFilter.hasRedFlagsOnly}"
+        if (currentSearchKey != lastSearchKey) {
+            lastSearchKey = currentSearchKey
+            zeroNoiseSnapshot = ZeroNoiseDiscoverSnapshot(query = q)
+            facetedClinicalResult = FacetedClinicalSearchResult()
+            trieTopicSuggestions = emptyList()
+            if (q.isNotEmpty()) {
+                kotlinx.coroutines.delay(90L)
+            }
         }
         val liveArticles = (resultsState as? UiState.Success)?.data.orEmpty()
         val combinedResearchPool = withContext(Dispatchers.Default) {
@@ -724,8 +733,17 @@ fun DiscoverScreen(
                                         modifier = Modifier.padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
+                                        val activeQuery = filters.query.trim()
                                         Text(
-                                            text = refClinicalStrings.noNursingPlanFoundHint,
+                                            text = if (activeQuery.isNotBlank()) {
+                                                if (strings.isArabic) {
+                                                    "لم يتم العثور على خطط تمريضية مطابقة لـ \"$activeQuery\" ضمن نطاق (${clinicalFacetFilter.scope.name})."
+                                                } else {
+                                                    "No Brunner nursing care plans matched \"$activeQuery\" in scope (${clinicalFacetFilter.scope.name})."
+                                                }
+                                            } else {
+                                                refClinicalStrings.noNursingPlanFoundHint
+                                            },
                                             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content)
                                         )
                                         Button(
@@ -837,10 +855,27 @@ fun DiscoverScreen(
 
                         if (zeroNoiseSnapshot.referencePearls.isEmpty() && zeroNoiseSnapshot.referenceCapsules.isEmpty()) {
                             item(key = "discover_clinical_vault_empty", contentType = "clinical_vault_empty") {
+                                val activeQuery = filters.query.trim()
+                                val scopeLabel = when (clinicalFacetFilter.scope) {
+                                    ClinicalKnowledgeScope.ALL -> if (strings.isArabic) "كل المراجع" else "All References"
+                                    ClinicalKnowledgeScope.HARRISON_VAULT -> refClinicalStrings.harrisonVaultChip
+                                    ClinicalKnowledgeScope.DAVIDSON_VAULT -> refClinicalStrings.davidsonVaultChip
+                                    ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT -> "Brunner"
+                                    ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS -> refClinicalStrings.diagnosticTreatmentProtocolsChip
+                                }
                                 Text(
-                                    text = refClinicalStrings.noMatchingPearlsLabel,
+                                    text = if (activeQuery.isNotBlank()) {
+                                        if (strings.isArabic) {
+                                            "لم يتم العثور على نتائج مطابقة للاستعلام \"$activeQuery\" ضمن النطاق ($scopeLabel)."
+                                        } else {
+                                            "No clinical pearls or capsules matched \"$activeQuery\" in ($scopeLabel)."
+                                        }
+                                    } else {
+                                        refClinicalStrings.noMatchingPearlsLabel
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("discover_clinical_vault_empty")
                                 )
                             }
                         }
@@ -1082,10 +1117,14 @@ fun DiscoverScreen(
                             }
                             if (list.isEmpty() && resultsState is UiState.Success) {
                                 item(key = "discover_empty", contentType = "empty") {
+                                    val activeQuery = filters.query.trim()
                                     Card {
                                         Text(
-                                            text = if (strings.isArabic) "لم يتم العثور على أبحاث مطابقة في العناوين أو الكلمات المفتاحية. جرب توسيع الفلاتر أو البحث بالإنجليزية."
-                                            else "No matching publications in primary titles/keywords. Try broadening your query or adjusting filters.",
+                                            text = if (strings.isArabic) {
+                                                "لم يتم العثور على أبحاث مطابقة لـ \"$activeQuery\" ضمن النطاق (${clinicalFacetFilter.scope.name})."
+                                            } else {
+                                                "No matching publications for \"$activeQuery\" in scope (${clinicalFacetFilter.scope.name})."
+                                            },
                                             modifier = Modifier.padding(16.dp),
                                             style = MaterialTheme.typography.bodyMedium,
                                             softWrap = true
@@ -1222,8 +1261,17 @@ fun DiscoverScreen(
                                         .fillMaxWidth()
                                         .testTag("discover_calculators_empty_hint")
                                 ) {
+                                    val activeQuery = filters.query.trim()
                                     Text(
-                                        text = refClinicalStrings.noCalculatorsMatchedHint,
+                                        text = if (activeQuery.isNotBlank()) {
+                                            if (strings.isArabic) {
+                                                "لا توجد حاسبات مطابقة لـ \"$activeQuery\"."
+                                            } else {
+                                                "No calculators matched \"$activeQuery\"."
+                                            }
+                                        } else {
+                                            refClinicalStrings.noCalculatorsMatchedHint
+                                        },
                                         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                         modifier = Modifier.padding(16.dp)
                                     )
