@@ -86,12 +86,16 @@ object ClinicalSafetyScreener {
         // 3. Blood Pressure, MAP, Temperature, GCS, FiO2, Lactate
         val bpRaw = input.bloodPressureMmHg.trim()
         if (bpRaw.isNotEmpty()) {
-            val systolic = parseNumber(bpRaw.split("/").firstOrNull().orEmpty())
+            val parts = bpRaw.split("/").mapNotNull { parseNumber(it) }
+            val systolic = parts.getOrNull(0)
+            val diastolic = parts.getOrNull(1)
             if (systolic != null) {
                 if (systolic < 30.0 || systolic > 300.0) {
                     warnRange("ضغط الدم الانقباضي", "Systolic BP", bpRaw, "تحقق من القيمة المدخلة (المعتاد 30–300 mmHg)", "Verify value (usual range 30–300 mmHg)")
                 } else if (systolic < 90.0) {
                     flags.add(SafetyFlag("Systolic BP", "${systolic.toInt()} mmHg", "Hemodynamic instability / hypotension (SBP < 90 mmHg)", SafetyAlertLevel.URGENT))
+                } else if (systolic >= 180.0 || (diastolic != null && diastolic >= 120.0)) {
+                    flags.add(SafetyFlag("Blood Pressure", bpRaw, "Hypertensive Crisis / Emergency (SBP >= 180 or DBP >= 120 mmHg)", SafetyAlertLevel.URGENT))
                 }
             }
         }
@@ -120,6 +124,7 @@ object ClinicalSafetyScreener {
             } else when {
                 gcs <= 8.0 -> flags.add(SafetyFlag("GCS", "${gcs.toInt()}/15", "Severely depressed consciousness (GCS <= 8)", SafetyAlertLevel.URGENT))
                 gcs <= 12.0 -> flags.add(SafetyFlag("GCS", "${gcs.toInt()}/15", "Moderately altered consciousness (GCS 9–12)", SafetyAlertLevel.CAUTION))
+                gcs < 15.0 -> flags.add(SafetyFlag("GCS", "${gcs.toInt()}/15", "Altered consciousness (GCS < 15)", SafetyAlertLevel.CAUTION))
             }
         }
         parseNumber(input.fio2Fraction)?.let { fio2 ->
@@ -142,24 +147,142 @@ object ClinicalSafetyScreener {
             flags.add(SafetyFlag("Consciousness", input.consciousnessLevel.trim(), "Altered level of consciousness", SafetyAlertLevel.URGENT))
         }
 
+        // 5. Critical Qualitative & Quantitative Labs (Troponin, K+, Creatinine, Platelets, D-dimer, Glucose)
+        val directTroponin = parseNumber(input.labTroponinNgL)
+        val regexTroponin = if (directTroponin == null) {
+            val fullLabText = listOf(input.otherLabs, input.chiefComplaint, input.physicalExamFindings, input.otherReports).joinToString(" ")
+            Regex("(?i)(?:troponin|hs-?ctn|تروبونين)[^0-9]{0,10}(\\d+(?:\\.\\d+)?)").find(fullLabText)?.groupValues?.get(1)?.toDoubleOrNull()
+        } else null
+        val troponinVal = directTroponin ?: regexTroponin
+        val troponinElevated = troponinVal != null && troponinVal > 14.0
+
+        parseNumber(input.labPotassiumMeqL)?.let { kVal ->
+            when {
+                kVal >= 6.0 -> flags.add(SafetyFlag("Potassium", "$kVal mEq/L", "Critical severe hyperkalemia (K+ >= 6.0 mEq/L) - High risk of fatal ventricular arrhythmia", SafetyAlertLevel.URGENT))
+                kVal <= 2.8 -> flags.add(SafetyFlag("Potassium", "$kVal mEq/L", "Critical severe hypokalemia (K+ <= 2.8 mEq/L) - High risk of malignant cardiac arrhythmia", SafetyAlertLevel.URGENT))
+                kVal >= 5.5 -> flags.add(SafetyFlag("Potassium", "$kVal mEq/L", "Hyperkalemia (K+ >= 5.5 mEq/L)", SafetyAlertLevel.CAUTION))
+                kVal < 3.5 -> flags.add(SafetyFlag("Potassium", "$kVal mEq/L", "Hypokalemia (K+ < 3.5 mEq/L)", SafetyAlertLevel.CAUTION))
+            }
+        }
+
+        parseNumber(input.labCreatinineMgDl)?.let { crVal ->
+            when {
+                crVal >= 3.0 -> flags.add(SafetyFlag("Creatinine", "$crVal mg/dL", "Severe acute renal impairment / marked azotemia (Creatinine >= 3.0 mg/dL)", SafetyAlertLevel.URGENT))
+                crVal >= 1.5 -> flags.add(SafetyFlag("Creatinine", "$crVal mg/dL", "Elevated serum creatinine (>= 1.5 mg/dL)", SafetyAlertLevel.CAUTION))
+            }
+        }
+
+        parseNumber(input.labPlateletsKUl)?.let { pltVal ->
+            when {
+                pltVal < 50.0 -> flags.add(SafetyFlag("Platelets", "$pltVal x10³/µL", "Critical severe thrombocytopenia (< 50 x10³/µL) - Severe spontaneous bleeding risk", SafetyAlertLevel.URGENT))
+                pltVal < 100.0 -> flags.add(SafetyFlag("Platelets", "$pltVal x10³/µL", "Thrombocytopenia (< 100 x10³/µL)", SafetyAlertLevel.CAUTION))
+            }
+        }
+
+        parseNumber(input.labDdimerMgL)?.let { dVal ->
+            when {
+                dVal >= 2.0 -> flags.add(SafetyFlag("D-dimer", "$dVal mg/L", "Marked D-dimer elevation (>= 2.0 mg/L) - High suspicion of massive PE / DIC / acute aortic syndrome", SafetyAlertLevel.URGENT))
+                dVal >= 0.5 -> flags.add(SafetyFlag("D-dimer", "$dVal mg/L", "Elevated D-dimer (>= 0.5 mg/L)", SafetyAlertLevel.CAUTION))
+            }
+        }
+
+        parseNumber(input.labGlucoseMgDl)?.let { gluVal ->
+            when {
+                gluVal < 60.0 -> flags.add(SafetyFlag("Glucose", "$gluVal mg/dL", "Critical hypoglycemia (< 60 mg/dL) - Immediate neuroglycopenic risk", SafetyAlertLevel.URGENT))
+                gluVal >= 350.0 -> flags.add(SafetyFlag("Glucose", "$gluVal mg/dL", "Severe hyperglycemia (>= 350 mg/dL) - Risk of DKA/HHS", SafetyAlertLevel.URGENT))
+            }
+        }
+
+        // 6. Multimodal Imaging / ECG / Findings Red-Flag Radar
+        val combinedNarrative = listOf(
+            input.otherReports,
+            input.echoFindings,
+            input.chestXray,
+            input.ctFindings,
+            input.ultrasoundFindings,
+            input.physicalExamFindings,
+            input.chiefComplaint,
+            input.preliminaryDiagnosis,
+            input.otherLabs
+        ).joinToString(" ").lowercase()
+
+        val stElevationDetected = listOf("st elevation", "st-elevation", "st_elevation", "stemi").any { combinedNarrative.contains(it) } ||
+            (combinedNarrative.contains("elevation") && (
+                combinedNarrative.contains("st") ||
+                combinedNarrative.contains("ecg") ||
+                combinedNarrative.contains("lead") ||
+                combinedNarrative.contains("تخطيط")
+            ))
+
+        if (troponinElevated) {
+            val displayTrop = input.labTroponinNgL.trim().ifBlank { troponinVal.toString() }
+            flags.add(
+                SafetyFlag(
+                    parameter = "Troponin",
+                    observedValue = "$displayTrop ng/L",
+                    clinicalConcern = "Marked cardiac troponin elevation (> 14 ng/L) confirming acute myocardial injury / necrosis",
+                    level = SafetyAlertLevel.URGENT
+                )
+            )
+        }
+        if (stElevationDetected) {
+            flags.add(
+                SafetyFlag(
+                    parameter = "ECG / Imaging",
+                    observedValue = "ST-Elevation",
+                    clinicalConcern = "Acute ST-elevation pattern detected on ECG / imaging consistent with acute transmural myocardial infarction",
+                    level = SafetyAlertLevel.URGENT
+                )
+            )
+        }
+
+        if (listOf("pneumothorax", "tension pneumothorax", "استرواح").any { combinedNarrative.contains(it) }) {
+            flags.add(SafetyFlag("Chest Findings", "Pneumothorax", "Acute pneumothorax / tension pneumothorax detected on imaging/exam", SafetyAlertLevel.URGENT))
+        }
+        if (listOf("free air", "pneumoperitoneum", "perforation", "انثقاب", "هواء حر").any { combinedNarrative.contains(it) }) {
+            flags.add(SafetyFlag("Abdominal Imaging", "Free Air", "Pneumoperitoneum / gastrointestinal perforation detected", SafetyAlertLevel.URGENT))
+        }
+        if (listOf("tamponade", "pericardial effusion", "pulsus paradoxus", "اندحاس").any { combinedNarrative.contains(it) }) {
+            flags.add(SafetyFlag("Echocardiogram", "Pericardial Tamponade", "Pericardial effusion with tamponade physiology", SafetyAlertLevel.URGENT))
+        }
+        if (listOf("aortic dissection", "dissection", "تسلخ أبهر").any { combinedNarrative.contains(it) }) {
+            flags.add(SafetyFlag("Vascular Imaging", "Aortic Dissection", "Acute aortic dissection suspected or confirmed", SafetyAlertLevel.URGENT))
+        }
+        if (listOf("intracranial hemorrhage", "brain bleed", "subarachnoid", "نزف دماغي", "نزف داخل القحف").any { combinedNarrative.contains(it) }) {
+            flags.add(SafetyFlag("Brain CT", "Intracranial Hemorrhage", "Acute intracranial / subarachnoid hemorrhage", SafetyAlertLevel.URGENT))
+        }
+
+        val hasCriticalCardiacEmergency = troponinElevated || stElevationDetected
+        val urgentFlags = flags.filter { it.level == SafetyAlertLevel.URGENT }
+        val cautionFlags = flags.filter { it.level == SafetyAlertLevel.CAUTION }
+
         val overall = when {
-            flags.any { it.level == SafetyAlertLevel.URGENT } -> SafetyAlertLevel.URGENT
-            flags.any { it.level == SafetyAlertLevel.CAUTION } -> SafetyAlertLevel.CAUTION
+            hasCriticalCardiacEmergency -> SafetyAlertLevel.URGENT
+            urgentFlags.isNotEmpty() -> SafetyAlertLevel.URGENT
+            cautionFlags.isNotEmpty() -> SafetyAlertLevel.CAUTION
             else -> SafetyAlertLevel.NORMAL
         }
 
-        val escalationMsg = when (overall) {
-            SafetyAlertLevel.URGENT -> if (isArabic) {
-                "تنبيه سريري عاجل: يُنصح بتقييم فوري على رأس السرير من الفريق المختص وفق إجراءات الطوارئ المعتمدة، وعدم تأخير الرعاية العاجلة."
+        val urgentSummaryEn = urgentFlags.map { it.parameter }.distinct().joinToString(", ")
+        val urgentSummaryAr = urgentFlags.map { it.parameter }.distinct().joinToString("، ")
+
+        val escalationMsg = when {
+            hasCriticalCardiacEmergency -> if (isArabic) {
+                "إنذار طوارئ حرج: تأكيد احتشاء عضلة القلب الحاد (CRITICAL EMERGENCY: Acute STEMI / Myocardial Infarction Confirmed by ECG/Troponin) — يلزم التفعيل الفوري لقسطرة القلب الإسعافية (Door-to-Balloon <= 90 دقيقة) والبدء بجرعات الإسعاف الأولية دون تأخير."
             } else {
-                "URGENT CLINICAL ASSESSMENT ADVISED: Initiate immediate bedside evaluation by the responsible clinical team according to Al-Anhar Specialized Hospital emergency procedures. Do not delay urgent care while reviewing reference summaries."
+                "CRITICAL EMERGENCY: Acute STEMI / Myocardial Infarction Confirmed by ECG/Troponin. Immediate catheterization lab activation (Door-to-Balloon <= 90 min) and emergency team response."
             }
-            SafetyAlertLevel.CAUTION -> if (isArabic) {
+            overall == SafetyAlertLevel.URGENT -> if (isArabic) {
+                "إنذار طوارئ حرج ($urgentSummaryAr): رصد مؤشر خطورة حرج يستدعي تقييماً فورياً على رأس السرير من الفريق المختص وفق إجراءات الطوارئ بمستشفى الأنهار التخصصي دون تأخير."
+            } else {
+                "CRITICAL EMERGENCY ($urgentSummaryEn): High-acuity red flag detected. Immediate bedside evaluation by responsible clinical team according to Al-Anhar Specialized Hospital emergency procedures; do not delay urgent care."
+            }
+            overall == SafetyAlertLevel.CAUTION -> if (isArabic) {
                 "تنبيه سريري: توجد قيم غير طبيعية تتطلب المتابعة والمطابقة السريرية المباشرة."
             } else {
-                "CLINICAL CAUTION: Abnormal physiological or respiratory values detected. Correlate immediately at bedside."
+                "CLINICAL CAUTION: Abnormal physiological, laboratory, or imaging values detected. Correlate immediately at bedside."
             }
-            SafetyAlertLevel.NORMAL -> if (isArabic) {
+            else -> if (isArabic) {
                 "لم يتم رصد مؤشر خطورة عاجل في القيم الرقمية المدخلة. الحقول الفارغة لا يتم فحصها تلقائياً."
             } else {
                 "No immediate critical red-flag threshold detected among entered numeric fields. Always correlate clinically — missing fields are not screened."

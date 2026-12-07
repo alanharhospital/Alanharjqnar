@@ -1124,30 +1124,22 @@ class ClinicalIntelligenceViewModel(
                 (tokens.isNotEmpty() && tokens.all { tok -> catHeading.contains(tok) })
         }
 
-        val isLiverQuery = norm.contains("liver") || norm.contains("hepatic") || norm.contains("cirrhosis") ||
-            norm.contains("jaundice") || norm.contains("ascites") || norm.contains("hepatitis") ||
-            norm.contains("كبد") || norm.contains("تليف") || norm.contains("يرقان") || norm.contains("استسقاء")
-        val isAsthmaQuery = norm.contains("asthma") || norm.contains("status asthmaticus") || norm.contains("ربو")
-        val isHeartFailureQuery = norm.contains("heart failure") || norm.contains("pulmonary edema") ||
-            norm.contains("فشل القلب") || norm.contains("وذمة رئوية")
-        val isSepsisQuery = norm.contains("sepsis") || norm.contains("septic") || norm.contains("إنتان") || norm.contains("انتان")
-        val isDiabetesQuery = norm.contains("diabetes") || norm.contains("dka") || norm.contains("سكري")
-        val isRespiratoryQuery = hasExplicitRespiratoryContext(query)
-        val hasKnownProtocol = isLiverQuery || isAsthmaQuery || isHeartFailureQuery || isSepsisQuery || isDiabetesQuery || isRespiratoryQuery
+        val resolvedSyndrome = com.example.core.search.MedicalSearchAccelerator.resolveMajorClinicalSyndrome(query)
+            ?: com.example.core.search.MedicalSearchAccelerator.resolveMajorClinicalSyndrome(norm)
+        val isRespiratoryQuery = resolvedSyndrome?.specialty == com.example.core.search.MedicalSearchAccelerator.ClinicalSpecialty.RESPIRATORY ||
+            (resolvedSyndrome == null && hasExplicitRespiratoryContext(query))
+        val hasKnownProtocol = resolvedSyndrome != null || isRespiratoryQuery
 
         if (matchedGuidelines.isEmpty() && matchedCategory == null && studies.isEmpty() && !hasKnownProtocol) {
             return null
         }
 
-        val titleLabel = matchedCategory?.let { "${it.nameEn} (${it.nameAr})" } ?: query.trim().uppercase()
-        val defaultSociety = when {
-            isLiverQuery -> listOf("EASL", "AASLD")
-            isAsthmaQuery -> listOf("GINA", "ATS", "ERS")
-            isHeartFailureQuery -> listOf("ESC", "AHA/ACC")
-            isSepsisQuery -> listOf("Surviving Sepsis Campaign", "SCCM", "ESICM")
-            isDiabetesQuery -> listOf("ADA", "SCCM")
+        val titleLabel = matchedCategory?.let { "${it.nameEn} (${it.nameAr})" }
+            ?: resolvedSyndrome?.let { if (isArabic) it.canonicalTitleAr else it.canonicalTitleEn }
+            ?: query.trim().uppercase()
+        val defaultSociety = resolvedSyndrome?.defaultGuidelines ?: when {
             isRespiratoryQuery -> listOf("ATS", "ERS", "ESICM", "SCCM")
-            else -> emptyList()
+            else -> listOf("Harrison 21st Ed", "Davidson 24th Ed")
         }
         val orgList = (matchedGuidelines.map { it.organization } + defaultSociety)
             .distinct()
@@ -1181,69 +1173,39 @@ class ClinicalIntelligenceViewModel(
             "${s.title} — ${s.journal} (${s.publicationDate}) [$idSuffix]"
         } + matchedGuidelines.map { g ->
             "${g.title} — ${g.organization} (${g.publicationYear}) [${g.evidenceCertainty}]"
-        }).distinct()
+        } + (resolvedSyndrome?.let { listOf(it.authoritativeReference) } ?: emptyList())).distinct()
 
         return if (isArabic) {
             when {
-                isLiverQuery -> DiagnosisKnowledgeReport(
-                    topicTitle = "بروتوكول أمراض الكبد المبني على الدليل: $titleLabel",
-                    definition = "بروتوكول سريري متخصص لأمراض الكبد والتليف اللا معاوض والاستسقاء والاعتلال الدماغي الكبدي وفق إرشادات ($orgList).",
-                    epidemiology = "من الحالات الباطنية والحرجة الشائعة المرتبطة بتليف الكبد أو التهاب الكبد الفيروسي أو الدوائي مع خطورة ارتفاع ضغط الوريد البابي.",
-                    pathophysiology = "ارتفاع ضغط الوريد البابي وتوسع الأوعية الحشوية وانخفاض تصنيع الألبومين وعوامل التخثر وتراكم السموم مثل الأمونيا.",
-                    riskFactors = "التهاب الكبد المزمن B/C، التشحم الكبدي الأيضي، الكحول، الأدوية السامة للكبد، العدوى، أو النزف الهضمي.",
-                    clinicalPresentation = "اليرقان، الحبن (الاستسقاء)، الوذمة المحيطية، الاعتلال الدماغي الكبدي (الارتعاش الخافق Asterixis)، أو قيء دموي دوالي.",
-                    diagnosticCriteria = primaryGuideline?.recommendations ?: "معايير EASL/AASLD: تدرج SAAG >= 1.1 g/dL، عدد العدلات بالسائل البطني PMN >= 250/mm³ لالتهاب الصفاق العفوي، ومؤشر MELD-Na وChild-Pugh.",
-                    diseaseClassification = "تصنيف Child-Pugh (A/B/C) ودرجة West Haven للاعتلال الدماغي الكبدي ومؤشر MELD-Na.",
-                    severityAssessment = "تقييم درجة الوعي (West Haven)، مؤشر MELD-Na، وظائف الكلى (تحري المتلازمة الكبدية الكلوية HRS-AKI)، وعدد PMN في سائل الاستسقاء.",
-                    differentialDiagnoses = "التهاب الصفاق البكتيري العفوي (SBP)، المتلازمة الكبدية الكلوية، نزيف دوالي المريء، التهاب الكبد الحاد الدوائي، انسداد القنوات الصفراوية.",
-                    relevantInvestigations = "وظائف الكبد (ALT/AST/ALP/Bilirubin)، الألبومين، INR، وظائف الكلى والشوارد، بزل استسقاء تشخيصي مع مزرعة، ودوبلر البطن.",
-                    clinicalAssessmentConsiderations = "تحري علامات العدوى أو النزف الهضمي أو الجفاف كمحفزات للاعتلال الدماغي، وتجنب الأدوية السامة للكبد ومضادات الالتهاب غير الستيرويدية.",
-                    potentialComplications = "التهاب الصفاق البكتيري العفوي، نزيف دوالي المريء، المتلازمة الكبدية الكلوية، الفشل الكبدي الحاد على مزمن (ACLF).",
-                    evidenceBasedManagementPrinciples = actionableRegimen,
-                    monitoringConsiderations = "مراقبة مستوى الوعي اليومي، وزن الجسم ومحيط البطن، الصوديوم والبوتاسيوم والكرياتينين، وتوازن السوائل.",
-                    prognosticIndicators = "انخفاض MELD-Na، تحسن درجة الاعتلال الدماغي الكبدي، واستجابة وظائف الكلى للألبومين ومضيقات الأوعية الحشوية.",
+                resolvedSyndrome != null -> DiagnosisKnowledgeReport(
+                    topicTitle = "بروتوكول ${resolvedSyndrome.canonicalTitleAr} المعتمد: $titleLabel",
+                    definition = "بروتوكول إسعافي وسريري لحالة (${resolvedSyndrome.canonicalTitleAr}) مستند إلى ${resolvedSyndrome.authoritativeReference} وإرشادات ($orgList).",
+                    epidemiology = "حالة سريرية عالية الأهمية والخطورة (${resolvedSyndrome.specialty.titleAr}) تتطلب الإنعاش والتدخل الموجه دون تأخير.",
+                    pathophysiology = "اضطراب سريري نوعي لحالة ${resolvedSyndrome.canonicalTitleAr} يتطلب استقرار الدورة الدموية والأكسجة وضبط الجرعات الدوائية.",
+                    riskFactors = "العوامل السريرية المزمنة، الإقفار، العدوى، الأدوية عالية الخطورة، أو تأخر الإسعاف الأولي.",
+                    clinicalPresentation = "تظاهرات نوعية لحالة (${resolvedSyndrome.canonicalTitleAr}) وفق معايير التقييم السريري.",
+                    diagnosticCriteria = resolvedSyndrome.confirmatoryWorkupAr,
+                    diseaseClassification = resolvedSyndrome.primaryConcept,
+                    severityAssessment = "متابعة المؤشرات الحيوية والديناميكا الدموية ومؤشرات تروية الأعضاء (MAP >= 65 mmHg) واللاكتات.",
+                    differentialDiagnoses = "التشخيصات التفريقية المتقاطعة ضمن تخصص (${resolvedSyndrome.specialty.titleAr}) وفق إرشادات ($orgList).",
+                    relevantInvestigations = resolvedSyndrome.confirmatoryWorkupAr,
+                    clinicalAssessmentConsiderations = resolvedSyndrome.contraindicationsAr,
+                    potentialComplications = "فشل الأعضاء المتعدد، عدم الاستقرار الهيموديناميكي، أو التدهور السريري الحاد دون بدء المعالجة الفورية.",
+                    evidenceBasedManagementPrinciples = resolvedSyndrome.buildStructuredHarrisonFivePartProtocol(isArabic = true),
+                    monitoringConsiderations = "مراقبة مستمرة للمؤشرات الحيوية ونتاج البول بالساعة ومطابقة المعايرة الدوائية لوظائف الكلى (CrCl).",
+                    prognosticIndicators = "استقرار المعايير الحيوية، استعادة التروية، وانحسار مؤشرات الخطورة الحادة.",
                     latestGuidelinesSummary = buildString {
-                        appendLine("الإرشادات المعتمدة ($orgList):")
+                        appendLine("كبسولة الإرشادات المعتمدة (${resolvedSyndrome.defaultGuidelines.joinToString(", ")} & ${resolvedSyndrome.authoritativeReference}):")
                         appendLine(guidelineBulletBlock)
                         if (abstractHighlights.isNotBlank()) {
                             appendLine("\nملخصات الأبحاث المسترجعة:")
                             append(abstractHighlights)
                         }
                     }.trim(),
-                    criteriaVsImpressionDistinction = "بروتوكول سريري مخصص لأمراض الكبد ($orgList) — للأغراض التعليمية ودعم القرار السريري.",
-                    traceableReferences = refs,
+                    criteriaVsImpressionDistinction = "بروتوكول معتمد (${resolvedSyndrome.specialty.titleAr} — كبسولة هاريسون وديفيدسون)",
+                    traceableReferences = listOf(resolvedSyndrome.authoritativeReference) + resolvedSyndrome.defaultGuidelines + refs.take(3),
                     isCached = true,
-                    cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
-                )
-                isAsthmaQuery -> DiagnosisKnowledgeReport(
-                    topicTitle = "بروتوكول الربو الشعبي (GINA): $titleLabel",
-                    definition = "بروتوكول سريري لتقييم وعلاج الربو الشعبي ونوباته الحادة استناداً إلى إرشادات ($orgList).",
-                    epidemiology = "مرض التهابي مزمن شائع في المسالك الهوائية قد يتطور إلى نوبة ربو حادة تهدد الحياة عند تأخر التدخل.",
-                    pathophysiology = "التهاب مزمن بالمجاري التنفسية مع تشنج القصبات وفرط إفراز المخاط وفرط التجاوب القصبي القابل للانعكاس.",
-                    riskFactors = "المؤرجات، التهابات الجهاز التنفسي الفيروسية، عدم الالتزام بالكورتيكوستيرويد المستنشق، التلوث، والتدخين.",
-                    clinicalPresentation = "أزيز صدري، ضيق تنفس، سعال ليلي، تطاول زمن الزفير، واستخدام العضلات التنفسية المساعدة في النوبات الشديدة.",
-                    diagnosticCriteria = primaryGuideline?.recommendations ?: "معايير GINA: انخفاض FEV1/FVC مع تحسن انعكاسي >= 12% و200 mL بعد موسع القصبات أو تقلب PEF.",
-                    diseaseClassification = "ربو متقطع/خفيف، متوسط، شديد، أو نوبة ربو حادة مهددة للحياة (Status Asthmaticus).",
-                    severityAssessment = "قياس ذروة الجريان الزفيري (PEF < 50% شديد)، معدل التنفس والنبض، SpO2 (الهدف 93-95%)، والقدرة على إكمال الجمل وABG عند التدهور.",
-                    differentialDiagnoses = "تفاقم COPD، قصور القلب الحاد، الانصمام الرئوي، التأق، خلل حركة الحبال الصوتية.",
-                    relevantInvestigations = "قياس ذروة الجريان (PEF) أو Spirometry، قياس SpO2، وغازات الدم الشرياني (ABG) في النوبات الشديدة لنفي فرط ثاني أكسيد الكربون الصامت.",
-                    clinicalAssessmentConsiderations = "مراقبة العلامات الصامتة للانهيار التنفسي (ارتفاع PaCO2 الطبيعي أو المرتفع، خفوت الأصوات التنفسية، الإرهاق) وتجنب فرط الانتفاخ الديناميكي.",
-                    potentialComplications = "الفشل التنفسي الحاد، فرط الانتفاخ الديناميكي (Auto-PEEP)، الاسترواح الصدري، وتوقف التنفس.",
-                    evidenceBasedManagementPrinciples = actionableRegimen,
-                    monitoringConsiderations = "مراقبة SpO2 (93-95%)، تحسن PEF كل 20-30 دقيقة بعد الرذاذ، ومستوى البوتاسيوم مع جرعات SABA المتكررة.",
-                    prognosticIndicators = "ارتفاع PEF > 60-80% من المتوقع، زوال الأزيز والجهد التنفسي، واستقرار الأكسجة دون احتباس CO2.",
-                    latestGuidelinesSummary = buildString {
-                        appendLine("الإرشادات المعتمدة ($orgList):")
-                        appendLine(guidelineBulletBlock)
-                        if (abstractHighlights.isNotBlank()) {
-                            appendLine("\nملخصات الأبحاث المسترجعة:")
-                            append(abstractHighlights)
-                        }
-                    }.trim(),
-                    criteriaVsImpressionDistinction = "بروتوكول ربو شعبي مبني على إرشادات GINA — للأغراض التعليمية ودعم القرار السريري.",
-                    traceableReferences = refs,
-                    isCached = true,
-                    cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
+                    cachedAtLabel = "Harrison 21st / Davidson 24th"
                 )
                 isRespiratoryQuery -> DiagnosisKnowledgeReport(
                     topicTitle = "بروتوكول سريري تنفسي مبني على الدليل: $titleLabel",
@@ -1254,7 +1216,7 @@ class ClinicalIntelligenceViewModel(
                     clinicalPresentation = "ضيق تنفس تزايدي، نقص أكسجة أو فرط ثاني أكسيد الكربون، تغير في غازات الدم الشرياني (ABG)، وتسرع التنفس.",
                     diagnosticCriteria = primaryGuideline?.recommendations ?: "التقييم السريري المنهجي + غازات الدم الشرياني (PaO2/FiO2، PaCO2، pH) + التصوير الصدري.",
                     diseaseClassification = "تصنيف حسب شدة اضطراب الأكسجة أو التهوية والديناميكا الدموية (خفيف، متوسط، شديد).",
-                    severityAssessment = "مراقبة نسبة PaO2/FiO2، ضغط الهضبة (Pplat <= 30 cmH2O)، ضغط الدفع (Driving Pressure <= 15 cmH2O)، ومؤشر ROX أو SOFA.",
+                    severityAssessment = "مراقبة نسبة PaO2/FiO2، ضغط الهضبة (Pplat <= 30 cmH2O)، ضغط الدفع (Driving Pressure <= 15 cmH2O)، ومؤشر SOFA.",
                     differentialDiagnoses = "وذمة رئوية قلبية، انصمام رئوي حاد، ذات رئة، استرواح الصدر، تفاقم داء الانسداد الرئوي المزمن.",
                     relevantInvestigations = "غازات الدم الشرياني (ABG)، لاكتات الدم، صورة الصدر الشعاعية / الإيكو الرئوي، ومزارع ميكروبيولوجية.",
                     clinicalAssessmentConsiderations = "فحص سلامة مجرى الهواء، التزامن بين المريض والمنفسة، توازن السوائل التراكمي، وتقييم الجاهزية للفطام اليومي (SAT/SBT).",
@@ -1277,7 +1239,7 @@ class ClinicalIntelligenceViewModel(
                 )
                 else -> DiagnosisKnowledgeReport(
                     topicTitle = "بروتوكول سريري مبني على الدليل: $titleLabel",
-                    definition = primaryGuideline?.title ?: "بروتوكول سريري مخصص لحالة ($titleLabel) مستند إلى الإرشادات المرجعية ($orgList).",
+                    definition = primaryGuideline?.let { "${it.organization} — ${it.title}" } ?: "بروتوكول سريري مخصص لحالة ($titleLabel) مستند إلى الإرشادات المرجعية ($orgList).",
                     epidemiology = "حالة سريرية تتطلب تقييماً مبكراً ومطابقة الفحوصات المخبرية والحيوية مع الإرشادات المعتمدة.",
                     pathophysiology = primaryGuideline?.changesSummary?.ifBlank { "اضطراب عضوي أو جهازي يتطلب تدخلاً موجهاً بحسب المسبّب." } ?: "اضطراب عضوي أو جهازي يتطلب تدخلاً موجهاً بحسب المسبّب.",
                     riskFactors = "العوامل السريرية المزمنة، العدوى، الأدوية عالية الخطورة، أو تأخر التشخيص.",
@@ -1308,65 +1270,35 @@ class ClinicalIntelligenceViewModel(
             }
         } else {
             when {
-                isLiverQuery -> DiagnosisKnowledgeReport(
-                    topicTitle = "Hepatology Evidence Protocol: $titleLabel",
-                    definition = "Structured hepatology clinical protocol for $titleLabel aligned with $orgList practice guidelines.",
-                    epidemiology = "High-morbidity hepatic condition driven by chronic viral hepatitis, MASLD, alcohol-associated cirrhosis, or acute drug-induced liver injury.",
-                    pathophysiology = "Portal hypertension, splanchnic arterial vasodilation, hypoalbuminemia, coagulopathy, and impaired ammonia/bilirubin clearance.",
-                    riskFactors = "Chronic HBV/HCV, alcohol use, hepatotoxins, GI bleeding, spontaneous bacterial peritonitis, or electrolyte shifts.",
-                    clinicalPresentation = "Jaundice, tense ascites, peripheral edema, asterixis/hepatic encephalopathy, or variceal upper GI bleeding.",
-                    diagnosticCriteria = primaryGuideline?.recommendations ?: "EASL/AASLD criteria: SAAG >= 1.1 g/dL, ascitic PMN >= 250/mm³ for SBP, West Haven HE grading, MELD-Na & Child-Pugh.",
-                    diseaseClassification = "Child-Pugh (Class A/B/C), MELD-Na score, and West Haven Grades 1–4 for hepatic encephalopathy.",
-                    severityAssessment = "Assess MELD-Na, serum creatinine/urine output for HRS-AKI, ascitic fluid PMN count, INR, bilirubin, and encephalopathy grade.",
-                    differentialDiagnoses = "Spontaneous bacterial peritonitis, hepatorenal syndrome, esophageal variceal hemorrhage, biliary obstruction, acute-on-chronic liver failure.",
-                    relevantInvestigations = "Comprehensive hepatic panel (AST/ALT/ALP/Bilirubin), INR, serum albumin, BMP/creatinine, diagnostic paracentesis with cultures, abdominal Doppler ultrasound.",
-                    clinicalAssessmentConsiderations = "Screen for occult precipitants (infection, GI bleed, constipation, diuretic excess); avoid NSAIDs and hepatotoxic agents.",
-                    potentialComplications = "Spontaneous bacterial peritonitis, variceal hemorrhage, HRS-AKI, refractory ascites, severe hepatic encephalopathy.",
-                    evidenceBasedManagementPrinciples = actionableRegimen,
-                    monitoringConsiderations = "Daily encephalopathy checks, abdominal girth/weight, serum electrolytes & creatinine, and post-paracentesis hemodynamics.",
-                    prognosticIndicators = "Declining MELD-Na, resolution of SBP/HE, and renal recovery with albumin plus vasoconstrictor therapy.",
+                resolvedSyndrome != null -> DiagnosisKnowledgeReport(
+                    topicTitle = "${resolvedSyndrome.canonicalTitleEn} Authoritative Protocol: $titleLabel",
+                    definition = "Emergency & clinical practice protocol for ${resolvedSyndrome.canonicalTitleEn} aligned with ${resolvedSyndrome.authoritativeReference} and $orgList guidelines.",
+                    epidemiology = "High-priority clinical condition in ${resolvedSyndrome.specialty.titleEn} requiring rapid stabilization, targeted pharmacotherapy, and ICU coordination.",
+                    pathophysiology = "Condition-specific pathophysiology for ${resolvedSyndrome.canonicalTitleEn} requiring hemodynamic stabilization and organ protection.",
+                    riskFactors = "Underlying comorbidities, ischemic triggers, systemic inflammation, high-alert medications, or delayed resuscitation.",
+                    clinicalPresentation = "Hallmark clinical signs and biomarker abnormalities of ${resolvedSyndrome.canonicalTitleEn}.",
+                    diagnosticCriteria = resolvedSyndrome.confirmatoryWorkupEn,
+                    diseaseClassification = resolvedSyndrome.primaryConcept,
+                    severityAssessment = "Continuous tracking of hemodynamics (MAP >= 65 mmHg), end-organ perfusion markers, serial lactate, and organ scores.",
+                    differentialDiagnoses = "Condition-matched differential diagnoses within ${resolvedSyndrome.specialty.titleEn} aligned with $orgList.",
+                    relevantInvestigations = resolvedSyndrome.confirmatoryWorkupEn,
+                    clinicalAssessmentConsiderations = resolvedSyndrome.contraindicationsEn,
+                    potentialComplications = "Progressive multi-organ failure, hemodynamic collapse, or fatal arrhythmias without timely intervention.",
+                    evidenceBasedManagementPrinciples = resolvedSyndrome.buildStructuredHarrisonFivePartProtocol(isArabic = false),
+                    monitoringConsiderations = "Continuous vital signs, telemetry, hourly urine output, and renal (CrCl) / hepatic dose adjustments.",
+                    prognosticIndicators = "Hemodynamic stabilization, resolution of acute ischemia/hypoperfusion, and biomarker normalization.",
                     latestGuidelinesSummary = buildString {
-                        appendLine("Matched Hepatology Society Guidelines ($orgList):")
+                        appendLine("Authoritative Society Guidelines (${resolvedSyndrome.defaultGuidelines.joinToString(", ")} & ${resolvedSyndrome.authoritativeReference}):")
                         appendLine(guidelineBulletBlock)
                         if (abstractHighlights.isNotBlank()) {
                             appendLine("\nRetrieved PubMed Studies:")
                             append(abstractHighlights)
                         }
                     }.trim(),
-                    criteriaVsImpressionDistinction = "Structured Hepatology Protocol ($orgList) — Educational clinical knowledge support.",
-                    traceableReferences = refs,
+                    criteriaVsImpressionDistinction = "Authoritative Protocol (${resolvedSyndrome.specialty.titleEn} — Harrison 21st / Davidson 24th)",
+                    traceableReferences = listOf(resolvedSyndrome.authoritativeReference) + resolvedSyndrome.defaultGuidelines + refs.take(3),
                     isCached = true,
-                    cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
-                )
-                isAsthmaQuery -> DiagnosisKnowledgeReport(
-                    topicTitle = "Asthma Evidence Protocol (GINA): $titleLabel",
-                    definition = "Structured asthma assessment and acute exacerbation protocol for $titleLabel aligned with $orgList.",
-                    epidemiology = "Chronic inflammatory airway disease with acute exacerbations ranging from mild airflow limitation to life-threatening status asthmaticus.",
-                    pathophysiology = "Type-2 airway inflammation, bronchial smooth-muscle constriction, mucus plugging, and reversible expiratory airflow obstruction.",
-                    riskFactors = "Allergens, viral respiratory triggers, poor ICS adherence, environmental irritants, and NSAID/beta-blocker sensitivity.",
-                    clinicalPresentation = "Wheezing, dyspnea, chest tightness, prolonged expiration, tachypnea, and accessory muscle use in severe flares.",
-                    diagnosticCriteria = primaryGuideline?.recommendations ?: "GINA criteria: variable expiratory airflow limitation with bronchodilator reversibility (>= 12% and >= 200 mL increase in FEV1) or diurnal PEF variability.",
-                    diseaseClassification = "Mild/moderate vs severe acute asthma exacerbation and life-threatening status asthmaticus.",
-                    severityAssessment = "Measure PEF (< 50% predicted indicates severe), respiratory/heart rate, SpO2 (target 93–95%), speech capacity, and ABG if failing to respond.",
-                    differentialDiagnoses = "COPD exacerbation, acute decompensated heart failure, pulmonary embolism, anaphylaxis, vocal cord dysfunction.",
-                    relevantInvestigations = "Peak expiratory flow (PEF) or spirometry, continuous pulse oximetry, and ABG in severe exacerbations (watch for normal/rising PaCO2).",
-                    clinicalAssessmentConsiderations = "Watch for silent chest, fatigue, and rising PaCO2 signaling impending arrest; if intubated, use low RR and prolonged I:E to avoid dynamic hyperinflation.",
-                    potentialComplications = "Hypercapnic respiratory failure, dynamic hyperinflation (auto-PEEP), barotrauma/pneumothorax, and cardiopulmonary arrest.",
-                    evidenceBasedManagementPrinciples = actionableRegimen,
-                    monitoringConsiderations = "Serial PEF every 20–30 min post-nebulization, SpO2 (93–95%), heart rate, and serum potassium during frequent SABA dosing.",
-                    prognosticIndicators = "PEF recovery > 60–80% predicted, resolution of wheezing/accessory muscle use, and normocapnia without supplemental O2 dependence.",
-                    latestGuidelinesSummary = buildString {
-                        appendLine("Matched Asthma Guidelines ($orgList):")
-                        appendLine(guidelineBulletBlock)
-                        if (abstractHighlights.isNotBlank()) {
-                            appendLine("\nRetrieved PubMed Studies:")
-                            append(abstractHighlights)
-                        }
-                    }.trim(),
-                    criteriaVsImpressionDistinction = "Structured Asthma Protocol ($orgList) — Educational clinical knowledge support.",
-                    traceableReferences = refs,
-                    isCached = true,
-                    cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
+                    cachedAtLabel = "Harrison 21st / Davidson 24th"
                 )
                 isRespiratoryQuery -> DiagnosisKnowledgeReport(
                     topicTitle = "Respiratory & Critical Care Protocol: $titleLabel",
@@ -1376,9 +1308,9 @@ class ClinicalIntelligenceViewModel(
                     riskFactors = "Pneumonia, sepsis, aspiration, inhalational injury, thoracic trauma, or acute exacerbation of chronic lung disease.",
                     clinicalPresentation = "Acute dyspnea, hypoxemia or hypercapnia, tachypnea, increased work of breathing, abnormal ABG, and pulmonary infiltrates.",
                     diagnosticCriteria = primaryGuideline?.recommendations
-                        ?: "Berlin/ESICM 2023-2024 & ATS/SCCM criteria: acute onset/worsening, bilateral imaging findings, PaO2/FiO2 <= 300 mmHg (or SpO2/FiO2 <= 315), and organ dysfunction scoring (SOFA).",
+                        ?: "Berlin/ESICM criteria: acute onset/worsening, bilateral imaging findings, PaO2/FiO2 <= 300 mmHg, and organ dysfunction scoring (SOFA).",
                     diseaseClassification = "Stratified by oxygenation impairment (Mild 200-300, Moderate 100-200, Severe <= 100 mmHg PaO2/FiO2) and ventilatory support load.",
-                    severityAssessment = "Evaluate PaO2/FiO2 ratio, Driving Pressure (ΔP = Pplat - PEEP <= 15 cmH2O), Plateau Pressure (<= 30 cmH2O), ROX index (on HFNC), and serial SOFA score.",
+                    severityAssessment = "Evaluate PaO2/FiO2 ratio, Driving Pressure (ΔP = Pplat - PEEP <= 15 cmH2O), Plateau Pressure (<= 30 cmH2O), and serial SOFA score.",
                     differentialDiagnoses = "Cardiogenic pulmonary edema, acute pulmonary embolism, tension pneumothorax, diffuse alveolar hemorrhage, severe pneumonia/VAP.",
                     relevantInvestigations = "Arterial blood gas (ABG) with lactate, portable chest X-ray / lung ultrasound / chest CT, CBC, renal/hepatic panel, and microbiological cultures.",
                     clinicalAssessmentConsiderations = "Verify airway patency, ventilator-patient synchrony, PBW-indexed tidal volume, cumulative fluid balance, and daily SAT/SBT readiness.",
@@ -1401,7 +1333,7 @@ class ClinicalIntelligenceViewModel(
                 )
                 else -> DiagnosisKnowledgeReport(
                     topicTitle = "Evidence-Based Clinical Protocol: $titleLabel",
-                    definition = primaryGuideline?.title ?: "Structured clinical protocol for $titleLabel aligned with $orgList.",
+                    definition = primaryGuideline?.let { "${it.organization} — ${it.title}" } ?: "Structured clinical protocol for $titleLabel aligned with $orgList.",
                     epidemiology = "Condition requiring prompt clinical recognition, targeted diagnostic workup, and organ-specific risk stratification.",
                     pathophysiology = primaryGuideline?.changesSummary?.ifBlank { "Condition-specific hemodynamic, metabolic, or organ dysfunction." } ?: "Condition-specific hemodynamic, metabolic, or organ dysfunction.",
                     riskFactors = "Underlying chronic comorbidities, infectious triggers, high-alert medication exposure, or delayed resuscitation.",
@@ -1481,65 +1413,32 @@ class ClinicalIntelligenceViewModel(
     }
 
     private fun buildActionableTreatmentRegimenSummary(rawQuery: String, isArabic: Boolean): String {
-        val norm = "${rawQuery.lowercase()} ${MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(rawQuery).lowercase()}"
-        return when {
-            norm.contains("asthma") || norm.contains("ربو") -> if (isArabic) {
-                "• الخط الأول (GINA 2024–2026): موسعات القصبات المستنشقة السريعة (Salbutamol 2.5–5 mg nebulized q20min + Ipratropium 0.5 mg) مع الكورتيكوستيرويد الجهازي المبكر (Methylprednisolone 40–60 mg IV أو Prednisolone فموياً).\n" +
-                    "• الخط الثاني والطوارئ: سلفات المغنيسيوم الوريدي (Magnesium Sulfate 2 g IV over 20 min) في النوبات الشديدة (FEV1/PEF < 40%).\n" +
-                    "• أهداف العناية المركزة والتهوية: SpO2 93–95%، تجنب فرط الانتفاخ الديناميكي (Auto-PEEP) عبر معدل تنفس منخفض (10–14/min) وزمن زفير طويل (I:E 1:4)."
-            } else {
-                "• First-Line Regimen (GINA 2024–2026): High-flow oxygen to target SpO2 93–95%, inhaled SABA + SAMA (Albuterol 2.5–5 mg + Ipratropium 0.5 mg nebulized q20min × 3), and early systemic corticosteroids (Methylprednisolone 40–60 mg IV).\n" +
-                    "• Second-Line / Severe Exacerbation: IV Magnesium Sulfate 2 g over 20 min; consider Heliox or Ketamine sedation if intubated.\n" +
-                    "• ICU & Ventilator Targets: Permissive hypercapnia with low RR (10–14/min), prolonged expiratory time (I:E >= 1:4), and plateau pressure < 30 cmH2O to prevent dynamic hyperinflation."
-            }
-            norm.contains("diabetes") || norm.contains("dka") || norm.contains("سكري") -> if (isArabic) {
-                "• الخط الأول (ADA 2025–2026 / DKA & ICU Protocol): إنعاش السوائل المتوازن (0.9% NaCl أو Balanced Crystalloid بمعدل 15–20 mL/kg في الساعة الأولى) مع فحص البوتاسيوم قبل بدء الإنسولين.\n" +
-                    "• مضخة العناية المركزة (ICU Infusion): تسريب الإنسولين المنتظم الوريدي (Regular Insulin 0.1 units/kg/hr IV infusion) مع إضافة Dextrose 5% فور وصول سكر الدم إلى 200–250 mg/dL.\n" +
-                    "• الأهداف العلاجية: إغلاق الفجوة الأنيونية (Anion Gap <= 12)، مستوى سكر العناية المركزة 140–180 mg/dL، والحفاظ على البوتاسيوم 4.0–5.0 mEq/L."
-            } else {
-                "• First-Line Regimen (ADA 2025–2026 / DKA & ICU Glycemic Protocol): Aggressive isotonic/balanced crystalloid resuscitation (15–20 mL/kg in hour 1) and potassium verification (delay insulin if K+ < 3.5 mEq/L).\n" +
-                    "• ICU Pump & Emergency Dosing: Continuous Regular Insulin IV infusion at 0.1 units/kg/hr; add Dextrose 5% to IV fluids once glucose reaches 200–250 mg/dL while continuing insulin until anion gap closes.\n" +
-                    "• Clinical Targets: Close anion gap (<= 12 mEq/L), ICU glycemic target 140–180 mg/dL, serum K+ 4.0–5.0 mEq/L."
-            }
-            norm.contains("sepsis") || norm.contains("septic") || norm.contains("إنتان") || norm.contains("انتان") -> if (isArabic) {
-                "• الخط الأول (Surviving Sepsis Campaign / SCCM): سحب مزارع الدم واللاكتات فوراً، وإعطاء المضاد الحيوي واسع الطيف وريدياً خلال الساعة الأولى (Golden Hour)، مع سوائل بلورية متوازنة 30 mL/kg.\n" +
-                    "• مضخات رافعات الضغط (ICU Vasopressors): Norepinephrine كخط أول (0.05–0.5 mcg/kg/min)، وإضافة Vasopressin (0.03 units/min) عند الحاجة، مع Hydrocortisone 200 mg/day في الصدمة المعندة.\n" +
-                    "• الأهداف العلاجية: MAP >= 65 mmHg، تصفية اللاكتات >= 20% كل ساعتين، ونتاج بول >= 0.5 mL/kg/hr."
-            } else {
-                "• First-Line Regimen (Surviving Sepsis / SCCM Golden Hour): Obtain blood cultures & serum lactate, administer broad-spectrum IV antimicrobials within 1 hour, and infuse 30 mL/kg balanced crystalloids for hypotension or lactate >= 4 mmol/L.\n" +
-                    "• ICU Vasopressor Infusions: First-line Norepinephrine (0.05–0.5 mcg/kg/min); add Vasopressin (0.03 units/min) as second-line and IV Hydrocortisone 50 mg q6h for refractory shock.\n" +
-                    "• Clinical Targets: MAP >= 65 mmHg, serial lactate clearance, capillary refill normalization, and urine output >= 0.5 mL/kg/hr."
-            }
-            norm.contains("liver") || norm.contains("hepatic") || norm.contains("cirrhosis") || norm.contains("jaundice") || norm.contains("كبد") || norm.contains("تليف") || norm.contains("يرقان") || norm.contains("استسقاء") -> if (isArabic) {
-                "• الخط الأول (EASL / AASLD 2023–2024): بزل استسقاء تشخيصي لنفي التهاب الصفاق البكتيري العفوي (PMN >= 250/mm³)، تقييد الصوديوم (< 2 غ/يوم) ومدرّات Spironolactone ± Furosemide، مع الألبومين 20% عند البزل الواسع.\n" +
-                    "• الاعتلال الدماغي الكبدي: اللاكتولوز لهدف 2–3 تبرّزات رخوة يومياً + ريفاكسيمين 550 ملغ مرتين يومياً والبحث عن المسبب (نزيف، عدوى، شوارد).\n" +
-                    "• نزيف دوالي المريء: Terlipressin/Octreotide + Ceftriaxone 1 غ وريدياً + تنظير عاجل <= 12 ساعة."
-            } else {
-                "• First-Line (EASL / AASLD 2023–2024): Diagnostic paracentesis (SAAG >= 1.1 g/dL, PMN >= 250/mm³ for SBP), sodium restriction (< 2 g/day), Spironolactone ± Furosemide, IV Albumin 20% for LVP > 5 L or SBP.\n" +
-                    "• Hepatic Encephalopathy: Titrate Lactulose to 2–3 soft stools/day + add Rifaximin 550 mg BID; exclude GI bleed, infection, and electrolyte precipitants.\n" +
-                    "• Variceal Hemorrhage: Terlipressin or Octreotide infusion + Ceftriaxone 1 g IV daily + urgent EGD within 12 hours."
-            }
-            norm.contains("heart failure") || norm.contains("pulmonary edema") || norm.contains("فشل القلب") || norm.contains("وذمة رئوية") -> if (isArabic) {
-                "• الخط الأول (ESC / AHA-ACC): وضعية الجلوس، التهوية غير الباضعة CPAP/BiPAP، ومدرات العروة الوريدية (Furosemide) مع متابعة خارج البول بالساعة والكهارل.\n" +
-                    "• الرباعي العلاجي بعد الاستقرار (GDMT): ARNI/ACEi + Beta-blocker + MRA + SGLT2 inhibitor (Empagliflozin/Dapagliflozin)."
-            } else {
-                "• Acute Decompensated HF (ESC / AHA-ACC): Upright posture, early NIV (CPAP/BiPAP) for respiratory distress, IV loop diuretics (Furosemide) guided by hourly urine output and electrolytes.\n" +
-                    "• Chronic GDMT Optimization: Quadruple therapy (ARNI/ACEi + evidence-based Beta-blocker + MRA + SGLT2i)."
-            }
-            norm.contains("ards") || norm.contains("ventil") || norm.contains("ضائقة") || norm.contains("تنفس صناعي") -> if (isArabic) {
-                "• الخط الأول (ESICM / ATS / SCCM 2024–2026): تهوية رئوية حامية (Vt 4–6 mL/kg PBW، Pplat <= 30 cmH2O، Driving Pressure <= 15 cmH2O) مع ضبط PEEP/FiO2 تدريجياً.\n" +
-                    "• البدائل وتدخلات العناية المركزة: وضعية الانبطاح (Prone Positioning >= 16h/day) عند PaO2/FiO2 < 150 mmHg، وموازنة السوائل التحفظية بعد استقرار الصدمة (MAP >= 65 mmHg).\n" +
-                    "• مضخات التخدير والدعم الدوراني: معايرة التسكين والتخدير وفق هدف RASS (-1 إلى 0) وفحص الجاهزية اليومية للفطام (SAT/SBT)."
-            } else {
-                "• First-Line Regimen (ESICM / ATS / SCCM 2024–2026): Lung-protective mechanical ventilation (Vt 4–6 mL/kg PBW, Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O) with individualized PEEP/FiO2 titration.\n" +
-                    "• Second-Line & Rescue ICU Interventions: Early prone positioning (>= 16 hours/day) when PaO2/FiO2 < 150 mmHg; conservative fluid strategy post-stabilization; consider neuromuscular blockade or VV-ECMO evaluation if refractory.\n" +
-                    "• ICU Infusion & Monitoring Targets: Maintain SpO2 88–95%, MAP >= 65 mmHg, light sedation targeting RASS 0 to -2, and renal CrCl dose verification."
-            }
-            else -> if (isArabic) {
-                "• لم يطابق الاستعلام \"$rawQuery\" بروتوكولاً طارئاً محدداً؛ اعتمد التقييم السريري الموجه ومراجعة الإرشادات المرتبطة وملاءمة الجرعات حسب وظائف الكلى والكبد."
-            } else {
-                "• Query \"$rawQuery\" did not match a fixed ventilator/shock emergency template; rely on matched society guidelines above and organ-function (CrCl/hepatic) dose checks."
-            }
+        val resolved = com.example.core.search.MedicalSearchAccelerator.resolveMajorClinicalSyndrome(rawQuery)
+        if (resolved != null) {
+            return resolved.buildStructuredHarrisonFivePartProtocol(isArabic)
+        }
+        return if (isArabic) {
+            "1. الإسعاف الدوائي والإنعاش الأولي (Immediate Presumptive & Emergency Regimen):\n" +
+            "• تأمين مجرى التنفس والأكسجين المستهدف (SpO2 92–96%) وإنعاش السوائل المتوازنة بحسب الاستجابة السريرية وتسكين الألم.\n\n" +
+            "2. موانع الاستعمال الصارمة والتحذيرات (Strict Contraindications & Black-Box Warnings):\n" +
+            "• تجنب الأدوية السامة للكلية (NSAIDs, Aminoglycosides) وتعديل الجرعات وفق تصفية الكرياتينين (CrCl).\n\n" +
+            "3. مسار إنقاذ الحياة الزمني (Time-Critical Interventions):\n" +
+            "• تقييم سريري عاجل على رأس السرير والفرز الفوري ونفي حالات الطوارئ القاتلة (الصدمة، الجلطة، النزف، الاسترواح).\n\n" +
+            "4. الفحوصات التأكيدية غير المعطلة للعلاج (Confirmatory Workup):\n" +
+            "• تخطيط القلب، غازات الدم، وظائف الكلى والكبد، والشوارد والتصوير الشعاعي الموجه.\n\n" +
+            "5. المرجع الأكاديمي الموثق (Authoritative Citation):\n" +
+            "• Harrison's Principles of Internal Medicine 21st Ed & Davidson's 24th Ed."
+        } else {
+            "1. Immediate Presumptive & Emergency Regimen:\n" +
+            "• Airway & oxygenation stabilization (target SpO2 92–96%), balanced crystalloid resuscitation based on volume status, and urgent bedside evaluation.\n\n" +
+            "2. Strict Contraindications & Black-Box Warnings:\n" +
+            "• Avoid nephrotoxins (NSAIDs/aminoglycosides); verify organ clearance (CrCl / hepatic) before antimicrobial or critical drug dosing.\n\n" +
+            "3. Time-Critical Interventions & Timeline:\n" +
+            "• Immediate triage to exclude lethal time-critical conditions (STEMI, acute stroke, pulmonary embolism, septic shock, tension pneumothorax).\n\n" +
+            "4. Confirmatory Workup (Non-blocking Investigative Path):\n" +
+            "• 12-lead ECG, blood gas/lactate, comprehensive metabolic panel, and targeted imaging.\n\n" +
+            "5. Authoritative Citation:\n" +
+            "• Harrison's Principles of Internal Medicine (21st Ed) & Davidson's Principles and Practice of Medicine (24th Ed)."
         }
     }
 

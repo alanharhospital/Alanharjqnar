@@ -423,8 +423,9 @@ object DualTrackClinicalEngine {
         val combinedObjective = "$objectiveRaw $translatedObjective".lowercase(Locale.ROOT)
 
         val prelimRaw = input.preliminaryDiagnosis
-        val translatedPrelim = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(prelimRaw)
-        val combinedFull = "$combinedObjective $prelimRaw $translatedPrelim".lowercase(Locale.ROOT)
+        val resolvedPrelim = com.example.core.search.MedicalSearchAccelerator.normalizeMedicalAliases(prelimRaw)
+        val translatedPrelim = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(resolvedPrelim)
+        val combinedFull = "$combinedObjective $resolvedPrelim $prelimRaw $translatedPrelim".lowercase(Locale.ROOT)
 
         return ParsedObjectiveSnapshot(
             ageYears = age,
@@ -717,8 +718,11 @@ object DualTrackClinicalEngine {
         if (containsAny(lower, "ards", "ventilation", "respiratory failure", "hypoxemia", "pneumonia", "vap")) {
             list.addAll(listOf("propofol", "dexmedetomidine", "midazolam", "vancomycin", "meropenem", "cefepime"))
         }
-        if (containsAny(lower, "heart failure", "pulmonary edema", "acs", "cardiac", "arrhythmia")) {
+        if (containsAny(lower, "heart failure", "pulmonary edema")) {
             list.addAll(listOf("nitroglycerin", "dobutamine", "amiodarone", "adenosine", "atropine"))
+        }
+        if (containsAny(lower, "acs", "stemi", "nstemi", "myocardial", "infarct", "infraction", "maycardi", "angina", "coronary", "troponin", "احتشاء", "تاجية")) {
+            list.addAll(listOf("aspirin", "ticagrelor", "clopidogrel", "heparin", "enoxaparin", "atorvastatin", "nitroglycerin"))
         }
         return list.distinct()
     }
@@ -882,11 +886,12 @@ object DualTrackClinicalEngine {
         candidates: List<CandidateDifferentialOption>,
         isArabic: Boolean
     ): PrimaryImpressionTrack {
-        val prelim = input.preliminaryDiagnosis.trim()
+        val prelim = com.example.core.search.MedicalSearchAccelerator.normalizeMedicalAliases(input.preliminaryDiagnosis.trim())
         val hasPrimary = prelim.isNotEmpty()
 
         // Escalate triage level if critical lab abnormalities exist beyond vitals
         val criticalLabTriggers = buildList {
+            if ((snap.troponin ?: 0.0) > 14.0) add(if (isArabic) "تروبونين قلبي مرتفع (${snap.troponin} ng/L)" else "Elevated Cardiac Troponin (${snap.troponin} ng/L)")
             if ((snap.lactate ?: 0.0) >= 4.0) add(if (isArabic) "لاكتات >= 4.0 mmol/L" else "Lactate >= 4.0 mmol/L")
             if ((snap.potassium ?: 0.0) >= 6.0) add(if (isArabic) "فرط بوتاسيوم >= 6.0 mEq/L" else "Hyperkalemia >= 6.0 mEq/L")
             if ((snap.sodium ?: 140.0) < 120.0) add(if (isArabic) "نقص صوديوم شديد < 120 mEq/L" else "Severe hyponatremia < 120 mEq/L")
@@ -916,8 +921,12 @@ object DualTrackClinicalEngine {
 
         val hasTrueShock = hasTrueShockCriteria(snap)
         val hasStableFebrileSirs = hasFebrileOrSirsSignals(snap) && !hasTrueShock
+        val isCardiacCase = com.example.core.search.MedicalSearchAccelerator.isAcsOrMyocardialInfarction(prelim) || (snap.troponin ?: 0.0) > 14.0
 
         val prioritiesEn = buildList {
+            if (isCardiacCase) {
+                add("Emergency Reperfusion Protocol (Harrison Ch. 275): Primary PCI within <= 90 min (Door-to-Balloon) + immediate DAPT (Aspirin 300 mg chewed + Ticagrelor 180 mg) + IV Heparin + Atorvastatin 80 mg stat.")
+            }
             if (hasPrimary) {
                 add("Anchor diagnostic confirmation & targeted therapy specifically for \"$prelim\".")
             } else {
@@ -943,6 +952,9 @@ object DualTrackClinicalEngine {
         }
 
         val prioritiesAr = buildList {
+            if (isCardiacCase) {
+                add("مسار إنقاذ الحياة الإسعافي (كبسولة هاريسون الفصل 275): قسطرة إسعافية عاجلة (Primary PCI خلال <= 90 دقيقة) + إسعاف دوائي فوري (أسبرين 300 ملغ مضغ + تيكاجريلور 180 ملغ + هيبارين + أتورفاستاتين 80 ملغ).")
+            }
             if (hasPrimary) {
                 add("ترسيخ خطة التأكيد والعلاج الموجهة لتشخيص الطبيب المبدئي: \"$prelim\".")
             } else {
@@ -1527,50 +1539,58 @@ object DualTrackClinicalEngine {
             }
         }
 
-        // 9. Acute Coronary Syndrome (ACS) / Myocardial Injury
-        if ((snap.troponin != null && snap.troponin > 14.0) ||
-            containsAny(obj, "chest pain", "stemi", "nstemi", "angina", "ischemia", "st elevation", "ألم صدري", "ذبحة")
-        ) {
+        // 9. Acute Coronary Syndrome (ACS) / ST-Elevation Myocardial Infarction (STEMI)
+        val hasEcgElevation = containsAny(obj, "st elevation", "st-elevation", "st_elevation", "stemi") ||
+            (containsAny(obj, "elevation") && containsAny(obj, "st", "ecg", "lead", "تخطيط"))
+        val isAcs = (snap.troponin != null && snap.troponin > 14.0) ||
+            hasEcgElevation ||
+            com.example.core.search.MedicalSearchAccelerator.isAcsOrMyocardialInfarction(obj) ||
+            com.example.core.search.MedicalSearchAccelerator.isAcsOrMyocardialInfarction(prelimLower) ||
+            containsAny(obj, "chest pain", "angina", "ischemia", "ألم صدري", "ذبحة", "جلطة")
+
+        if (isAcs) {
             val clues = buildList {
-                snap.troponin?.takeIf { it > 14.0 }?.let { add("Troponin $it ng/L") }
-                if (containsAny(obj, "chest pain", "angina", "stemi", "nstemi", "st elevation", "ألم صدري")) {
-                    add(if (isArabic) "ألم صدري / علامات تخطيط إقفارية" else "Ischemic chest pain / ECG changes")
+                snap.troponin?.takeIf { it > 14.0 }?.let { add("Troponin $it ng/L (critical elevation)") }
+                if (hasEcgElevation) {
+                    add(if (isArabic) "علامات تخطيط ST-elevation صريحة" else "ST-elevation on ECG confirmed")
+                } else if (containsAny(obj, "chest pain", "angina", "stemi", "nstemi", "ألم صدري", "maycardi", "infraction")) {
+                    add(if (isArabic) "ألم صدري إقفاري / اشتباه جلطة قلبية" else "Ischemic chest pain / myocardial necrosis signs")
                 }
                 snap.hr?.takeIf { it >= 100.0 || it <= 50.0 }?.let { add("HR ${it.toInt()} bpm") }
                 snap.map?.takeIf { it < 65.0 }?.let { add("MAP ${it.toInt()} mmHg") }
             }
-            if (clues.isNotEmpty()) {
-                val (roleEn, roleAr) = roleFor("acs", "myocardial infarction", "stemi", "nstemi", "احتشاء")
-                list.add(
-                    CandidateDifferentialOption(
-                        id = "acs",
-                        titleEn = "Acute Coronary Syndrome (ACS) / Myocardial Injury",
-                        titleAr = "متلازمة الشريان التاجي الحادة (ACS) / أذية عضلة القلب",
-                        chipLabelEn = "Acute Coronary Syndrome",
-                        chipLabelAr = "متلازمة الشريان التاجي (ACS)",
-                        trackRoleEn = roleEn,
-                        trackRoleAr = roleAr,
-                        alignmentScore = 6 + clues.size * 2,
-                        urgencyLevel = if ((snap.troponin ?: 0.0) >= 50.0 || (snap.map ?: 80.0) < 65.0) SafetyAlertLevel.URGENT else SafetyAlertLevel.CAUTION,
-                        clinicalRationaleEn = "Acute coronary plaque disruption or oxygen supply-demand mismatch injures cardiomyocytes, releasing Troponin and risking malignant arrhythmias or cardiogenic shock.",
-                        clinicalRationaleAr = "انقطاع التروية التاجية أو اختلال توازن الأكسجين القلبي يسبب أذية عضلية قلبية ترفع التروبونين وقد تقود لاضطرابات نظم خطيرة أو صدمة قلبية.",
-                        patientClues = clues,
-                        ruleInRuleOutPlanEn = listOf(
-                            "Immediate 12-lead ECG within 10 minutes + serial 0h/1h–3h high-sensitivity Troponin delta.",
-                            "Differentiate Type 1 MI (plaque rupture) vs Type 2 MI (demand ischemia from sepsis/hypoxia/anemia).",
-                            "Check bleeding/coagulation status before antiplatelets/anticoagulation; prepare Nitroglycerin if normotensive."
-                        ),
-                        ruleInRuleOutPlanAr = listOf(
-                            "تخطيط قلب 12 اتجاهاً خلال 10 دقائق + متابعة التروبونين عالي الحساسية عند 0 و1–3 ساعات.",
-                            "التمييز بين الاحتشاء من النمط الأول (خثرة تاجية) والنمط الثاني (إقفار ثانوي للإنتان/فقر الدم/نقص الأكسجة).",
-                            "مراجعة حالة التخثر قبل مضادات الصفيحات والمميعات واستخدام Nitroglycerin إذا لم يكن هناك هبوط ضغط."
-                        ),
-                        explorerQuery = "Acute Coronary Syndrome",
-                        vaultSearchKeywords = listOf("coronary", "myocardial infarction", "troponin"),
-                        drugSearchKeywords = listOf("nitroglycerin", "amiodarone", "dobutamine", "protamine")
-                    )
+            val (roleEn, roleAr) = roleFor("acs", "myocardial infarction", "stemi", "nstemi", "احتشاء", "maycardi")
+            list.add(
+                CandidateDifferentialOption(
+                    id = "acs",
+                    titleEn = "Acute Coronary Syndrome (ACS) / ST-Elevation Myocardial Infarction (STEMI)",
+                    titleAr = "متلازمة الشريان التاجي الحادة (ACS) واحتشاء صاعد ST (STEMI)",
+                    chipLabelEn = "STEMI / Acute Coronary Syndrome",
+                    chipLabelAr = "احتشاء عضلة القلب (STEMI / ACS)",
+                    trackRoleEn = if (com.example.core.search.MedicalSearchAccelerator.isAcsOrMyocardialInfarction(prelimLower)) "Primary Impression Alignment" else roleEn,
+                    trackRoleAr = if (com.example.core.search.MedicalSearchAccelerator.isAcsOrMyocardialInfarction(prelimLower)) "متوافق مع الانطباع المبدئي" else roleAr,
+                    alignmentScore = 14 + clues.size * 2,
+                    urgencyLevel = SafetyAlertLevel.URGENT,
+                    clinicalRationaleEn = "Harrison Ch. 275 & ESC STEMI Protocol: Acute coronary plaque disruption and thrombotic occlusion produce transmural myocardial ischemia and necrosis, confirmed by ST-elevation and/or marked Troponin elevation (> 14 ng/L).",
+                    clinicalRationaleAr = "كبسولة هاريسون (الفصل 275) وإرشادات ESC: تمزق عصيدة تاجية وتخثر كامل يحدث إقفاراً ونخراً عبر جدار العضلة القلبية مؤكداً بارتفاع وصلة ST و/أو التروبونين (> 14 ng/L).",
+                    patientClues = clues,
+                    ruleInRuleOutPlanEn = listOf(
+                        "Immediate Emergency Pharmacotherapy (Harrison Ch. 275): Aspirin 300 mg chewed stat + Ticagrelor 180 mg (or Clopidogrel 600 mg) + IV Unfractionated Heparin or Enoxaparin + Atorvastatin 80 mg stat.",
+                        "Sublingual Nitroglycerin 0.4 mg SL (CRITICAL WARNING: Contraindicated if SBP < 90 mmHg, HR < 50 bpm, or suspected RV infarction / inferior STEMI).",
+                        "Life-Saving Reperfusion Timeline: Emergency Primary PCI within <= 90 minutes (Door-to-Balloon), or IV thrombolysis within <= 30 min if PCI unavailable.",
+                        "Authoritative Citation: Harrison's Principles of Internal Medicine 21st Ed, Chapter 275 (ST-Segment Elevation Myocardial Infarction)."
+                    ),
+                    ruleInRuleOutPlanAr = listOf(
+                        "الإسعاف الدوائي الفوري (هاريسون الفصل 275): أسبرين 300 ملغ مضغ فوراً + تيكاجريلور 180 ملغ (أو بلافيكس 600 ملغ) + هيبارين وريدي أو إنوكسابارين + أتورفاستاتين 80 ملغ فوراً.",
+                        "نيتروغليسرين تحت اللسان (تحذير صارم: ممنوع إذا كان الضغط الانقباضي < 90 مم زئبق أو اشتباه احتشاء بطين أيمن أو استخدام مثبطات PDE5).",
+                        "مسار إنقاذ الحياة الزمني: قسطرة إسعافية عاجلة (Primary PCI) خلال <= 90 دقيقة (Door-to-Balloon).",
+                        "المرجع الموثق: Harrison's Principles of Internal Medicine 21st Ed, Chapter 275."
+                    ),
+                    explorerQuery = "ST-Elevation Myocardial Infarction",
+                    vaultSearchKeywords = listOf("stemi", "myocardial infarction", "coronary", "troponin", "harrison"),
+                    drugSearchKeywords = listOf("aspirin", "ticagrelor", "clopidogrel", "heparin", "enoxaparin", "atorvastatin", "nitroglycerin")
                 )
-            }
+            )
         }
 
         // 10. Pulmonary Embolism (PE)

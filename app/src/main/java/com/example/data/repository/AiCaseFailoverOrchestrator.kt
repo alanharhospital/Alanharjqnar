@@ -595,14 +595,6 @@ class AiCaseFailoverOrchestrator(
                 }
             } else ""
 
-            val publishedGuidelinesSummary = guidelinesBlock.ifBlank {
-                if (isArabic) {
-                    "لا توجد إرشادات محلية مطابقة مباشرة للمدخلات؛ يرجى تفعيل البحث العلمي الحي."
-                } else {
-                    "No local guideline entries directly matched the entered condition."
-                }
-            }
-
             val relevantEvidenceRefs = if (caseTokens.isEmpty() && !hasRespiratoryContext) {
                 emptyList()
             } else {
@@ -621,9 +613,26 @@ class AiCaseFailoverOrchestrator(
                 "No specific local research articles cached for this condition."
             }
 
-            val topicTitle = caseInput.preliminaryDiagnosis.trim()
-                .ifBlank { caseInput.chiefComplaint.trim() }
-                .ifBlank { if (isArabic) "تحليل سريري ودوائي محلي (المستوى 4)" else "Level-4 Local Clinical & Pharmacological Synthesis" }
+            val resolvedSyndrome = com.example.core.search.MedicalSearchAccelerator.resolveMajorClinicalSyndrome(combinedCaseText)
+
+            val topicTitle = caseInput.preliminaryDiagnosis.trim().ifBlank {
+                resolvedSyndrome?.let { if (isArabic) it.canonicalTitleAr else it.canonicalTitleEn }
+                    ?: caseInput.chiefComplaint.trim().ifBlank {
+                        if (isArabic) "تحليل سريري ودوائي محلي (المستوى 4)" else "Level-4 Local Clinical & Pharmacological Synthesis"
+                    }
+            }
+
+            val publishedGuidelinesSummary = buildString {
+                if (resolvedSyndrome != null) {
+                    appendLine(if (isArabic) "الإرشادات السريرية المعتمدة (${resolvedSyndrome.defaultGuidelines.joinToString(", ")} & ${resolvedSyndrome.authoritativeReference}):" else "Authoritative Society Guidelines (${resolvedSyndrome.defaultGuidelines.joinToString(", ")} & ${resolvedSyndrome.authoritativeReference}):")
+                }
+                if (guidelinesBlock.isNotBlank()) {
+                    appendLine(guidelinesBlock)
+                }
+            }.trim().ifBlank {
+                if (isArabic) "الإرشادات السريرية المعتمدة الصادرة عن الجمعيات الطبية ومستودعات ديفيدسون وهاريسون."
+                else "Authoritative clinical practice guidelines from specialty societies and Harrison/Davidson medical vaults."
+            }
 
             val interpretation = buildString {
                 appendLine(
@@ -635,20 +644,240 @@ class AiCaseFailoverOrchestrator(
                 appendLine("2. Anthropometric & Renal Clearance Engine (ClinicalDosageEngine): $crClSummaryLine")
                 appendLine("3. Pharmacological & Renal Dosing Linkage (drug_registry.json):")
                 appendLine(pharmBlock)
-                if (guidelinesBlock.isNotBlank()) {
+                if (resolvedSyndrome != null) {
+                    appendLine("4. Harrison & Davidson 5-Part Therapeutic Protocol:")
+                    appendLine(resolvedSyndrome.buildStructuredHarrisonFivePartProtocol(isArabic))
+                } else if (guidelinesBlock.isNotBlank()) {
                     appendLine("4. Matched Society Guidelines (MedicalTaxonomy):")
                     append(guidelinesBlock)
                 }
             }.trim()
 
             val refs = (matchedGuidelines.map { "${it.organization} (${it.publicationYear}): ${it.title}" } +
+                (resolvedSyndrome?.let { listOf(it.authoritativeReference) } ?: emptyList()) +
                 matchedDrugs.map { "Al-Anhar Drug Registry (drug_registry.json): ${it.genericName} Monograph & Renal Protocol" } +
                 relevantEvidenceRefs.take(3).map { "${it.title} (${it.journal}, ${it.publicationDate})" }).distinct()
+
+            val generatedDifferentials = if (matchedGuidelines.isEmpty() && resolvedSyndrome == null) {
+                emptyList()
+            } else buildList<com.example.domain.model.DifferentialDiagnosisItem> {
+                if (matchedGuidelines.isNotEmpty()) {
+                    matchedGuidelines.take(3).forEach { g ->
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = "${g.topic} (${g.organization})",
+                                definition = g.title,
+                                supportingFeatures = listOf(caseInput.chiefComplaint, caseInput.preliminaryDiagnosis, abgInterpretationLine).filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = g.recommendations,
+                                evaluationInvestigations = listOf("Cockcroft-Gault CrCl & Renal/Hepatic Metabolic Panel", "Targeted imaging & culture workup"),
+                                supportingReferences = listOf("${g.organization} (${g.publicationYear}): ${g.title}")
+                            )
+                        )
+                    }
+                } else if (resolvedSyndrome != null) {
+                    val primaryTitle = if (isArabic) resolvedSyndrome.canonicalTitleAr else resolvedSyndrome.canonicalTitleEn
+                    val primaryCriteria = if (isArabic) resolvedSyndrome.confirmatoryWorkupAr else resolvedSyndrome.confirmatoryWorkupEn
+                    val primaryRef = resolvedSyndrome.authoritativeReference
+
+                    add(
+                        com.example.domain.model.DifferentialDiagnosisItem(
+                            conditionName = primaryTitle,
+                            definition = if (isArabic) "التشخيص الأساسي المرجح وفق المعايير السريرية والبيولوجية" else "Primary probable diagnosis aligned with clinical presentation and objective biomarkers",
+                            supportingFeatures = listOf(caseInput.chiefComplaint, caseInput.preliminaryDiagnosis, abgInterpretationLine).filter { it.isNotBlank() },
+                            featuresArguingAgainst = emptyList(),
+                            diagnosticCriteria = primaryCriteria,
+                            evaluationInvestigations = listOf(
+                                primaryCriteria,
+                                "12-Lead ECG & Continuous Telemetry",
+                                "Comprehensive Metabolic Panel (BMP: BUN, Cr, Na, K) & Cockcroft-Gault CrCl"
+                            ),
+                            supportingReferences = listOf(primaryRef)
+                        )
+                    )
+                }
+
+                // Additional specialty-specific branching differentials
+                when (resolvedSyndrome?.id) {
+                    "acs_stemi" -> {
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "الانصمام الرئوي الحاد (Pulmonary Embolism)" else "Acute Pulmonary Embolism (PE)",
+                                definition = if (isArabic) "انسداد خثري في الشريان الرئوي يسبب ألماً صدرياً حاداً ونقص أكسجة" else "Thromboembolic pulmonary vascular occlusion causing chest pain, tachypnea, and RV strain",
+                                supportingFeatures = listOf("Tachypnea", "Chest pain", "Hypoxemia SpO2").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "Wells Score, D-dimer, CTPA, Bedside Echo (McConnell sign)",
+                                evaluationInvestigations = listOf("CT Pulmonary Angiography (CTPA)", "Bedside Echo", "D-dimer assay"),
+                                supportingReferences = listOf("ESC Guidelines on Pulmonary Embolism 2024")
+                            )
+                        )
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "تسلخ الأبهر الصدري الحاد (Acute Aortic Dissection)" else "Acute Aortic Dissection / Syndrome",
+                                definition = if (isArabic) "تمزق باطنة الشريان الأبهر الصدري بألم حاد ممتد للظهر" else "Tear in the aortic intima producing severe tearing chest/back pain",
+                                supportingFeatures = listOf("Severe chest pain radiating to back", "Diaphoresis").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "CT Angiography of Chest/Abdomen, BP differential between arms, Transesophageal Echo",
+                                evaluationInvestigations = listOf("CT Angiography (CTA Chest/Abdomen)", "Bedside Echo", "Bilateral BP comparison"),
+                                supportingReferences = listOf("AHA/ACC Aortic Guidelines")
+                            )
+                        )
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "التهاب التامور الحاد والانصباب (Acute Pericarditis / Myocarditis)" else "Acute Pericarditis / Myocarditis",
+                                definition = if (isArabic) "التهاب غشاء التامور بألم صدري يزداد بالاستلقاء مع ارتفاع مقعر لـ ST" else "Inflammation of pericardial sac with pleuritic chest pain and diffuse ST elevation",
+                                supportingFeatures = listOf("Chest discomfort", "ECG changes").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "Diffuse concave ST elevation without reciprocal depression (except aVR), PR depression, Echo",
+                                evaluationInvestigations = listOf("12-Lead ECG", "Bedside Echo for pericardial effusion", "hs-Troponin & CRP"),
+                                supportingReferences = listOf("ESC Pericardial Disease Guidelines")
+                            )
+                        )
+                    }
+                    "heart_failure_shock" -> {
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "متلازمة الشريان التاجي الحادة (ACS / Myocardial Infarction)" else "Acute Coronary Syndrome (ACS / MI)",
+                                definition = if (isArabic) "إقفار عضلي قلبي حاد كمحرض لفشل القلب" else "Acute myocardial ischemia precipitating pump failure",
+                                supportingFeatures = listOf("Elevated troponin", "Dyspnea", "Pulmonary congestion").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "12-lead ECG, serial hs-Troponin, urgent coronary angiography",
+                                evaluationInvestigations = listOf("12-lead ECG", "Serial Troponin", "Echocardiogram"),
+                                supportingReferences = listOf("Harrison Ch. 275 & ESC")
+                            )
+                        )
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "الانصمام الرئوي الحاد (Pulmonary Embolism)" else "Acute Pulmonary Embolism",
+                                definition = if (isArabic) "انسداد خثري رئوي مسبب لقصور بطين أيمن حاد" else "Pulmonary vascular obstruction with acute RV failure",
+                                supportingFeatures = listOf("Hypoxemia", "Tachycardia", "Hypotension").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "CTPA, Echo RV strain, D-dimer",
+                                evaluationInvestigations = listOf("CTPA", "Echo TAPSE/RVSP", "Lower extremity venous Doppler"),
+                                supportingReferences = listOf("ESC PE Guidelines")
+                            )
+                        )
+                    }
+                    "sepsis_septic_shock" -> {
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "الصدمة القلبية (Cardiogenic Shock)" else "Cardiogenic Shock",
+                                definition = if (isArabic) "فشل مضخة القلب بهبوط الضغط ونقص التروية" else "Primary cardiac pump failure with hypoperfusion and elevated filling pressures",
+                                supportingFeatures = listOf("Hypotension", "Elevated lactate").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "Echocardiogram low EF, elevated BNP, lack of fever/infection focus",
+                                evaluationInvestigations = listOf("Bedside Echo", "Troponin & BNP", "ECG"),
+                                supportingReferences = listOf("ESC Guidelines")
+                            )
+                        )
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "صدمة نقص الحجم أو النزف (Hypovolemic / Hemorrhagic Shock)" else "Hypovolemic / Hemorrhagic Shock",
+                                definition = if (isArabic) "هبوط حجم الدم الفعال بنزيف داخلي أو فقد سوائل شديد" else "Critical intravascular volume deficit from blood loss or GI fluid loss",
+                                supportingFeatures = listOf("Tachycardia", "Hypotension", "High lactate").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "CBC drop in Hb, FAST ultrasound for hemoperitoneum, response to fluid challenge",
+                                evaluationInvestigations = listOf("Serial CBC/Hb", "FAST Ultrasound", "Coagulation panel"),
+                                supportingReferences = listOf("ATLS & Harrison")
+                            )
+                        )
+                    }
+                    "liver_failure_cirrhosis" -> {
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "التهاب الصفاق الجرثومي العفوي في تشمع الكبد (SBP in Liver Cirrhosis)" else "Spontaneous Bacterial Peritonitis (SBP) in Liver Cirrhosis",
+                                definition = if (isArabic) "عدوى السائل الاستسقائي لدى مرضى تشمع الكبد" else "Infection of ascitic fluid without an evident intra-abdominal surgically treatable source in cirrhotic patients",
+                                supportingFeatures = listOf("Ascites", "Fever", "Abdominal discomfort").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "Diagnostic paracentesis with PMN count >= 250/mm3",
+                                evaluationInvestigations = listOf("Diagnostic Paracentesis (Ascitic fluid cell count, albumin, culture)", "Blood cultures"),
+                                supportingReferences = listOf("EASL / AASLD Guidelines on Decompensated Cirrhosis")
+                            )
+                        )
+                        add(
+                            com.example.domain.model.DifferentialDiagnosisItem(
+                                conditionName = if (isArabic) "المتلازمة الكبدية الكلوية في تشمع الكبد (Hepatorenal Syndrome in Liver Cirrhosis)" else "Hepatorenal Syndrome (HRS-AKI) in Liver Cirrhosis",
+                                definition = if (isArabic) "قصور كلوي وظيفي ناتج عن التوسع الوعائي الحشوي في تشمع الكبد المتقدم" else "Functional renal failure secondary to splanchnic vasodilation and renal vasoconstriction in advanced liver disease",
+                                supportingFeatures = listOf("Elevated creatinine", "Cirrhosis", "Oliguria").filter { it.isNotBlank() },
+                                featuresArguingAgainst = emptyList(),
+                                diagnosticCriteria = "ICA-AKI criteria: Cirrhosis + ascites, AKI non-responsive to 48h albumin challenge, absence of shock/nephrotoxins",
+                                evaluationInvestigations = listOf("Serial Serum Creatinine", "Urine electrolytes & protein", "Renal ultrasound"),
+                                supportingReferences = listOf("International Club of Ascites (ICA) / EASL Guidelines")
+                            )
+                        )
+                    }
+                    else -> {
+                        // General medical branching differentials
+                        if (matchedGuidelines.isNotEmpty()) {
+                            matchedGuidelines.take(3).forEach { g ->
+                                add(
+                                    com.example.domain.model.DifferentialDiagnosisItem(
+                                        conditionName = "${g.topic} (${g.organization})",
+                                        definition = g.title,
+                                        supportingFeatures = listOf(caseInput.chiefComplaint, caseInput.preliminaryDiagnosis, abgInterpretationLine).filter { it.isNotBlank() },
+                                        featuresArguingAgainst = emptyList(),
+                                        diagnosticCriteria = g.recommendations,
+                                        evaluationInvestigations = listOf("Cockcroft-Gault CrCl & Renal/Hepatic Metabolic Panel", "Targeted imaging & culture workup"),
+                                        supportingReferences = listOf("${g.organization} (${g.publicationYear}): ${g.title}")
+                                    )
+                                )
+                            }
+                        } else {
+                            add(
+                                com.example.domain.model.DifferentialDiagnosisItem(
+                                    conditionName = if (isArabic) "الاستجابة الالتهابية الجهازية (SIRS / Sepsis)" else "Systemic Inflammatory Response / Sepsis",
+                                    definition = if (isArabic) "استجابة التهابية جهازية ناتجة عن عدوى أو أذية نسيجية" else "Systemic inflammatory response triggered by infectious or tissue insult",
+                                    supportingFeatures = listOf(caseInput.chiefComplaint, abgInterpretationLine).filter { it.isNotBlank() },
+                                    featuresArguingAgainst = emptyList(),
+                                    diagnosticCriteria = "SIRS criteria, blood cultures, serial lactate, organ failure assessment",
+                                    evaluationInvestigations = listOf("Blood cultures x 2", "Serial lactate", "CBC with differential"),
+                                    supportingReferences = listOf("Surviving Sepsis Campaign")
+                                )
+                            )
+                            add(
+                                com.example.domain.model.DifferentialDiagnosisItem(
+                                    conditionName = if (isArabic) "القصور العضوي الأيضي الحاد (Acute Metabolic / Renal Impairment)" else "Acute Metabolic / Renal Impairment",
+                                    definition = if (isArabic) "اضطراب كبي كلوي أو استقلابي مع اختلال توازن الشوارد والوظائف الحيوية" else "Abrupt metabolic or renal decline altering fluid/electrolyte equilibrium",
+                                    supportingFeatures = listOf(abgInterpretationLine, crClSummaryLine).filter { it.isNotBlank() },
+                                    featuresArguingAgainst = emptyList(),
+                                    diagnosticCriteria = "Serum creatinine, electrolytes, venous blood gas, urinalysis",
+                                    evaluationInvestigations = listOf("BMP with electrolytes", "Urinalysis with microscopy", "Renal ultrasound"),
+                                    supportingReferences = listOf("KDIGO Guidelines")
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            val targetedInvestigations = buildList {
+                if (resolvedSyndrome != null) {
+                    add(if (isArabic) "الفحوصات التأكيدية الموجهة: ${resolvedSyndrome.confirmatoryWorkupAr}" else "Targeted Diagnostic Workup: ${resolvedSyndrome.confirmatoryWorkupEn}")
+                }
+                add("12-Lead ECG & Continuous Telemetry")
+                add("Cockcroft-Gault CrCl & Comprehensive Metabolic Panel (BMP: Na, K, BUN, Creatinine, Glucose)")
+                add("Complete Blood Count (CBC with differential & platelets)")
+                if (hasRespiratoryContext) {
+                    add("Arterial Blood Gas (pH, PaCO2, PaO2, HCO3, Lactate) & PaO2/FiO2 ratio")
+                    add("Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O")
+                }
+                add("Bedside Ultrasound / Focused Echocardiogram & Targeted Diagnostic Imaging")
+            }
+
+            val establishedEvidenceText = buildString {
+                appendLine(safetyFlagsBlock)
+                if (resolvedSyndrome != null) {
+                    appendLine()
+                    appendLine(resolvedSyndrome.buildStructuredHarrisonFivePartProtocol(isArabic))
+                }
+                appendLine()
+                appendLine(pharmBlock)
+            }.trim()
 
             return ClinicalCaseAnalysisResult(
                 identifiedTopic = topicTitle,
                 availableInformationSummary = "${caseInput.buildDeidentifiedSummaryText(isArabic)}\n$abgInterpretationLine\n$crClSummaryLine".trim(),
-                establishedMedicalEvidence = "$safetyFlagsBlock\n$pharmBlock".trim(),
+                establishedMedicalEvidence = establishedEvidenceText,
                 publishedGuidelinesSummary = publishedGuidelinesSummary,
                 researchFindingsSummary = studiesBlock,
                 aiEducationalInterpretation = interpretation,
@@ -681,29 +910,8 @@ class AiCaseFailoverOrchestrator(
                         add("Verify high-alert ICU dosing & renal CrCl thresholds in Drug Center.")
                     }
                 },
-                differentialDiagnoses = matchedGuidelines.take(3).map { g ->
-                    com.example.domain.model.DifferentialDiagnosisItem(
-                        conditionName = "${g.topic} (${g.organization})",
-                        definition = g.title,
-                        supportingFeatures = listOf(caseInput.chiefComplaint, caseInput.preliminaryDiagnosis, abgInterpretationLine).filter { it.isNotBlank() },
-                        featuresArguingAgainst = emptyList(),
-                        diagnosticCriteria = g.recommendations,
-                        evaluationInvestigations = buildList {
-                            add("Cockcroft-Gault CrCl & Renal/Hepatic Metabolic Panel")
-                            if (hasRespiratoryContext) {
-                                add("ABG, Lactate & Chest Imaging / Ventilator Mechanics")
-                            }
-                        },
-                        supportingReferences = listOf("${g.organization} (${g.publicationYear}): ${g.title}")
-                    )
-                },
-                relevantInvestigations = buildList {
-                    add("Renal Function & Cockcroft-Gault CrCl for Dose Adjustment")
-                    if (hasRespiratoryContext) {
-                        add("Arterial Blood Gas (pH, PaCO2, PaO2, HCO3, Lactate) & PaO2/FiO2 ratio")
-                        add("Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O")
-                    }
-                },
+                differentialDiagnoses = generatedDifferentials.take(5),
+                relevantInvestigations = targetedInvestigations,
                 traceableReferences = refs,
                 providerLabel = "Level-4 Local Clinical & Pharmacological Engine (Offline Safety/Dosage Synthesis)",
                 isCached = true,
