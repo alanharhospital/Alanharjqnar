@@ -39,7 +39,10 @@ class ClinicalKnowledgeRepository(
     private val harrisonAssetName: String = HARRISON_ASSET_NAME,
     private val davidsonAssetName: String = DAVIDSON_ASSET_NAME,
     private val brunnerAssetName: String = BRUNNER_NURSING_ASSET_NAME,
-    private val masterAssetName: String = MASTER_ASSET_NAME
+    private val masterAssetName: String = MASTER_ASSET_NAME,
+    private val mandellAssetName: String = MANDELL_ASSET_NAME,
+    private val neonatalDonnSinhaAssetName: String = NEONATAL_DONN_SINHA_ASSET_NAME,
+    private val ventilationSpringerAssetName: String = VENTILATION_SPRINGER_ASSET_NAME
 ) {
     @Volatile
     private var cachedHarrisonPearls: List<ClinicalKnowledgePearl>? = null
@@ -49,6 +52,15 @@ class ClinicalKnowledgeRepository(
 
     @Volatile
     private var cachedBrunnerPearls: List<ClinicalKnowledgePearl>? = null
+
+    @Volatile
+    private var cachedMandellPearls: List<ClinicalKnowledgePearl>? = null
+
+    @Volatile
+    private var cachedNeonatalDonnSinhaPearls: List<ClinicalKnowledgePearl>? = null
+
+    @Volatile
+    private var cachedVentilationSpringerPearls: List<ClinicalKnowledgePearl>? = null
 
     @Volatile
     private var cachedMasterPearls: List<ClinicalKnowledgePearl>? = null
@@ -80,6 +92,24 @@ class ClinicalKnowledgeRepository(
         cachedBrunnerPearls?.let { if (it.isNotEmpty()) return it }
         ensureLoaded()
         return cachedBrunnerPearls.orEmpty()
+    }
+
+    suspend fun getMandellPearls(): List<ClinicalKnowledgePearl> {
+        cachedMandellPearls?.let { if (it.isNotEmpty()) return it }
+        ensureLoaded()
+        return cachedMandellPearls.orEmpty()
+    }
+
+    suspend fun getNeonatalDonnSinhaPearls(): List<ClinicalKnowledgePearl> {
+        cachedNeonatalDonnSinhaPearls?.let { if (it.isNotEmpty()) return it }
+        ensureLoaded()
+        return cachedNeonatalDonnSinhaPearls.orEmpty()
+    }
+
+    suspend fun getVentilationSpringerPearls(): List<ClinicalKnowledgePearl> {
+        cachedVentilationSpringerPearls?.let { if (it.isNotEmpty()) return it }
+        ensureLoaded()
+        return cachedVentilationSpringerPearls.orEmpty()
     }
 
     suspend fun getMasterKnowledgePearls(): List<ClinicalKnowledgePearl> {
@@ -141,18 +171,55 @@ class ClinicalKnowledgeRepository(
                             }
                             .orEmpty()
 
+                        val mandellParsed = openAssetOrFallbackStream(context, mandellAssetName)
+                            ?.use { stream ->
+                                parseClinicalTopicVaultFromStream(
+                                    inputStream = stream,
+                                    sourceVault = ClinicalVaultSource.MANDELL,
+                                    cleanBookTitle = "Mandell Infectious Diseases (10th Ed)",
+                                    rawCategory = "Infectious Diseases & ICU Protocol",
+                                    defaultCachedLabel = "Mandell, Douglas & Bennett's Infectious Diseases (9th/10th Ed)"
+                                )
+                            }
+                            .orEmpty()
+
+                        val donnSinhaParsed = openAssetOrFallbackStream(context, neonatalDonnSinhaAssetName)
+                            ?.use { stream ->
+                                parseClinicalTopicVaultFromStream(
+                                    inputStream = stream,
+                                    sourceVault = ClinicalVaultSource.NEONATAL_DONN_SINHA,
+                                    cleanBookTitle = "Donn & Sinha Neonatal Respiratory (5th Ed)",
+                                    rawCategory = "Neonatal Respiratory Care Protocol",
+                                    defaultCachedLabel = "Manual of Neonatal Respiratory Care (5th Ed - 2022, Donn & Sinha)"
+                                )
+                            }
+                            .orEmpty()
+
+                        val springerParsed = openAssetOrFallbackStream(context, ventilationSpringerAssetName)
+                            ?.use { stream ->
+                                parseClinicalTopicVaultFromStream(
+                                    inputStream = stream,
+                                    sourceVault = ClinicalVaultSource.VENTILATION_SPRINGER,
+                                    cleanBookTitle = "Mechanical Ventilation Neonates & Peds (2022)",
+                                    rawCategory = "Neonatal & Pediatric Mechanical Ventilation Protocol",
+                                    defaultCachedLabel = "Mechanical Ventilation in Neonates & Children (Springer 2022)"
+                                )
+                            }
+                            .orEmpty()
+
                         val masterParsed = openAssetOrFallbackStream(context, masterAssetName)
                             ?.use { stream -> parsePearlsFromStream(stream, forceHarrison = false, idPrefix = "master") }
                             .orEmpty()
 
-                        val seenContentKeys = HashSet<String>(
-                            harrisonParsed.size + harrisonHepParsed.size + davidsonParsed.size + brunnerParsed.size + masterParsed.size
-                        )
-                        val merged = ArrayList<ClinicalKnowledgePearl>(
-                            harrisonParsed.size + harrisonHepParsed.size + davidsonParsed.size + brunnerParsed.size + masterParsed.size
-                        )
+                        val totalCapacity = harrisonParsed.size + harrisonHepParsed.size +
+                            davidsonParsed.size + brunnerParsed.size +
+                            mandellParsed.size + donnSinhaParsed.size + springerParsed.size + masterParsed.size
+                        val seenContentKeys = HashSet<String>(totalCapacity)
+                        val merged = ArrayList<ClinicalKnowledgePearl>(totalCapacity)
 
-                        for (pearl in harrisonHepParsed + davidsonParsed + brunnerParsed + harrisonParsed + masterParsed) {
+                        val allOrdered = harrisonHepParsed + davidsonParsed + mandellParsed +
+                            donnSinhaParsed + springerParsed + brunnerParsed + harrisonParsed + masterParsed
+                        for (pearl in allOrdered) {
                             val dedupKey = "${pearl.sourceVault.name}_${dedupKeyFor(pearl)}"
                             if (seenContentKeys.add(dedupKey)) {
                                 merged.add(pearl)
@@ -164,6 +231,9 @@ class ClinicalKnowledgeRepository(
                             cachedHarrisonPearls = harrisonParsed
                             cachedDavidsonPearls = davidsonParsed
                             cachedBrunnerPearls = brunnerParsed
+                            cachedMandellPearls = mandellParsed
+                            cachedNeonatalDonnSinhaPearls = donnSinhaParsed
+                            cachedVentilationSpringerPearls = springerParsed
                             cachedMasterPearls = masterParsed
                             cachedById = merged.associateBy { it.id }
                             cachedTrie = trie
@@ -207,7 +277,10 @@ class ClinicalKnowledgeRepository(
                 all.sortedWith(
                     compareByDescending<ClinicalKnowledgePearl> {
                         when (it.sourceVault) {
-                            ClinicalVaultSource.DAVIDSON -> 4
+                            ClinicalVaultSource.DAVIDSON -> 6
+                            ClinicalVaultSource.MANDELL -> 5
+                            ClinicalVaultSource.NEONATAL_DONN_SINHA -> 5
+                            ClinicalVaultSource.VENTILATION_SPRINGER -> 5
                             ClinicalVaultSource.BRUNNER_NURSING -> 3
                             ClinicalVaultSource.HARRISON -> 2
                             ClinicalVaultSource.MASTER_VAULT -> 1
@@ -259,6 +332,9 @@ class ClinicalKnowledgeRepository(
                     }
                     when (pearl.sourceVault) {
                         ClinicalVaultSource.DAVIDSON -> if (score > 0.0) score += 2.0
+                        ClinicalVaultSource.MANDELL,
+                        ClinicalVaultSource.NEONATAL_DONN_SINHA,
+                        ClinicalVaultSource.VENTILATION_SPRINGER -> if (score > 0.0) score += 2.2
                         ClinicalVaultSource.BRUNNER_NURSING -> if (score > 0.0) score += 1.8
                         ClinicalVaultSource.HARRISON ->
                             if (score > 0.0 && (facets.scope == ClinicalKnowledgeScope.HARRISON_VAULT || facets.scope == ClinicalKnowledgeScope.ALL)) {
@@ -344,6 +420,9 @@ class ClinicalKnowledgeRepository(
         const val HARRISON_HEPATOLOGY_ASSET_NAME = "harrison_hepatology_pearls.json"
         const val DAVIDSON_ASSET_NAME = "davidsons_clinical_vault.json"
         const val BRUNNER_NURSING_ASSET_NAME = "master_nursing_care_vault.json"
+        const val MANDELL_ASSET_NAME = "mandell_infectious_diseases_vault.json"
+        const val NEONATAL_DONN_SINHA_ASSET_NAME = "neonatal_respiratory_care_vault.json"
+        const val VENTILATION_SPRINGER_ASSET_NAME = "mechanical_ventilation_neonates_vault.json"
         const val MASTER_ASSET_NAME = "master_clinical_knowledge.json"
         private const val LOAD_TIMEOUT_MS = 10_000L
         private const val GENERIC_EN_FALLBACK = "respiratory critical care intensive care guideline"
@@ -363,13 +442,41 @@ class ClinicalKnowledgeRepository(
             listOf("ضغط", "ارتفاع الضغط") to "hypertension",
             listOf("سرطان", "ورم", "اورام") to "cancer oncology carcinoma",
             listOf("ربو", "الربو") to "asthma",
-            listOf("انسداد رئوي", "فشل تنفسي", "ضائقة تنفسية") to "copd respiratory failure ards niv bipap",
-            listOf("انتان", "إنتان", "صدمة إنتانية", "تسمم دم") to "sepsis septic shock norepinephrine lactate sofa",
+            listOf("انسداد رئوي", "فشل تنفسي", "ضائقة تنفسية") to "copd respiratory failure ards niv bipap rds",
+            listOf("انتان", "إنتان", "صدمة إنتانية", "صدمة انتانية", "الصدمة الإنتانية", "تسمم دم") to "sepsis septic shock sepsis-3 norepinephrine lactate sofa",
+            listOf("التهاب الشغاف", "التهاب شغاف القلب", "شغاف القلب", "شغاف") to "endocarditis infective endocarditis duke criteria tee",
+            listOf("المطثية العسيرة", "التهاب القولون الغشائي") to "clostridioides difficile cdi fidaxomicin vancomycin",
+            listOf("حمى قلة العدلات", "قلة العدلات", "عدلات") to "febrile neutropenia anc cefepime meropenem",
+            listOf("التهاب اللفافة الناخر", "اللفافة الناخر", "آكلة اللحوم") to "necrotizing fasciitis nsti clindamycin lrinec",
+            listOf("السورفاكتانت", "سورفاكتانت", "علاج السورفاكتانت") to "surfactant lisa mist rds poractant",
+            listOf("أكسيد النيتريك", "اكسيد النيتريك", "ارتفاع الضغط الرئوي المستمر") to "ino nitric oxide pphn oxygenation index",
+            listOf("خلل التنسج القصبي", "ديكساميثازون للخدج") to "bpd dart bronchopulmonary dysplasia dexamethasone",
+            listOf("التهوية الترددية", "تهوية ترددية", "عالية التردد") to "hfov high-frequency oscillatory ventilation",
+            listOf("صرير نزع الأنبوب", "صرير نزع الانبوب", "صرير", "نزع الأنبوب", "نزع الانبوب", "فطام المنفسة") to "extubation stridor cuff leak sbt weaning",
+            listOf("ماندل") to "mandell",
+            listOf("دون وسينها", "سبرينغر", "خدج", "مواليد") to "neonatal respiratory mechanical ventilation neonates children",
             listOf("تمريض", "رعاية تمريضية", "برونر", "ناندا") to "nursing care plan nanda assessment interventions",
             listOf("ديفيدسون") to "davidson",
             listOf("علاج", "معالجة", "دواء", "ادوية", "جرعة") to "treatment therapy dose first-line pharmacotherapy",
             listOf("تشخيص", "معايير", "فحص") to "diagnosis diagnostic criteria gold standard",
             listOf("تدبير", "بروتوكول") to "management protocol"
+        )
+
+        private val CLINICAL_ABBREVIATION_EXPANSIONS: List<Pair<Regex, String>> = listOf(
+            Regex("\\bc\\.?\\s*diff(icile)?\\b", RegexOption.IGNORE_CASE) to "clostridioides difficile cdi",
+            Regex("\\brds\\b", RegexOption.IGNORE_CASE) to "neonatal rds surfactant lisa mist",
+            Regex("\\blisa\\b", RegexOption.IGNORE_CASE) to "lisa mist surfactant rds",
+            Regex("\\bpphn\\b", RegexOption.IGNORE_CASE) to "persistent pulmonary hypertension newborn ino",
+            Regex("\\bino\\b", RegexOption.IGNORE_CASE) to "ino nitric oxide pphn",
+            Regex("\\bbpd\\b", RegexOption.IGNORE_CASE) to "bpd dart bronchopulmonary dysplasia",
+            Regex("\\bdart\\b", RegexOption.IGNORE_CASE) to "dart bpd corticosteroids",
+            Regex("\\bhfov\\b", RegexOption.IGNORE_CASE) to "hfov high-frequency oscillatory ventilation",
+            Regex("\\bpards\\b", RegexOption.IGNORE_CASE) to "pards pediatric ards palicc-2",
+            Regex("\\bpalicc(-?2)?\\b", RegexOption.IGNORE_CASE) to "palicc-2 pards pediatric ards",
+            Regex("\\bneutropenia\\b", RegexOption.IGNORE_CASE) to "febrile neutropenia immunocompromised anc",
+            Regex("\\bendocarditis\\b", RegexOption.IGNORE_CASE) to "infective endocarditis duke",
+            Regex("\\bstridor\\b", RegexOption.IGNORE_CASE) to "post-extubation stridor extubation cuff leak",
+            Regex("\\bextubation\\b", RegexOption.IGNORE_CASE) to "extubation readiness stridor sbt"
         )
 
         @Volatile
@@ -391,6 +498,11 @@ class ClinicalKnowledgeRepository(
                     pearl.sourceVault == ClinicalVaultSource.HARRISON || pearl.isHarrison
                 ClinicalKnowledgeScope.DAVIDSON_VAULT ->
                     pearl.sourceVault == ClinicalVaultSource.DAVIDSON
+                ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT ->
+                    pearl.sourceVault == ClinicalVaultSource.MANDELL
+                ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT ->
+                    pearl.sourceVault == ClinicalVaultSource.NEONATAL_DONN_SINHA ||
+                        pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER
                 ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT ->
                     pearl.sourceVault == ClinicalVaultSource.BRUNNER_NURSING
                 ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS ->
@@ -413,17 +525,35 @@ class ClinicalKnowledgeRepository(
                 ClinicalSpecialtyFacet.ALL -> true
                 ClinicalSpecialtyFacet.INTERNAL_MEDICINE ->
                     pearl.isHarrison || pearl.sourceVault == ClinicalVaultSource.DAVIDSON ||
+                        pearl.sourceVault == ClinicalVaultSource.MANDELL ||
                         text.contains("internal medicine") || text.contains("harrison") || text.contains("davidson")
                 ClinicalSpecialtyFacet.CARDIOLOGY ->
                     text.contains("cardio") || text.contains("heart failure") || text.contains("hypertension") ||
-                        text.contains("arrhythmia") || text.contains("acs") || text.contains("myocardial")
+                        text.contains("arrhythmia") || text.contains("acs") || text.contains("myocardial") ||
+                        text.contains("endocarditis")
                 ClinicalSpecialtyFacet.RESPIRATORY ->
-                    text.contains("respirat") || text.contains("copd") || text.contains("ards") ||
+                    pearl.sourceVault == ClinicalVaultSource.NEONATAL_DONN_SINHA ||
+                        pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER ||
+                        text.contains("respirat") || text.contains("copd") || text.contains("ards") ||
                         text.contains("asthma") || text.contains("ventilation") || text.contains("pneumonia") ||
-                        text.contains("egan") || text.contains("peep")
+                        text.contains("egan") || text.contains("peep") || text.contains("hfov") ||
+                        text.contains("pards") || text.contains("surfactant") || text.contains("pphn") ||
+                        text.contains("bpd") || text.contains("extubation") || text.contains("stridor")
                 ClinicalSpecialtyFacet.CRITICAL_CARE_SEPSIS ->
-                    text.contains("critical care") || text.contains("icu") || text.contains("sepsis") ||
+                    pearl.sourceVault == ClinicalVaultSource.MANDELL ||
+                        pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER ||
+                        text.contains("critical care") || text.contains("icu") || text.contains("sepsis") ||
                         text.contains("shock") || text.contains("marino") || text.contains("lactate")
+                ClinicalSpecialtyFacet.INFECTIOUS_DISEASES ->
+                    pearl.sourceVault == ClinicalVaultSource.MANDELL ||
+                        text.contains("infect") || text.contains("endocarditis") || text.contains("sepsis") ||
+                        text.contains("difficile") || text.contains("neutropenia") || text.contains("fasciitis")
+                ClinicalSpecialtyFacet.NEONATAL_PEDIATRICS ->
+                    pearl.sourceVault == ClinicalVaultSource.NEONATAL_DONN_SINHA ||
+                        pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER ||
+                        text.contains("neonat") || text.contains("pediatric") || text.contains("newborn") ||
+                        text.contains("prematur") || text.contains("pards") || text.contains("palicc") ||
+                        text.contains("pphn") || text.contains("lisa") || text.contains("bpd") || text.contains("hfov")
                 ClinicalSpecialtyFacet.ENDOCRINE_RENAL ->
                     text.contains("diabet") || text.contains("dka") || text.contains("ketoacidosis") ||
                         text.contains("renal") || text.contains("kidney") || text.contains("electrolyte") ||
@@ -436,26 +566,32 @@ class ClinicalKnowledgeRepository(
             val trimmed = rawQuery.trim()
             if (trimmed.isEmpty()) return ""
             val hasArabic = trimmed.any { it in '\u0600'..'\u06FF' }
-            if (!hasArabic) return trimmed
-
-            val normArabic = MedicalSearchAccelerator.normalizeClinicalText(trimmed)
+            val normArabic = if (hasArabic) MedicalSearchAccelerator.normalizeClinicalText(trimmed) else ""
             val extraTerms = LinkedHashSet<String>()
 
-            val meshTranslation = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(trimmed)
-            if (meshTranslation.isNotBlank() &&
-                !meshTranslation.equals(GENERIC_EN_FALLBACK, ignoreCase = true) &&
-                !meshTranslation.equals(trimmed, ignoreCase = true)
-            ) {
-                extraTerms.add(meshTranslation)
+            for ((pattern, expansion) in CLINICAL_ABBREVIATION_EXPANSIONS) {
+                if (pattern.containsMatchIn(trimmed)) {
+                    extraTerms.add(expansion)
+                }
             }
 
-            for ((triggers, enTerms) in INTERNAL_MED_ARABIC_SYNONYMS) {
-                val matched = triggers.any { trig ->
-                    val normTrig = MedicalSearchAccelerator.normalizeClinicalText(trig)
-                    normArabic.contains(normTrig)
+            if (hasArabic) {
+                val meshTranslation = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(trimmed)
+                if (meshTranslation.isNotBlank() &&
+                    !meshTranslation.equals(GENERIC_EN_FALLBACK, ignoreCase = true) &&
+                    !meshTranslation.equals(trimmed, ignoreCase = true)
+                ) {
+                    extraTerms.add(meshTranslation)
                 }
-                if (matched) {
-                    extraTerms.add(enTerms)
+
+                for ((triggers, enTerms) in INTERNAL_MED_ARABIC_SYNONYMS) {
+                    val matched = triggers.any { trig ->
+                        val normTrig = MedicalSearchAccelerator.normalizeClinicalText(trig)
+                        normArabic.contains(normTrig)
+                    }
+                    if (matched) {
+                        extraTerms.add(enTerms)
+                    }
                 }
             }
 
@@ -639,6 +775,135 @@ class ClinicalKnowledgeRepository(
                 diagnosticCriteria = diagnostic,
                 pharmacotherapy = pharmaco,
                 criticalPearls = criticalPearls,
+                redFlags = redFlags
+            )
+        }
+
+        fun parseClinicalTopicVaultFromStream(
+            inputStream: InputStream,
+            sourceVault: ClinicalVaultSource,
+            cleanBookTitle: String,
+            rawCategory: String,
+            defaultCachedLabel: String
+        ): List<ClinicalKnowledgePearl> {
+            return runCatching {
+                inputStream.source().buffer().use { buffered ->
+                    val reader = JsonReader.of(buffered)
+                    if (reader.peek() != JsonReader.Token.BEGIN_OBJECT) return emptyList()
+                    var referenceTitle = defaultCachedLabel
+                    val results = mutableListOf<ClinicalKnowledgePearl>()
+
+                    reader.beginObject()
+                    while (reader.hasNext()) {
+                        when (reader.nextName()) {
+                            "reference" -> referenceTitle = reader.nextStringOrEmpty().ifBlank { referenceTitle }
+                            "topics" -> {
+                                if (reader.peek() == JsonReader.Token.BEGIN_ARRAY) {
+                                    reader.beginArray()
+                                    while (reader.hasNext()) {
+                                        parseTopicVaultItem(
+                                            reader = reader,
+                                            sourceVault = sourceVault,
+                                            referenceBook = referenceTitle,
+                                            cleanBookTitle = cleanBookTitle,
+                                            rawCategory = rawCategory
+                                        )?.let { results.add(it) }
+                                    }
+                                    reader.endArray()
+                                } else {
+                                    reader.skipValue()
+                                }
+                            }
+                            else -> reader.skipValue()
+                        }
+                    }
+                    reader.endObject()
+                    results
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        private fun parseTopicVaultItem(
+            reader: JsonReader,
+            sourceVault: ClinicalVaultSource,
+            referenceBook: String,
+            cleanBookTitle: String,
+            rawCategory: String
+        ): ClinicalKnowledgePearl? {
+            if (reader.peek() != JsonReader.Token.BEGIN_OBJECT) {
+                reader.skipValue()
+                return null
+            }
+            var topicId = ""
+            var diseaseAr = ""
+            var diseaseEn = ""
+            var chapter = ""
+            var pageRef = ""
+            var clinicalPearls = ""
+            var investigations = emptyList<String>()
+            var management = emptyList<String>()
+            var redFlags = emptyList<String>()
+
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "id", "topic_id" -> topicId = reader.nextStringOrEmpty()
+                    "disease_ar" -> diseaseAr = reader.nextStringOrEmpty()
+                    "disease_en" -> diseaseEn = reader.nextStringOrEmpty()
+                    "chapter" -> chapter = reader.nextStringOrEmpty()
+                    "page", "page_reference" -> pageRef = reader.nextStringOrEmpty()
+                    "clinical_pearls", "critical_pearls" -> clinicalPearls = reader.nextStringOrEmpty()
+                    "investigations", "diagnostic_criteria" -> investigations = reader.nextStringList()
+                    "management", "pharmacotherapy" -> management = reader.nextStringList()
+                    "red_flags" -> redFlags = reader.nextStringList()
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+
+            if (diseaseEn.isBlank() && diseaseAr.isBlank()) return null
+            val firstPage = Regex("\\d+").find(pageRef)?.value?.toIntOrNull() ?: 0
+            val summary = buildString {
+                if (chapter.isNotBlank() || pageRef.isNotBlank()) {
+                    appendLine(listOf(chapter, pageRef).filter { it.isNotBlank() }.joinToString(" • "))
+                }
+                if (clinicalPearls.isNotBlank()) {
+                    appendLine("Clinical Pearl: $clinicalPearls")
+                }
+                if (investigations.isNotEmpty()) {
+                    appendLine("Investigations & Criteria (الفحوصات والمعايير):")
+                    investigations.forEach { appendLine("• $it") }
+                }
+                if (management.isNotEmpty()) {
+                    appendLine("Management & Protocols (التدبير والعلاج):")
+                    management.forEach { appendLine("• $it") }
+                }
+                if (redFlags.isNotEmpty()) {
+                    appendLine("Red Flags (علامات الخطر):")
+                    redFlags.forEach { appendLine("⚠ $it") }
+                }
+            }.trim()
+
+            return ClinicalKnowledgePearl(
+                id = topicId.ifBlank { "${sourceVault.name.lowercase()}_${resultsIdSafe(diseaseEn)}" },
+                book = referenceBook,
+                cleanBookTitle = cleanBookTitle,
+                page = firstPage,
+                rawCategory = rawCategory,
+                categoryTag = if (management.isNotEmpty()) ClinicalCategoryTag.PROTOCOL else ClinicalCategoryTag.DIAGNOSIS,
+                keyword = listOf(diseaseEn, diseaseAr.takeIf { it.isNotBlank() }?.let { "($it)" })
+                    .filterNotNull()
+                    .joinToString(" "),
+                summary = summary,
+                isHarrison = false,
+                isCached = true,
+                cachedAtLabel = referenceBook,
+                sourceVault = sourceVault,
+                pageReference = pageRef,
+                chapter = chapter,
+                diagnosticCriteria = investigations,
+                pharmacotherapy = management,
+                criticalPearls = clinicalPearls,
                 redFlags = redFlags
             )
         }

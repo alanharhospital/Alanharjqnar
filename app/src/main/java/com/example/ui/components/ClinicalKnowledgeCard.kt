@@ -124,6 +124,36 @@ fun ClinicalKnowledgeScopeSelectorRow(
                 .testTag("${testTagPrefix}_harrison_vault")
         )
         FilterChip(
+            selected = selectedScope == ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT,
+            onClick = {
+                val next = if (selectedScope == ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT) {
+                    ClinicalKnowledgeScope.ALL
+                } else {
+                    ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT
+                }
+                onSelectScope(next)
+            },
+            label = { Text("${refStrings.mandellVaultChip}${countSuffix(ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT)}", maxLines = 1) },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("${testTagPrefix}_mandell_vault")
+        )
+        FilterChip(
+            selected = selectedScope == ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT,
+            onClick = {
+                val next = if (selectedScope == ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT) {
+                    ClinicalKnowledgeScope.ALL
+                } else {
+                    ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT
+                }
+                onSelectScope(next)
+            },
+            label = { Text("${refStrings.neonatalVentilationVaultChip}${countSuffix(ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT)}", maxLines = 1) },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("${testTagPrefix}_neonatal_ventilation_vault")
+        )
+        FilterChip(
             selected = selectedScope == ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT,
             onClick = {
                 val next = if (selectedScope == ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT) {

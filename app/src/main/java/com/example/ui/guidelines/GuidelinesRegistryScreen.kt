@@ -53,6 +53,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,8 +148,19 @@ fun GuidelinesRegistryScreen(
         androidx.compose.runtime.mutableStateOf<ResearchArticle?>(null)
     }
 
+    val bridgedQuery by com.example.domain.clinical.ClinicalGuidelinesBridge.pendingQuery.collectAsState()
+
     LaunchedEffect(context, uiState.onBindContextAction) {
         uiState.onBindContextAction(context)
+    }
+
+    LaunchedEffect(bridgedQuery) {
+        if (!bridgedQuery.isNullOrBlank()) {
+            val consumed = com.example.domain.clinical.ClinicalGuidelinesBridge.consumeQuery()
+            if (!consumed.isNullOrBlank() && consumed != uiState.query) {
+                onQueryChange(consumed)
+            }
+        }
     }
 
     LaunchedEffect(
@@ -434,6 +447,8 @@ fun GuidelinesRegistryScreen(
                         com.example.domain.model.ClinicalKnowledgeScope.ALL -> if (appStrings.isArabic) "كل المراجع" else "All References"
                         com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT -> refClinicalStrings.harrisonVaultChip
                         com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT -> refClinicalStrings.davidsonVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT -> refClinicalStrings.mandellVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT -> refClinicalStrings.neonatalVentilationVaultChip
                         com.example.domain.model.ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT -> "Brunner"
                         com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS -> refClinicalStrings.diagnosticTreatmentProtocolsChip
                     }
@@ -507,6 +522,8 @@ fun GuidelinesRegistryScreen(
                         com.example.domain.model.ClinicalKnowledgeScope.ALL -> if (appStrings.isArabic) "كل المراجع" else "All References"
                         com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT -> refClinicalStrings.harrisonVaultChip
                         com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT -> refClinicalStrings.davidsonVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT -> refClinicalStrings.mandellVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT -> refClinicalStrings.neonatalVentilationVaultChip
                         com.example.domain.model.ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT -> "Brunner"
                         com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS -> refClinicalStrings.diagnosticTreatmentProtocolsChip
                     }

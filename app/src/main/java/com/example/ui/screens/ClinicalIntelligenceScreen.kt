@@ -26,12 +26,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.core.i18n.AppStrings
 import com.example.domain.calculators.MedicalCalculatorRegistry
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
@@ -50,20 +52,24 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,11 +88,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.core.i18n.LocalAppStrings
 import com.example.data.repository.NursingCarePlanRepository
 import com.example.domain.clinical.CaseDifferentialAnalysis
 import com.example.domain.clinical.CaseDifferentialEngine
+import com.example.domain.clinical.ClinicalGuidelinesBridge
+import com.example.domain.clinical.DualTrackClinicalEngine
+import com.example.domain.clinical.DualTrackClinicalResult
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.ClinicalCaseSession
@@ -104,6 +115,7 @@ import com.example.domain.model.SavedClinicalTopic
 import com.example.domain.model.TimeFilter
 import com.example.domain.model.UiState
 import com.example.domain.nursing.NursingCarePlan
+import com.example.domain.registry.SourceRegistryLoader
 import com.example.domain.taxonomy.MedicalTaxonomy
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
@@ -111,6 +123,8 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.consumeAncestorWindowInsets
 import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.components.shareArticleText
+import com.example.ui.guidelines.GuidelinesRegistryScreen
+import com.example.ui.guidelines.GuidelinesRegistryViewModel
 import com.example.ui.theme.ClinicalMonoFamily
 import com.example.ui.theme.HospitalIndigo
 import com.example.ui.theme.HospitalIndigoBg
@@ -122,7 +136,11 @@ import com.example.ui.theme.PreprintAmberBg
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
+import kotlinx.coroutines.Dispatchers
 
+private val DEFAULT_NOOP_OPEN_GUIDELINES: () -> Unit = {}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClinicalIntelligenceScreen(
     caseInput: ClinicalCaseInput,
@@ -157,7 +175,10 @@ fun ClinicalIntelligenceScreen(
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
     onOpenCalculators: () -> Unit = {},
-    onOpenGuidelines: () -> Unit = {}
+    onOpenGuidelines: () -> Unit = DEFAULT_NOOP_OPEN_GUIDELINES,
+    dualTrackResult: DualTrackClinicalResult? = null,
+    selectedCandidateId: String? = null,
+    onSelectCandidate: (String) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -173,8 +194,64 @@ fun ClinicalIntelligenceScreen(
 
     var loadedNursingPlans by remember { mutableStateOf<List<NursingCarePlan>>(emptyList()) }
     var autoDifferential by remember { mutableStateOf(CaseDifferentialAnalysis()) }
+    var localDualTrack by remember { mutableStateOf<DualTrackClinicalResult?>(null) }
+    var localSelectedCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeGuidelinesModalQuery by rememberSaveable { mutableStateOf<String?>(null) }
+
     val effectiveScenarioText = remember(caseScenarioDraft, caseInput) {
         caseScenarioDraft.ifBlank { CaseDifferentialEngine.buildScenarioTextFromCaseInput(caseInput) }
+    }
+
+    LaunchedEffect(caseInput, safetyScreen, strings.isArabic, dualTrackResult) {
+        if (dualTrackResult != null) return@LaunchedEffect
+        if (!caseInput.hasMeaningfulInput()) {
+            localDualTrack = null
+            localSelectedCandidateId = null
+            return@LaunchedEffect
+        }
+        val base = DualTrackClinicalEngine.analyzePureDeterministicOnDefault(
+            input = caseInput,
+            safety = safetyScreen,
+            isArabic = strings.isArabic
+        )
+        localDualTrack = base
+        val currentSel = localSelectedCandidateId
+        if (currentSel == null || base.candidateDifferentials.none { it.id == currentSel }) {
+            localSelectedCandidateId = base.candidateDifferentials.firstOrNull()?.id
+        }
+        val enriched = DualTrackClinicalEngine.enrichDualTrackWithVaults(
+            base = base,
+            input = caseInput,
+            context = context.applicationContext,
+            isArabic = strings.isArabic
+        )
+        localDualTrack = enriched
+    }
+
+    val effectiveDualTrack = dualTrackResult ?: localDualTrack
+    val effectiveSelectedCandidateId = (selectedCandidateId ?: localSelectedCandidateId)
+        ?.takeIf { id -> effectiveDualTrack?.candidateDifferentials?.any { it.id == id } == true }
+        ?: effectiveDualTrack?.candidateDifferentials?.firstOrNull()?.id
+
+    val openInDiagnosisExplorer: (String) -> Unit = { topicQuery ->
+        val clean = topicQuery.trim()
+        if (clean.isNotEmpty()) {
+            diagnosisQuery = clean
+            onExploreDiagnosis(clean, false)
+            selectedSubTab = 2
+        }
+    }
+
+    val openGlobalGuidelines: (String) -> Unit = { topicQuery ->
+        val clean = topicQuery.trim().ifBlank { caseInput.preliminaryDiagnosis.trim() }
+        if (clean.isNotEmpty()) {
+            ClinicalGuidelinesBridge.publishQuery(clean)
+        }
+        if (onOpenGuidelines !== DEFAULT_NOOP_OPEN_GUIDELINES) {
+            onOpenGuidelines()
+        } else {
+            activeGuidelinesModalQuery = clean
+        }
     }
 
     LaunchedEffect(effectiveScenarioText, strings.isArabic) {
@@ -281,7 +358,9 @@ fun ClinicalIntelligenceScreen(
                         selectedSubTab = 2
                     },
                     onOpenCaseAnalyzer = { selectedSubTab = 1 },
-                    onOpenGuidelines = onOpenGuidelines,
+                    onOpenGuidelines = {
+                        openGlobalGuidelines(quickQuery.ifBlank { caseInput.preliminaryDiagnosis })
+                    },
                     onOpenLatestEvidence = { selectedSubTab = 3 },
                     onOpenCalculators = onOpenCalculators,
                     onDeleteSavedCase = onDeleteSavedCase,
@@ -305,7 +384,15 @@ fun ClinicalIntelligenceScreen(
                     onPrintReportPdf = onPrintReportPdf,
                     onOpenDifferentialTab = { selectedSubTab = 4 },
                     onOpenArticle = onOpenArticle,
-                    onToggleArticleBookmark = onToggleArticleBookmark
+                    onToggleArticleBookmark = onToggleArticleBookmark,
+                    dualTrackResult = effectiveDualTrack,
+                    selectedCandidateId = effectiveSelectedCandidateId,
+                    onSelectCandidate = { candId ->
+                        localSelectedCandidateId = candId
+                        onSelectCandidate(candId)
+                    },
+                    onOpenInDiagnosisExplorer = openInDiagnosisExplorer,
+                    onOpenGlobalGuidelines = openGlobalGuidelines
                 )
                 2 -> diagnosisExplorerTabItems(
                     strings = strings,
@@ -317,7 +404,9 @@ fun ClinicalIntelligenceScreen(
                     libraryItems = libraryItems,
                     onExplore = { bookmark -> onExploreDiagnosis(diagnosisQuery, bookmark) },
                     onOpenArticle = onOpenArticle,
-                    onToggleArticleBookmark = onToggleArticleBookmark
+                    onToggleArticleBookmark = onToggleArticleBookmark,
+                    caseInput = caseInput,
+                    onOpenGlobalGuidelines = openGlobalGuidelines
                 )
                 3 -> latestEvidenceAndComparisonTabItems(
                     strings = strings,
@@ -347,7 +436,10 @@ fun ClinicalIntelligenceScreen(
                     caseAnalysisState = caseAnalysisState,
                     onGoToCaseAnalyzer = { selectedSubTab = 1 },
                     onExportReportPdf = onExportReportPdf,
-                    onPrintReportPdf = onPrintReportPdf
+                    onPrintReportPdf = onPrintReportPdf,
+                    dualTrackResult = effectiveDualTrack,
+                    onOpenInDiagnosisExplorer = openInDiagnosisExplorer,
+                    onOpenGlobalGuidelines = openGlobalGuidelines
                 )
             }
 
@@ -414,6 +506,69 @@ fun ClinicalIntelligenceScreen(
                 }
             }
         )
+    }
+
+    val modalGuidelinesQuery = activeGuidelinesModalQuery
+    if (modalGuidelinesQuery != null) {
+        val modalViewModel = remember(context.applicationContext) {
+            GuidelinesRegistryViewModel(
+                loader = { SourceRegistryLoader.loadFromAssets(context.applicationContext) },
+                asyncDispatcher = Dispatchers.IO
+            )
+        }
+        val modalUiState by modalViewModel.uiState.collectAsState()
+        LaunchedEffect(modalGuidelinesQuery) {
+            val consumed = ClinicalGuidelinesBridge.consumeQuery()
+            val targetQuery = (consumed ?: modalGuidelinesQuery).trim()
+            if (targetQuery.isNotEmpty() && targetQuery != modalUiState.query) {
+                modalViewModel.updateQuery(targetQuery)
+            }
+        }
+        Dialog(
+            onDismissRequest = { activeGuidelinesModalQuery = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            BackHandler {
+                activeGuidelinesModalQuery = null
+            }
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "البروتوكولات والإرشادات العالمية"
+                                } else {
+                                    "Global Guidelines & Protocols"
+                                },
+                                maxLines = 1
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = { activeGuidelinesModalQuery = null },
+                                modifier = Modifier.testTag("guidelines_modal_close_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = if (strings.isArabic) "إغلاق" else "Close"
+                                )
+                            }
+                        }
+                    )
+                }
+            ) { innerPadding ->
+                GuidelinesRegistryScreen(
+                    uiState = modalUiState,
+                    onQueryChange = modalViewModel::updateQuery,
+                    onFilterChange = modalViewModel::selectFilter,
+                    onResetFilters = modalViewModel::clearFilters,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                )
+            }
+        }
     }
 }
 

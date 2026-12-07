@@ -7,6 +7,9 @@ enum class ClinicalVaultSource(
     HARRISON("Harrison's 21e", "هاريسون 21"),
     DAVIDSON("Davidson's 24e", "ديفيدسون 24"),
     BRUNNER_NURSING("Brunner Nursing 15e", "برونر للتمريض 15"),
+    MANDELL("Mandell Infectious 10e", "ماندل للمعدية 10"),
+    NEONATAL_DONN_SINHA("Donn & Sinha Neonatal 5e", "دون وسينها للخدج 5"),
+    VENTILATION_SPRINGER("Springer Neo/Peds Vent 2022", "سبرينغر للتهوية 2022"),
     MASTER_VAULT("Master Clinical Vault", "الخزينة السريرية")
 }
 
@@ -14,6 +17,8 @@ enum class ClinicalKnowledgeScope {
     ALL,
     HARRISON_VAULT,
     DAVIDSON_VAULT,
+    MANDELL_INFECTIOUS_VAULT,
+    NEONATAL_VENTILATION_VAULT,
     BRUNNER_NURSING_VAULT,
     DIAGNOSTIC_TREATMENT_PROTOCOLS
 }
@@ -27,6 +32,8 @@ enum class ClinicalSpecialtyFacet(
     CARDIOLOGY("Cardiology", "القلبية"),
     RESPIRATORY("Respiratory", "التنفسية"),
     CRITICAL_CARE_SEPSIS("ICU & Sepsis", "العناية والإنتان"),
+    INFECTIOUS_DISEASES("Infectious Diseases", "الأمراض المعدية"),
+    NEONATAL_PEDIATRICS("Neonatal & Peds", "المواليد والأطفال"),
     ENDOCRINE_RENAL("Endocrine & Renal", "الغدد والكلى"),
     NURSING_NANDA("Nursing NANDA", "التمريض NANDA")
 }
@@ -73,6 +80,9 @@ data class FacetedClinicalSearchResult(
  * - `harrison_core_pearls.json` (Harrison's Internal Medicine 21st Edition)
  * - `davidsons_clinical_vault.json` (Davidson's Principles and Practice of Medicine 24th Edition)
  * - `master_nursing_care_vault.json` (Brunner & Suddarth's Medical-Surgical Nursing 15th Edition)
+ * - `mandell_infectious_diseases_vault.json` (Mandell's Principles and Practice of Infectious Diseases 9th/10th Ed)
+ * - `neonatal_respiratory_care_vault.json` (Donn & Sinha Manual of Neonatal Respiratory Care 5th Ed)
+ * - `mechanical_ventilation_neonates_vault.json` (Mechanical Ventilation in Neonates and Children, Springer 2022)
  * - `master_clinical_knowledge.json` (Unified Diagnostic, Drug, Protocol & Textbook Knowledge Base)
  */
 data class ClinicalKnowledgePearl(
@@ -116,7 +126,10 @@ data class ClinicalKnowledgePearl(
             fullTextAvailable = true,
             specialtyTrack = when {
                 sourceVault == ClinicalVaultSource.HARRISON || sourceVault == ClinicalVaultSource.DAVIDSON -> "INTERNAL_MEDICINE"
-                chapter.contains("Respiratory", ignoreCase = true) || keyword.contains("ARDS", ignoreCase = true) -> "RESPIRATORY_CARE"
+                sourceVault == ClinicalVaultSource.NEONATAL_DONN_SINHA ||
+                    sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER ||
+                    chapter.contains("Respiratory", ignoreCase = true) ||
+                    keyword.contains("ARDS", ignoreCase = true) -> "RESPIRATORY_CARE"
                 else -> "CRITICAL_CARE"
             },
             contributingSources = listOf(cleanBookTitle, pageDisp, categoryTag.labelEn),

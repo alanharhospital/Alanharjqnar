@@ -1,0 +1,128 @@
+{
+  "vault": "Mandell's Clinical Infectious Diseases Vault",
+  "reference": "Mandell, Douglas, and Bennett's Principles and Practice of Infectious Diseases (9th/10th Ed)",
+  "source_channel": "https://t.me/bookalqahwi2028",
+  "topics": [
+    {
+      "id": "man_endocarditis",
+      "disease_ar": "التهاب شغاف القلب العدوائي (Infective Endocarditis)",
+      "disease_en": "Infective Endocarditis (IE)",
+      "chapter": "Cardiovascular Infections - Endocarditis and Intravascular Infections",
+      "page": "pp. 1045-1072",
+      "clinical_pearls": "التشخيص يستند إلى معايير ديوك المعدلة (Modified Duke Criteria). المسبب الأشرس للصمامات الأصلية والصناعية هو S. aureus يليها Viridans streptococci و Enterococci.",
+      "investigations": [
+        "سحب 3 مجموعات من مزارع الدم (3 sets of blood cultures) من أوردة مختلفة بفاصل زمني قبل بدء الصادات",
+        "Echocardiography: إيكو عبر المريء (TEE) متفوق وحاسم لكشف خراجات حلقة الصمام والتنبتات الصغيرة (< 5mm)",
+        "ECG متكرر لمراقبة تطاول مسافة PR وحصار القلب (AV Block)"
+      ],
+      "management": [
+        "صمامات أصلية (Native Valve): Ampicillin/Sulbactam أو Ceftriaxone + Vancomycin كعلاج تجريبي فوري",
+        "صمامات صناعية (Prosthetic Valve): Vancomycin + Gentamicin + Rifampin (يضاف الريفامبين بعد أيام لتقليل المقاومة)",
+        "مدة العلاج الوريدي الكاملة: 4 إلى 6 أسابيع",
+        "مؤشرات الجراحة العاجلة: قصور قلب حاد ناتج عن تضرر الصمام، خراجات حلقة الصمام، أو تنبتات ضخمة > 10mm مع انصمام"
+      ],
+      "red_flags": [
+        "ظهور حصار قلبي جديد (New AV block) ينذر بامتداد خراج الصمام إلى العقدة الأذينية البطينية",
+        "صمات جهازية إنتانية للدماغ أو الطحال (Septic emboli)",
+        "وذمة رئة حادة نتيجة قلس صمامي تاجي أو أبهري صاعق"
+      ]
+    },
+    {
+      "id": "man_septic_shock",
+      "disease_ar": "الصدمة الإنتانية والإنتان الحرج (Sepsis-3)",
+      "disease_en": "Sepsis and Septic Shock Management",
+      "chapter": "Sepsis, Severe Sepsis, and Septic Shock",
+      "page": "pp. 980-1002",
+      "clinical_pearls": "تعريف Sepsis-3: اختلال وظيفي عضوي يهدد الحياة ناجم عن استجابة المضيف الشاذة للعدوى (ارتفاع SOFA score ≥ 2). حزمة الساعة الأولى (Hour-1 Bundle) تنقذ الحياة.",
+      "investigations": [
+        "قياس مستوى لاكتات الدم (Blood Lactate) فوراً وإعادته خلال ساعتين إلى 4 ساعات",
+        "سحب مزارع الدم (2 sets) قبل الصادات الحيوية دون تأخير إعطاء العلاج عن 45 دقيقة",
+        "فحوصات التخثر ووظائف الأعضاء: CBC, PT/INR, Bilirubin, Creatinine, ABG"
+      ],
+      "management": [
+        "إعطاء سوائل بلورانية متوازنة 30 mL/kg خلال أول 3 ساعات في حال هبوط الضغط أو لاكتات ≥ 4 mmol/L",
+        "البدء الفوري بصادات وريدية واسعة الطيف خلال الساعة الأولى من التشخيص",
+        "المقبض الوعائي الأول: Norepinephrine مستهدفاً ضغطاً شريانياً وسطياً (MAP ≥ 65 mmHg)",
+        "إضافة Vasopressin (0.03 units/min) كخط ثانٍ لتقليل جرعة النورإبينفرين",
+        "Hydrocortisone 200mg/day فقط في الصدمة المقاومة للمقبضات الوعائية"
+      ],
+      "red_flags": [
+        "لاكتات الدم المستمر بالارتفاع رغم الإنعاش بالسوائل (> 4 mmol/L)",
+        "انقطاع البول الحاد (Anuria < 0.3 mL/kg/h)",
+        "اعتلال التخثر المنتشر داخل الأوعية (DIC) وهبوط الصفيحات الحاد"
+      ]
+    },
+    {
+      "id": "man_cdiff",
+      "disease_ar": "عدوى المطثية العسيرة والتهاب القولون الغشائي الكاذب",
+      "disease_en": "Clostridioides difficile Infection (CDI)",
+      "chapter": "Gastrointestinal and Abdominal Infections",
+      "page": "pp. 1320-1335",
+      "clinical_pearls": "إسهال مائي غزير (≥ 3 مرات خلال 24 ساعة) مع استخدام حديث للصادات. تُصنف على أنها شديدة (Severe) إذا كان WBC ≥ 15,000 أو الكرياتينين > 1.5 mg/dL.",
+      "investigations": [
+        "فحص البراز بخوارزمية ثنائية: GDH antigen + Toxin A/B EIA أو NAAT/PCR",
+        "أشعة بطن بسيطة أو CT لاستبعاد توسع القولون السمي (Toxic Megacolon)",
+        "تجنب إجراء تنظير القولون الكامل أثناء الالتهاب الحاد لتفادي خطر الانثقاب"
+      ],
+      "management": [
+        "وقف الصاد الحيوي المسبب للعدوى فوراً إن أمكن",
+        "العلاج الأولي المفضل: Oral Fidaxomicin 200mg مرتين يومياً لمدة 10 أيام أو Oral Vancomycin 125mg أربع مرات يومياً",
+        "الحالات الخاطفة (Fulminant with shock/ileus): Oral Vancomycin 500mg 4 مرات يومياً + IV Metronidazole 500mg 3 مرات يومياً",
+        "حقنة شرجية بالفانكومايسين (Vancomycin retention enema) في حال وجود شلل معوي (Ileus)"
+      ],
+      "red_flags": [
+        "توسع القولون الحاد السمي (Toxic Megacolon > 6cm)",
+        "هبوط الضغط أو الصدمة مع علامات البطن الجراحية الحادة (Peritonitis)",
+        "ارتفاع شديد في كريات الدم البيضاء (Leukemoid reaction > 35,000/mcL)"
+      ]
+    },
+    {
+      "id": "man_febrile_neutropenia",
+      "disease_ar": "حمى قلة العدلات (طوارئ الأورام والمناعة)",
+      "disease_en": "Febrile Neutropenia in Immunocompromised Patients",
+      "chapter": "Infections in the Immunocompromised Host",
+      "page": "pp. 3520-3542",
+      "clinical_pearls": "حرارة فموية ≥ 38.3°C مرة واحدة أو ≥ 38.0°C لمدة ساعة مع تعداد عدلات مطلق (ANC < 500 cells/mcL). تعتبر طارئاً طبياً يستوجب الصادات خلال 60 دقيقة.",
+      "investigations": [
+        "سحب مزارع دم متزامنة من كل مسار بالقثطار المركزي (Central line) وموقع محيطي",
+        "تعداد دم كامل مع تفريق دقيق للعدلات (CBC with diff)",
+        "مزارع بول، ومسحات من أي تقرح، وتصوير الصدر عالي الدقة (Chest CT) دون تأخير الصادات"
+      ],
+      "management": [
+        "علاج تجريبي فوري بمضادات الزائفيات الوريدية (Antipseudomonal): Piperacillin/Tazobactam أو Cefepime أو Meropenem",
+        "إضافة Vancomycin فقط في حالات: الاشتباه بإنتان القثطار، عدم الاستقرار الديناميكي، أو التهاب الجلد الرخو",
+        "إضافة مضاد فطريات جهازي (Voriconazole أو Caspofungin) إذا استمرت الحمى بعد 4-7 أيام من الصادات الموجهة",
+        "استمرار الصادات حتى تعافي العدلات (ANC ≥ 500) واختفاء الحمى لمدة 48 ساعة"
+      ],
+      "red_flags": [
+        "ظهور علامات الصدمة أو نقص الأكسجة الحاد",
+        "إفراز قيحي أو احمرار شديد على طول مسار القثطار الوريدي المركزي",
+        "ألم بطني حاد يشير إلى التهاب الأمعاء والقولون الناخر (Typhlitis)"
+      ]
+    },
+    {
+      "id": "man_necrotizing_fasciitis",
+      "disease_ar": "التهاب اللفافة الناخر والتهابات الأنسجة الرخوة الصاعقة",
+      "disease_en": "Necrotizing Fasciitis (NSTI)",
+      "chapter": "Infections of the Skin, Subcutaneous Tissues, and Muscles",
+      "page": "pp. 1240-1258",
+      "clinical_pearls": "ألم موضعي شديد لا يتناسب إطلاقاً مع المظهر السريري الظاهري للجلد (Pain out of proportion). التمييز بين النوع الأول (مختلط لاهوائي/هوائي) والنوع الثاني (Streptococcus pyogenes - آكلة اللحوم).",
+      "investigations": [
+        "الاستكشاف الجراحي الفوري (Surgical exploration) هو الأداة التشخيصية والعلاجية الأولى والذهبية دون تأخير",
+        "حساب مقياس LRINEC score (مساعد للتقييم وليس لنفي الحالة)",
+        "أشعة سينية أو CT لرؤية الغاز في النسج الرخوة (Gas in soft tissue)"
+      ],
+      "management": [
+        "الإنضار الجراحي الفوري واستئصال كافة النسج الميتة في غرفة العمليات دون أي تأخير",
+        "تغطية وريدية ثلاثية تجريبية واسعة: Meropenem + Vancomycin + Clindamycin",
+        "أهمية Clindamycin (900mg IV TDS): لتثبيط إنتاج السموم البكتيرية (Toxin suppression)",
+        "إعادة الاستكشاف الجراحي (Second-look debridement) إجبارياً بعد 24 ساعة"
+      ],
+      "red_flags": [
+        "فرقعة جلدية واضحة بالجس (Crepitus) أو وجود فقاعات جلدية مدممة (Bullae)",
+        "تخدر الجلد الموضعي (Anesthesia) نتيجة نخر النهايات العصبية الحرة",
+        "صدمة تسممية مرافقة (Streptococcal Toxic Shock Syndrome)"
+      ]
+    }
+  ]
+}

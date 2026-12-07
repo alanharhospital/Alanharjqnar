@@ -108,7 +108,7 @@ class JournalViewModel(
     private val _homeFeedState = MutableStateFlow<UiState<HomeJournalFeed>>(UiState.Loading)
     val homeFeedState: StateFlow<UiState<HomeJournalFeed>> = _homeFeedState.asStateFlow()
 
-    private val _searchFilters = MutableStateFlow(SearchFilters(query = "mechanical ventilation ARDS"))
+    private val _searchFilters = MutableStateFlow(SearchFilters(query = ""))
     val searchFilters: StateFlow<SearchFilters> = _searchFilters.asStateFlow()
 
     private val _searchResultsState = MutableStateFlow<UiState<List<ResearchArticle>>>(UiState.Loading)
@@ -171,6 +171,7 @@ class JournalViewModel(
     fun refreshHomeFeeds(latestWindowDays: Int = 30) {
         val effectiveWindowDays = if (latestWindowDays >= 90) 90 else 30
         val latestTimeFilter = if (effectiveWindowDays >= 90) TimeFilter.LAST_3_MONTHS else TimeFilter.LAST_30_DAYS
+        val activeUserQuery = _searchFilters.value.query.trim()
         viewModelScope.launch {
             _homeFeedState.value = UiState.Loading
             try {
@@ -178,7 +179,7 @@ class JournalViewModel(
                     val latestJob = async {
                         searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
-                                query = "mechanical ventilation OR ARDS OR sepsis OR intensive care",
+                                query = activeUserQuery,
                                 timeFilter = latestTimeFilter,
                                 sortOption = SortOption.NEWEST,
                                 enabledDatabases = setOf("PubMed", "Europe PMC", "OpenAlex")
@@ -188,7 +189,7 @@ class JournalViewModel(
                     val respJob = async {
                         searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
-                                query = "mechanical ventilation HFNC NIV ARDS respiratory care",
+                                query = activeUserQuery,
                                 specialtyTrack = SpecialtyTrack.RESPIRATORY_CARE,
                                 enabledDatabases = setOf("PubMed", "Europe PMC")
                             )
@@ -197,7 +198,7 @@ class JournalViewModel(
                     val critJob = async {
                         searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
-                                query = "sepsis septic shock ICU hemodynamic monitoring acute kidney injury",
+                                query = activeUserQuery,
                                 specialtyTrack = SpecialtyTrack.CRITICAL_CARE,
                                 enabledDatabases = setOf("PubMed", "Europe PMC")
                             )
@@ -206,7 +207,7 @@ class JournalViewModel(
                     val reviewJob = async {
                         searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
-                                query = "mechanical ventilation sepsis ARDS",
+                                query = activeUserQuery,
                                 studyTypeFilter = StudyTypeFilter.META_ANALYSIS,
                                 enabledDatabases = setOf("PubMed")
                             )
@@ -215,7 +216,7 @@ class JournalViewModel(
                     val guideJob = async {
                         searchService.searchAcrossDatabasesWithStatus(
                             SearchFilters(
-                                query = "respiratory critical care sepsis ARDS",
+                                query = activeUserQuery,
                                 studyTypeFilter = StudyTypeFilter.GUIDELINE,
                                 enabledDatabases = setOf("PubMed")
                             )
@@ -411,6 +412,14 @@ class JournalViewModel(
         if (resetPage) _currentPage.value = 0
         val queryId = activeSearchQueryId.incrementAndGet()
         val filtersSnapshot = _searchFilters.value
+        val hasAnyCriterion = filtersSnapshot.query.isNotBlank() ||
+            filtersSnapshot.authorFilter.isNotBlank() ||
+            filtersSnapshot.journalFilter.isNotBlank() ||
+            filtersSnapshot.yearFilter.isNotBlank()
+        if (!hasAnyCriterion) {
+            _searchResultsState.value = UiState.Success(emptyList())
+            return
+        }
         val pageSnapshot = _currentPage.value
         _searchResultsState.value = UiState.Loading
 

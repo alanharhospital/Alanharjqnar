@@ -1,0 +1,79 @@
+{
+  "vault": "Mechanical Ventilation in Neonates and Children Vault",
+  "reference": "Mechanical Ventilation in Neonates and Children: A Pathophysiology-Based Management Approach (2022)",
+  "source_channel": "https://t.me/bookalqahwi2028/65",
+  "topics": [
+    {
+      "id": "peds_hfov_mechanics",
+      "disease_ar": "ميكانيكا وضبط التهوية الترددية عالية التردد HFOV",
+      "disease_en": "High-Frequency Oscillatory Ventilation Optimization",
+      "chapter": "High-Frequency Ventilation Principles",
+      "page": "pp. 145-180",
+      "clinical_pearls": "حجوم مهدوية فائقة الصغر (1-2 mL/kg) بترددات سريعة. الأكسجة يضبطها MAP و FiO2، بينما طرح CO2 يضبطه التردد والسعة. خفض التردد يزيد طرح CO2.",
+      "investigations": [
+        "X-Ray بعد البدء: استهداف مستوى الضلع الخلفي 8 إلى 9",
+        "غازات دم متكررة لتجنب هبوط PaCO2 الخبيث وتضيق أوعية الدماغ",
+        "مراقبة اهتزاز الصدر Chest Wiggle حتى الفخذين"
+      ],
+      "management": [
+        "ضغط MAP أعلى بـ 2-3 cmH2O من التهوية التقليدية لفتح الرئة",
+        "التردد: 10-15 Hz للمواليد، 6-10 Hz للأطفال",
+        "معايرة السعة Amplitude لخفض PaCO2 حسب الهدف",
+        "فطام HFOV: خفض FiO2 < 0.40 ثم خفض MAP بمقدار 1 cmH2O تدريجياً"
+      ],
+      "red_flags": [
+        "فرط تمدد الرئة (> الضلع التاسع) وهبوط العائد الوريدي والضغط",
+        "انسداد الأنبوب بالمفرزات اللزجة لقلة الرطوبة",
+        "هبوط PaCO2 < 30 mmHg مسبباً نقص تروية الدماغ ونزفاً"
+      ]
+    },
+    {
+      "id": "peds_pards_palicc2",
+      "disease_ar": "متلازمة الضائقة التنفسية للأطفال ومعايير PALICC-2",
+      "disease_en": "Pediatric ARDS & Updated PALICC-2 Guidelines",
+      "chapter": "PARDS Management & Lung Protection",
+      "page": "pp. 280-315",
+      "clinical_pearls": "تصنيف الشدة يعتمد على مشعر الأكسجة OI أو OSI. الحماية الرئوية بحجم مهدوي منخفض وضغط قيادة منخفض هي أساس النجاة.",
+      "investigations": [
+        "حساب OSI = (MAP x SpO2 x 100) / PaO2",
+        "تصنيف الشدة: خفيف (OI 4-8)، متوسط (OI 8-16)، شديد (OI ≥ 16)",
+        "إيكو قلب لتقييم البطين الأيمن ونفي وذمة الرئة القلبية"
+      ],
+      "management": [
+        "حجم مهدوي وقائي 3-6 mL/kg للمطاوعة المنخفضة",
+        "ضغط الهضبة Pplat ≤ 28 cmH2O وضغط القيادة (Pplat - PEEP) < 15 cmH2O",
+        "وضعية الانبطاح Prone Positioning ≥ 16 ساعة يومياً في الحالات الشديدة",
+        "معايرة PEEP مرتفع لمنع الانخماص ومراعاة VV-ECMO مبكراً"
+      ],
+      "red_flags": [
+        "ارتفاع ضغط القيادة > 15 cmH2O المحرض لأذية VILI",
+        "قصور البطين الأيمن الحاد والصدمة الانسدادية",
+        "استرواح صدري موتر تحت الضغوط العالية"
+      ]
+    },
+    {
+      "id": "peds_weaning_stridor",
+      "disease_ar": "بروتوكول فطام المنفسة والنزع والصرير الحنجري",
+      "disease_en": "Extubation Readiness & Post-Extubation Stridor",
+      "chapter": "Liberation from Mechanical Ventilation",
+      "page": "pp. 390-418",
+      "clinical_pearls": "اختبار SBT لمدة 30-120 دقيقة. فحص تسرب الكف (Cuff Leak Test) بضغط تسرب < 20-25 cmH2O للتنبؤ بالوذمة الحنجرية.",
+      "investigations": [
+        "فحص تسرب الكف: تفريغ الكف ومراقبة هبوط الحجم > 10-15%",
+        "مراقبة الجهد التنفسي والسحب الصدري وتسرع النبض أثناء SBT",
+        "غازات الدم في الدقيقة 30 من اختبار التنفس الذاتي"
+      ],
+      "management": [
+        "اختبار SBT على CPAP 5 أو Pressure Support 5-8 cmH2O",
+        "Dexamethasone 0.5 mg/kg وريدياً كل 6 ساعات (4-6 جرعات) قبل النزع بـ 24 ساعة إذا غاب تسرب الكف",
+        "دعم غير غازي فوري وقائي (HFNC/BiPAP) بعد النزع للرضع والخطورة العالية",
+        "علاج الصرير فوراً بـ Racemic Epinephrine مرذذ أو L-epinephrine 1:1000 بجرعة 0.5 mg/kg"
+      ],
+      "red_flags": [
+        "صرير حنجري شهيقي حاد وسحب صدري شديد بعد دقائق من النزع",
+        "تدهور الوعي وعدم حماية مجرى الهواء",
+        "تسرع ضربات القلب > 20% أو هبوط SpO2 < 90%"
+      ]
+    }
+  ]
+}

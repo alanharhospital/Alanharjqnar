@@ -503,28 +503,45 @@ class AiCaseFailoverOrchestrator(
                 else "Vitals & ABG Screened via ClinicalSafetyScreener: ${safety.overallLevel.name}"
             }
 
-            val combinedCaseText = listOf(
+            val rawCaseText = listOf(
                 caseInput.chiefComplaint,
                 caseInput.preliminaryDiagnosis,
                 caseInput.medicalHistory,
                 caseInput.currentMedications,
                 caseInput.comorbidities
-            ).joinToString(" ").lowercase()
+            ).joinToString(" ")
 
-            val matchedDrugs = CORE_FORMULARY_GUIDANCE.filter { item ->
-                item.keywords.any { kw -> combinedCaseText.contains(kw) }
-            }.ifEmpty {
-                CORE_FORMULARY_GUIDANCE.take(3)
+            val translatedEn = com.example.data.remote.MultiDatabaseSearchService
+                .translateArabicToEnglishClinicalTerms(rawCaseText)
+            val combinedCaseText = "$rawCaseText $translatedEn".lowercase()
+
+            val caseTokens = combinedCaseText
+                .split(Regex("[^a-z0-9]+"))
+                .map { it.trim() }
+                .filter { it.length >= 3 && it !in LEVEL4_STOP_WORDS }
+                .distinct()
+
+            val hasRespiratoryContext = RESPIRATORY_CONTEXT_STEMS.any { stem ->
+                combinedCaseText.contains(stem)
+            } || pfRatio != null || paco2Val != null || pao2Val != null || fio2Val != null
+
+            val matchedDrugs = if (caseTokens.isEmpty()) {
+                emptyList()
+            } else {
+                CORE_FORMULARY_GUIDANCE.filter { item ->
+                    item.keywords.any { kw -> combinedCaseText.contains(kw) }
+                }
             }
 
-            val matchedGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
-                combinedCaseText.split(Regex("[^a-z0-9]+")).filter { it.length >= 3 }.any { tok ->
-                    g.topic.contains(tok, ignoreCase = true) ||
-                        g.title.contains(tok, ignoreCase = true) ||
-                        g.recommendations.contains(tok, ignoreCase = true)
+            val matchedGuidelines = if (caseTokens.isEmpty()) {
+                emptyList()
+            } else {
+                com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+                    val headingText = "${g.topic} ${g.title}".lowercase()
+                    caseTokens.any { tok ->
+                        Regex("\\b${Regex.escape(tok)}\\b").containsMatchIn(headingText)
+                    }
                 }
-            }.ifEmpty {
-                com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3)
             }
 
             val crClSummaryLine = if (crClResult != null && crClResult.isValid) {
@@ -537,15 +554,31 @@ class AiCaseFailoverOrchestrator(
             } else {
                 val ibwStr = String.format(Locale.US, "%.1f", ibwKg)
                 val adjStr = String.format(Locale.US, "%.1f", adjBwKg)
-                if (isArabic) {
-                    "الوزن المثالي المرجعي (Devine IBW): $ibwStr kg • الوزن المعدل (AdjBW): $adjStr kg • الحجم المدّي الرئوي الحامي (Vt 4–8 mL/kg IBW): $vtLowMl–$vtHighMl mL (الهدف 6 mL/kg = $vtTargetMl mL)."
+                if (hasRespiratoryContext) {
+                    if (isArabic) {
+                        "الوزن المثالي المرجعي (Devine IBW): $ibwStr kg • الوزن المعدل (AdjBW): $adjStr kg • الحجم المدّي الرئوي الحامي (Vt 4–8 mL/kg IBW): $vtLowMl–$vtHighMl mL (الهدف 6 mL/kg = $vtTargetMl mL)."
+                    } else {
+                        "Reference Devine IBW: $ibwStr kg • AdjBW: $adjStr kg • Lung-Protective Tidal Volume (Vt 4–8 mL/kg IBW): $vtLowMl–$vtHighMl mL (6 mL/kg target = $vtTargetMl mL)."
+                    }
                 } else {
-                    "Reference Devine IBW: $ibwStr kg • AdjBW: $adjStr kg • Lung-Protective Tidal Volume (Vt 4–8 mL/kg IBW): $vtLowMl–$vtHighMl mL (6 mL/kg target = $vtTargetMl mL)."
+                    if (isArabic) {
+                        "الوزن المثالي المرجعي (Devine IBW): $ibwStr kg • الوزن المعدل (AdjBW): $adjStr kg (لضبط الجرعات الدوائية)."
+                    } else {
+                        "Reference Devine IBW: $ibwStr kg • AdjBW: $adjStr kg (for pharmacokinetic dosing adjustment)."
+                    }
                 }
             }
 
-            val pharmBlock = matchedDrugs.joinToString("\n") { d ->
-                "• [${d.genericName} — drug_registry.json] ICU Dosing: ${d.standardIcuDosing} | Renal (CrCl) Adjustment: ${d.renalCrClAdjustment}"
+            val pharmBlock = if (matchedDrugs.isNotEmpty()) {
+                matchedDrugs.joinToString("\n") { d ->
+                    "• [${d.genericName} — drug_registry.json] ICU Dosing: ${d.standardIcuDosing} | Renal (CrCl) Adjustment: ${d.renalCrClAdjustment}"
+                }
+            } else {
+                if (isArabic) {
+                    "• [drug_registry.json] لم يتطابق تشخيص الحالة مع بروتوكول دوائي محدد في القائمة المختصرة؛ يرجى مراجعة مركز الأدوية."
+                } else {
+                    "• [drug_registry.json] No core ICU formulary alert matched the entered condition; verify medications in Drug Center."
+                }
             }
 
             val safetyFlagsBlock = if (safety.flags.isNotEmpty()) {
@@ -556,13 +589,37 @@ class AiCaseFailoverOrchestrator(
                 "• [ClinicalSafetyScreener] ${safety.escalationMessage}"
             }
 
-            val guidelinesBlock = matchedGuidelines.take(3).joinToString("\n") { g ->
-                "• [${g.organization} ${g.publicationYear}] ${g.title}: ${g.recommendations}"
+            val guidelinesBlock = if (matchedGuidelines.isNotEmpty()) {
+                matchedGuidelines.take(3).joinToString("\n") { g ->
+                    "• [${g.organization} ${g.publicationYear}] ${g.title}: ${g.recommendations}"
+                }
+            } else ""
+
+            val publishedGuidelinesSummary = guidelinesBlock.ifBlank {
+                if (isArabic) {
+                    "لا توجد إرشادات محلية مطابقة مباشرة للمدخلات؛ يرجى تفعيل البحث العلمي الحي."
+                } else {
+                    "No local guideline entries directly matched the entered condition."
+                }
             }
 
-            val studiesBlock = evidenceRefs.take(3).joinToString("\n") { s ->
-                "• [${s.sourceDatabase}] ${s.title} (${s.journal}, ${s.publicationDate})"
-            }.ifBlank { guidelinesBlock }
+            val relevantEvidenceRefs = if (caseTokens.isEmpty() && !hasRespiratoryContext) {
+                emptyList()
+            } else {
+                evidenceRefs.filter { article ->
+                    val articleHaystack = "${article.title} ${article.abstractText} ${article.keywords.joinToString(" ")}".lowercase()
+                    caseTokens.any { tok -> articleHaystack.contains(tok) } ||
+                        (hasRespiratoryContext && RESPIRATORY_CONTEXT_STEMS.any { stem -> articleHaystack.contains(stem) })
+                }
+            }
+
+            val studiesBlock = if (relevantEvidenceRefs.isNotEmpty()) {
+                relevantEvidenceRefs.take(3).joinToString("\n") { s ->
+                    "• [${s.sourceDatabase}] ${s.title} (${s.journal}, ${s.publicationDate})"
+                }
+            } else {
+                "No specific local research articles cached for this condition."
+            }
 
             val topicTitle = caseInput.preliminaryDiagnosis.trim()
                 .ifBlank { caseInput.chiefComplaint.trim() }
@@ -570,8 +627,8 @@ class AiCaseFailoverOrchestrator(
 
             val interpretation = buildString {
                 appendLine(
-                    if (isArabic) "تحليل سريري ودوائي محلي متكامل (المستوى 4 - دون اتصال - Batch 4 & Batch 10):"
-                    else "Level-4 Offline Clinical & Pharmacological Intelligence Synthesis (Batch 4 & Batch 10):"
+                    if (isArabic) "تحليل سريري ودوائي محلي متكامل (المستوى 4 - دون اتصال):"
+                    else "Level-4 Offline Clinical & Pharmacological Intelligence Synthesis:"
                 )
                 appendLine("1. ABG & Vitals Linkage (ClinicalSafetyScreener): $abgInterpretationLine")
                 appendLine(safetyFlagsBlock)
@@ -586,13 +643,13 @@ class AiCaseFailoverOrchestrator(
 
             val refs = (matchedGuidelines.map { "${it.organization} (${it.publicationYear}): ${it.title}" } +
                 matchedDrugs.map { "Al-Anhar Drug Registry (drug_registry.json): ${it.genericName} Monograph & Renal Protocol" } +
-                evidenceRefs.take(3).map { "${it.title} (${it.journal}, ${it.publicationDate})" }).distinct()
+                relevantEvidenceRefs.take(3).map { "${it.title} (${it.journal}, ${it.publicationDate})" }).distinct()
 
             return ClinicalCaseAnalysisResult(
                 identifiedTopic = topicTitle,
                 availableInformationSummary = "${caseInput.buildDeidentifiedSummaryText(isArabic)}\n$abgInterpretationLine\n$crClSummaryLine".trim(),
                 establishedMedicalEvidence = "$safetyFlagsBlock\n$pharmBlock".trim(),
-                publishedGuidelinesSummary = guidelinesBlock,
+                publishedGuidelinesSummary = publishedGuidelinesSummary,
                 researchFindingsSummary = studiesBlock,
                 aiEducationalInterpretation = interpretation,
                 missingInformation = buildList {
@@ -601,12 +658,12 @@ class AiCaseFailoverOrchestrator(
                             com.example.domain.model.MissingInfoItem(
                                 fieldName = if (isArabic) "كرياتينين المصل (Serum Creatinine)" else "Serum Creatinine (mg/dL)",
                                 priority = com.example.domain.model.MissingPriority.IMPORTANT,
-                                whyItMatters = if (isArabic) "لحساب تصفية الكرياتينين (Cockcroft-Gault CrCl) وضبط جرعات المضادات الحيوية بدقة."
+                                whyItMatters = if (isArabic) "لحساب تصفية الكرياتينين (Cockcroft-Gault CrCl) وضبط جرعات الأدوية بدقة."
                                 else "Required for exact Cockcroft-Gault CrCl calculation and renal antimicrobial dosing adjustment."
                             )
                         )
                     }
-                    if (phVal == null || paco2Val == null) {
+                    if (hasRespiratoryContext && (phVal == null || paco2Val == null)) {
                         add(
                             com.example.domain.model.MissingInfoItem(
                                 fieldName = if (isArabic) "غازات الدم الشرياني (ABG: pH, PaCO2, PaO2)" else "Arterial Blood Gas (pH, PaCO2, PaO2)",
@@ -617,11 +674,13 @@ class AiCaseFailoverOrchestrator(
                         )
                     }
                 },
-                assessmentChecklist = listOf(
-                    "Vitals & ABG Safety Screen: $abgInterpretationLine",
-                    "Dosing & Renal Engine: $crClSummaryLine",
-                    "Verify high-alert ICU infusion pump rates (mcg/kg/min -> mL/hr) and renal CrCl thresholds in Drug Center."
-                ),
+                assessmentChecklist = buildList {
+                    add("Vitals & ABG Safety Screen: $abgInterpretationLine")
+                    add("Dosing & Renal Engine: $crClSummaryLine")
+                    if (matchedDrugs.isNotEmpty()) {
+                        add("Verify high-alert ICU dosing & renal CrCl thresholds in Drug Center.")
+                    }
+                },
                 differentialDiagnoses = matchedGuidelines.take(3).map { g ->
                     com.example.domain.model.DifferentialDiagnosisItem(
                         conditionName = "${g.topic} (${g.organization})",
@@ -629,21 +688,41 @@ class AiCaseFailoverOrchestrator(
                         supportingFeatures = listOf(caseInput.chiefComplaint, caseInput.preliminaryDiagnosis, abgInterpretationLine).filter { it.isNotBlank() },
                         featuresArguingAgainst = emptyList(),
                         diagnosticCriteria = g.recommendations,
-                        evaluationInvestigations = listOf("ABG & Lactate", "Cockcroft-Gault CrCl & Renal Panel", "Chest Imaging & Ventilator Mechanics"),
+                        evaluationInvestigations = buildList {
+                            add("Cockcroft-Gault CrCl & Renal/Hepatic Metabolic Panel")
+                            if (hasRespiratoryContext) {
+                                add("ABG, Lactate & Chest Imaging / Ventilator Mechanics")
+                            }
+                        },
                         supportingReferences = listOf("${g.organization} (${g.publicationYear}): ${g.title}")
                     )
                 },
-                relevantInvestigations = listOf(
-                    "Arterial Blood Gas (pH, PaCO2, PaO2, HCO3, Lactate) & PaO2/FiO2 ratio",
-                    "Renal Function & Cockcroft-Gault CrCl for ICU Antimicrobial/Anticoagulant Dose Adjustment",
-                    "Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O"
-                ),
+                relevantInvestigations = buildList {
+                    add("Renal Function & Cockcroft-Gault CrCl for Dose Adjustment")
+                    if (hasRespiratoryContext) {
+                        add("Arterial Blood Gas (pH, PaCO2, PaO2, HCO3, Lactate) & PaO2/FiO2 ratio")
+                        add("Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O")
+                    }
+                },
                 traceableReferences = refs,
                 providerLabel = "Level-4 Local Clinical & Pharmacological Engine (Offline Safety/Dosage Synthesis)",
                 isCached = true,
                 cachedAtLabel = com.example.core.i18n.HardenCacheStrings.defaultTimestampLabel()
             )
         }
+
+        private val LEVEL4_STOP_WORDS = setOf(
+            "the", "and", "for", "with", "from", "that", "this", "into", "over", "under",
+            "patient", "case", "history", "clinical", "medical", "current", "disease",
+            "syndrome", "disorder", "failure", "care", "management", "treatment", "therapy",
+            "acute", "chronic", "severe", "mild", "moderate", "high", "low", "pain", "level"
+        )
+
+        private val RESPIRATORY_CONTEXT_STEMS = listOf(
+            "respirat", "ards", "ventila", "intubat", "hypox", "pneumon",
+            "copd", "asthma", "peep", "dyspnea", "lung", "pulmonary",
+            "spo2", "fio2", "paco2", "pao2", "bronch", "pleural"
+        )
 
         /**
          * Level-4 Offline/Local Scientific Paper Discussion Fallback linking publication text
@@ -654,45 +733,61 @@ class AiCaseFailoverOrchestrator(
             userQuestion: String,
             isArabic: Boolean
         ): String {
-            val combinedText = "${article.title} ${article.abstractText} $userQuestion".lowercase()
+            val rawCombined = "${article.title} ${article.abstractText} $userQuestion"
+            val translated = com.example.data.remote.MultiDatabaseSearchService
+                .translateArabicToEnglishClinicalTerms(rawCombined)
+            val combinedText = "$rawCombined $translated".lowercase()
+            val tokens = combinedText
+                .split(Regex("[^a-z0-9]+"))
+                .filter { it.length >= 4 && it !in LEVEL4_STOP_WORDS }
+                .distinct()
+
             val matchedDrugs = CORE_FORMULARY_GUIDANCE.filter { d ->
                 d.keywords.any { kw -> combinedText.contains(kw) }
-            }.ifEmpty { CORE_FORMULARY_GUIDANCE.take(2) }
+            }
             val matchedGuideline = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.firstOrNull { g ->
-                combinedText.contains(g.topic.lowercase()) ||
-                    g.topic.lowercase().split(" ").any { tok -> tok.length >= 4 && combinedText.contains(tok) }
-            } ?: com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.first()
+                val heading = "${g.topic} ${g.title}".lowercase()
+                tokens.any { tok -> Regex("\\b${Regex.escape(tok)}\\b").containsMatchIn(heading) }
+            }
 
             val sampleIbw = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(170.0, 70.0, false)
             val sampleCrCl = com.example.domain.dosage.ClinicalDosageEngine.calculateCockcroftGaultCrCl(60, 70.0, 1.2, false)
 
             return if (isArabic) {
                 buildString {
-                    appendLine("تحليل علمي ودوائي محلي (المستوى 4 - دون اتصال - Batch 4 & Batch 10):")
+                    appendLine("تحليل علمي ودوائي محلي (المستوى 4 - دون اتصال):")
                     appendLine("• الدراسة: ${article.title} (${article.journal}، ${article.publicationDate})")
                     if (article.abstractText.isNotBlank()) {
                         appendLine("• خلاصة الدليل من الملخص: ${article.abstractText.take(360)}")
                     }
                     appendLine("• الربط مع معايير السلامة وغازات الدم (ClinicalSafetyScreener): مراقبة SpO2 (>= 92%)، PaO2/FiO2، pH (7.35–7.45)، MAP (>= 65 mmHg)، واللاكتات (< 2.0 mmol/L).")
-                    appendLine("• الربط مع محرك الجرعات والكلى (ClinicalDosageEngine): الوزن المثالي المرجعي (IBW 170cm/70kg = ${String.format(Locale.US, "%.1f", sampleIbw.idealBodyWeightKg)} kg، الحجم المدّي الحامي 4–8 mL/kg IBW) وتصفية الكرياتينين المرجعية (CrCl = ${String.format(Locale.US, "%.1f", sampleCrCl.crClMlPerMin)} mL/min).")
+                    appendLine("• الربط مع محرك الجرعات والكلى (ClinicalDosageEngine): الوزن المثالي المرجعي (IBW 170cm/70kg = ${String.format(Locale.US, "%.1f", sampleIbw.idealBodyWeightKg)} kg) وتصفية الكرياتينين المرجعية (CrCl = ${String.format(Locale.US, "%.1f", sampleCrCl.crClMlPerMin)} mL/min).")
                     matchedDrugs.forEach { d ->
                         appendLine("• الربط الدوائي (${d.genericName} - drug_registry.json): ${d.standardIcuDosing} | التعديل الكلوي: ${d.renalCrClAdjustment}")
                     }
-                    append("• المرجع المعياري المقارن (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    if (matchedGuideline != null) {
+                        append("• المرجع المعياري المقارن (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    } else {
+                        append("• لا يوجد إرشاد محلي مطابق مباشرة لموضوع الدراسة في القائمة المخزنة.")
+                    }
                 }
             } else {
                 buildString {
-                    appendLine("Level-4 Offline Clinical & Pharmacological Synthesis (Batch 4 & Batch 10):")
+                    appendLine("Level-4 Offline Clinical & Pharmacological Synthesis:")
                     appendLine("• Publication: ${article.title} (${article.journal}, ${article.publicationDate})")
                     if (article.abstractText.isNotBlank()) {
                         appendLine("• Abstract Evidence Summary: ${article.abstractText.take(360)}")
                     }
                     appendLine("• Vitals & ABG Safety Linkage (ClinicalSafetyScreener): Monitor SpO2 (>= 92%), PaO2/FiO2 ratio, arterial pH (7.35–7.45), MAP (>= 65 mmHg), and serum lactate (< 2.0 mmol/L).")
-                    appendLine("• Anthropometric & Renal Dosing Linkage (ClinicalDosageEngine): Reference Devine IBW (170cm/70kg = ${String.format(Locale.US, "%.1f", sampleIbw.idealBodyWeightKg)} kg; lung-protective Vt 4–8 mL/kg IBW) & Cockcroft-Gault CrCl (${String.format(Locale.US, "%.1f", sampleCrCl.crClMlPerMin)} mL/min).")
+                    appendLine("• Anthropometric & Renal Dosing Linkage (ClinicalDosageEngine): Reference Devine IBW (170cm/70kg = ${String.format(Locale.US, "%.1f", sampleIbw.idealBodyWeightKg)} kg) & Cockcroft-Gault CrCl (${String.format(Locale.US, "%.1f", sampleCrCl.crClMlPerMin)} mL/min).")
                     matchedDrugs.forEach { d ->
                         appendLine("• Pharmacological Linkage (${d.genericName} — drug_registry.json): ${d.standardIcuDosing} | Renal Adjustment: ${d.renalCrClAdjustment}")
                     }
-                    append("• Society Guideline Correlation (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    if (matchedGuideline != null) {
+                        append("• Society Guideline Correlation (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    } else {
+                        append("• No cached local guideline directly matched this paper topic.")
+                    }
                 }
             }
         }

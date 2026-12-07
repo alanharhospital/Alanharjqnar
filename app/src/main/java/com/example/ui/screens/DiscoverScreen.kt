@@ -367,25 +367,7 @@ fun DiscoverScreen(
             }
         }
         val liveArticles = (resultsState as? UiState.Success)?.data.orEmpty()
-        val combinedResearchPool = withContext(Dispatchers.Default) {
-            if (liveArticles.isEmpty()) {
-                cachedRoomArticles
-            } else if (cachedRoomArticles.isEmpty()) {
-                liveArticles
-            } else {
-                val seen = HashSet<String>(liveArticles.size)
-                val merged = ArrayList<ResearchArticle>(liveArticles.size + cachedRoomArticles.size)
-                for (a in liveArticles) {
-                    val key = MultiDatabaseSearchService.canonicalArticleKey(a)
-                    if (seen.add(key)) merged.add(a)
-                }
-                for (cached in cachedRoomArticles) {
-                    val key = MultiDatabaseSearchService.canonicalArticleKey(cached)
-                    if (seen.add(key)) merged.add(cached)
-                }
-                merged
-            }
-        }
+        val combinedResearchPool = liveArticles
 
         zeroNoiseSnapshot = ClinicalZeroNoiseSearchEngine.searchDiscoverTabs(
             query = q,
@@ -860,6 +842,8 @@ fun DiscoverScreen(
                                     ClinicalKnowledgeScope.ALL -> if (strings.isArabic) "كل المراجع" else "All References"
                                     ClinicalKnowledgeScope.HARRISON_VAULT -> refClinicalStrings.harrisonVaultChip
                                     ClinicalKnowledgeScope.DAVIDSON_VAULT -> refClinicalStrings.davidsonVaultChip
+                                    ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT -> refClinicalStrings.mandellVaultChip
+                                    ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT -> refClinicalStrings.neonatalVentilationVaultChip
                                     ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT -> "Brunner"
                                     ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS -> refClinicalStrings.diagnosticTreatmentProtocolsChip
                                 }
@@ -1118,12 +1102,20 @@ fun DiscoverScreen(
                             if (list.isEmpty() && resultsState is UiState.Success) {
                                 item(key = "discover_empty", contentType = "empty") {
                                     val activeQuery = filters.query.trim()
-                                    Card {
+                                    Card(modifier = Modifier.fillMaxWidth().testTag("discover_empty_results_card")) {
                                         Text(
-                                            text = if (strings.isArabic) {
-                                                "لم يتم العثور على أبحاث مطابقة لـ \"$activeQuery\" ضمن النطاق (${clinicalFacetFilter.scope.name})."
+                                            text = if (activeQuery.isNotBlank()) {
+                                                if (strings.isArabic) {
+                                                    "لا توجد نتائج مطابقة لـ $activeQuery"
+                                                } else {
+                                                    "No matching results for \"$activeQuery\""
+                                                }
                                             } else {
-                                                "No matching publications for \"$activeQuery\" in scope (${clinicalFacetFilter.scope.name})."
+                                                if (strings.isArabic) {
+                                                    "أدخل مصطلحاً سريرياً للبحث في قواعد البيانات الطبية."
+                                                } else {
+                                                    "Enter a clinical query to search across medical databases."
+                                                }
                                             },
                                             modifier = Modifier.padding(16.dp),
                                             style = MaterialTheme.typography.bodyMedium,

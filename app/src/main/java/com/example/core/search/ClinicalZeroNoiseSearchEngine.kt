@@ -130,8 +130,8 @@ object ClinicalZeroNoiseSearchEngine {
         ),
         ClinicalConceptProfile(
             id = "mechanical_ventilation",
-            triggers = listOf("mechanical ventilation", "ventilator", "weaning", "extubation", "peep", "driving pressure", "تهوية ميكانيكية", "تنفس صناعي", "منفسة", "فطام"),
-            primaryKeywords = listOf("mechanical ventilation", "ventilator", "weaning", "extubation", "peep", "driving pressure", "plateau pressure", "تهوية ميكانيكية", "تنفس صناعي", "فطام"),
+            triggers = listOf("mechanical ventilation", "ventilator", "weaning", "peep", "driving pressure", "تهوية ميكانيكية", "تنفس صناعي", "منفسة", "فطام"),
+            primaryKeywords = listOf("mechanical ventilation", "ventilator", "weaning", "peep", "driving pressure", "plateau pressure", "hfov", "تهوية ميكانيكية", "تنفس صناعي", "فطام"),
             calculatorIds = listOf("pf_ratio", "driving_pressure", "static_compliance", "dynamic_compliance", "airway_resistance", "pbw", "rsbi", "rox_index", "auto_peep", "cuff_leak", "mean_airway_pressure", "desired_ve")
         ),
         ClinicalConceptProfile(
@@ -168,6 +168,66 @@ object ClinicalZeroNoiseSearchEngine {
                 "الكبد", "تليف الكبد", "تشمع الكبد", "اليرقان", "استسقاء", "الاعتلال الدماغي الكبدي", "فشل كبدي"
             ),
             calculatorIds = listOf("sofa", "anion_gap", "serum_osmolality", "cockcroft_gault")
+        ),
+        ClinicalConceptProfile(
+            id = "infective_endocarditis",
+            triggers = listOf("endocarditis", "infective endocarditis", "التهاب الشغاف", "التهاب شغاف القلب", "شغاف القلب"),
+            primaryKeywords = listOf("endocarditis", "infective endocarditis", "duke", "التهاب شغاف القلب", "التهاب الشغاف"),
+            calculatorIds = listOf("sofa", "cockcroft_gault")
+        ),
+        ClinicalConceptProfile(
+            id = "cdiff",
+            triggers = listOf("c. diff", "c.diff", "cdiff", "clostridioides difficile", "clostridium difficile", "المطثية العسيرة", "التهاب القولون الغشائي"),
+            primaryKeywords = listOf("clostridioides difficile", "cdi", "c. diff", "cdiff", "pseudomembranous", "المطثية العسيرة", "التهاب القولون الغشائي"),
+            calculatorIds = listOf("sofa", "anion_gap")
+        ),
+        ClinicalConceptProfile(
+            id = "febrile_neutropenia",
+            triggers = listOf("neutropenia", "febrile neutropenia", "حمى قلة العدلات", "قلة العدلات"),
+            primaryKeywords = listOf("neutropenia", "febrile neutropenia", "anc", "immunocompromised", "حمى قلة العدلات", "قلة العدلات"),
+            calculatorIds = listOf("qsofa", "sofa")
+        ),
+        ClinicalConceptProfile(
+            id = "necrotizing_fasciitis",
+            triggers = listOf("necrotizing fasciitis", "nsti", "التهاب اللفافة الناخر", "اللفافة الناخر"),
+            primaryKeywords = listOf("necrotizing fasciitis", "nsti", "fasciitis", "التهاب اللفافة الناخر"),
+            calculatorIds = listOf("sofa", "anion_gap")
+        ),
+        ClinicalConceptProfile(
+            id = "neonatal_rds_lisa",
+            triggers = listOf("rds", "lisa", "mist", "surfactant", "السورفاكتانت", "سورفاكتانت"),
+            primaryKeywords = listOf("rds", "lisa", "mist", "surfactant", "poractant", "السورفاكتانت", "الضائقة التنفسية"),
+            calculatorIds = listOf("oxygenation_index", "pf_ratio", "sf_ratio")
+        ),
+        ClinicalConceptProfile(
+            id = "pphn_ino",
+            triggers = listOf("pphn", "ino", "nitric oxide", "أكسيد النيتريك", "اكسيد النيتريك", "ارتفاع الضغط الرئوي المستمر"),
+            primaryKeywords = listOf("pphn", "persistent pulmonary hypertension", "ino", "nitric oxide", "أكسيد النيتريك", "الضغط الرئوي المستمر"),
+            calculatorIds = listOf("oxygenation_index", "pf_ratio", "pvr_calc")
+        ),
+        ClinicalConceptProfile(
+            id = "bpd_dart",
+            triggers = listOf("bpd", "dart", "bronchopulmonary dysplasia", "خلل التنسج القصبي"),
+            primaryKeywords = listOf("bpd", "dart", "bronchopulmonary dysplasia", "خلل التنسج القصبي"),
+            calculatorIds = listOf("pf_ratio", "sf_ratio")
+        ),
+        ClinicalConceptProfile(
+            id = "hfov",
+            triggers = listOf("hfov", "oscillatory ventilation", "التهوية الترددية", "تهوية ترددية"),
+            primaryKeywords = listOf("hfov", "high-frequency oscillatory", "oscillatory ventilation", "التهوية الترددية"),
+            calculatorIds = listOf("oxygenation_index", "mean_airway_pressure", "pf_ratio")
+        ),
+        ClinicalConceptProfile(
+            id = "pards_palicc",
+            triggers = listOf("pards", "palicc", "palicc-2", "pediatric ards"),
+            primaryKeywords = listOf("pards", "palicc", "palicc-2", "pediatric ards", "الضائقة التنفسية للأطفال"),
+            calculatorIds = listOf("oxygenation_index", "osi_noninvasive", "driving_pressure", "pf_ratio")
+        ),
+        ClinicalConceptProfile(
+            id = "extubation_stridor",
+            triggers = listOf("extubation", "stridor", "cuff leak", "صرير نزع الأنبوب", "صرير نزع الانبوب", "صرير"),
+            primaryKeywords = listOf("extubation", "stridor", "cuff leak", "والنزع", "النزع", "فطام المنفسة", "الصرير", "صرير"),
+            calculatorIds = listOf("cuff_leak", "rsbi", "rox_index")
         )
     )
 
@@ -343,7 +403,10 @@ object ClinicalZeroNoiseSearchEngine {
         if (parsed.rawTrimmed.isEmpty()) {
             return scoped.sortedByDescending {
                 when (it.sourceVault) {
-                    ClinicalVaultSource.DAVIDSON -> 4
+                    ClinicalVaultSource.DAVIDSON -> 6
+                    ClinicalVaultSource.MANDELL -> 5
+                    ClinicalVaultSource.NEONATAL_DONN_SINHA -> 5
+                    ClinicalVaultSource.VENTILATION_SPRINGER -> 5
                     ClinicalVaultSource.HARRISON -> 3
                     ClinicalVaultSource.BRUNNER_NURSING -> 2
                     ClinicalVaultSource.MASTER_VAULT -> 1
@@ -368,6 +431,9 @@ object ClinicalZeroNoiseSearchEngine {
             if (score > 0.0) {
                 score += when (pearl.sourceVault) {
                     ClinicalVaultSource.DAVIDSON -> 2.5
+                    ClinicalVaultSource.MANDELL,
+                    ClinicalVaultSource.NEONATAL_DONN_SINHA,
+                    ClinicalVaultSource.VENTILATION_SPRINGER -> 2.6
                     ClinicalVaultSource.HARRISON -> 2.0
                     ClinicalVaultSource.BRUNNER_NURSING -> 1.5
                     ClinicalVaultSource.MASTER_VAULT -> 0.5
@@ -460,7 +526,10 @@ object ClinicalZeroNoiseSearchEngine {
         val tokens = MedicalSearchAccelerator.tokenizeNormalized(normQuery, includeLightStems = false)
             .filter { it.length >= 2 && it !in STOP_WORDS }
 
-        val bookKeywords = setOf("harrison", "davidson", "brunner", "marino", "egan", "هاريسون", "ديفيدسون", "برونر")
+        val bookKeywords = setOf(
+            "harrison", "davidson", "brunner", "marino", "egan", "mandell", "donn", "sinha", "springer",
+            "هاريسون", "ديفيدسون", "برونر", "ماندل", "سبرينغر", "دون"
+        )
         val isGenericBookQuery = tokens.any { tok -> bookKeywords.any { tok.contains(it) } }
 
         return ParsedQueryConcepts(
@@ -607,6 +676,11 @@ object ClinicalZeroNoiseSearchEngine {
                 pearl.sourceVault == ClinicalVaultSource.HARRISON || pearl.isHarrison
             ClinicalKnowledgeScope.DAVIDSON_VAULT ->
                 pearl.sourceVault == ClinicalVaultSource.DAVIDSON
+            ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT ->
+                pearl.sourceVault == ClinicalVaultSource.MANDELL
+            ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT ->
+                pearl.sourceVault == ClinicalVaultSource.NEONATAL_DONN_SINHA ||
+                    pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER
             ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT ->
                 pearl.sourceVault == ClinicalVaultSource.BRUNNER_NURSING
             ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS ->
@@ -622,13 +696,32 @@ object ClinicalZeroNoiseSearchEngine {
         return when (specialty) {
             ClinicalSpecialtyFacet.ALL -> true
             ClinicalSpecialtyFacet.INTERNAL_MEDICINE ->
-                pearl.isHarrison || pearl.sourceVault == ClinicalVaultSource.DAVIDSON || text.contains("internal medicine")
+                pearl.isHarrison || pearl.sourceVault == ClinicalVaultSource.DAVIDSON ||
+                    pearl.sourceVault == ClinicalVaultSource.MANDELL || text.contains("internal medicine")
             ClinicalSpecialtyFacet.CARDIOLOGY ->
-                text.contains("cardio") || text.contains("heart failure") || text.contains("hypertension")
+                text.contains("cardio") || text.contains("heart failure") || text.contains("hypertension") ||
+                    text.contains("endocarditis")
             ClinicalSpecialtyFacet.RESPIRATORY ->
-                text.contains("respirat") || text.contains("copd") || text.contains("ards") || text.contains("asthma") || text.contains("pneumonia")
+                pearl.sourceVault == ClinicalVaultSource.NEONATAL_DONN_SINHA ||
+                    pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER ||
+                    text.contains("respirat") || text.contains("copd") || text.contains("ards") ||
+                    text.contains("asthma") || text.contains("pneumonia") || text.contains("ventilation") ||
+                    text.contains("hfov") || text.contains("pards") || text.contains("surfactant") ||
+                    text.contains("pphn") || text.contains("bpd") || text.contains("extubation") || text.contains("stridor")
             ClinicalSpecialtyFacet.CRITICAL_CARE_SEPSIS ->
-                text.contains("critical care") || text.contains("icu") || text.contains("sepsis") || text.contains("shock")
+                pearl.sourceVault == ClinicalVaultSource.MANDELL ||
+                    pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER ||
+                    text.contains("critical care") || text.contains("icu") || text.contains("sepsis") || text.contains("shock")
+            ClinicalSpecialtyFacet.INFECTIOUS_DISEASES ->
+                pearl.sourceVault == ClinicalVaultSource.MANDELL ||
+                    text.contains("infect") || text.contains("endocarditis") || text.contains("sepsis") ||
+                    text.contains("difficile") || text.contains("neutropenia") || text.contains("fasciitis")
+            ClinicalSpecialtyFacet.NEONATAL_PEDIATRICS ->
+                pearl.sourceVault == ClinicalVaultSource.NEONATAL_DONN_SINHA ||
+                    pearl.sourceVault == ClinicalVaultSource.VENTILATION_SPRINGER ||
+                    text.contains("neonat") || text.contains("pediatric") || text.contains("newborn") ||
+                    text.contains("pards") || text.contains("palicc") || text.contains("pphn") ||
+                    text.contains("lisa") || text.contains("bpd") || text.contains("hfov")
             ClinicalSpecialtyFacet.ENDOCRINE_RENAL ->
                 text.contains("diabet") || text.contains("dka") || text.contains("renal") || text.contains("kidney")
             ClinicalSpecialtyFacet.NURSING_NANDA -> false

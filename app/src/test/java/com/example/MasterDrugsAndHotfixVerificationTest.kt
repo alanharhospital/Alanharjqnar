@@ -193,4 +193,82 @@ class MasterDrugsAndHotfixVerificationTest {
         )
         assertTrue(emptyCase.suggestedDifferentials.isEmpty())
     }
+
+    @Test
+    fun level4Fallback_noHardcodedDrugsGuidelinesOrUnrelatedArdsStudies() {
+        val unrelatedArdsPaper = com.example.domain.model.ResearchArticle(
+            articleKey = "ards_001",
+            title = "Prone Positioning and PEEP Titration in Severe ARDS",
+            authors = "ICU Study Group",
+            journal = "Intensive Care Med",
+            publicationDate = "2025-01-15",
+            abstractText = "Berlin ARDS criteria and driving pressure."
+        )
+
+        val liverResult = com.example.data.repository.AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+            caseInput = com.example.domain.model.ClinicalCaseInput(
+                chiefComplaint = "Liver cirrhosis with ascites and jaundice",
+                preliminaryDiagnosis = "Decompensated liver disease"
+            ),
+            evidenceRefs = listOf(unrelatedArdsPaper),
+            isArabic = false
+        )
+        assertFalse(
+            "Liver case must not inject Norepinephrine/Vancomycin/Meropenem ICU fallback",
+            liverResult.establishedMedicalEvidence.contains("Norepinephrine") ||
+                liverResult.establishedMedicalEvidence.contains("Vancomycin")
+        )
+        assertFalse(
+            "Liver case must not inject lung-protective ventilator mechanics",
+            liverResult.relevantInvestigations.any { it.contains("Lung-Protective Ventilation", ignoreCase = true) }
+        )
+        assertEquals(
+            "No specific local research articles cached for this condition.",
+            liverResult.researchFindingsSummary
+        )
+        assertTrue(
+            "Liver case differentials must only include matched hepatology guideline (no ARDS/Sepsis fallback)",
+            liverResult.differentialDiagnoses.all { it.conditionName.contains("Liver", ignoreCase = true) || it.conditionName.contains("Cirrhosis", ignoreCase = true) }
+        )
+
+        val unmatchedResult = com.example.data.repository.AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+            caseInput = com.example.domain.model.ClinicalCaseInput(
+                chiefComplaint = "Juvenile idiopathic arthritis with bilateral knee swelling",
+                preliminaryDiagnosis = "Juvenile idiopathic arthritis"
+            ),
+            evidenceRefs = listOf(unrelatedArdsPaper),
+            isArabic = false
+        )
+        assertFalse(
+            "Unmatched case must not inject Norepinephrine/Vancomycin/Meropenem ICU fallback",
+            unmatchedResult.establishedMedicalEvidence.contains("Norepinephrine") ||
+                unmatchedResult.establishedMedicalEvidence.contains("Vancomycin")
+        )
+        assertEquals(
+            "No specific local research articles cached for this condition.",
+            unmatchedResult.researchFindingsSummary
+        )
+        assertTrue(unmatchedResult.differentialDiagnoses.isEmpty())
+
+        val unmatchedPaperDiscussion = com.example.data.repository.AiCaseFailoverOrchestrator.buildLevel4PaperDiscussionFallback(
+            article = com.example.domain.model.ResearchArticle(
+                articleKey = "hep_001",
+                title = "Lactulose and Rifaximin in Hepatic Encephalopathy",
+                authors = "Hepatology Group",
+                journal = "Hepatology",
+                publicationDate = "2025-06-01",
+                abstractText = "Cirrhosis management with lactulose."
+            ),
+            userQuestion = "What is the key takeaway?",
+            isArabic = false
+        )
+        assertFalse(
+            "Unmatched paper discussion must not inject Norepinephrine/Vancomycin",
+            unmatchedPaperDiscussion.contains("Norepinephrine") || unmatchedPaperDiscussion.contains("Vancomycin")
+        )
+        assertFalse(
+            "Unmatched paper discussion must not default to ARDS guideline",
+            unmatchedPaperDiscussion.contains("ARDS", ignoreCase = true)
+        )
+    }
 }

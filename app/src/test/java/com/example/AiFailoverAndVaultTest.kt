@@ -644,5 +644,30 @@ class AiFailoverAndVaultTest {
         assertTrue(caseRes.providerLabel.contains("Level-4"))
         assertTrue(caseRes.aiEducationalInterpretation.contains("ClinicalSafetyScreener"))
         assertTrue(caseRes.aiEducationalInterpretation.contains("ClinicalDosageEngine"))
+
+        // 4. Explore Diagnosis: Liver disease returns Hepatology (EASL/AASLD) WITHOUT ARDS Berlin criteria
+        vm.exploreDiagnosis("liver disease", isArabic = false, bookmarkTopic = false)
+        val deadline4 = System.currentTimeMillis() + 8000L
+        while (vm.diagnosisReportState.value is UiState.Loading && System.currentTimeMillis() < deadline4) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val liverDiag = vm.diagnosisReportState.value
+        assertTrue("Expected Hepatology protocol Success for 'liver disease', got $liverDiag", liverDiag is UiState.Success)
+        val liverReport = (liverDiag as UiState.Success).data
+        assertTrue(liverReport.definition.contains("Hepatology", ignoreCase = true) || liverReport.definition.contains("Liver", ignoreCase = true))
+        assertFalse("Liver query must not inject Berlin/ARDS boilerplate", liverReport.definition.contains("Berlin", ignoreCase = true))
+
+        // 5. Explore Diagnosis: Unmatched gibberish returns UiState.Error (no fabricated ARDS report)
+        vm.exploreDiagnosis("xyzunknowncondition999", isArabic = false, bookmarkTopic = false)
+        val deadline5 = System.currentTimeMillis() + 8000L
+        while (vm.diagnosisReportState.value is UiState.Loading && System.currentTimeMillis() < deadline5) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertTrue(
+            "Expected UiState.Error on completely unrecognized query, got ${vm.diagnosisReportState.value}",
+            vm.diagnosisReportState.value is UiState.Error
+        )
     }
 }

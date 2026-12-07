@@ -441,15 +441,21 @@ class ClinicalReportPdfExporter(private val context: Context) {
         addSection(
             "11. أحدث الأبحاث العلمية الداعمة",
             "11. Latest Scientific Research",
-            studies.take(6).joinToString("\n") {
-                val entry = "${it.title} (${it.journal}, ${it.publicationDate}) DOI: ${it.doi}"
-                "• ${isolateLatinRun(entry)}"
+            if (studies.isEmpty()) {
+                "No specific local research articles cached for this condition."
+            } else {
+                studies.take(6).joinToString("\n") {
+                    val entry = "${it.title} (${it.journal}, ${it.publicationDate}) DOI: ${it.doi}"
+                    "• ${isolateLatinRun(entry)}"
+                }
             }
         )
         addSection(
             "12. مقارنة الأدلة والسياق البحثي",
             "12. Evidence Comparison & Research Context",
-            analysis.researchFindingsSummary
+            analysis.researchFindingsSummary.ifBlank {
+                "No specific local research articles cached for this condition."
+            }
         )
         val allRefs = (analysis.traceableReferences +
             studies.mapNotNull { s -> s.doi.takeIf { it.isNotBlank() }?.let { "https://doi.org/$it" } })

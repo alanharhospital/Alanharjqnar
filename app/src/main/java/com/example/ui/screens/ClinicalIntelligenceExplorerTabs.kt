@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.example.core.i18n.AppStrings
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CompareArrows
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +58,12 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
 import com.example.domain.clinical.CaseDifferentialAnalysis
+import com.example.domain.clinical.DualTrackClinicalEngine
+import com.example.domain.clinical.DualTrackClinicalResult
+import com.example.domain.clinical.MatchedClinicalDrugGuidance
+import com.example.domain.clinical.VaultReferenceHighlight
 import com.example.domain.model.ClinicalCaseAnalysisResult
+import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.DiagnosisKnowledgeReport
 import com.example.domain.model.EvidenceComparisonResult
 import com.example.domain.model.GuidelineRecord
@@ -90,7 +97,9 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
     libraryItems: List<LibraryItem>,
     onExplore: (Boolean) -> Unit,
     onOpenArticle: (ResearchArticle) -> Unit,
-    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
+    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
+    caseInput: ClinicalCaseInput = ClinicalCaseInput(),
+    onOpenGlobalGuidelines: (String) -> Unit = {}
 ) {
     val bookmarkedMap = libraryItems.associateBy { it.articleKey }
         item {
@@ -121,6 +130,19 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
                             Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(if (strings.isArabic) "حفظ" else "Save Topic")
+                        }
+                    }
+                    if (query.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = { onOpenGlobalGuidelines(query.trim()) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("diagnosis_open_guidelines_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (strings.isArabic) "البروتوكولات العالمية لـ \"${query.trim()}\"" else "Global Guidelines for \"${query.trim()}\"")
                         }
                     }
                 }
@@ -192,6 +214,31 @@ internal fun LazyListScope.diagnosisExplorerTabItems(
                             onRetry = { onExplore(false) },
                             testTag = "diagnosis_cached_fallback_banner"
                         )
+                    }
+                }
+                item(key = "dx_vault_and_drugs") {
+                    val activeDxQuery = query.ifBlank { r.topicTitle }
+                    var vaultRefs by remember(activeDxQuery) { mutableStateOf<List<VaultReferenceHighlight>>(emptyList()) }
+                    var vaultDrugs by remember(activeDxQuery) { mutableStateOf<List<MatchedClinicalDrugGuidance>>(emptyList()) }
+                    LaunchedEffect(activeDxQuery, strings.isArabic) {
+                        val pair = runCatching {
+                            DualTrackClinicalEngine.lookupVaultAndDrugsForTopic(
+                                topicQuery = activeDxQuery,
+                                caseInput = caseInput,
+                                context = context,
+                                isArabic = strings.isArabic
+                            )
+                        }.getOrDefault(emptyList<VaultReferenceHighlight>() to emptyList())
+                        vaultRefs = pair.first
+                        vaultDrugs = pair.second
+                    }
+                    if (vaultRefs.isNotEmpty() || vaultDrugs.isNotEmpty()) {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                VaultReferencesPanel(isArabic = strings.isArabic, refs = vaultRefs)
+                                MasterDrugsGuidancePanel(isArabic = strings.isArabic, drugs = vaultDrugs)
+                            }
+                        }
                     }
                 }
                 item {
@@ -1120,8 +1167,67 @@ internal fun LazyListScope.differentialAndChecklistTabItems(
     caseAnalysisState: UiState<ClinicalCaseAnalysisResult>?,
     onGoToCaseAnalyzer: () -> Unit,
     onExportReportPdf: () -> Unit,
-    onPrintReportPdf: () -> Unit = {}
+    onPrintReportPdf: () -> Unit = {},
+    dualTrackResult: DualTrackClinicalResult? = null,
+    onOpenInDiagnosisExplorer: (String) -> Unit = {},
+    onOpenGlobalGuidelines: (String) -> Unit = {}
 ) {
+        val objectiveCandidates = dualTrackResult?.candidateDifferentials.orEmpty()
+        if (objectiveCandidates.isNotEmpty()) {
+            item(key = "diff_tab_objective_header") {
+                Text(
+                    text = if (strings.isArabic) {
+                        "التفريقي الموضوعي التفاعلي (المسار الثاني)"
+                    } else {
+                        "Interactive Objective Candidate Differentials (Track 2)"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            items(objectiveCandidates, key = { "obj_diff_${it.id}" }) { cand ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (strings.isArabic) cand.titleAr else cand.titleEn,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (strings.isArabic) cand.clinicalRationaleAr else cand.clinicalRationaleEn,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (cand.patientClues.isNotEmpty()) {
+                            Text(
+                                text = (if (strings.isArabic) "الدلائل: " else "Clues: ") + cand.patientClues.joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OpenAccessEmerald
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { onOpenInDiagnosisExplorer(cand.explorerQuery) },
+                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (strings.isArabic) "Diagnosis Explorer" else "Explorer")
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenGlobalGuidelines(cand.explorerQuery) },
+                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (strings.isArabic) "البروتوكولات" else "Guidelines")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         when (caseAnalysisState) {
             is UiState.Success -> {
                 val res = caseAnalysisState.data
@@ -1174,6 +1280,24 @@ internal fun LazyListScope.differentialAndChecklistTabItems(
                             }
                             if (diff.evaluationInvestigations.isNotEmpty()) {
                                 Text("Investigations: ${diff.evaluationInvestigations.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onOpenInDiagnosisExplorer(diff.conditionName) },
+                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (strings.isArabic) "Diagnosis Explorer" else "Explorer")
+                                }
+                                OutlinedButton(
+                                    onClick = { onOpenGlobalGuidelines(diff.conditionName) },
+                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (strings.isArabic) "البروتوكولات" else "Guidelines")
+                                }
                             }
                         }
                     }
