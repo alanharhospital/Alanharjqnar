@@ -276,11 +276,20 @@ class ClinicalAndSearchUnitTest {
         )
         val partialOlder = com.example.domain.model.ResearchArticle(
             articleKey = "partial_2018",
-            title = "Noninvasive Respiratory Support in Ward Patients",
+            title = "Mechanical Ventilation Support in ARDS Ward Patients",
             authors = "Clinical Group",
-            abstractText = "General review mentioning mechanical ventilation briefly in postoperative recovery.",
+            abstractText = "Older cohort review of mechanical ventilation in ARDS recovery.",
             journal = "General Medicine",
             publicationDate = "2018-05-10",
+            keywords = listOf("mechanical ventilation", "ARDS")
+        )
+        val abstractOnlyIncidental = com.example.domain.model.ResearchArticle(
+            articleKey = "abstract_only_noise",
+            title = "Noninvasive Respiratory Support in Ward Patients",
+            authors = "Noise Group",
+            abstractText = "General review mentioning mechanical ventilation and ARDS briefly in passing.",
+            journal = "General Medicine",
+            publicationDate = "2026-01-10",
             keywords = listOf("postoperative")
         )
         val irrelevantDistant = com.example.domain.model.ResearchArticle(
@@ -296,17 +305,20 @@ class ClinicalAndSearchUnitTest {
         val query = "mechanical ventilation and ards"
         val scoreExact = com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(exactRecent, query)
         val scorePartial = com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(partialOlder, query)
+        val scoreAbstractOnly = com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(abstractOnlyIncidental, query)
         val scoreIrrelevant = com.example.data.remote.MultiDatabaseSearchService.computeBm25fAndRecencyScore(irrelevantDistant, query)
 
-        assertTrue("Exact recent match must outscore partial older match", scoreExact > scorePartial)
+        assertTrue("Exact recent match must outscore older match", scoreExact > scorePartial)
+        assertEquals("Abstract-only incidental mention must score 0.0", 0.0, scoreAbstractOnly, 0.0001)
         assertEquals("Irrelevant distant article must score 0.0", 0.0, scoreIrrelevant, 0.0001)
 
         val ranked = com.example.data.remote.MultiDatabaseSearchService.rankAndFilterByBm25f(
-            listOf(irrelevantDistant, partialOlder, exactRecent),
+            listOf(irrelevantDistant, abstractOnlyIncidental, partialOlder, exactRecent),
             query
         )
         assertEquals(2, ranked.size)
         assertEquals("exact_2026", ranked.first().articleKey)
+        assertFalse("Abstract-only article must be filtered out", ranked.any { it.articleKey == "abstract_only_noise" })
         assertFalse("Irrelevant article must be filtered out", ranked.any { it.articleKey == "irrelevant_derm" })
     }
 

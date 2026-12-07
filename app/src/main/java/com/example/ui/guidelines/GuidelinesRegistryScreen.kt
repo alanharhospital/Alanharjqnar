@@ -1118,6 +1118,35 @@ private fun LiveGuidelineCard(
         }
     }
 
+    val context = LocalContext.current
+    val registryReady = remember {
+        androidx.compose.runtime.mutableStateOf(
+            com.alanhar.journal.data.repository.GlobalMedicalRegistryLoader.getCachedOrNull() != null
+        )
+    }
+    LaunchedEffect(Unit) {
+        if (!registryReady.value) {
+            com.alanhar.journal.data.repository.GlobalMedicalRegistryLoader.loadFromAssetsOnIo(context.applicationContext)
+            registryReady.value = true
+        }
+    }
+    val matchedAuthority = remember(
+        registryReady.value,
+        targetUrl,
+        article.journal,
+        article.keywords,
+        article.contributingSources
+    ) {
+        if (!registryReady.value) null else {
+            com.alanhar.journal.data.repository.GlobalMedicalRegistryLoader.matchAuthorityForArticle(
+                articleUrl = targetUrl,
+                journalTitle = article.journal,
+                meshKeywords = article.keywords + article.contributingSources,
+                context = context
+            )
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1160,6 +1189,15 @@ private fun LiveGuidelineCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (matchedAuthority != null) {
+                com.example.ui.components.AuthorityVerificationBadge(
+                    authority = matchedAuthority,
+                    isArabic = copy.isArabic,
+                    onOpenUrl = onReadGuideline,
+                    testTag = "guideline_authority_badge_${article.articleKey}"
+                )
+            }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

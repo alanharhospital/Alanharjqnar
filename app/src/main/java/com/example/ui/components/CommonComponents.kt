@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +83,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.alanhar.journal.data.repository.GlobalMedicalAuthority
+import com.alanhar.journal.data.repository.GlobalMedicalRegistryLoader
 import com.example.core.i18n.LocalAppStrings
 import com.example.domain.model.EditorialPost
 import com.example.domain.model.HospitalConfig
@@ -346,6 +351,67 @@ fun ShimmerClinicalCardSkeleton(
     }
 }
 
+@Composable
+fun AuthorityVerificationBadge(
+    authority: GlobalMedicalAuthority,
+    isArabic: Boolean,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "authority_verification_badge"
+) {
+    Surface(
+        onClick = { if (authority.url.isNotBlank()) onOpenUrl(authority.url) },
+        enabled = authority.url.isNotBlank(),
+        shape = RoundedCornerShape(10.dp),
+        color = OpenAccessEmeraldBg.copy(alpha = 0.72f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, OpenAccessEmerald.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Verified,
+                contentDescription = if (isArabic) "مصدر طبي عالمي موثق" else "Verified Global Medical Authority",
+                tint = OpenAccessEmerald,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = authority.displayName(isArabic),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = OpenAccessEmerald,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${authority.tierLabel(isArabic)}${if (authority.normalizedHost.isNotBlank()) " • ${authority.normalizedHost}" else ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (authority.url.isNotBlank()) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = if (isArabic) "فتح رابط التحقق الرسمي" else "Open official verification URL",
+                    tint = OpenAccessEmerald,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResearchArticleCard(
@@ -360,6 +426,33 @@ fun ResearchArticleCard(
     hasBrunnerCoverage: Boolean = false
 ) {
     val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    var registryLoaded by remember { mutableStateOf(GlobalMedicalRegistryLoader.getCachedOrNull() != null) }
+    LaunchedEffect(Unit) {
+        if (!registryLoaded) {
+            GlobalMedicalRegistryLoader.loadFromAssetsOnIo(context.applicationContext)
+            registryLoaded = true
+        }
+    }
+    val matchedAuthority = remember(
+        registryLoaded,
+        article.publisherUrl,
+        article.pdfUrl,
+        article.journal,
+        article.keywords,
+        article.contributingSources
+    ) {
+        if (!registryLoaded) {
+            null
+        } else {
+            GlobalMedicalRegistryLoader.matchAuthorityForArticle(
+                articleUrl = article.publisherUrl.ifBlank { article.pdfUrl },
+                journalTitle = article.journal,
+                meshKeywords = article.keywords + article.contributingSources,
+                context = context
+            )
+        }
+    }
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -491,6 +584,16 @@ fun ResearchArticleCard(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            if (matchedAuthority != null) {
+                Spacer(Modifier.height(8.dp))
+                AuthorityVerificationBadge(
+                    authority = matchedAuthority,
+                    isArabic = strings.isArabic,
+                    onOpenUrl = { url -> openExternalUrl(context, url) },
+                    testTag = "authority_badge_${article.articleKey.take(20)}"
+                )
             }
 
             Spacer(Modifier.height(8.dp))

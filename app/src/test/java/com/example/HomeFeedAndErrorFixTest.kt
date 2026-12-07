@@ -257,7 +257,7 @@ class HomeFeedAndErrorFixTest {
     fun multiDatabaseSearchService_propagatesPerSourceStatusAndLogsToSyncDao() = runBlocking {
         val mixedClients = object : AcademicNetworkClients() {
             override suspend fun searchPubMed(filters: SearchFilters, page: Int, pageSize: Int): List<ResearchArticle> =
-                listOf(sampleArticle("pm_1", "Ventilation Trial"))
+                listOf(sampleArticle("pm_1", "ARDS Lung-Protective Ventilation Trial"))
 
             override suspend fun searchEuropePmc(filters: SearchFilters, page: Int, pageSize: Int): List<ResearchArticle> =
                 emptyList()

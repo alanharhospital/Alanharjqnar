@@ -73,6 +73,22 @@ object ClinicalZeroNoiseSearchEngine {
         "مرض", "حالة", "علاج", "تشخيص", "متلازمة", "في", "من", "عن", "على", "مع", "أو", "و"
     )
 
+    /**
+     * Generic clinical modifiers/descriptors that MUST NEVER match a document alone without
+     * a core disease/organ anchor token (prevents keyword latching such as "liver failure" -> "heart failure").
+     */
+    val GENERIC_CLINICAL_MODIFIERS = setOf(
+        "acute", "chronic", "severe", "mild", "moderate", "primary", "secondary",
+        "failure", "disease", "diseases", "syndrome", "injury", "disorder", "disorders",
+        "test", "tests", "testing", "panel", "dose", "dosing", "dosage", "infusion",
+        "therapy", "therapeutic", "approach", "care", "level", "levels", "monitor", "monitoring",
+        "protocol", "protocols", "guideline", "guidelines", "update", "updates", "criteria",
+        "management", "treatment", "diagnosis", "diagnostic", "evaluation", "assessment",
+        "adult", "adults", "patient", "patients", "clinical", "medical", "systemic",
+        "فشل", "قصور", "التهاب", "متلازمة", "جرعة", "فحص", "فحوصات", "تحليل", "علاج",
+        "تشخيص", "مرض", "أمراض", "امراض", "حالة", "حاد", "حادة", "مزمن", "مزمنة", "شديد", "شديدة", "مراقبة", "بروتوكول"
+    )
+
     private val CLINICAL_CONCEPTS: List<ClinicalConceptProfile> = listOf(
         ClinicalConceptProfile(
             id = "asthma",
@@ -355,14 +371,41 @@ object ClinicalZeroNoiseSearchEngine {
     }
 
     /**
+     * Reusable Mandatory Disease Anchor check for any primary-field document (pearls, guidelines, capsules).
+     * Never matches solely on generic modifiers or passing prose mentions.
+     */
+    fun scorePrimaryText(
+        query: String,
+        primaryFields: List<String>,
+        maxEdits: Int = 1
+    ): Double {
+        val parsed = parseQuery(query)
+        if (parsed.rawTrimmed.isEmpty()) return 1.0
+        return scorePrimaryFieldsOnly(parsed, primaryFields, maxEdits.coerceAtMost(1))
+    }
+
+    fun isRelevantTextMatch(
+        query: String,
+        primaryFields: List<String>,
+        secondaryFields: List<String> = emptyList(),
+        maxEdits: Int = 1
+    ): Boolean {
+        val parsed = parseQuery(query)
+        if (parsed.rawTrimmed.isEmpty()) return true
+        // Enforce primary-field Mandatory Disease Anchor only (secondaryFields intentionally never override missing anchors)
+        return scorePrimaryFieldsOnly(parsed, primaryFields, maxEdits.coerceAtMost(1)) > 0.0
+    }
+
+    /**
      * Strict Zero-Noise filter for PubMed / academic / Room cached articles.
-     * Rejects articles where query words appear ONLY as passing mentions inside `abstractText`.
+     * Rejects articles where query words appear ONLY as passing mentions inside `abstractText`
+     * or inside broad `specialtyTrack` tags.
      */
     fun filterResearchArticlesZeroNoise(
         query: String,
         articles: List<ResearchArticle>,
-        maxEdits: Int = 2
-    ): List<ResearchArticle> = filterResearchArticlesZeroNoise(parseQuery(query), articles, maxEdits)
+        maxEdits: Int = 1
+    ): List<ResearchArticle> = filterResearchArticlesZeroNoise(parseQuery(query), articles, maxEdits.coerceAtMost(1))
 
     private fun filterResearchArticlesZeroNoise(
         parsed: ParsedQueryConcepts,
@@ -376,9 +419,8 @@ object ClinicalZeroNoiseSearchEngine {
             val primaryFields = buildList {
                 add(article.title)
                 if (article.keywords.isNotEmpty()) add(article.keywords.joinToString(" "))
-                if (article.specialtyTrack.isNotBlank()) add(article.specialtyTrack.replace('_', ' '))
             }
-            val score = scorePrimaryFieldsOnly(parsed, primaryFields, maxEdits)
+            val score = scorePrimaryFieldsOnly(parsed, primaryFields, maxEdits.coerceAtMost(1))
             if (score > 0.0) article to score else null
         }
 
@@ -600,28 +642,37 @@ object ClinicalZeroNoiseSearchEngine {
             }
         }
 
-        // 3. Token-level primary match with Arabic light-stemming and strict typo tolerance (tokens >= 6 chars)
+        // 3. Mandatory Disease Anchor + 100% Anchor Token Coverage on primary fields
         val tokens = parsed.meaningfulTokens
         if (tokens.isEmpty()) return score
 
-        var matchedTokenCount = 0
+        val anchorTokens = tokens.filter { it !in GENERIC_CLINICAL_MODIFIERS }
+        val requiredTokens = anchorTokens.ifEmpty { tokens }
+
+        var matchedRequiredCount = 0
         for (qTok in tokens) {
             val qStem = MedicalSearchAccelerator.lightStemArabicToken(qTok)
+            val isRequired = qTok in requiredTokens
             val hitScore = when {
-                qTok in primaryTokens || qStem in primaryTokens -> 12.0
-                qTok.length >= 4 && primaryTokens.any { it.startsWith(qTok) || (qStem.length >= 4 && it.startsWith(qStem)) } -> 7.0
-                qTok.length >= 6 && primaryTokens.any { MedicalSearchAccelerator.isTypoTolerantMatch(qTok, it, maxEdits.coerceAtMost(1)) } -> 4.0
+                qTok in primaryTokens || (qStem.length >= 2 && qStem in primaryTokens) -> 12.0
+                qTok.length >= 6 && primaryTokens.any {
+                    it.length >= 6 && MedicalSearchAccelerator.isTypoTolerantMatch(qTok, it, maxEdits.coerceAtMost(1))
+                } -> 5.0
                 else -> 0.0
             }
             if (hitScore > 0.0) {
-                matchedTokenCount++
-                score += hitScore
+                if (isRequired) {
+                    matchedRequiredCount++
+                    score += hitScore
+                } else {
+                    score += hitScore * 0.35
+                }
             }
         }
 
-        if (matchedTokenCount == 0) return 0.0
-        if (tokens.size >= 2 && matchedTokenCount < ((tokens.size + 1) / 2)) {
-            // Require at least half of multi-word query tokens to match primary fields
+        // Strict Mandatory Disease Anchor invariant:
+        // Require 100% of core disease anchor tokens to match primary fields (zero OR-latching on generic words).
+        if (matchedRequiredCount < requiredTokens.size) {
             return 0.0
         }
         return score

@@ -289,60 +289,45 @@ class ClinicalKnowledgeRepository(
                 ).map { it to 1.0 }
             } else {
                 val expandedQuery = buildBilingualExpandedQuery(trimmed)
-                val trie = cachedTrie
-                val trieCandidateIds: Set<String> = trie?.searchPayloadIdsWithTypoTolerance(
-                    query = expandedQuery,
-                    maxEdits = maxEdits,
-                    limit = 600
-                ).orEmpty()
-
-                val candidatePool = if (trieCandidateIds.isNotEmpty()) {
-                    val fromTrie = trieCandidateIds.mapNotNull { cachedById[it] }
-                    if (fromTrie.size >= 80) fromTrie else (fromTrie + all).distinctBy { it.id }
-                } else {
-                    all
-                }
-
-                val scored = ArrayList<Pair<ClinicalKnowledgePearl, Double>>(candidatePool.size)
-                for (pearl in candidatePool) {
+                val scored = ArrayList<Pair<ClinicalKnowledgePearl, Double>>(all.size)
+                for (pearl in all) {
+                    val leadHeading = pearl.summary.trim().substringBefore('\n').take(130)
+                    val specificKeyword = pearl.keyword.takeUnless {
+                        it.equals("Internal Medicine", ignoreCase = true) ||
+                            it.equals("Clinical Protocol", ignoreCase = true)
+                    }.orEmpty()
                     val primaryFields = buildList {
-                        add(pearl.cleanBookTitle)
-                        add(pearl.keyword)
+                        if (specificKeyword.isNotBlank()) add(specificKeyword)
+                        if (pearl.chapter.isNotBlank()) add(pearl.chapter)
+                        if (leadHeading.isNotBlank()) add(leadHeading)
+                        if (pearl.rawCategory.isNotBlank()) add(pearl.rawCategory)
                         add(pearl.categoryTag.labelEn)
                         add(pearl.categoryTag.labelAr)
-                        add(pearl.rawCategory)
-                        if (pearl.chapter.isNotBlank()) add(pearl.chapter)
-                    }
-                    val secondaryFields = buildList {
-                        add(pearl.summary)
-                        if (pearl.criticalPearls.isNotBlank()) add(pearl.criticalPearls)
-                        addAll(pearl.diagnosticCriteria)
-                        addAll(pearl.pharmacotherapy)
-                        addAll(pearl.redFlags)
                     }
 
-                    var score = MedicalSearchAccelerator.scoreDocumentMatch(
-                        query = expandedQuery,
+                    var score = com.example.core.search.ClinicalZeroNoiseSearchEngine.scorePrimaryText(
+                        query = trimmed,
                         primaryFields = primaryFields,
-                        secondaryFields = secondaryFields,
-                        maxEdits = maxEdits
+                        maxEdits = maxEdits.coerceAtMost(1)
                     )
-                    if (pearl.id in trieCandidateIds) {
-                        score += 3.0
-                    }
-                    when (pearl.sourceVault) {
-                        ClinicalVaultSource.DAVIDSON -> if (score > 0.0) score += 2.0
-                        ClinicalVaultSource.MANDELL,
-                        ClinicalVaultSource.NEONATAL_DONN_SINHA,
-                        ClinicalVaultSource.VENTILATION_SPRINGER -> if (score > 0.0) score += 2.2
-                        ClinicalVaultSource.BRUNNER_NURSING -> if (score > 0.0) score += 1.8
-                        ClinicalVaultSource.HARRISON ->
-                            if (score > 0.0 && (facets.scope == ClinicalKnowledgeScope.HARRISON_VAULT || facets.scope == ClinicalKnowledgeScope.ALL)) {
-                                score += 1.5
-                            }
-                        ClinicalVaultSource.MASTER_VAULT -> Unit
+                    if (score <= 0.0 && !expandedQuery.equals(trimmed, ignoreCase = true)) {
+                        score = com.example.core.search.ClinicalZeroNoiseSearchEngine.scorePrimaryText(
+                            query = expandedQuery,
+                            primaryFields = primaryFields,
+                            maxEdits = maxEdits.coerceAtMost(1)
+                        )
                     }
                     if (score > 0.0) {
+                        score += when (pearl.sourceVault) {
+                            ClinicalVaultSource.DAVIDSON -> 2.0
+                            ClinicalVaultSource.MANDELL,
+                            ClinicalVaultSource.NEONATAL_DONN_SINHA,
+                            ClinicalVaultSource.VENTILATION_SPRINGER -> 2.2
+                            ClinicalVaultSource.BRUNNER_NURSING -> 1.8
+                            ClinicalVaultSource.HARRISON ->
+                                if (facets.scope == ClinicalKnowledgeScope.HARRISON_VAULT || facets.scope == ClinicalKnowledgeScope.ALL) 1.5 else 0.0
+                            ClinicalVaultSource.MASTER_VAULT -> 0.0
+                        }
                         scored.add(pearl to score)
                     }
                 }

@@ -15,6 +15,7 @@ import com.example.domain.model.MissingPriority
 import com.example.domain.model.PatientSex
 import com.example.domain.model.SafetyAlertLevel
 import com.example.domain.model.SafetyScreenResult
+import com.example.core.search.ClinicalZeroNoiseSearchEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -191,6 +192,150 @@ object DualTrackClinicalEngine {
     private fun containsAny(text: String, vararg needles: String): Boolean =
         needles.any { text.contains(it, ignoreCase = true) }
 
+    /**
+     * Universal Sepsis-3 Invariant:
+     * True shock / Hour-1 resuscitation (30 mL/kg + Norepinephrine) is strictly restricted to
+     * objective hypotension (MAP < 65 mmHg or SBP < 90 mmHg) or critical hyperlactatemia (Lactate >= 4.0 mmol/L).
+     * Fever + tachycardia (SIRS) alone MUST NEVER trigger Septic Shock.
+     */
+    private fun hasTrueShockCriteria(snap: ParsedObjectiveSnapshot): Boolean =
+        (snap.map != null && snap.map < 65.0) ||
+            (snap.sbp != null && snap.sbp < 90.0) ||
+            (snap.lactate != null && snap.lactate >= 4.0)
+
+    private fun hasFebrileOrSirsSignals(snap: ParsedObjectiveSnapshot): Boolean {
+        val obj = snap.combinedObjectiveText
+        val sirsCriteriaCount = listOf(
+            snap.temp != null && (snap.temp >= 38.0 || snap.temp < 36.0),
+            snap.hr != null && snap.hr > 90.0,
+            snap.rr != null && snap.rr > 20.0,
+            snap.wbc != null && (snap.wbc > 12.0 || snap.wbc < 4.0)
+        ).count { it }
+        return sirsCriteriaCount >= 2 ||
+            (snap.temp != null && (snap.temp >= 38.0 || snap.temp < 36.0)) ||
+            (snap.crp != null && snap.crp >= 20.0) ||
+            (snap.pct != null && snap.pct >= 0.5) ||
+            containsAny(obj, "fever", "febrile", "chills", "rigors", "infection", "sepsis", "حمى", "سخونة", "عدوى", "إنتان")
+    }
+
+    /**
+     * Decoupled Evidence Matching Gate:
+     * Specialty textbook pearls/capsules may ONLY be surfaced when backed by:
+     * 1) Actual objective laboratory/vital/imaging abnormalities in current patient data, OR
+     * 2) Explicit, unambiguous match with the doctor's Preliminary Diagnosis.
+     * Words appearing only in suggested/missing workup lists MUST NEVER pull specialty vaults.
+     */
+    private data class ObjectiveOrganEvidenceGate(
+        val liver: Boolean,
+        val renal: Boolean,
+        val respiratory: Boolean,
+        val cardiac: Boolean,
+        val endocrine: Boolean,
+        val neonatal: Boolean,
+        val shock: Boolean
+    ) {
+        fun permitsHighlight(highlight: VaultReferenceHighlight): Boolean {
+            val text = "${highlight.topicTitle} ${highlight.chapter} ${highlight.bookTitle} ${highlight.clinicalPearl.take(200)}"
+                .lowercase(Locale.ROOT)
+            val isHepatology = containsAny(
+                text,
+                "cirrhosis", "liver failure", "hepatic encephalopathy", "hepatorenal", "ascites",
+                "spontaneous bacterial peritonitis", "acute hepatitis", "jaundice", "meld", "variceal",
+                "تليف الكبد", "فشل كبدي", "اعتلال دماغي كبدي", "استسقاء"
+            )
+            if (isHepatology && !liver) return false
+
+            val isNephrology = containsAny(
+                text,
+                "acute kidney injury", "chronic kidney disease", "hemodialysis", "renal replacement",
+                "glomerulonephritis", "nephrotic", "hyperkalemia emergency", "قصور كلوي", "غسيل كلوي"
+            )
+            if (isNephrology && !renal) return false
+
+            val isNeonatal = containsAny(
+                text,
+                "donn & sinha", "neonates & children", "neonatal", "preterm", "surfactant",
+                "pphn", "nicu", "newborn", "خدج", "حديثي الولادة"
+            )
+            if (isNeonatal && !neonatal) return false
+
+            val isSepticShockBundle = containsAny(
+                text,
+                "septic shock", "hour-1 bundle", "30 ml/kg", "norepinephrine infusion", "الصدمة الإنتانية"
+            )
+            if (isSepticShockBundle && !shock) return false
+
+            return true
+        }
+    }
+
+    private fun buildOrganEvidenceGate(
+        input: ClinicalCaseInput,
+        snap: ParsedObjectiveSnapshot
+    ): ObjectiveOrganEvidenceGate {
+        val obj = snap.combinedObjectiveText
+        val prelimLower = "${input.preliminaryDiagnosis} ${MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(input.preliminaryDiagnosis)}"
+            .lowercase(Locale.ROOT)
+
+        val liver = (snap.alt != null && snap.alt >= 60.0) ||
+            (snap.ast != null && snap.ast >= 60.0) ||
+            (snap.alp != null && snap.alp >= 160.0) ||
+            (snap.bilirubin != null && snap.bilirubin >= 1.5) ||
+            (snap.albumin != null && snap.albumin < 3.0 && (snap.inr ?: 1.0) >= 1.4) ||
+            containsAny(obj, "cirrhosis", "liver", "hepatic", "ascites", "jaundice", "varices", "hepatitis", "asterixis", "تليف", "كبد", "استسقاء", "يرقان") ||
+            containsAny(prelimLower, "cirrhosis", "liver", "hepatic", "ascites", "jaundice", "hepatitis", "aclf", "sbp", "peritonitis", "تليف", "كبد", "استسقاء", "يرقان")
+
+        val renal = (snap.creatinine != null && snap.creatinine >= 1.3) ||
+            (snap.bun != null && snap.bun >= 25.0) ||
+            (snap.potassium != null && snap.potassium >= 5.5) ||
+            (snap.crCl != null && snap.crCl < 60.0) ||
+            containsAny(obj, "aki", "renal", "kidney", "oliguria", "anuria", "dialysis", "كلوي", "كلى", "شح البول") ||
+            containsAny(prelimLower, "aki", "renal", "kidney", "nephro", "hepatorenal", "hrs", "كلوي", "كلى")
+
+        val respiratory = (snap.spo2 != null && snap.spo2 < 94.0) ||
+            (snap.pfRatio != null && snap.pfRatio <= 300.0) ||
+            (snap.paco2 != null && snap.paco2 > 45.0) ||
+            (snap.rr != null && snap.rr >= 22.0) ||
+            snap.peep != null ||
+            input.ventilatorMode.isNotBlank() ||
+            input.chestXray.isNotBlank() ||
+            input.ctFindings.isNotBlank() ||
+            containsAny(obj, "dyspnea", "cough", "sputum", "wheez", "pneumonia", "ards", "copd", "asthma", "hypox", "infiltrate", "consolidation", "ضيق تنفس", "سعال", "ربو", "ذات رئة", "انسداد رئوي") ||
+            containsAny(prelimLower, "ards", "copd", "asthma", "pneumonia", "respiratory", "pulmonary", "ventilat", "تنفس", "رئة", "ربو")
+
+        val cardiac = (snap.troponin != null && snap.troponin > 14.0) ||
+            (snap.bnp != null && snap.bnp >= 300.0) ||
+            input.echoFindings.isNotBlank() ||
+            containsAny(obj, "chest pain", "stemi", "nstemi", "angina", "heart failure", "orthopnea", "jvd", "pulmonary edema", "arrhythmia", "ألم صدري", "فشل قلب", "احتشاء") ||
+            containsAny(prelimLower, "heart", "cardiac", "acs", "stemi", "nstemi", "myocardial", "coronary", "قلب", "احتشاء")
+
+        val endocrine = (snap.glucose != null && (snap.glucose >= 250.0 || snap.glucose < 70.0)) ||
+            (snap.anionGap != null && snap.anionGap > 12.0 && (snap.ph ?: 7.4) < 7.35) ||
+            containsAny(obj, "dka", "ketoacidosis", "diabetes", "thyroid", "adrenal", "سكري", "كيتوني") ||
+            containsAny(prelimLower, "dka", "ketoacidosis", "diabetes", "endocrine", "سكري", "كيتوني")
+
+        val neonatal = containsAny(snap.combinedFullText, "neonate", "neonatal", "newborn", "preterm", "nicu", "surfactant", "pphn", "خدج", "مولود", "حديث ولادة")
+
+        val shock = hasTrueShockCriteria(snap) ||
+            containsAny(prelimLower, "septic shock", "cardiogenic shock", "hemorrhagic shock", "صدمة إنتانية", "صدمة قلبية")
+
+        return ObjectiveOrganEvidenceGate(
+            liver = liver,
+            renal = renal,
+            respiratory = respiratory,
+            cardiac = cardiac,
+            endocrine = endocrine,
+            neonatal = neonatal,
+            shock = shock
+        )
+    }
+
+    private const val STABLE_SIRS_PROTECTION_AR =
+        "الدورة الدموية مستقرة؛ تجنب الإنعاش الاندفاعي المفرط بالسوائل والمقبضات الوعائية لمنع متلازمات التسرب البلازمي والوذمة الرئوية، واعتمد التروية المقننة ومراقبة علامات الصدمة المخفية ونواقص الفحوصات."
+
+    private const val STABLE_SIRS_PROTECTION_EN =
+        "Hemodynamics are stable; avoid aggressive/excessive fluid boluses and vasopressors to prevent plasma leakage syndromes and pulmonary edema—use controlled perfusion, monitor for occult shock signs, and complete missing diagnostic workup."
+
     private fun buildSnapshot(input: ClinicalCaseInput): ParsedObjectiveSnapshot {
         val age = parseNum(input.ageYears)
         val isFemale = input.sex == PatientSex.FEMALE
@@ -363,12 +508,16 @@ object DualTrackClinicalEngine {
         val clinicalRepo = ClinicalKnowledgeRepository.getInstance(context?.applicationContext)
         val respRepo = RespiratoryKnowledgeRepository.getInstance(context?.applicationContext)
         val masterDrugs = MasterClinicalDrugsVaultLoader.loadFromAssetsOnIo(context?.applicationContext)
+        val snap = buildSnapshot(input)
+        val evidenceGate = buildOrganEvidenceGate(input, snap)
+        val vasopressorNames = setOf("norepinephrine", "epinephrine", "vasopressin", "dopamine", "phenylephrine")
 
         val primaryRefs = if (base.primaryTrack.hasPrimaryDiagnosis) {
             fetchVaultHighlightsForQuery(
                 query = base.primaryTrack.enteredDiagnosis,
                 clinicalRepo = clinicalRepo,
                 respRepo = respRepo,
+                evidenceGate = evidenceGate,
                 limit = 3
             )
         } else {
@@ -383,7 +532,9 @@ object DualTrackClinicalEngine {
                 crCl = base.patientCrClMlMin,
                 isArabic = isArabic,
                 limit = 4
-            )
+            ).filter { drug ->
+                evidenceGate.shock || vasopressorNames.none { vp -> drug.genericName.contains(vp, ignoreCase = true) }
+            }
         } else {
             emptyList()
         }
@@ -395,16 +546,24 @@ object DualTrackClinicalEngine {
                     fallbackKeywords = candidate.vaultSearchKeywords,
                     clinicalRepo = clinicalRepo,
                     respRepo = respRepo,
+                    evidenceGate = evidenceGate,
                     limit = 3
                 )
-                val drugs = matchDrugsForTopic(
-                    topicQuery = candidate.explorerQuery,
-                    extraKeywords = candidate.drugSearchKeywords,
-                    masterDrugs = masterDrugs,
-                    crCl = base.patientCrClMlMin,
-                    isArabic = isArabic,
-                    limit = 4
-                )
+                val drugs = if (candidate.drugSearchKeywords.isEmpty() && candidate.id == "acute_febrile_sirs") {
+                    emptyList()
+                } else {
+                    matchDrugsForTopic(
+                        topicQuery = candidate.explorerQuery,
+                        extraKeywords = candidate.drugSearchKeywords,
+                        masterDrugs = masterDrugs,
+                        crCl = base.patientCrClMlMin,
+                        isArabic = isArabic,
+                        limit = 4
+                    ).filter { drug ->
+                        evidenceGate.shock || candidate.id == "acute_asthma" ||
+                            vasopressorNames.none { vp -> drug.genericName.contains(vp, ignoreCase = true) }
+                    }
+                }
                 candidate.copy(
                     vaultReferences = refs,
                     matchedDrugs = drugs
@@ -433,6 +592,7 @@ object DualTrackClinicalEngine {
         val clean = topicQuery.trim()
         if (clean.isBlank()) return@withContext emptyList<VaultReferenceHighlight>() to emptyList()
         val snap = buildSnapshot(caseInput)
+        val evidenceGate = buildOrganEvidenceGate(caseInput, snap)
         val clinicalRepo = ClinicalKnowledgeRepository.getInstance(context?.applicationContext)
         val respRepo = RespiratoryKnowledgeRepository.getInstance(context?.applicationContext)
         val masterDrugs = MasterClinicalDrugsVaultLoader.loadFromAssetsOnIo(context?.applicationContext)
@@ -441,6 +601,7 @@ object DualTrackClinicalEngine {
             query = clean,
             clinicalRepo = clinicalRepo,
             respRepo = respRepo,
+            evidenceGate = null, // explicit doctor-selected topic lookup
             limit = 4
         )
         val drugs = matchDrugsForTopic(
@@ -450,7 +611,10 @@ object DualTrackClinicalEngine {
             crCl = snap.crCl,
             isArabic = isArabic,
             limit = 4
-        )
+        ).filter { drug ->
+            evidenceGate.shock || containsAny(clean, "shock", "anaphylax", "asthma", "صدمة") ||
+                !drug.genericName.contains("norepinephrine", ignoreCase = true)
+        }
         refs to drugs
     }
 
@@ -459,17 +623,18 @@ object DualTrackClinicalEngine {
         fallbackKeywords: List<String> = emptyList(),
         clinicalRepo: ClinicalKnowledgeRepository,
         respRepo: RespiratoryKnowledgeRepository,
+        evidenceGate: ObjectiveOrganEvidenceGate? = null,
         limit: Int = 3
     ): List<VaultReferenceHighlight> {
         val clean = query.trim()
         if (clean.isBlank()) return emptyList()
         var pearls = runCatching {
-            clinicalRepo.searchPearls(query = clean, limit = limit + 2)
+            clinicalRepo.searchPearls(query = clean, limit = limit + 4)
         }.getOrDefault(emptyList())
 
         if (pearls.isEmpty()) {
             for (kw in fallbackKeywords) {
-                val found = runCatching { clinicalRepo.searchPearls(query = kw, limit = limit) }.getOrDefault(emptyList())
+                val found = runCatching { clinicalRepo.searchPearls(query = kw, limit = limit + 2) }.getOrDefault(emptyList())
                 if (found.isNotEmpty()) {
                     pearls = found
                     break
@@ -477,22 +642,34 @@ object DualTrackClinicalEngine {
             }
         }
 
-        val mappedPearls = pearls.take(limit).map { pearl -> pearl.toHighlight() }
+        val mappedPearls = pearls
+            .map { pearl -> pearl.toHighlight() }
+            .filter { hl -> evidenceGate == null || evidenceGate.permitsHighlight(hl) }
+            .take(limit)
         if (mappedPearls.size >= limit) return mappedPearls
 
         val capsules = runCatching {
-            respRepo.searchCapsules(query = clean, limit = limit - mappedPearls.size)
+            respRepo.searchCapsules(query = clean, limit = (limit - mappedPearls.size) + 2)
         }.getOrDefault(emptyList())
-        val mappedCapsules = capsules.map { cap ->
-            VaultReferenceHighlight(
-                id = "resp_${cap.id}",
-                bookTitle = cap.sourceBook.ifBlank { "Respiratory & Critical Care Database" },
-                chapter = cap.topics.firstOrNull().orEmpty(),
-                pageReference = if (cap.page > 0) "p. ${cap.page}" else "",
-                topicTitle = cap.topics.joinToString(" • ").ifBlank { clean },
-                clinicalPearl = cap.summary.take(360)
-            )
-        }
+        val mappedCapsules = capsules
+            .filter { cap ->
+                ClinicalZeroNoiseSearchEngine.isRelevantTextMatch(
+                    query = clean,
+                    primaryFields = listOf(cap.topics.joinToString(" "), cap.sourceBook),
+                    secondaryFields = listOf(cap.summary)
+                )
+            }
+            .map { cap ->
+                VaultReferenceHighlight(
+                    id = "resp_${cap.id}",
+                    bookTitle = cap.sourceBook.ifBlank { "Respiratory & Critical Care Database" },
+                    chapter = cap.topics.firstOrNull().orEmpty(),
+                    pageReference = if (cap.page > 0) "p. ${cap.page}" else "",
+                    topicTitle = cap.topics.joinToString(" • ").ifBlank { clean },
+                    clinicalPearl = cap.summary.take(360)
+                )
+            }
+            .filter { hl -> evidenceGate == null || evidenceGate.permitsHighlight(hl) }
         return (mappedPearls + mappedCapsules).distinctBy { "${it.bookTitle}_${it.pageReference}_${it.topicTitle}" }.take(limit)
     }
 
@@ -737,6 +914,9 @@ object DualTrackClinicalEngine {
             SafetyAlertLevel.NORMAL -> "أولوية فرز قياسية — استكمال التأكيد التشخيصي والمتابعة الدورية."
         }
 
+        val hasTrueShock = hasTrueShockCriteria(snap)
+        val hasStableFebrileSirs = hasFebrileOrSirsSignals(snap) && !hasTrueShock
+
         val prioritiesEn = buildList {
             if (hasPrimary) {
                 add("Anchor diagnostic confirmation & targeted therapy specifically for \"$prelim\".")
@@ -749,8 +929,10 @@ object DualTrackClinicalEngine {
             if (criticalLabTriggers.isNotEmpty()) {
                 add("Critical laboratory alarms requiring immediate action: ${criticalLabTriggers.joinToString(", ")}.")
             }
-            if (snap.map != null && snap.map < 65.0) {
-                add("Hemodynamic resuscitation target: restore MAP >= 65 mmHg, assess fluid responsiveness, and prepare norepinephrine if shock persists.")
+            if (hasTrueShock) {
+                add("Hemodynamic resuscitation target (Sepsis-3 shock criteria met): restore MAP >= 65 mmHg, assess fluid responsiveness, and prepare norepinephrine if shock persists.")
+            } else if (hasStableFebrileSirs) {
+                add(STABLE_SIRS_PROTECTION_EN)
             }
             if (snap.pfRatio != null && snap.pfRatio <= 300.0) {
                 add("Oxygenation & airway priority: titrate FiO2/PEEP/HFNC and monitor serial ABG & lung-protective targets.")
@@ -772,8 +954,10 @@ object DualTrackClinicalEngine {
             if (criticalLabTriggers.isNotEmpty()) {
                 add("إنذارات مخبرية حرجة تتطلب تدخلاً عاجلاً: ${criticalLabTriggers.joinToString("، ")}.")
             }
-            if (snap.map != null && snap.map < 65.0) {
-                add("أولوية الدورة الدموية: استعادة MAP >= 65 mmHg وتقييم الاستجابة للسوائل أو البدء بـ Norepinephrine عند استمرار الصدمة.")
+            if (hasTrueShock) {
+                add("أولوية الدورة الدموية (تحققت معايير الصدمة Sepsis-3): استعادة MAP >= 65 mmHg وتقييم الاستجابة للسوائل أو البدء بـ Norepinephrine عند استمرار الصدمة.")
+            } else if (hasStableFebrileSirs) {
+                add(STABLE_SIRS_PROTECTION_AR)
             }
             if (snap.pfRatio != null && snap.pfRatio <= 300.0) {
                 add("أولوية الأكسجة والتهوية: معايرة الأكسجين/PEEP ومتابعة ABG واستراتيجيات حماية الرئة.")
@@ -926,10 +1110,9 @@ object DualTrackClinicalEngine {
             (snap.crp != null && snap.crp >= 20.0) ||
             (snap.pct != null && snap.pct >= 0.5) ||
             containsAny(obj, "fever", "chills", "rigors", "infection", "sepsis", "حمى", "عدوى", "إنتان")
-        val hasHypotensionOrPerfusion = (snap.sbp != null && snap.sbp < 95.0) ||
-            (snap.dbp != null && snap.dbp < 60.0) ||
-            (snap.map != null && snap.map < 68.0) ||
-            (snap.lactate != null && snap.lactate >= 2.0)
+        val hasTrueShock = hasTrueShockCriteria(snap)
+        val hasFebrileOrSirs = hasFebrileOrSirsSignals(snap)
+        val hasHypotensionOrPerfusion = hasTrueShock || (snap.lactate != null && snap.lactate >= 2.0)
 
         fun roleFor(vararg primaryTerms: String): Pair<String, String> {
             return if (primaryTerms.any { prelimLower.contains(it) }) {
@@ -950,8 +1133,7 @@ object DualTrackClinicalEngine {
                 snap.temp?.takeIf { it >= 38.0 || it < 36.0 }?.let { add(if (isArabic) "الحرارة $it °C" else "Temp $it °C") }
                 snap.crp?.takeIf { it >= 20.0 }?.let { add("CRP $it mg/L") }
                 snap.pct?.takeIf { it >= 0.5 }?.let { add("PCT $it ng/mL") }
-                if (snap.dbp != null && snap.dbp < 60.0) add(if (isArabic) "هبوط الضغط الانبساطي ${snap.dbp.toInt()} mmHg" else "Low Diastolic BP ${snap.dbp.toInt()} mmHg")
-                snap.map?.takeIf { it < 68.0 }?.let { add("MAP ${it.toInt()} mmHg") }
+                snap.map?.takeIf { it < 65.0 }?.let { add("MAP ${it.toInt()} mmHg") }
                 snap.creatinine?.takeIf { it >= 1.5 }?.let { add("Creatinine $it mg/dL") }
             }.ifEmpty { listOf(if (isArabic) "خلفية مرض كبدي + علامات تدهور حاد" else "Chronic liver disease + acute decompensation signals") }
 
@@ -967,7 +1149,7 @@ object DualTrackClinicalEngine {
                     trackRoleEn = if (prelimLower.contains("cirrhosis") || prelimLower.contains("liver") || prelimLower.contains("تليف") || prelimLower.contains("كبد")) "Emergent Cirrhotic Complication" else roleEn,
                     trackRoleAr = if (prelimLower.contains("cirrhosis") || prelimLower.contains("liver") || prelimLower.contains("تليف") || prelimLower.contains("كبد")) "مضاعفة طارئة لتليف الكبد" else roleAr,
                     alignmentScore = score,
-                    urgencyLevel = if (hasHypotensionOrPerfusion || (snap.lactate ?: 0.0) >= 2.0) SafetyAlertLevel.URGENT else SafetyAlertLevel.CAUTION,
+                    urgencyLevel = if (hasTrueShock || (snap.lactate ?: 0.0) >= 2.0) SafetyAlertLevel.URGENT else SafetyAlertLevel.CAUTION,
                     clinicalRationaleEn = "Ascitic fluid translocation of enteric Gram-negative bacteria (E. coli, Klebsiella) in portal hypertension triggers systemic inflammation, splanchnic vasodilation, hypotension, rising lactate, and acute kidney/encephalopathy decompensation.",
                     clinicalRationaleAr = "انتقال البكتيريا المعوية عبر جدار الأمعاء إلى سائل الاستسقاء في مرضى ارتفاع ضغط الوريد البابي يُطلق استجابة التهابية جهازية وتوسعاً وعائياً حشوياً، ما يفسر هبوط الضغط وارتفاع اللاكتات وتدهور الكلى أو الوعي.",
                     patientClues = clues,
@@ -983,13 +1165,13 @@ object DualTrackClinicalEngine {
                     ),
                     explorerQuery = "Spontaneous Bacterial Peritonitis",
                     vaultSearchKeywords = listOf("peritonitis", "ascites", "cirrhosis", "SBP"),
-                    drugSearchKeywords = listOf("meropenem", "piperacillin", "cefepime", "norepinephrine")
+                    drugSearchKeywords = listOf("meropenem", "piperacillin", "cefepime") + if (hasTrueShock) listOf("norepinephrine") else emptyList()
                 )
             )
         }
 
-        // 2. Septic Shock / Severe Sepsis
-        if (hasHypotensionOrPerfusion && (hasInfectionSignals || (snap.hr ?: 0.0) >= 100.0 || (snap.rr ?: 0.0) >= 22.0 || (snap.lactate ?: 0.0) >= 2.0)) {
+        // 2A. Septic Shock — Strictly gated by Universal Sepsis-3 Invariant (MAP < 65 OR SBP < 90 OR Lactate >= 4.0)
+        if (hasTrueShock && (hasInfectionSignals || (snap.hr ?: 0.0) >= 100.0 || (snap.rr ?: 0.0) >= 22.0 || (snap.lactate ?: 0.0) >= 4.0)) {
             val clues = buildList {
                 snap.lactate?.takeIf { it >= 2.0 }?.let { add(if (isArabic) "ارتفاع اللاكتات $it mmol/L" else "Lactate $it mmol/L") }
                 if (snap.sbp != null || snap.map != null) {
@@ -1014,8 +1196,8 @@ object DualTrackClinicalEngine {
                         trackRoleAr = roleAr,
                         alignmentScore = 7 + clues.size * 2,
                         urgencyLevel = SafetyAlertLevel.URGENT,
-                        clinicalRationaleEn = "Dysregulated host response to infection causes distributive vasodilation, endothelial capillary leak, and mitochondrial oxygen-utilization mismatch, elevating lactate and dropping MAP < 65 mmHg.",
-                        clinicalRationaleAr = "استجابة مناعية غير منتظمة للعدوى تسبب توسعاً وعائياً محيطياً وتسرباً شعرياً واضطراب استخلاص الأكسجين الخلوي، مما يرفع اللاكتات ويخفض MAP دون 65 mmHg.",
+                        clinicalRationaleEn = "True Sepsis-3 shock criteria met (MAP < 65 mmHg, SBP < 90 mmHg, or Lactate >= 4.0 mmol/L): dysregulated host response to infection causes distributive vasodilation, capillary leak, and cellular hypoperfusion.",
+                        clinicalRationaleAr = "تحققت معايير الصدمة الإنتانية وفق Sepsis-3 (هبوط MAP < 65 أو SBP < 90 أو لاكتات >= 4.0 mmol/L): استجابة مناعية غير منتظمة للعدوى تسبب توسعاً وعائياً محيطياً ونقص تروية خلوي.",
                         patientClues = clues,
                         ruleInRuleOutPlanEn = listOf(
                             "SSC Hour-1 Bundle: draw 2 blood culture sets + source cultures (sputum/urine/ascitic), repeat lactate within 2–4h.",
@@ -1033,6 +1215,53 @@ object DualTrackClinicalEngine {
                     )
                 )
             }
+        } else if (hasFebrileOrSirs && !hasTrueShock) {
+            // 2B. Universal Stable Acute Febrile Illness / SIRS (Hemodynamically Stable — NO Shock Bundle)
+            val clues = buildList {
+                snap.temp?.takeIf { it >= 38.0 || it < 36.0 }?.let { add("Temp $it °C") }
+                snap.hr?.takeIf { it > 90.0 }?.let { add("HR ${it.toInt()} bpm") }
+                snap.rr?.takeIf { it > 20.0 }?.let { add("RR ${it.toInt()} /min") }
+                snap.wbc?.takeIf { it > 12.0 || it < 4.0 }?.let { add("WBC $it x10³/µL") }
+                snap.crp?.takeIf { it >= 20.0 }?.let { add("CRP $it mg/L") }
+                snap.pct?.takeIf { it >= 0.5 }?.let { add("PCT $it ng/mL") }
+                if (snap.map != null) {
+                    add(if (isArabic) "استقرار هيموديناميكي (MAP ${snap.map.toInt()} mmHg)" else "Hemodynamically stable (MAP ${snap.map.toInt()} mmHg)")
+                } else if (snap.sbp != null) {
+                    add(if (isArabic) "ضغط دم مستقر (SBP ${snap.sbp.toInt()} mmHg)" else "Stable BP (SBP ${snap.sbp.toInt()} mmHg)")
+                }
+            }.ifEmpty {
+                listOf(if (isArabic) "متلازمة حمى / التهاب حاد مع استقرار الدورة الدموية" else "Acute febrile / inflammatory signs with stable hemodynamics")
+            }
+            val (roleEn, roleAr) = roleFor("fever", "febrile", "sirs", "infection", "viral", "dengue", "حمى", "عدوى")
+            list.add(
+                CandidateDifferentialOption(
+                    id = "acute_febrile_sirs",
+                    titleEn = "Acute Febrile Illness / Stable Systemic Inflammatory Response",
+                    titleAr = "متلازمة حمى حادة / استجابة التهابية مستقرة هيموديناميكياً",
+                    chipLabelEn = "Acute Febrile Illness / Stable SIRS",
+                    chipLabelAr = "حمى حادة / استجابة التهابية مستقرة",
+                    trackRoleEn = roleEn,
+                    trackRoleAr = roleAr,
+                    alignmentScore = 6 + clues.size * 2,
+                    urgencyLevel = if ((snap.temp ?: 37.0) >= 39.5 || (snap.lactate ?: 0.0) >= 2.0) SafetyAlertLevel.CAUTION else SafetyAlertLevel.NORMAL,
+                    clinicalRationaleEn = "Fever and tachycardia reflect an acute systemic inflammatory response (SIRS) WITHOUT true Sepsis-3 shock criteria (no MAP < 65 mmHg, SBP < 90 mmHg, or Lactate >= 4.0 mmol/L). $STABLE_SIRS_PROTECTION_EN",
+                    clinicalRationaleAr = "وجود الحمى وتسرع النبض يعكس استجابة التهابية جهازية حادة (SIRS) دون تحقق معايير الصدمة الإنتانية (لا يوجد هبوط MAP < 65 أو SBP < 90 أو لاكتات >= 4.0). $STABLE_SIRS_PROTECTION_AR",
+                    patientClues = clues,
+                    ruleInRuleOutPlanEn = listOf(
+                        STABLE_SIRS_PROTECTION_EN,
+                        "Identify infectious vs non-infectious etiology (viral/arboviral, localized bacterial focus, inflammatory) using targeted cultures, CBC/platelets/hematocrit trend, and focused organ workup.",
+                        "Reassess serial BP/MAP, capillary refill, urine output, and serum lactate to detect early occult hypoperfusion before escalating fluids or vasoactive therapy."
+                    ),
+                    ruleInRuleOutPlanAr = listOf(
+                        STABLE_SIRS_PROTECTION_AR,
+                        "تحديد السبب المعدي أو غير المعدي (عدوى فيروسية/بكتيرية بؤرية أو التهاب جهازي) عبر فحوصات موجهة ومتابعة CBC والصفائح والهيماتوكريت ومزارع المصدر.",
+                        "متابعة متسلسلة لضغط الدم/MAP وامتلاء الشعيرات ونتاج البول واللاكتات لرصد أي تدهور خفي مبكراً قبل تصعيد السوائل أو الأدوية."
+                    ),
+                    explorerQuery = "Acute Febrile Illness",
+                    vaultSearchKeywords = listOf("fever", "febrile", "infection"),
+                    drugSearchKeywords = emptyList()
+                )
+            )
         }
 
         // 3. Hepatorenal Syndrome (HRS-AKI)

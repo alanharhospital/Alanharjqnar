@@ -152,7 +152,9 @@ class MultiDatabaseSearchService(
             listOf("قصور كلوي", "فشل كلوي", "إصابة الكلى الحادة", "تصفية الكرياتينين", "acute kidney injury", "renal failure") to
                 listOf("\"Acute Kidney Injury\"[MeSH Terms]", "\"acute kidney injury\"[Title/Abstract]", "\"renal replacement therapy\"[Title/Abstract]"),
             listOf("ارتفاع ضغط الدم", "ارتفاع التوتر الرئوي", "hypertension", "pulmonary hypertension") to
-                listOf("\"Hypertension\"[MeSH Terms]", "\"hypertension\"[Title/Abstract]", "\"pulmonary hypertension\"[Title/Abstract]")
+                listOf("\"Hypertension\"[MeSH Terms]", "\"hypertension\"[Title/Abstract]", "\"pulmonary hypertension\"[Title/Abstract]"),
+            listOf("أمراض الكبد", "امراض الكبد", "تليف الكبد", "تشمع الكبد", "فشل كبدي", "التهاب الكبد", "الكبد", "liver disease", "cirrhosis", "acute liver failure") to
+                listOf("\"Liver Diseases\"[MeSH Terms]", "\"liver disease\"[Title/Abstract]", "\"liver cirrhosis\"[Title/Abstract]", "\"acute liver failure\"[Title/Abstract]")
         )
 
         /**
@@ -191,21 +193,25 @@ class MultiDatabaseSearchService(
         /**
          * Translates Arabic medical queries into English clinical terms for non-PubMed databases
          * (EuropePMC, OpenAlex, Crossref, Semantic Scholar, DOAJ) while preserving English queries.
+         * Never injects unrelated fallback topics (e.g. respiratory/ARDS) on blank or unmatched queries.
          */
         fun translateArabicToEnglishClinicalTerms(rawQuery: String): String {
             val trimmed = rawQuery.trim()
-            if (trimmed.isBlank()) return "respiratory critical care mechanical ventilation"
+            if (trimmed.isBlank()) return ""
             val hasArabic = trimmed.any { it in '\u0600'..'\u06FF' }
             if (!hasArabic) return trimmed
 
             val matchedEnglish = mutableListOf<String>()
-            var remaining = trimmed
+            var remaining = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(trimmed)
             for ((triggers, _) in BILINGUAL_CLINICAL_MESH_MAP) {
                 val enCandidates = triggers.filter { !it.any { c -> c in '\u0600'..'\u06FF' } }
                 for (trig in triggers) {
-                    if (trig.any { it in '\u0600'..'\u06FF' } && remaining.contains(trig)) {
-                        matchedEnglish += enCandidates
-                        remaining = remaining.replace(trig, " ")
+                    if (trig.any { it in '\u0600'..'\u06FF' }) {
+                        val normTrig = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(trig)
+                        if (normTrig.isNotBlank() && remaining.contains(normTrig)) {
+                            matchedEnglish += enCandidates
+                            remaining = remaining.replace(normTrig, " ")
+                        }
                     }
                 }
             }
@@ -214,7 +220,33 @@ class MultiDatabaseSearchService(
             return if (allTerms.isNotEmpty()) {
                 allTerms.joinToString(" ")
             } else {
-                "respiratory critical care intensive care guideline"
+                com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(trimmed)
+            }
+        }
+
+        /**
+         * Builds a TITLE-scoped Europe PMC query without mutating AcademicNetworkClients.kt.
+         * Example: "acute liver failure" -> (TITLE:"acute" AND TITLE:"liver" AND TITLE:"failure")
+         */
+        fun buildEuropePmcScopedQuery(rawQuery: String): String {
+            val translated = translateArabicToEnglishClinicalTerms(rawQuery).trim()
+            if (translated.isBlank()) return ""
+            if (translated.contains("TITLE:", ignoreCase = true)) return translated
+            val ptIdx = translated.indexOf("AND (\"Practice Guideline\"[pt]", ignoreCase = true)
+            val core = if (ptIdx >= 0) translated.substring(0, ptIdx).trim() else translated
+            val tokens = core.lowercase()
+                .replace(Regex("[^a-z0-9\\u0600-\\u06FF\\s-]"), " ")
+                .split(Regex("\\s+"))
+                .map { it.trim('-') }
+                .filter { it.length >= 2 && it !in CLINICAL_STOP_WORDS }
+                .distinct()
+            if (tokens.isEmpty()) return "TITLE:\"$core\""
+            val anchors = tokens.filter { it !in com.example.core.search.ClinicalZeroNoiseSearchEngine.GENERIC_CLINICAL_MODIFIERS }
+            val scopedTerms = (anchors.ifEmpty { tokens }).take(4)
+            return if (scopedTerms.size == 1) {
+                "TITLE:\"${scopedTerms.first()}\""
+            } else {
+                scopedTerms.joinToString(prefix = "(", postfix = ")", separator = " AND ") { "TITLE:\"$it\"" }
             }
         }
 
@@ -225,7 +257,7 @@ class MultiDatabaseSearchService(
          */
         fun expandAndBuildClinicalQuery(rawQuery: String): String {
             val trimmed = rawQuery.trim()
-            if (trimmed.isBlank()) return buildClinicalQuery(trimmed)
+            if (trimmed.isBlank()) return ""
             val norm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(trimmed)
             val matchedGroups = mutableListOf<String>()
             for ((triggers, meshClauses) in BILINGUAL_CLINICAL_MESH_MAP) {
@@ -249,11 +281,10 @@ class MultiDatabaseSearchService(
          */
         fun buildClinicalQuery(rawQuery: String): String {
             val trimmed = rawQuery.trim()
-            if (trimmed.isBlank()) {
-                return "(\"respiratory care\"[Title/Abstract] OR \"critical care\"[Title/Abstract] OR \"mechanical ventilation\"[Title/Abstract])"
-            }
+            if (trimmed.isBlank()) return ""
             if (trimmed.contains("[Title/Abstract]", ignoreCase = true) ||
                 trimmed.contains("[tiab]", ignoreCase = true) ||
+                trimmed.contains("[Title]", ignoreCase = true) ||
                 trimmed.contains("[MeSH", ignoreCase = true)
             ) {
                 return trimmed
@@ -417,25 +448,60 @@ class MultiDatabaseSearchService(
         }
 
         /**
-         * Batch 44 (BM25F + Recency):
-         * Field-weighted BM25F score (Title weight = 3.5, Keywords/Topic weight = 2.0, Abstract weight = 1.0,
-         * k1 = 1.5, b = 0.75) plus phrase match boost, concept coverage enforcement, and publication recency boost.
+         * Hardened Field-Weighted BM25F + Mandatory Title/Keyword Anchor + Recency:
+         * - Bans Levenshtein matching for tokens < 6 chars (maxEdits = 1 only for >= 6 chars).
+         * - Removes unrestricted `startsWith` matching.
+         * - Requires Title or Keywords match (`tfTitle > 0 || tfKeywords > 0`); incidental
+         *   abstract-only occurrences return `0.0` (with NO recencyBoost added).
+         * - Enforces Mandatory Disease Anchor (100% of core non-generic anchor tokens must hit Title/Keywords).
          */
         fun computeBm25fAndRecencyScore(
             article: ResearchArticle,
             rawQuery: String,
             currentYear: Int = 2026
         ): Double {
-            val terms = extractClinicalQueryTerms(rawQuery)
+            val ptIdx = rawQuery.indexOf("AND (\"Practice Guideline\"[pt]", ignoreCase = true)
+            val baseQuery = (if (ptIdx >= 0) rawQuery.substring(0, ptIdx) else rawQuery).trim()
+            if (baseQuery.isBlank()) return 1.0
+
+            val hasArabic = baseQuery.any { it in '\u0600'..'\u06FF' }
+            val translatedQuery = if (hasArabic) translateArabicToEnglishClinicalTerms(baseQuery) else baseQuery
+            val effectiveQuery = if (hasArabic && translatedQuery.any { it in 'a'..'z' || it in 'A'..'Z' }) {
+                translatedQuery
+            } else {
+                baseQuery
+            }
+
+            val cleanedQuery = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(effectiveQuery)
+                .replace("[title/abstract]", " ")
+                .replace("[title]", " ")
+                .replace("[tiab]", " ")
+                .replace("[pt]", " ")
+            val terms = cleanedQuery.split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
+                .filter { it.length >= 2 && it !in CLINICAL_STOP_WORDS && it != "tiab" && it != "pt" }
+                .distinct()
             if (terms.isEmpty()) return 1.0
 
-            val titleLower = article.title.lowercase()
-            val abstractLower = article.abstractText.lowercase()
-            val keywordsLower = (article.keywords.joinToString(" ") + " " + article.journal).lowercase()
+            val titleNorm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(article.title)
+            val abstractNorm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(article.abstractText)
+            val keywordsNorm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(
+                article.keywords.joinToString(" ")
+            )
 
-            val titleTokens = titleLower.split(Regex("[^a-z0-9\\u0600-\\u06FF]+")).filter { it.isNotBlank() }
-            val abstractTokens = abstractLower.split(Regex("[^a-z0-9\\u0600-\\u06FF]+")).filter { it.isNotBlank() }
-            val keywordTokens = keywordsLower.split(Regex("[^a-z0-9\\u0600-\\u06FF]+")).filter { it.isNotBlank() }
+            val titleTokens = com.example.core.search.MedicalSearchAccelerator.tokenizeNormalized(titleNorm, includeLightStems = true)
+            val abstractTokens = com.example.core.search.MedicalSearchAccelerator.tokenizeNormalized(abstractNorm, includeLightStems = true)
+            val keywordTokens = com.example.core.search.MedicalSearchAccelerator.tokenizeNormalized(keywordsNorm, includeLightStems = true)
+
+            fun tokenMatchesTerm(candidate: String, term: String, termStem: String): Boolean {
+                if (candidate == term) return true
+                if (termStem.length >= 3 && candidate == termStem) return true
+                if (term.length >= 6 && candidate.length >= 6 &&
+                    com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch(term, candidate, maxEdits = 1)
+                ) {
+                    return true
+                }
+                return false
+            }
 
             val k1 = 1.5
             val b = 0.75
@@ -447,23 +513,31 @@ class MultiDatabaseSearchService(
             val wKeywords = 2.0
             val wAbstract = 1.0
 
+            val genericModifiers = com.example.core.search.ClinicalZeroNoiseSearchEngine.GENERIC_CLINICAL_MODIFIERS
+            val anchorTerms = terms.filter { it !in genericModifiers }
+            val requiredTerms = anchorTerms.ifEmpty { terms }
+
             var bm25fScore = 0.0
-            var matchedTermCount = 0
+            var matchedPrimaryTermCount = 0
+            var matchedRequiredPrimaryCount = 0
 
             for (term in terms) {
+                val termStem = com.example.core.search.MedicalSearchAccelerator.lightStemArabicToken(term)
                 val expanded = CLINICAL_ACRONYM_EXPANSIONS[term]
-                val tfTitle = titleTokens.count {
-                    it == term || it.startsWith(term) ||
-                        com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch(term, it, maxEdits = 2)
-                } + (if (expanded != null && titleLower.contains(expanded)) 2 else 0)
-                val tfKeywords = keywordTokens.count {
-                    it == term || it.startsWith(term) ||
-                        com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch(term, it, maxEdits = 2)
-                } + (if (expanded != null && keywordsLower.contains(expanded)) 1 else 0)
-                val tfAbstract = abstractTokens.count {
-                    it == term || it.startsWith(term) ||
-                        com.example.core.search.MedicalSearchAccelerator.isTypoTolerantMatch(term, it, maxEdits = 2)
-                } + (if (expanded != null && abstractLower.contains(expanded)) 2 else 0)
+                val tfTitle = titleTokens.count { tokenMatchesTerm(it, term, termStem) } +
+                    (if (expanded != null && titleNorm.contains(expanded)) 2 else 0)
+                val tfKeywords = keywordTokens.count { tokenMatchesTerm(it, term, termStem) } +
+                    (if (expanded != null && keywordsNorm.contains(expanded)) 1 else 0)
+                val tfAbstract = abstractTokens.count { tokenMatchesTerm(it, term, termStem) } +
+                    (if (expanded != null && abstractNorm.contains(expanded)) 2 else 0)
+
+                val matchedInPrimary = tfTitle > 0 || tfKeywords > 0
+                if (matchedInPrimary) {
+                    matchedPrimaryTermCount++
+                    if (term in requiredTerms) {
+                        matchedRequiredPrimaryCount++
+                    }
+                }
 
                 val normTitle = if (tfTitle > 0) {
                     wTitle * (tfTitle.toDouble() / (1.0 - b + b * (titleTokens.size.coerceAtLeast(1) / avgTitleLen)))
@@ -471,41 +545,41 @@ class MultiDatabaseSearchService(
                 val normKeywords = if (tfKeywords > 0) {
                     wKeywords * (tfKeywords.toDouble() / (1.0 - b + b * (keywordTokens.size.coerceAtLeast(1) / avgKeywordLen)))
                 } else 0.0
-                val normAbstract = if (tfAbstract > 0) {
+                val normAbstract = if (tfAbstract > 0 && matchedInPrimary) {
+                    // Abstract reinforces an already primary-matched term, never substitutes for Title/Keywords
                     wAbstract * (tfAbstract.toDouble() / (1.0 - b + b * (abstractTokens.size.coerceAtLeast(1) / avgAbstractLen)))
                 } else 0.0
 
                 val pseudoTf = normTitle + normKeywords + normAbstract
                 if (pseudoTf > 0.0) {
-                    matchedTermCount++
                     val idf = 1.6
                     bm25fScore += idf * ((pseudoTf * (k1 + 1.0)) / (pseudoTf + k1))
                 }
             }
 
-            if (matchedTermCount == 0) {
+            // Strictly reject abstract-only mentions or missing Mandatory Disease Anchors (returns 0.0 with NO recencyBoost)
+            if (matchedPrimaryTermCount == 0 || matchedRequiredPrimaryCount < requiredTerms.size) {
                 return 0.0
             }
 
             // Phrase & multi-term co-occurrence bonus
             for (phrase in KNOWN_CLINICAL_PHRASES) {
                 val pLow = phrase.lowercase()
-                if (rawQuery.lowercase().contains(pLow)) {
-                    if (titleLower.contains(pLow)) bm25fScore += 4.5
-                    else if (abstractLower.contains(pLow)) bm25fScore += 2.0
+                if (effectiveQuery.lowercase().contains(pLow)) {
+                    if (titleNorm.contains(pLow)) bm25fScore += 4.5
+                    else if (keywordsNorm.contains(pLow)) bm25fScore += 2.5
                 }
             }
 
-            val coverageRatio = matchedTermCount.toDouble() / terms.size.toDouble()
-            // Strongly penalize partial matches that miss any required clinical concept in multi-term queries
+            val coverageRatio = matchedPrimaryTermCount.toDouble() / terms.size.toDouble()
             val coverageMultiplier = when {
                 coverageRatio >= 0.999 -> 1.0
-                terms.size >= 2 -> 0.22 * coverageRatio
-                else -> 0.5 + 0.5 * coverageRatio
+                terms.size >= 2 -> 0.55 + 0.45 * coverageRatio
+                else -> 1.0
             }
             bm25fScore *= coverageMultiplier
 
-            // Recency boost (0.0 to 2.5 points) only for articles with positive lexical relevance
+            // Recency boost (0.0 to 2.5 points) ONLY for verified primary-matched articles
             val yearMatch = Regex("(19|20)\\d{2}").find(article.publicationDate)?.value?.toIntOrNull()
             val recencyBoost = if (yearMatch != null) {
                 val ageYears = (currentYear - yearMatch).coerceAtLeast(0)
@@ -518,8 +592,8 @@ class MultiDatabaseSearchService(
         }
 
         /**
-         * Ranks articles by BM25F + Recency and filters out distant/irrelevant publications (score == 0.0)
-         * whenever specific clinical query terms are provided.
+         * Ranks articles by BM25F + Recency and STRICTLY filters out non-matching publications (score == 0.0).
+         * Returns `emptyList()` when no article achieves a positive Title/Keyword anchor score — NEVER falls back to `scored`.
          */
         fun rankAndFilterByBm25f(
             articles: List<ResearchArticle>,
@@ -534,8 +608,8 @@ class MultiDatabaseSearchService(
                 article to computeBm25fAndRecencyScore(article, rawQuery, currentYear)
             }
             val relevant = scored.filter { it.second > 0.0 }
-            val pool = if (relevant.isNotEmpty()) relevant else scored
-            return pool.sortedWith(
+            if (relevant.isEmpty()) return emptyList()
+            return relevant.sortedWith(
                 compareByDescending<Pair<ResearchArticle, Double>> { it.second }
                     .thenByDescending { parseSortablePublicationYearAndDate(it.first.publicationDate) }
             ).map { it.first }
@@ -636,13 +710,18 @@ class MultiDatabaseSearchService(
         } else {
             filters
         }
+        val europePmcFilters = if (filters.query.isNotBlank()) {
+            filters.copy(query = buildEuropePmcScopedQuery(filters.query))
+        } else {
+            filters
+        }
         val fetched = coroutineScope {
             val jobs = listOfNotNull(
                 if ("PubMed" in filters.enabledDatabases) {
                     async { safeFetch("PubMed") { clients.searchPubMed(pubMedFilters, page) } }
                 } else null,
                 if ("Europe PMC" in filters.enabledDatabases) {
-                    async { safeFetch("Europe PMC") { clients.searchEuropePmc(otherDbFilters, page) } }
+                    async { safeFetch("Europe PMC") { clients.searchEuropePmc(europePmcFilters, page) } }
                 } else null,
                 if ("OpenAlex" in filters.enabledDatabases) {
                     async { safeFetch("OpenAlex") { clients.searchOpenAlex(otherDbFilters, page) } }

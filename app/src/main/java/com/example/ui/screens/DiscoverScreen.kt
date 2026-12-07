@@ -1106,9 +1106,9 @@ fun DiscoverScreen(
                                         Text(
                                             text = if (activeQuery.isNotBlank()) {
                                                 if (strings.isArabic) {
-                                                    "لا توجد نتائج مطابقة لـ $activeQuery"
+                                                    "لا توجد أبحاث سريرية مطابقة بدقة لهذا الاستعلام: \"$activeQuery\""
                                                 } else {
-                                                    "No matching results for \"$activeQuery\""
+                                                    "No clinical research articles strictly matched \"$activeQuery\""
                                                 }
                                             } else {
                                                 if (strings.isArabic) {
