@@ -175,6 +175,17 @@ object ClinicalSearchResilience {
             specialtySection = "Cardiology"
         ),
         ClinicalConcept(
+            id = "deep_vein_thrombosis",
+            canonicalEn = "deep vein thrombosis",
+            canonicalAr = "التخثر الوريدي العميق",
+            synonyms = listOf(
+                "dvt", "deep venous thrombosis", "venous thrombosis",
+                "lower extremity thrombosis", "leg thrombosis"
+            ),
+            meshTerms = listOf("Venous Thrombosis", "Venous Thromboembolism"),
+            specialtySection = "Respiratory & Critical Care"
+        ),
+        ClinicalConcept(
             id = "pulmonary_embolism",
             canonicalEn = "pulmonary embolism",
             canonicalAr = "انصمام رئوي",
@@ -379,9 +390,13 @@ object ClinicalSearchResilience {
             var score = 0
             for (form in concept.searchForms) {
                 val f = form.lowercase(Locale.ROOT)
+                // Clinical acronyms (DVT, CAP, PE, TB, ACS) are legitimate single tokens; only
+                // 1-character noise is rejected. Normalized text is space-padded, so " DVT "
+                // is matched as a whole word.
                 if (f.length < 2) continue
                 val hit = when {
                     f.contains(" ") -> norm.contains(" $f ") || norm.contains(" $f")
+                    f.length <= 4 -> norm.contains(" $f ")
                     else -> norm.split(TOKEN_SPLIT).any { it == f }
                 }
                 if (hit) score += if (f == concept.canonicalEn) 4 else 2

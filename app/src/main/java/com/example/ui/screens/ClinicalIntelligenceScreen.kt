@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.core.i18n.AppStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.domain.calculators.MedicalCalculatorRegistry
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -63,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -160,6 +163,21 @@ fun ClinicalIntelligenceScreen(
     var evidenceTopicQuery by rememberSaveable { mutableStateOf("ARDS mechanical ventilation sepsis") }
     var evidenceSelectedWindow by remember { mutableStateOf(TimeFilter.LAST_3_MONTHS) }
     val caseAnalyzerFormState = rememberCaseAnalyzerFormState()
+
+    // EXTENDED CLINICAL VAULTS — ACUTE_CHEST_PAIN_TRIAGE step-by-step algorithm.
+    // Parsed once on Dispatchers.IO (loader = process singleton, in-memory cache afterwards).
+    val vaultLoader = remember(context) {
+        com.example.core.storage.ExtendedVaultLoader.getInstance(context.applicationContext)
+    }
+    var chestPainTree by remember {
+        mutableStateOf<com.example.domain.clinical.model.ClinicalDecisionTree?>(null)
+    }
+    var showChestPainTree by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(vaultLoader) {
+        chestPainTree = withContext(Dispatchers.IO) {
+            vaultLoader.getDecisionTree("ACUTE_CHEST_PAIN_TRIAGE")
+        }
+    }
 
     val subTabs = if (strings.isArabic) {
         listOf(
@@ -321,6 +339,27 @@ fun ClinicalIntelligenceScreen(
                     onExportReportPdf = onExportReportPdf,
                     onPrintReportPdf = onPrintReportPdf
                 )
+            }
+
+            // Offline stepwise triage: yes/no questions advancing to the resuscitative action.
+            val triageTree = chestPainTree
+            if (triageTree != null) {
+                item(key = "clinical_chest_pain_triage") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.example.ui.components.DecisionTreeShortcutCard(
+                            tree = triageTree,
+                            isArabic = strings.isArabic,
+                            expanded = showChestPainTree,
+                            onToggle = { showChestPainTree = !showChestPainTree }
+                        )
+                        androidx.compose.animation.AnimatedVisibility(visible = showChestPainTree) {
+                            com.example.ui.components.DecisionTreeStepper(
+                                tree = triageTree,
+                                isArabic = strings.isArabic
+                            )
+                        }
+                    }
+                }
             }
 
             item(key = "clinical_copyright_footer") {

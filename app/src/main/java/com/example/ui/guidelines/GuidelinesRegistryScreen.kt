@@ -70,6 +70,7 @@ import com.example.domain.model.ResearchArticle
 import com.example.domain.registry.AccessCode
 import com.example.domain.registry.SourceRegistryNormalizer
 import com.example.domain.registry.SourceRegistryRecord
+import com.example.core.storage.ExtendedVaultLoader
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ClinicalMonoFamily
@@ -115,6 +116,23 @@ fun GuidelinesRegistryScreen(
     // open the registry filtered on that real identified topic with its offline deck preloaded.
     LaunchedEffect(Unit) {
         com.example.core.clinical.ClinicalTopicHandoff.consumeAndApply()
+    }
+
+    // EXTENDED CLINICAL VAULTS (Mandell pearls + CURRENT CMDT summaries) for the searched topic.
+    // Parsing happens on Dispatchers.IO inside the loader; the loader is a process singleton, so
+    // re-searching the same topic costs ~1 µs (warm cache) and never blocks the main thread.
+    val vaultLoader = remember(context) { ExtendedVaultLoader.getInstance(context.applicationContext) }
+    val vaultCapsulesState = remember {
+        androidx.compose.runtime.mutableStateOf<ExtendedVaultLoader.TopicCapsules?>(null)
+    }
+
+    LaunchedEffect(uiState.query, vaultLoader) {
+        val q = uiState.query.trim()
+        vaultCapsulesState.value = if (q.length >= 2) {
+            vaultLoader.capsulesForTopic(q)
+        } else {
+            null
+        }
     }
 
     LaunchedEffect(uiState.query) {
@@ -280,6 +298,29 @@ fun GuidelinesRegistryScreen(
                         isArabic = appStrings.isArabic,
                         onOpenSource = { url -> openExternalUrl(context, url) }
                     )
+                }
+            }
+
+            val vaultTopicCapsules = vaultCapsulesState.value
+            if (vaultTopicCapsules != null && !vaultTopicCapsules.isEmpty) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_extended_vault_capsules") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = if (appStrings.isArabic)
+                                "أرشيف كبسولات الصادات والتشخيص (Mandell · CURRENT CMDT، دون اتصال)"
+                            else
+                                "Antimicrobial & diagnostic capsules (Mandell · CURRENT CMDT, offline)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("guidelines_extended_vault_header")
+                        )
+                        com.example.ui.components.ExtendedVaultCapsuleSections(
+                            mandellCapsules = vaultTopicCapsules.mandell,
+                            currentCapsules = vaultTopicCapsules.current,
+                            isArabic = appStrings.isArabic
+                        )
+                    }
                 }
             }
 

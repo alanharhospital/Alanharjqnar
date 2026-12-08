@@ -55,6 +55,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -100,6 +101,9 @@ import androidx.compose.ui.unit.dp
 import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.ReferenceClinicalStringsProvider
+import com.example.core.storage.ExtendedVaultLoader
+import com.example.domain.clinical.model.ClinicalCalculatorModel
+import com.example.ui.components.VaultCalculatorPanel
 import com.example.domain.calculators.CalculatorCategory
 import com.example.domain.calculators.CalculatorDefinition
 import com.example.domain.calculators.CalculatorEvaluation
@@ -154,6 +158,17 @@ fun CalculatorsScreen(
         extractedReferenceFormulas = ReferenceCalculatorVault.loadFromAssetsOnIo(context)
     }
 
+    // EXTENDED CLINICAL VAULTS ("Calculators & Pharmacology" tab): CURB-65, Wells DVT and
+    // Cockcroft-Gault are served from assets/clinical_vaults/clinical_calculators_engine_vault.json.
+    // Parsing runs on Dispatchers.IO inside the loader and is cached in memory by the process
+    // singleton, so selecting the tab again is an O(1) read (zero UI hang).
+    val vaultLoader = remember(context) { ExtendedVaultLoader.getInstance(context.applicationContext) }
+    // null while the IO parse is still running, then the parsed list (never re-parsed).
+    val vaultCalculatorsState = remember { mutableStateOf<List<ClinicalCalculatorModel>?>(null) }
+    LaunchedEffect(vaultLoader) {
+        vaultCalculatorsState.value = vaultLoader.getAllCalculators()
+    }
+
     if (showNursingHub) {
         NursingHubScreen(onBack = { showNursingHub = false })
         return
@@ -173,6 +188,9 @@ fun CalculatorsScreen(
             val matchesFilter = when (selectedFilter) {
                 "ALL" -> true
                 "FAVORITES" -> calc.id in favoriteIds
+                // 4th curated tab: the Clinical Vault deck owns its own renderer, so the
+                // registry-backed list must stay empty for it.
+                "CLINICAL_VAULT" -> false
                 "REFERENCE_FORMULAS" -> ReferenceCalculatorVault.isReferenceFormulaCalculator(
                     calculatorId = calc.id,
                     entries = extractedReferenceFormulas
@@ -303,6 +321,7 @@ fun CalculatorsScreen(
                         favoriteIds = favoriteIds,
                         groupedCalculators = groupedCalculators,
                         extractedReferenceFormulas = extractedReferenceFormulas,
+                        vaultCalculators = vaultCalculatorsState.value,
                         selectedCalculatorId = activeCalculator?.id,
                         onSetUnitSystem = onSetUnitSystem,
                         onSelectCalculator = { selectedCalculatorId = it.id },
@@ -352,6 +371,7 @@ fun CalculatorsScreen(
                             favoriteIds = favoriteIds,
                             groupedCalculators = groupedCalculators,
                             extractedReferenceFormulas = extractedReferenceFormulas,
+                            vaultCalculators = vaultCalculatorsState.value,
                             selectedCalculatorId = null,
                             onSetUnitSystem = onSetUnitSystem,
                             onSelectCalculator = { selectedCalculatorId = it.id },
@@ -485,6 +505,7 @@ private fun CalculatorCatalogPane(
     favoriteIds: Set<String>,
     groupedCalculators: List<Pair<CalculatorCategory, List<CalculatorDefinition>>>,
     extractedReferenceFormulas: List<ExtractedReferenceFormulaEntry>,
+    vaultCalculators: List<ClinicalCalculatorModel>? = null,
     selectedCalculatorId: String?,
     onSetUnitSystem: (UnitSystem) -> Unit,
     onSelectCalculator: (CalculatorDefinition) -> Unit,
@@ -643,6 +664,24 @@ private fun CalculatorCatalogPane(
                             },
                             label = {
                                 Text(refStrings.referenceFormulasCategoryChip)
+                            }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == "CLINICAL_VAULT",
+                            onClick = { onSelectFilter("CLINICAL_VAULT") },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("calculators_filter_clinical_vault"),
+                            leadingIcon = {
+                                Icon(Icons.Filled.LocalPharmacy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(
+                                    if (isArabic) "الحاسبات والبروتوكولات السريرية"
+                                    else "Calculators & Pharmacology"
+                                )
                             }
                         )
                     }
@@ -1104,7 +1143,102 @@ private fun CalculatorCatalogPane(
             }
         }
 
-        if (groupedCalculators.isEmpty()) {
+        // ---- 4th curated tab: "Calculators & Pharmacology" (Clinical Vault deck) ----------------
+        // CURB-65 and Wells DVT render their vault criteria with live scoring; CrCl keeps the
+        // project's Cockcroft-Gault engine as the single dosing authority.
+        if (selectedFilter == "CLINICAL_VAULT") {
+            if (vaultCalculators == null) {
+                item(key = "vault_calc_loading") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .testTag("vault_calculators_loading")
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = if (isArabic) "جارٍ تحضير الحاسبات السريرية..." else "Preparing clinical calculators...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                // Local alias so the nullable parameter is smart-cast-free and obviously stable.
+                val loadedVaultCalculators: List<ClinicalCalculatorModel> = vaultCalculators
+                val vaultQuery = searchQuery.trim().lowercase(Locale.ROOT)
+                val visibleVaultCalculators = loadedVaultCalculators.filter { calc ->
+                    vaultQuery.isBlank() ||
+                        calc.nameEn.lowercase(Locale.ROOT).contains(vaultQuery) ||
+                        calc.nameAr.lowercase(Locale.ROOT).contains(vaultQuery) ||
+                        calc.calcId.lowercase(Locale.ROOT).contains(vaultQuery)
+                }
+                item(key = "vault_calc_header") {
+                    Text(
+                        text = if (isArabic) {
+                            "حاسبات وبروتوكولات مرجع كَرَنت (دون اتصال)"
+                        } else {
+                            "CURB-65 · Wells DVT · CrCl (offline clinical vault)"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("vault_calculators_header")
+                    )
+                }
+                if (visibleVaultCalculators.isEmpty()) {
+                    item(key = "vault_calc_empty") {
+                        Text(
+                            text = if (isArabic) "لا توجد حاسبات سريرية مطابقة للبحث."
+                            else "No clinical-vault calculators match your search.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                }
+                visibleVaultCalculators.forEach { calc ->
+                    item(key = "vault_calc_${calc.calcId}") {
+                        VaultCalculatorPanel(
+                            calculator = calc,
+                            isArabic = isArabic,
+                            formulaEvaluator = { inputs ->
+                                fun num(key: String): Double? =
+                                    inputs[key]
+                                        ?.replace(',', '.')
+                                        ?.replace('\u066B', '.')   // Arabic decimal separator
+                                        ?.trim()
+                                        ?.toDoubleOrNull()
+
+                                val age = num("age")
+                                val weight = num("weight")
+                                val cr = num("serum_cr")
+                                val female = inputs["gender"]?.equals("F", true) == true
+                                if (age == null || weight == null || cr == null || cr <= 0.0) {
+                                    if (isArabic) "أكمل كل المدخلات بقيم صحيحة" else "Complete all inputs with valid values"
+                                } else {
+                                    val crCl = com.example.domain.dosage.ClinicalDosageEngine
+                                        .calculateCockcroftGaultCrCl(
+                                            ageYears = age.toInt(),
+                                            weightKg = weight,
+                                            serumCreatinineMgDl = cr,
+                                            isFemale = female
+                                        )
+                                    if (crCl.isValid) {
+                                        "${String.format(Locale.US, "%.1f", crCl.crClMlPerMin)} mL/min (${crCl.ckdStage.label})"
+                                    } else if (isArabic) {
+                                        "قيمة غير مقبولة سريرياً - تحقق من العمر والوزن والكرياتينين"
+                                    } else {
+                                        "Value outside the clinically valid range - check age, weight and creatinine"
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        } else if (groupedCalculators.isEmpty()) {
             item(key = "calc_empty") {
                 Card(
                     shape = RoundedCornerShape(14.dp),

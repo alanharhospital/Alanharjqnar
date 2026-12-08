@@ -81,6 +81,10 @@ object ClinicalTopicScopeGuard {
         ClinicalTopicFamily.RESPIRATORY to listOf(
             "ards", "acute respiratory distress syndrome", "asthma", "copd", "bronchitis",
             "pneumothorax", "pleural effusion", "empyema", "bronchiectasis",
+            // Lower-limb venous thromboembolism is curated under the respiratory deck family
+            // (Davidson/Harrison VTE chapter) — mirrors LocalClinicalVault.PULMONARY_EMBOLISM.
+            "deep vein thrombosis", "deep venous thrombosis", "dvt", "thrombophlebitis",
+            "venous thromboembolism", "vte",
             "pulmonary embolism", "pulmonary hypertension", "respiratory failure",
             "mechanical ventilation", "hfnc", "niv", "ventilator", "weaning", "ards",
             "hypoxemia", "hypercapnia", "atelectasis", "hemoptysis", "osahs", "ild",
@@ -90,6 +94,10 @@ object ClinicalTopicScopeGuard {
         ),
         ClinicalTopicFamily.INFECTIOUS to listOf(
             "malaria", "plasmodium", "falciparum", "vivax", "dengue", "sepsis", "septic shock",
+            // CAP/VAP are infectious diseases (Mandell Ch. 68-70) and own vault_mandell_pneumonia.
+            // "pneumonia" intentionally lives here and NOT in RESPIRATORY to keep one owner.
+            "pneumonia", "cap", "vap", "hap", "community acquired pneumonia",
+            "التهاب رئوي", "ذات الرئة",
             "tuberculosis", "tb", "meningitis", "encephalitis", "endocarditis", "bacteremia",
             "septicemia", "cellulitis", "osteomyelitis", "influenza", "covid", "sars",
             "leptospirosis", "brucellosis", "typhoid", "cholera", "hiv", "hepatitis b",
@@ -333,6 +341,9 @@ object ClinicalTopicScopeGuard {
                 normalized.contains("asthma") -> "Asthma"
                 normalized.contains("copd") -> "Chronic Obstructive Pulmonary Disease"
                 normalized.contains("embol") -> "Pulmonary Embolism"
+                normalized.contains("thrombo") || normalized == "dvt" ||
+                    normalized.contains("deep vein") || normalized.contains("deep venous") ->
+                    "Deep Vein Thrombosis"
                 normalized.contains("pneumonia") -> "Pneumonia"
                 else -> "Respiratory Disorder"
             }
@@ -342,6 +353,12 @@ object ClinicalTopicScopeGuard {
                 normalized.contains("tubercul") || normalized == "tb" -> "Tuberculosis"
                 normalized.contains("mening") -> "Meningitis"
                 normalized.contains("sepsis") || normalized.contains("septic") -> "Sepsis"
+                normalized.contains("pneumonia") || normalized == "cap" ||
+                    normalized == "vap" || normalized == "hap" -> "Pneumonia"
+                normalized.contains("endocard") -> "Infective Endocarditis"
+                normalized.contains("fasciit") -> "Necrotizing Fasciitis"
+                normalized.contains("difficile") || normalized.contains("clostridioides") -> "C. difficile Colitis"
+                normalized.contains("neutropen") -> "Febrile Neutropenia"
                 else -> "Infectious Disease"
             }
             ClinicalTopicFamily.HEPATIC_GI -> when {
@@ -349,6 +366,7 @@ object ClinicalTopicScopeGuard {
                 normalized.contains("ascites") -> "Ascites"
                 normalized.contains("peritonitis") || normalized == "sbp" -> "Spontaneous Bacterial Peritonitis"
                 normalized.contains("pancreat") -> "Acute Pancreatitis"
+                normalized.contains("pylori") || normalized.contains("ulcer") -> "H. pylori Peptic Ulcer Disease"
                 else -> "Hepatic & Gastrointestinal Disorder"
             }
             ClinicalTopicFamily.RENAL -> "Acute Kidney Injury"

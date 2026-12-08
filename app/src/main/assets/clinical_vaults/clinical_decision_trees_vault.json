@@ -1,0 +1,68 @@
+{
+  "version": "1.0_DECISION_TREES",
+  "targetApp": "Al-Anhar Journal",
+  "algorithms": [
+    {
+      "treeId": "ACUTE_CHEST_PAIN_TRIAGE",
+      "titleAr": "خوارزمية فرز ألم الصدر الحاد في الطوارئ",
+      "entryNode": "STEP_1_ECG",
+      "nodes": {
+        "STEP_1_ECG": {
+          "question": "هل يظهر تخطيط القلب (ECG) ارتفاعاً في وصلات ST (ST-Elevation >= 1mm in 2 contiguous leads)؟",
+          "options": [
+            {
+              "label": "نعم (STEMI)",
+              "target": "STEMI_PATHWAY"
+            },
+            {
+              "label": "لا / طبيعي أو تغيرات ST منخفضة",
+              "target": "STEP_2_TROPONIN"
+            }
+          ]
+        },
+        "STEMI_PATHWAY": {
+          "isTerminal": true,
+          "actionAr": "تفعيل بروتوكول STEMI الفوري: أسبيرين 300mg مضغ + كلوبيدوجريل 300-600mg + هيبارين + تحويل عاجل للقسطرة القلبية خلال 90 دقيقة أو إذابة الخثرة بـ Streptokinase/Tenecteplase."
+        },
+        "STEP_2_TROPONIN": {
+          "question": "هل إنزيم التروبونين مرتفع (High-Sensitivity Troponin Elevated)؟",
+          "options": [
+            {
+              "label": "نعم (NSTEMI)",
+              "target": "NSTEMI_PATHWAY"
+            },
+            {
+              "label": "لا (Unstable Angina or Non-Cardiac)",
+              "target": "STEP_3_HEART_SCORE"
+            }
+          ]
+        },
+        "NSTEMI_PATHWAY": {
+          "isTerminal": true,
+          "actionAr": "تنويم في العناية القلبية (CCU) + مضاد تخثر (Enoxaparin 1mg/kg BID) + نتروجليسرين تحت اللسان + حاصرات بيتا ما لم يوجد هبوط ضغط."
+        },
+        "STEP_3_HEART_SCORE": {
+          "question": "احسب مقياس HEART Score؛ هل النتيجة منخفضة الخطورة (0-3)؟",
+          "options": [
+            {
+              "label": "نعم (منخفض الخطورة)",
+              "target": "DISCHARGE_OR_OPD"
+            },
+            {
+              "label": "لا (4 فما فوق)",
+              "target": "ADMISSION_OBSERVATION"
+            }
+          ]
+        },
+        "DISCHARGE_OR_OPD": {
+          "isTerminal": true,
+          "actionAr": "إعادة إنزيم التروبونين بعد 3 ساعات؛ إذا بقي سلبياً يمكن الإخراج مع موعد عيادة قلبية وفحص إجهاد."
+        },
+        "ADMISSION_OBSERVATION": {
+          "isTerminal": true,
+          "actionAr": "إبقاء المريض تحت الملاحظة ومراقبة تخطيط القلب المتسلسل."
+        }
+      }
+    }
+  ]
+}
