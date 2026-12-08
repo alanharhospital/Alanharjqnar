@@ -158,6 +158,67 @@ internal fun rememberCaseAnalyzerFormState(): CaseAnalyzerFormState {
     return state
 }
 
+/**
+ * Resolves the inline "Bedside Therapeutics & Renal Adjustment" payload for the current case.
+ *
+ * This MUST be a @Composable function: `LazyListScope.caseAnalyzerTabItems` is not a composable
+ * scope, so the `remember`/`LaunchedEffect` that drive the lookup live here and the resolved value
+ * is passed into the list builder as a plain parameter.
+ *
+ * CrCl is derived exactly the way the report pipeline derives it (parsed age + serum creatinine,
+ * ideal body weight, Cockcroft-Gault), so the inline card can never band against a different value
+ * than the report body quotes.
+ */
+@Composable
+internal fun rememberBedsideTherapeutics(
+    context: Context,
+    caseInput: ClinicalCaseInput,
+    analysis: ClinicalCaseAnalysisResult?,
+    isArabic: Boolean
+): com.example.domain.clinical.model.BedsideTherapeutics? {
+    val engine = remember(context) {
+        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(
+            com.example.core.storage.ExtendedVaultLoader.getInstance(context.applicationContext)
+        )
+    }
+    val state = remember { mutableStateOf<com.example.domain.clinical.model.BedsideTherapeutics?>(null) }
+
+    val crCl = remember(analysis, caseInput) {
+        runCatching {
+            val age = caseInput.ageYears.trim().toIntOrNull()
+            val scr = caseInput.labCreatinineMgDl.trim().replace(',', '.').toDoubleOrNull()
+            if (age != null && age in 18..110 && scr != null && scr > 0.0) {
+                val isFemale = caseInput.sex == PatientSex.FEMALE
+                val weights = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(
+                    heightCm = if (isFemale) 162.0 else 172.0,
+                    actualWeightKg = if (isFemale) 65.0 else 72.0,
+                    isFemale = isFemale
+                )
+                val ibw = if (weights.isValid) weights.idealBodyWeightKg else if (isFemale) 65.0 else 72.0
+                com.example.domain.dosage.ClinicalDosageEngine.calculateCockcroftGaultCrCl(
+                    ageYears = age,
+                    weightKg = ibw,
+                    serumCreatinineMgDl = scr,
+                    isFemale = isFemale
+                ).takeIf { it.isValid }?.crClMlPerMin
+            } else null
+        }.getOrNull()
+    }
+
+    LaunchedEffect(analysis?.identifiedTopic, crCl, isArabic) {
+        val topic = analysis?.identifiedTopic
+            ?.substringBefore(" — ")
+            ?.substringBefore("(")
+            ?.trim()
+        state.value = if (analysis == null || topic.isNullOrBlank()) {
+            null
+        } else {
+            engine.bedsideTherapeuticsForTopic(topic, crCl, isArabic)
+        }
+    }
+    return state.value
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.caseAnalyzerTabItems(
     strings: AppStrings,
@@ -180,6 +241,8 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     onExploreCaseReferences: (String) -> Unit = {},
     /** Opens the Guidelines registry filtered on the case topic (e.g. Infectious Diseases / malaria). */
     onOpenCaseGuidelines: (String) -> Unit = {},
+    /** BATCH 3: bedside drug cards already resolved + CrCl-banded by the host composable. */
+    bedsideTherapeutics: com.example.domain.clinical.model.BedsideTherapeutics? = null,
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
 ) {
@@ -187,54 +250,6 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     val labCounts = caseInput.labGroupFilledCounts()
     val isAnalyzing = caseAnalysisState is UiState.Loading
 
-    // ---------------------------------------------------------------------------------------
-    // INLINE BEDSIDE THERAPEUTICS (BATCH 3)
-    // The report must carry the emergency drugs for the diagnosed syndrome, with the patient's
-    // Cockcroft-Gault CrCl already applied. Everything is resolved inside a LaunchedEffect on
-    // Dispatchers.Default, so the scroll never blocks and no IO runs during composition.
-    // ---------------------------------------------------------------------------------------
-    val successResult = (caseAnalysisState as? UiState.Success)?.data
-    val bedsideEngine = remember(context) {
-        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(
-            com.example.core.storage.ExtendedVaultLoader.getInstance(context.applicationContext)
-        )
-    }
-    val bedsideState = remember { mutableStateOf<com.example.domain.clinical.model.BedsideTherapeutics?>(null) }
-
-    // CrCl is already computed by the analysis pipeline; recompute only as a fallback so the card
-    // still bands correctly when the report is restored from history without a live analysis.
-    val bedsideCrCl = remember(successResult, caseInput) {
-        runCatching {
-            // Same parsing and same IBW derivation the analysis pipeline uses, so the inline card
-            // never bands against a different CrCl than the report body quotes.
-            val age = caseInput.ageYears.trim().toIntOrNull()
-            val scr = caseInput.labCreatinineMgDl.trim().replace(',', '.').toDoubleOrNull()
-            if (age != null && age in 18..110 && scr != null && scr > 0.0) {
-                val isFemale = caseInput.sex == PatientSex.FEMALE
-                val weights = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(
-                    heightCm = if (isFemale) 162.0 else 172.0,
-                    actualWeightKg = if (isFemale) 65.0 else 72.0,
-                    isFemale = isFemale
-                )
-                val ibw = if (weights.isValid) weights.idealBodyWeightKg else if (isFemale) 65.0 else 72.0
-                com.example.domain.dosage.ClinicalDosageEngine.calculateCockcroftGaultCrCl(
-                    ageYears = age,
-                    weightKg = ibw,
-                    serumCreatinineMgDl = scr,
-                    isFemale = isFemale
-                ).takeIf { it.isValid }?.crClMlPerMin
-            } else null
-        }.getOrNull()
-    }
-
-    LaunchedEffect(successResult?.identifiedTopic, bedsideCrCl) {
-        val topic = successResult?.identifiedTopic?.substringBefore(" — ")?.substringBefore("(")?.trim()
-        bedsideState.value = if (topic.isNullOrBlank() || successResult == null) {
-            null
-        } else {
-            bedsideEngine.bedsideTherapeuticsForTopic(topic, bedsideCrCl, strings.isArabic)
-        }
-    }
     val canAnalyze = !isAnalyzing && caseInput.hasMeaningfulInput()
         // 1. Zero-PII Privacy Banner
         item(key = "case_privacy_banner") {
@@ -1053,7 +1068,7 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                             )
                             // BATCH 3: actionable emergency drugs + renal adjustment, directly below
                             // the evidence so the prescriber does not have to leave the report.
-                            bedsideState.value?.let { bedside ->
+                            bedsideTherapeutics?.let { bedside ->
                                 BedsideTherapeuticsCard(
                                     therapeutics = bedside,
                                     isArabic = strings.isArabic,

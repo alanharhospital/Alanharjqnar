@@ -297,6 +297,16 @@ fun ClinicalIntelligenceScreen(
                 }
             }
 
+            // BATCH 3: bedside drug cards for the analysed case (composable scope lives here;
+            // LazyListScope.caseAnalyzerTabItems is not a composable function).
+            val caseAnalysisResult = (caseAnalysisState as? UiState.Success)?.data
+            val bedsideTherapeutics = rememberBedsideTherapeutics(
+                context = context,
+                caseInput = caseInput,
+                analysis = caseAnalysisResult,
+                isArabic = strings.isArabic
+            )
+
             when (safeSubTab) {
                 0 -> clinicalDashboardTabItems(
                     strings = strings,
@@ -341,6 +351,7 @@ fun ClinicalIntelligenceScreen(
                         onExploreDiagnosis(resolvedTopic, false)
                         selectedSubTab = 2
                     },
+                    bedsideTherapeutics = bedsideTherapeutics,
                     onOpenCaseGuidelines = { caseTopic ->
                         // Stage the REAL identified topic (e.g. "Malaria") for the Guidelines
                         // registry, then navigate through the existing zero-arg route. The
