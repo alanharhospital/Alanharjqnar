@@ -417,10 +417,25 @@ class JournalViewModel(
         searchJob = viewModelScope.launch {
             val result = searchService.searchAcrossDatabases(filtersSnapshot, page = pageSnapshot)
             if (activeSearchQueryId.get() != queryId) return@launch
-            _searchResultsState.value = result.fold(
-                onSuccess = { UiState.Success(it) },
-                onFailure = { UiState.Error(it.localizedMessage ?: "Search failed") }
-            )
+            val live = result.getOrNull()
+            val offlineDeck = if (live.isNullOrEmpty()) {
+                // OFFLINE-FIRST RESILIENCE + Tier-3 concept expansion: never render a white
+                // "no matching sources" screen while an approved local deck matches the topic.
+                runCatching {
+                    com.example.domain.clinical.LocalClinicalVault.asResearchArticlesForTopic(
+                        rawQuery = filtersSnapshot.query,
+                        limit = 6
+                    )
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            _searchResultsState.value = when {
+                !live.isNullOrEmpty() -> UiState.Success(live)
+                offlineDeck.isNotEmpty() -> UiState.Success(offlineDeck)
+                result.isFailure -> UiState.Error(result.exceptionOrNull()?.localizedMessage ?: "Search failed")
+                else -> UiState.Success(emptyList())
+            }
         }
     }
 

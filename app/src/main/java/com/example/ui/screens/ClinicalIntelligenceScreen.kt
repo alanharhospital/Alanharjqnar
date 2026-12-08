@@ -148,7 +148,7 @@ fun ClinicalIntelligenceScreen(
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
     onOpenCalculators: () -> Unit = {},
-    onOpenGuidelines: () -> Unit = {}
+    onOpenGuidelines: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -263,6 +263,27 @@ fun ClinicalIntelligenceScreen(
                     onExportReportPdf = onExportReportPdf,
                     onPrintReportPdf = onPrintReportPdf,
                     onOpenDifferentialTab = { selectedSubTab = 4 },
+                    onExploreCaseReferences = { caseTopic ->
+                        // Real identified topic ("Malaria"), not the raw complaint text.
+                        val resolvedTopic = com.example.core.clinical.ClinicalProtocolResolver
+                            .canonicalTopicName(caseTopic)
+                        diagnosisQuery = resolvedTopic
+                        onExploreDiagnosis(resolvedTopic, false)
+                        selectedSubTab = 2
+                    },
+                    onOpenCaseGuidelines = { caseTopic ->
+                        // Stage the REAL identified topic (e.g. "Malaria") for the Guidelines
+                        // registry, then navigate through the existing zero-arg route. The
+                        // protected MainActivity signature is untouched.
+                        com.example.core.clinical.ClinicalTopicHandoff.publish(
+                            topic = com.example.core.clinical.ClinicalProtocolResolver
+                                .canonicalTopicName(caseTopic),
+                            specialtySection = com.example.core.clinical.ClinicalProtocolResolver
+                                .specialtySectionFor(caseTopic),
+                            requiresGuidelines = true
+                        )
+                        onOpenGuidelines()
+                    },
                     onOpenArticle = onOpenArticle,
                     onToggleArticleBookmark = onToggleArticleBookmark
                 )

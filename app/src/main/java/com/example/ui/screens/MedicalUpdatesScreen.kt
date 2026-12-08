@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -351,6 +352,9 @@ fun MedicalUpdatesScreen(
         val failedSources = remember(sourceStatuses) {
             sourceStatuses.filter { it.status == SourceFetchStatus.FAILED }
         }
+        // OFFLINE RESILIENCE: when every source failed (HTTP 503 / no connectivity) the screen must
+        // switch to a calm offline notice plus the approved local deck instead of a red error block.
+        val isFullyOffline = sourceStatuses.isNotEmpty() && failedSources.size == sourceStatuses.size
 
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -389,7 +393,8 @@ fun MedicalUpdatesScreen(
                     copy = copy,
                     lastSyncMillis = lastSyncMillis,
                     sourceStatuses = sourceStatuses,
-                    failedSources = failedSources
+                    failedSources = failedSources,
+                    isFullyOffline = isFullyOffline
                 )
             }
 
@@ -451,7 +456,7 @@ fun MedicalUpdatesScreen(
                         item(key = "empty_latest") {
                             EmptyUpdatesCard(
                                 title = copy.emptyNoItemsTitle,
-                                body = copy.emptyNoItemsBody,
+                                body = if (isFullyOffline) copy.offlineEmptyNotice else copy.emptyNoItemsBody,
                                 buttonText = copy.refresh,
                                 onAction = { controller.triggerSync() },
                                 actionEnabled = !isSyncing
@@ -487,7 +492,7 @@ fun MedicalUpdatesScreen(
                         item(key = "empty_evidence") {
                             EmptyUpdatesCard(
                                 title = copy.emptyNoItemsTitle,
-                                body = copy.emptyNoItemsBody,
+                                body = if (isFullyOffline) copy.offlineEmptyNotice else copy.emptyNoItemsBody,
                                 buttonText = copy.refresh,
                                 onAction = { controller.triggerSync() },
                                 actionEnabled = !isSyncing
@@ -616,7 +621,8 @@ private fun SourceStatusCard(
     copy: MedicalUpdatesCopy,
     lastSyncMillis: Long,
     sourceStatuses: List<SourceSyncResult>,
-    failedSources: List<SourceSyncResult>
+    failedSources: List<SourceSyncResult>,
+    isFullyOffline: Boolean = false
 ) {
     val formattedTime = remember(lastSyncMillis, copy.neverSynced) {
         if (lastSyncMillis <= 0L) copy.neverSynced
@@ -663,7 +669,44 @@ private fun SourceStatusCard(
                 }
             }
 
-            if (failedSources.isNotEmpty()) {
+            if (isFullyOffline) {
+                // Calm, actionable offline notice — no red "everything failed" wall.
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("medical_updates_offline_banner")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = copy.offlineBadge,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                        Text(
+                            text = copy.offlineBanner,
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            } else if (failedSources.isNotEmpty()) {
                 Surface(
                     color = UrgentCrimsonBg,
                     shape = MaterialTheme.shapes.small,

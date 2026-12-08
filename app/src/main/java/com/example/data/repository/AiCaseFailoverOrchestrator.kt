@@ -378,6 +378,41 @@ class AiCaseFailoverOrchestrator(
             val renalCrClAdjustment: String
         )
 
+        /**
+         * Topic-scoped investigations for the Level-4 engine.
+         * Hepatic/renal/lung-mechanics items are attached ONLY when the case topic actually belongs to
+         * that family — this is the check that prevents "Paracentesis" leaking into a Malaria report.
+         */
+        private fun buildScopedInvestigations(
+            profile: com.example.core.clinical.ClinicalTopicProfile,
+            isArabic: Boolean,
+            abgLine: String,
+            vtLowMl: Int,
+            vtHighMl: Int
+        ): List<String> {
+            val vault = com.example.domain.clinical.LocalClinicalVault.forTopic(profile, limit = 2)
+            val fromVault = vault.flatMap { if (isArabic) it.investigationsAr else it.investigationsEn }
+            val shared = mutableListOf<String>()
+            if (!isArabic) {
+                shared += "Arterial Blood Gas (pH, PaCO2, PaO2, HCO3, Lactate) — $abgLine"
+                shared += "Renal Function & Cockcroft-Gault CrCl for dose adjustment when nephrotoxic agents are used"
+                if (profile.family == ClinicalTopicFamily.RESPIRATORY ||
+                    profile.family == ClinicalTopicFamily.CRITICAL_GENERIC
+                ) {
+                    shared += "Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O"
+                }
+            } else {
+                shared += "غازات الدم الشرياني (pH, PaCO2, PaO2, HCO3, اللاكتات) — $abgLine"
+                shared += "وظائف الكلى وتصفية الكرياتينين (Cockcroft-Gault) لتعديل الجرعات عند استخدام أدوية كلوية السمية"
+                if (profile.family == ClinicalTopicFamily.RESPIRATORY ||
+                    profile.family == ClinicalTopicFamily.CRITICAL_GENERIC
+                ) {
+                    shared += "ميكانيكا التهوية الحامية: Vt 4–8 مل/كغم من الوزن المتوقع ($vtLowMl–$vtHighMl مل)، Pplat ≤ 30 سم ماء، ضغط الدفع ≤ 15 سم ماء"
+                }
+            }
+            return (fromVault + shared).distinct()
+        }
+
         private val CORE_FORMULARY_GUIDANCE = listOf(
             LocalFormularyGuidance(
                 genericName = "Norepinephrine",
@@ -414,6 +449,32 @@ class AiCaseFailoverOrchestrator(
                 keywords = listOf("embolism", "dvt", "pe", "thrombosis", "anticoagulation", "heparin", "enoxaparin"),
                 standardIcuDosing = "Therapeutic Enoxaparin 1 mg/kg SC q12h; or UFH 80 units/kg IV bolus then 18 units/kg/hr infusion.",
                 renalCrClAdjustment = "CrCl < 30 mL/min: Reduce therapeutic Enoxaparin to 1 mg/kg SC q24h or prefer IV Unfractionated Heparin."
+            ),
+            // --- EMERGENCY RESTORATION: antimalarial + acute coronary decks (previously absent, so
+            // a Malaria case had no drug row at all and silently fell back to an ICU bundle). ---
+            LocalFormularyGuidance(
+                genericName = "Artesunate (IV) — severe malaria",
+                keywords = listOf("malaria", "falciparum", "artesunate", "severe malaria", "plasmodium", "ملاريا"),
+                standardIcuDosing = "Severe/critical malaria: IV artesunate 2.4 mg/kg (actual body weight) at 0, 12 and 24 h, then once daily until oral intake is tolerated, then a full oral ACT course. Harrison's 21e Ch. 225 / WHO 2023.",
+                renalCrClAdjustment = "No renal dose reduction required; monitor renal function (blackwater fever/haemoglobinuria) and adjust supportive fluids only."
+            ),
+            LocalFormularyGuidance(
+                genericName = "Artemether-Lumefantrine (ACT) — uncomplicated malaria",
+                keywords = listOf("malaria", "act", "artemether", "lumefantrine", "uncomplicated malaria", "vivax", "ملاريا"),
+                standardIcuDosing = "Uncomplicated falciparum malaria: artemether 20 mg / lumefantrine 120 mg per weight band orally at 0 and 8 h, then twice daily for 3 days (total 6 doses) with fatty food. Add single-dose primaquine 0.25 mg/kg for gametocyte clearance (after G6PD testing).",
+                renalCrClAdjustment = "No CrCl adjustment; avoid primaquine in G6PD deficiency and in pregnancy."
+            ),
+            LocalFormularyGuidance(
+                genericName = "Aspirin / Ticagrelor / Atorvastatin — acute coronary syndrome",
+                keywords = listOf("myocardial infarction", "stemi", "nstemi", "acs", "coronary", "aspirin", "ticagrelor", "احتشاء"),
+                standardIcuDosing = "Aspirin 300 mg chewed loading then 75–100 mg daily; ticagrelor 180 mg loading then 90 mg twice daily (or clopidogrel 300–600 mg load, 75 mg daily); atorvastatin 80 mg daily. Add parenteral anticoagulation (enoxaparin 1 mg/kg SC q12h or UFH per ACS protocol). Harrison's 21e Ch. 219–221.",
+                renalCrClAdjustment = "Aspirin/ticagrelor/atorvastatin need no CrCl adjustment; reduce enoxaparin to 1 mg/kg q24h when CrCl < 30 mL/min."
+            ),
+            LocalFormularyGuidance(
+                genericName = "Furosemide / Spironolactone — decompensated heart failure",
+                keywords = listOf("heart failure", "pulmonary edema", "congestion", "furosemide", "diuretic", "قصور القلب"),
+                standardIcuDosing = "IV furosemide 40 mg (or 1–2.5x home oral dose) bolus, then infusion 5–20 mg/h titrated to 1–2 L negative balance/day; add spironolactone 25 mg daily once renal function and potassium allow.",
+                renalCrClAdjustment = "CrCl < 30 mL/min: higher loop doses are usually required; monitor potassium, magnesium and renal function daily."
             )
         )
 
@@ -511,21 +572,36 @@ class AiCaseFailoverOrchestrator(
                 caseInput.comorbidities
             ).joinToString(" ").lowercase()
 
+            // EMERGENCY CLINICAL RESTORATION: the topic family is resolved FIRST and every
+            // guideline / differential is family-scoped through ClinicalProtocolResolver.
+            // An unmatched topic now yields an explicit "no exact protocol mapped" notice instead
+            // of silently borrowing an unrelated protocol deck (e.g. Cirrhosis/SBP for Malaria).
+            val caseTopic = caseInput.preliminaryDiagnosis.trim()
+                .ifBlank { caseInput.chiefComplaint.trim() }
+            val topicResolution = com.example.core.clinical.ClinicalProtocolResolver.resolve(
+                topic = caseTopic,
+                narrativeHints = combinedCaseText,
+                candidateGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols,
+                evidenceRefs = evidenceRefs,
+                isArabic = isArabic
+            )
+            val topicProfile = topicResolution.profile
+
+            val topicKeywords = com.example.core.search.ClinicalSearchResilience
+                .vaultSearchTerms("$caseTopic $combinedCaseText")
+                .map { it.lowercase(Locale.ROOT) }
+                .filter { it.length >= 4 }
+
             val matchedDrugs = CORE_FORMULARY_GUIDANCE.filter { item ->
                 item.keywords.any { kw -> combinedCaseText.contains(kw) }
-            }.ifEmpty {
-                CORE_FORMULARY_GUIDANCE.take(3)
+            }.filter { item ->
+                topicProfile.isResolved && (
+                    item.keywords.any { kw -> topicKeywords.contains(kw) } ||
+                        item.keywords.any { kw -> combinedCaseText.contains(kw) }
+                    )
             }
 
-            val matchedGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
-                combinedCaseText.split(Regex("[^a-z0-9]+")).filter { it.length >= 3 }.any { tok ->
-                    g.topic.contains(tok, ignoreCase = true) ||
-                        g.title.contains(tok, ignoreCase = true) ||
-                        g.recommendations.contains(tok, ignoreCase = true)
-                }
-            }.ifEmpty {
-                com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3)
-            }
+            val matchedGuidelines = topicResolution.filteredGuidelines
 
             val crClSummaryLine = if (crClResult != null && crClResult.isValid) {
                 val crStr = String.format(Locale.US, "%.1f", crClResult.crClMlPerMin)
@@ -544,8 +620,12 @@ class AiCaseFailoverOrchestrator(
                 }
             }
 
-            val pharmBlock = matchedDrugs.joinToString("\n") { d ->
-                "• [${d.genericName} — drug_registry.json] ICU Dosing: ${d.standardIcuDosing} | Renal (CrCl) Adjustment: ${d.renalCrClAdjustment}"
+            val pharmBlock = if (matchedDrugs.isNotEmpty()) {
+                matchedDrugs.joinToString("\n") { d ->
+                    "• [${d.genericName} — drug_registry.json] ICU Dosing: ${d.standardIcuDosing} | Renal (CrCl) Adjustment: ${d.renalCrClAdjustment}"
+                }
+            } else {
+                "• " + com.example.core.clinical.ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic)
             }
 
             val safetyFlagsBlock = if (safety.flags.isNotEmpty()) {
@@ -556,17 +636,25 @@ class AiCaseFailoverOrchestrator(
                 "• [ClinicalSafetyScreener] ${safety.escalationMessage}"
             }
 
-            val guidelinesBlock = matchedGuidelines.take(3).joinToString("\n") { g ->
-                "• [${g.organization} ${g.publicationYear}] ${g.title}: ${g.recommendations}"
+            val guidelinesBlock = if (matchedGuidelines.isNotEmpty()) {
+                matchedGuidelines.take(3).joinToString("\n") { g ->
+                    "• [${g.organization} ${g.publicationYear}] ${g.title}: ${g.recommendations}"
+                }
+            } else {
+                "• [Topic Scope Guard] " + com.example.core.clinical.ClinicalTopicScopeGuard
+                    .noExactProtocolNotice(isArabic)
             }
 
             val studiesBlock = evidenceRefs.take(3).joinToString("\n") { s ->
                 "• [${s.sourceDatabase}] ${s.title} (${s.journal}, ${s.publicationDate})"
             }.ifBlank { guidelinesBlock }
 
-            val topicTitle = caseInput.preliminaryDiagnosis.trim()
-                .ifBlank { caseInput.chiefComplaint.trim() }
-                .ifBlank { if (isArabic) "تحليل سريري ودوائي محلي (المستوى 4)" else "Level-4 Local Clinical & Pharmacological Synthesis" }
+            val topicTitle = when {
+                topicProfile.isResolved && topicProfile.canonicalName.isNotBlank() -> topicProfile.canonicalName
+                else -> caseInput.preliminaryDiagnosis.trim()
+                    .ifBlank { caseInput.chiefComplaint.trim() }
+                    .ifBlank { if (isArabic) "تحليل سريري ودوائي محلي (المستوى 4)" else "Level-4 Local Clinical & Pharmacological Synthesis" }
+            }
 
             val interpretation = buildString {
                 appendLine(
@@ -584,7 +672,7 @@ class AiCaseFailoverOrchestrator(
                 }
             }.trim()
 
-            val refs = (matchedGuidelines.map { "${it.organization} (${it.publicationYear}): ${it.title}" } +
+            val refs = (topicResolution.references +
                 matchedDrugs.map { "Al-Anhar Drug Registry (drug_registry.json): ${it.genericName} Monograph & Renal Protocol" } +
                 evidenceRefs.take(3).map { "${it.title} (${it.journal}, ${it.publicationDate})" }).distinct()
 
@@ -622,21 +710,13 @@ class AiCaseFailoverOrchestrator(
                     "Dosing & Renal Engine: $crClSummaryLine",
                     "Verify high-alert ICU infusion pump rates (mcg/kg/min -> mL/hr) and renal CrCl thresholds in Drug Center."
                 ),
-                differentialDiagnoses = matchedGuidelines.take(3).map { g ->
-                    com.example.domain.model.DifferentialDiagnosisItem(
-                        conditionName = "${g.topic} (${g.organization})",
-                        definition = g.title,
-                        supportingFeatures = listOf(caseInput.chiefComplaint, caseInput.preliminaryDiagnosis, abgInterpretationLine).filter { it.isNotBlank() },
-                        featuresArguingAgainst = emptyList(),
-                        diagnosticCriteria = g.recommendations,
-                        evaluationInvestigations = listOf("ABG & Lactate", "Cockcroft-Gault CrCl & Renal Panel", "Chest Imaging & Ventilator Mechanics"),
-                        supportingReferences = listOf("${g.organization} (${g.publicationYear}): ${g.title}")
-                    )
-                },
-                relevantInvestigations = listOf(
-                    "Arterial Blood Gas (pH, PaCO2, PaO2, HCO3, Lactate) & PaO2/FiO2 ratio",
-                    "Renal Function & Cockcroft-Gault CrCl for ICU Antimicrobial/Anticoagulant Dose Adjustment",
-                    "Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O"
+                differentialDiagnoses = topicResolution.differentials,
+                relevantInvestigations = buildScopedInvestigations(
+                    profile = topicProfile,
+                    isArabic = isArabic,
+                    abgLine = abgInterpretationLine,
+                    vtLowMl = vtLowMl,
+                    vtHighMl = vtHighMl
                 ),
                 traceableReferences = refs,
                 providerLabel = "Level-4 Local Clinical & Pharmacological Engine (Offline Safety/Dosage Synthesis)",
@@ -655,13 +735,21 @@ class AiCaseFailoverOrchestrator(
             isArabic: Boolean
         ): String {
             val combinedText = "${article.title} ${article.abstractText} $userQuestion".lowercase()
+            val paperResolution = com.example.core.clinical.ClinicalProtocolResolver.resolve(
+                topic = article.title,
+                narrativeHints = combinedText,
+                candidateGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols,
+                isArabic = isArabic
+            )
             val matchedDrugs = CORE_FORMULARY_GUIDANCE.filter { d ->
                 d.keywords.any { kw -> combinedText.contains(kw) }
-            }.ifEmpty { CORE_FORMULARY_GUIDANCE.take(2) }
-            val matchedGuideline = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.firstOrNull { g ->
-                combinedText.contains(g.topic.lowercase()) ||
-                    g.topic.lowercase().split(" ").any { tok -> tok.length >= 4 && combinedText.contains(tok) }
-            } ?: com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.first()
+            }.filter { d ->
+                paperResolution.profile.isResolved &&
+                    paperResolution.profile.matchedTerms.isNotEmpty()
+            }
+            val matchedGuideline = paperResolution.filteredGuidelines.firstOrNull()
+            val paperNoProtocolNotice = com.example.core.clinical.ClinicalTopicScopeGuard
+                .noExactProtocolNotice(isArabic)
 
             val sampleIbw = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(170.0, 70.0, false)
             val sampleCrCl = com.example.domain.dosage.ClinicalDosageEngine.calculateCockcroftGaultCrCl(60, 70.0, 1.2, false)
@@ -678,7 +766,11 @@ class AiCaseFailoverOrchestrator(
                     matchedDrugs.forEach { d ->
                         appendLine("• الربط الدوائي (${d.genericName} - drug_registry.json): ${d.standardIcuDosing} | التعديل الكلوي: ${d.renalCrClAdjustment}")
                     }
-                    append("• المرجع المعياري المقارن (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    if (matchedGuideline != null) {
+                        append("• المرجع المعياري المقارن (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    } else {
+                        append("• $paperNoProtocolNotice")
+                    }
                 }
             } else {
                 buildString {
@@ -692,7 +784,11 @@ class AiCaseFailoverOrchestrator(
                     matchedDrugs.forEach { d ->
                         appendLine("• Pharmacological Linkage (${d.genericName} — drug_registry.json): ${d.standardIcuDosing} | Renal Adjustment: ${d.renalCrClAdjustment}")
                     }
-                    append("• Society Guideline Correlation (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    if (matchedGuideline != null) {
+                        append("• Society Guideline Correlation (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
+                    } else {
+                        append("• $paperNoProtocolNotice")
+                    }
                 }
             }
         }

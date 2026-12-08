@@ -3,6 +3,8 @@ package com.example.ui.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.clinical.ClinicalProtocolResolver
+import com.example.core.clinical.ClinicalTopicScopeGuard
 import com.example.core.security.AiKeyVault
 import com.example.core.security.AiProviderPreferencesStore
 import com.example.data.local.ExportedReportDao
@@ -16,6 +18,7 @@ import com.example.data.repository.ClinicalSafetyScreener
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiCaseProvider
 import com.example.data.repository.GeminiScientificAssistant
+import com.example.domain.clinical.LocalClinicalVault
 import com.example.domain.model.AiProviderId
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
@@ -552,10 +555,18 @@ class ClinicalIntelligenceViewModel(
         viewModelScope.launch {
             _diagnosisReportState.value = UiState.Loading
             try {
-                val track = if (cleanQuery.contains("sepsis", true) || cleanQuery.contains("shock", true) || cleanQuery.contains("kidney", true)) {
-                    "CRITICAL_CARE"
-                } else {
-                    "RESPIRATORY_CARE"
+                // Topic family drives the Firestore topic track (previously everything that was
+                // not sepsis/shock/kidney was silently filed under RESPIRATORY_CARE).
+                val resolvedFamily = ClinicalTopicScopeGuard.resolveTopic(cleanQuery).family
+                val track = when (resolvedFamily) {
+                    com.example.core.clinical.ClinicalTopicFamily.RESPIRATORY -> "RESPIRATORY_CARE"
+                    com.example.core.clinical.ClinicalTopicFamily.INFECTIOUS -> "INFECTIOUS_DISEASES"
+                    com.example.core.clinical.ClinicalTopicFamily.CARDIAC -> "CARDIOLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.HEPATIC_GI -> "GASTROENTEROLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.RENAL -> "NEPHROLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.ENDOCRINE_METABOLIC -> "ENDOCRINOLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.NEUROLOGICAL -> "NEUROLOGY"
+                    else -> "CRITICAL_CARE"
                 }
                 launch {
                     withTimeoutOrNull(1500L) {
@@ -565,7 +576,12 @@ class ClinicalIntelligenceViewModel(
 
                 val finalReport = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
 
-                    val expandedCore = MultiDatabaseSearchService.expandAndBuildClinicalQuery(cleanQuery)
+                    // Tier-2/3 canonicalisation first: "maycardi infraction" -> myocardial infarction.
+                    val canonicalQuery = com.example.core.search.ClinicalSearchResilience
+                        .resolve(cleanQuery)
+                        .canonical
+                        .ifBlank { cleanQuery }
+                    val expandedCore = MultiDatabaseSearchService.expandAndBuildClinicalQuery(canonicalQuery)
                     val guidelinePubMedQuery = "($expandedCore) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus\"[Title])"
                     val treatmentPubMedQuery = "($expandedCore) AND (\"Systematic Review\"[pt] OR \"drug therapy\"[Subheading] OR \"therapy\"[Title/Abstract])"
 
@@ -789,59 +805,57 @@ class ClinicalIntelligenceViewModel(
         return "($cleaned) $PUBMED_GUIDELINE_PT_FILTER"
     }
 
+    /**
+     * EMERGENCY CLINICAL RESTORATION — topic-scoped guideline matching.
+     *
+     * Rules:
+     *  1. The query is canonicalised with typo/phonological tolerance ("maycardi infraction" ->
+     *     "myocardial infarction") before any matching happens.
+     *  2. Only records allowed for the resolved topic family are kept (hepatic decks can never attach
+     *     to a non-hepatic topic, etc.).
+     *  3. Approved offline vault decks for the topic are prepended so Malaria gets Harrison Ch. 225
+     *     artesunate/ACT guidance rather than an arbitrary respiratory bundle.
+     *  4. When nothing matches, this returns [noExactProtocolRecord]-style guidance: an EMPTY list
+     *     (callers render [ClinicalTopicScopeGuard.noExactProtocolNotice]). The previous
+     *     `allDefaultCategories.take(3)` filler is removed.
+     */
     private fun matchGuidelinesAndSocieties(rawQuery: String): List<GuidelineRecord> {
-        val tokens = rawQuery.lowercase()
-            .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
-            .filter { it.length >= 2 && it !in STOP_WORDS }
+        // Tier-2/3 tolerance: a raw typo must still resolve ("maycardi infraction" -> MI).
+        val tolerantQuery = com.example.core.search.ClinicalSearchResilience
+            .resolve(rawQuery)
+            .canonical
+            .ifBlank { rawQuery }
+        val resolution = ClinicalProtocolResolver.resolve(
+            topic = tolerantQuery,
+            narrativeHints = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(rawQuery),
+            candidateGuidelines = (guidelinesState.value + MedicalTaxonomy.referenceGuidelinesAndProtocols)
+                .distinctBy { it.id.ifBlank { it.title } },
+            isArabic = false
+        )
+        if (!resolution.profile.isResolved) return emptyList()
+
         val pool = (guidelinesState.value + MedicalTaxonomy.referenceGuidelinesAndProtocols)
             .distinctBy { it.id.ifBlank { it.title } }
+        val tokens = resolution.profile.matchedTerms.ifEmpty {
+            tolerantQuery.lowercase()
+                .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
+                .filter { it.length >= 3 && it !in STOP_WORDS }
+        }
+
         val direct = pool.filter { g ->
-            g.topic.contains(rawQuery, ignoreCase = true) ||
-                g.title.contains(rawQuery, ignoreCase = true) ||
-                g.recommendations.contains(rawQuery, ignoreCase = true) ||
-                tokens.any { tok ->
-                    g.topic.contains(tok, ignoreCase = true) ||
-                        g.title.contains(tok, ignoreCase = true) ||
-                        g.recommendations.contains(tok, ignoreCase = true) ||
-                        g.organization.contains(tok, ignoreCase = true)
-                }
+            val haystack = "${g.title} ${g.topic} ${g.recommendations} ${g.organization}"
+            ClinicalTopicScopeGuard.isTextAllowedForTopic(resolution.profile, haystack) &&
+                tokens.any { tok -> haystack.contains(tok, ignoreCase = true) }
         }
-        if (direct.isNotEmpty()) return direct
 
-        // Fallback: synthesize GuidelineRecords from the 58 MedicalTaxonomy categories & 22 societies
-        val matchedCategories = MedicalTaxonomy.allDefaultCategories.filter { cat ->
-            cat.nameEn.contains(rawQuery, ignoreCase = true) ||
-                cat.nameAr.contains(rawQuery, ignoreCase = true) ||
-                cat.searchQueryTerms.contains(rawQuery, ignoreCase = true) ||
-                tokens.any { tok ->
-                    cat.nameEn.contains(tok, ignoreCase = true) ||
-                        cat.searchQueryTerms.contains(tok, ignoreCase = true)
-                }
-        }.ifEmpty { MedicalTaxonomy.allDefaultCategories.take(3) }
-
-        return matchedCategories.take(4).mapIndexed { index, cat ->
-            val society = CORE_22_SOCIETIES[index % CORE_22_SOCIETIES.size]
-            GuidelineRecord(
-                id = "synth_g_${cat.id}",
-                title = "${cat.nameEn} (${cat.nameAr}) — $society Clinical Practice Protocol",
-                organization = society,
-                topic = cat.nameEn,
-                specialtyTrack = cat.parentTrack,
-                protocolScope = "INTERNATIONAL_GUIDELINE",
-                publicationYear = 2025,
-                latestUpdateDate = "2025-2026",
-                lastVerifiedDate = "2026-03-01",
-                recommendations = "1. Standardize initial triage, continuous oxygenation/hemodynamic monitoring, and early risk stratification for ${cat.nameEn}.\n" +
-                    "2. Apply evidence-based targets aligned with $society and ESICM/ATS/SCCM consensus recommendations (lung-protective ventilation Vt 4-8 mL/kg PBW, plateau pressure <= 30 cmH2O, driving pressure <= 15 cmH2O when mechanically ventilated; MAP >= 65 mmHg and lactate-guided resuscitation in shock).\n" +
-                    "3. Re-evaluate clinical trajectory every 2-4 hours and consult Al-Anhar Specialized Hospital ICU protocol checklists.",
-                evidenceCertainty = "High-to-Moderate (GRADE A/B Consensus)",
-                changesSummary = "Integrates 2024-2026 $society & multi-society systematic review updates for ${cat.nameEn}.",
-                sourceUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=${java.net.URLEncoder.encode(buildPubMedGuidelineFilteredQuery(cat.nameEn), "UTF-8")}",
-                isCached = true,
-                cachedAtLabel = "2026-03-01"
-            )
-        }
+        return (resolution.vaultGuidelines + direct).distinctBy { it.id.ifBlank { it.title } }
     }
+
+    /**
+     * Deterministic no-match notice used by the UI when [matchGuidelinesAndSocieties] returns nothing.
+     */
+    internal fun noExactProtocolNotice(isArabic: Boolean): String =
+        ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic)
 
     private fun mergeStudiesWithSocietyGuidelines(
         rawQuery: String,
@@ -894,6 +908,16 @@ class ClinicalIntelligenceViewModel(
         }.take(2400)
     }
 
+    /**
+     * EMERGENCY CLINICAL RESTORATION — the local never-fail protocol report is now topic-scoped.
+     *
+     * Before: every unmatched query received a generic ARDS/ventilation (and, through the taxonomy
+     * filler, hepatology) protocol. A "Malaria" case therefore produced a Cirrhosis/SBP report.
+     * Now: [ClinicalProtocolResolver] resolves the topic family, the report is built from the matching
+     * offline vault deck, and an unmatched topic yields the explicit
+     * "No exact protocol mapped - refer to general supportive protocol" notice with only generic
+     * supportive content (no disease-specific or cross-family protocol is ever injected).
+     */
     private fun buildLocalClinicalProtocolReport(
         query: String,
         matchedGuidelines: List<GuidelineRecord>,
@@ -901,23 +925,36 @@ class ClinicalIntelligenceViewModel(
         isArabic: Boolean
     ): DiagnosisKnowledgeReport {
         val englishKey = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(query).lowercase()
-        val primaryGuideline = matchedGuidelines.firstOrNull()
-        val matchedCategory = MedicalTaxonomy.allDefaultCategories.firstOrNull { cat ->
-            cat.nameEn.contains(query, ignoreCase = true) ||
-                cat.nameAr.contains(query, ignoreCase = true) ||
-                query.contains(cat.nameEn, ignoreCase = true) ||
-                englishKey.contains(cat.nameEn.lowercase())
+        val resolution = ClinicalProtocolResolver.resolve(
+            topic = query,
+            narrativeHints = englishKey,
+            candidateGuidelines = matchedGuidelines,
+            evidenceRefs = studies,
+            isArabic = isArabic,
+            differentialLimit = 5
+        )
+        val profile = resolution.profile
+        val vault = LocalClinicalVault.forTopic(profile, limit = 1).firstOrNull()
+        val primaryGuideline = resolution.filteredGuidelines.firstOrNull()
+        val noProtocolNotice = ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic)
+
+        val displayName = when {
+            vault != null -> vault.title(isArabic)
+            profile.isResolved -> if (isArabic) profile.canonicalNameAr else profile.canonicalName
+            else -> query.trim()
         }
-        val titleLabel = matchedCategory?.let { "${it.nameEn} (${it.nameAr})" } ?: query.uppercase()
-        val orgList = (matchedGuidelines.map { it.organization } + listOf("GINA", "ADA", "ATS", "ERS", "SCCM", "ESICM")).distinct().take(7).joinToString(", ")
-        val actionableRegimen = buildActionableTreatmentRegimenSummary(query, isArabic)
+        val orgList = (resolution.filteredGuidelines.map { it.organization } +
+            (vault?.let { listOf(it.organization) } ?: emptyList()))
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(7)
+            .joinToString(", ")
+            .ifBlank { if (isArabic) "مراجع مرجعية محلية" else "Local reference deck" }
         val guidelineBulletBlock = buildString {
-            matchedGuidelines.forEach { g ->
+            resolution.filteredGuidelines.take(4).forEach { g ->
                 appendLine("• [${g.organization} ${g.publicationYear}] ${g.title}: ${g.recommendations}")
             }
-            if (actionableRegimen.isNotBlank()) {
-                appendLine(actionableRegimen)
-            }
+            if (isEmpty()) appendLine("• $noProtocolNotice")
         }.trim()
         val abstractHighlights = studies.take(4).mapIndexed { idx, art ->
             val idBadge = when {
@@ -925,126 +962,179 @@ class ClinicalIntelligenceViewModel(
                 art.doi.isNotBlank() -> "DOI: ${art.doi}"
                 else -> art.sourceDatabase
             }
-            val snippet = art.abstractText.trim().ifBlank { "Indexed clinical guideline / systematic review in ${art.journal}." }.take(260)
+            val snippet = art.abstractText.trim()
+                .ifBlank { "Indexed clinical guideline / systematic review in ${art.journal}." }
+                .take(260)
             "${idx + 1}. ${art.title} (${art.journal}, ${art.publicationDate}) [$idBadge]: $snippet"
         }.joinToString("\n")
-        val refs = (studies.take(5).map { s ->
+        val refs = (studies.take(4).map { s ->
             val idSuffix = when {
                 s.pmid.isNotBlank() -> "PMID: ${s.pmid}"
                 s.doi.isNotBlank() -> "DOI: ${s.doi}"
                 else -> s.sourceDatabase
             }
             "${s.title} — ${s.journal} (${s.publicationDate}) [$idSuffix]"
-        } + matchedGuidelines.map { g ->
-            "${g.title} — ${g.organization} (${g.publicationYear}) [${g.evidenceCertainty}]"
-        }).distinct()
+        } + resolution.references).distinct()
+
+        if (vault == null) {
+            // No exact protocol mapped: general supportive protocol ONLY, explicitly labelled.
+            val supportive = if (isArabic) {
+                "بروتوكول داعم عام فقط (لا يوجد بروتوكول مرضي محدد مطابق): تثبيت مجرى الهواء والتنفس والدورة الدموية، مراقبة العلامات الحيوية واللاكتات، تصحيح الاضطرابات الاستقلابية، واستشارة الاختصاص المعني قبل أي قرار علاجي."
+            } else {
+                "General supportive protocol only (no disease-specific protocol matched): secure airway, breathing and circulation, monitor vital signs and lactate, correct metabolic derangements, and obtain specialist consultation before any treatment decision."
+            }
+            return DiagnosisKnowledgeReport(
+                topicTitle = if (isArabic) {
+                    "بروتوكول داعم عام: $displayName — لا يوجد بروتوكول مطابق"
+                } else {
+                    "General supportive protocol: $displayName — no exact protocol mapped"
+                },
+                definition = if (isArabic) {
+                    "$noProtocolNotice. لم يتم ربط أي بروتوكول مرضي محدد بهذا الموضوع لتجنب إسناد بروتوكول غير متعلق بالحالة."
+                } else {
+                    "$noProtocolNotice. No disease-specific protocol was attached to this topic to avoid attributing an unrelated protocol to the case."
+                },
+                epidemiology = if (isArabic) "غير محدد — يتطلب تحديد الموضوع السريري بدقة." else "Not determined — requires an unambiguous clinical topic.",
+                pathophysiology = if (isArabic) "غير محدد — لا يُسند وصف فسيولوجي لدواء غير مطابق." else "Not determined — no disease-specific pathophysiology is attributed.",
+                riskFactors = if (isArabic) "غير محدد للبروتوكول المحدد." else "Not determined for a specific protocol.",
+                clinicalPresentation = if (isArabic) "يعتمد على التقييم السريري المباشر للحالة." else "Dependent on direct bedside assessment.",
+                diagnosticCriteria = if (isArabic) "تُستقى المعايير من الإرشادات الرسمية بعد تحديد التشخيص بدقة." else "Criteria must be taken from official guidelines once the diagnosis is confirmed.",
+                diseaseClassification = if (isArabic) "لا يوجد تصنيف مطابق." else "No matched classification.",
+                severityAssessment = if (isArabic) {
+                    "تقييم عام: SpO2، معدل التنفس، ضغط الدم/MAP، اللاكتات، غازات الدم الشرياني عند الحاجة."
+                } else {
+                    "General assessment: SpO2, respiratory rate, blood pressure/MAP, lactate, and arterial blood gas when indicated."
+                },
+                differentialDiagnoses = if (resolution.differentials.isEmpty()) noProtocolNotice
+                else resolution.differentials.joinToString(", ") { it.conditionName },
+                relevantInvestigations = if (isArabic) {
+                    "تحاليل أساسية: تعداد دم كامل، وظائف كلى وكبد، كهارل، لاكتات، ومزارع عند الاشتباه بالعدوى."
+                } else {
+                    "Core workup: CBC, renal & liver panel, electrolytes, lactate, and cultures when infection is suspected."
+                },
+                clinicalAssessmentConsiderations = if (isArabic) {
+                    "تحديد الموضوع السريري بدقة قبل تطبيق أي بروتوكول مرضي محدد."
+                } else {
+                    "Clarify the exact clinical topic before applying any disease-specific protocol."
+                },
+                potentialComplications = if (isArabic) "تدهور وظائف الأعضاء عند تأخر التقييم والتدبير." else "Organ deterioration with delayed evaluation and management.",
+                evidenceBasedManagementPrinciples = supportive,
+                monitoringConsiderations = if (isArabic) {
+                    "مراقبة مستمرة للعلامات الحيوية وتشبع الأكسجين ونتاج البول واللاكتات."
+                } else {
+                    "Continuous vital signs, oxygen saturation, urine output and lactate monitoring."
+                },
+                prognosticIndicators = if (isArabic) "استقرار العلامات الحيوية وتصفية اللاكتات." else "Hemodynamic stability and lactate clearance.",
+                latestGuidelinesSummary = buildString {
+                    appendLine(if (isArabic) "لا توجد إرشادات مطابقة محددة:" else "No matching specific guideline identified:")
+                    appendLine(guidelineBulletBlock)
+                    if (abstractHighlights.isNotBlank()) {
+                        appendLine(if (isArabic) "\nملخصات الأبحاث المسترجعة:" else "\nRetrieved research abstracts:")
+                        append(abstractHighlights)
+                    }
+                }.trim(),
+                criteriaVsImpressionDistinction = if (isArabic) {
+                    "توليد داعم عام محلي (Circuit-Breaker) — للأغراض التعليمية فقط."
+                } else {
+                    "Local general-supportive synthesis (Circuit-Breaker) — educational use only."
+                },
+                traceableReferences = refs,
+                isCached = true,
+                cachedAtLabel = "2026-11-19"
+            )
+        }
+
+        val treatment = vault.protocol(isArabic)
+        val differentialNames = resolution.differentials.map { it.conditionName }
+        val investigations = (if (isArabic) vault.investigationsAr else vault.investigationsEn)
+        val resolutionSummary = if (isArabic) {
+            "بروتوكول سريري محلي معتمد مبني على ${vault.sourceBook} — ${vault.chapterReference}."
+        } else {
+            "Approved offline clinical protocol grounded in ${vault.sourceBook} — ${vault.chapterReference}."
+        }
 
         return if (isArabic) {
             DiagnosisKnowledgeReport(
-                topicTitle = "بروتوكول سريري مبني على الدليل: $titleLabel",
-                definition = "بروتوكول سريري متكامل مبني على الأدلة لحالة ($titleLabel) مستند إلى فلاتر PubMed الصارمة للإرشادات السريرية والجمعيات العلمية المعتمدة ($orgList).",
-                epidemiology = "من الحالات التنفسية والحرجة عالية الأولوية في وحدات العناية المركزة والطوارئ، وتتطلب التدخل المبكر وفق معايير الجودة السريرية.",
-                pathophysiology = "اضطراب في التوازن الفسيولوجي للتبادل الغازي (V/Q mismatch / shunt) أو التروية الجهازية مع استجابة التهابية تتطلب حماية الأعضاء الحيوية.",
-                riskFactors = "الفشل التنفسي الحاد، الإنتان، الإصابات الرئوية المباشرة وغير المباشرة، الأمراض الرئوية المزمنة، عدم استقرار الدورة الدموية.",
-                clinicalPresentation = "ضيق تنفس تزايدي، نقص أكسجة، تغير في غازات الدم الشرياني (ABG)، تسرع التنفس أو القلب، وعلامات إجهاد العضلات التنفسية أو نقص التروية.",
-                diagnosticCriteria = primaryGuideline?.recommendations
-                    ?: "التقييم السريري المنهجي + غازات الدم الشرياني (PaO2/FiO2، PaCO2، pH، Lactate) + التصوير الصدري ومؤشرات SOFA/APACHE.",
-                diseaseClassification = "تصنيف حسب الشدة السريرية واستجابة الأكسجة/التهوية والديناميكا الدموية (خفيف، متوسط، شديد).",
-                severityAssessment = "مراقبة نسبة PaO2/FiO2، ضغط الهضبة (Pplat <= 30 cmH2O)، ضغط الدفع (Driving Pressure <= 15 cmH2O)، ومؤشر ROX أو SOFA.",
-                differentialDiagnoses = "وذمة رئوية قلبية، انصمام رئوي حاد، ذات رئة مكتسبة أو مرتبطة بالمنفسة، استرواح الصدر، تفاقم داء الانسداد الرئوي المزمن.",
-                relevantInvestigations = "غازات الدم الشرياني (ABG)، لاكتات الدم، صورة الصدر الشعاعية / الإيكو الرئوي، تعداد الدم الكامل، مزارع ميكروبيولوجية مبكرة.",
-                clinicalAssessmentConsiderations = "فحص سلامة مجرى الهواء، التزامن بين المريض والمنفسة، توازن السوائل التراكمي، وتقييم الجاهزية للفطام اليومي (SAT/SBT).",
-                potentialComplications = "إصابة الرئة المرتبطة بالمنفسة (VILI)، الرضح الضغطي، نقص الأكسجة المعند، الصدمة الدورانية، قصور الأعضاء المتعدد.",
-                evidenceBasedManagementPrinciples = actionableRegimen,
-                monitoringConsiderations = "مراقبة مستمرة لـ SpO2، EtCO2، ميكانيكا الرئة (Pplat, ΔP, Cstat)، غازات الدم الشرياني، اللاكتات، ونتاج البول.",
-                prognosticIndicators = "تحسن PaO2/FiO2، انخفاض Driving Pressure < 15 cmH2O، تصفية اللاكتات، وانخفاض نقاط SOFA خلال أول 24-48 ساعة.",
+                topicTitle = "بروتوكول سريري معتمد: $displayName",
+                definition = resolutionSummary,
+                epidemiology = if (isArabic) "يُقيَّم حسب سياق الحالة السريرية والخطورة الفردية." else "Assessed per case context and individual severity.",
+                pathophysiology = if (isArabic) "مستخلص من ${vault.sourceBook} (${vault.chapterReference})." else "Derived from ${vault.sourceBook} (${vault.chapterReference}).",
+                riskFactors = if (isArabic) "تُحدد وفق التقييم السريري الأولي وعوامل الخطورة المعروفة للمرض." else "Determined from initial clinical assessment and known disease risk factors.",
+                clinicalPresentation = if (isArabic) "تُستقى من التقييم السريري المباشر للحالة." else "Taken from the direct bedside assessment.",
+                diagnosticCriteria = if (isArabic) {
+                    "المعايير والتدبير وفق $displayName (${vault.sourceBook} — ${vault.chapterReference})."
+                } else {
+                    "Criteria and management per $displayName (${vault.sourceBook} — ${vault.chapterReference})."
+                },
+                diseaseClassification = if (isArabic) "تصنيف وفق شدة الحالة السريرية." else "Classified by clinical severity.",
+                severityAssessment = if (isArabic) {
+                    vault.investigationsAr.take(3).joinToString(" • ")
+                } else {
+                    vault.investigationsEn.take(3).joinToString(" • ")
+                },
+                differentialDiagnoses = if (differentialNames.isEmpty()) noProtocolNotice else differentialNames.joinToString(", "),
+                relevantInvestigations = investigations.joinToString("\n• ", prefix = "• "),
+                clinicalAssessmentConsiderations = if (isArabic) {
+                    "التخصص المرجعي: ${vault.specialtySection} — يُراجع المسار السريري المحلي قبل التطبيق."
+                } else {
+                    "Reference specialty: ${vault.specialtySection} — review the local clinical pathway before application."
+                },
+                potentialComplications = if (isArabic) {
+                    "مضاعفات مرضية متوقعة — تابع العلامات الحيوية والوظائف الأعضاء الحيوية."
+                } else {
+                    "Expected disease-related complications with serial vital signs and organ-function monitoring."
+                },
+                evidenceBasedManagementPrinciples = treatment,
+                monitoringConsiderations = if (isArabic) "مراقبة مستمرة للعلامات الحيوية والاستجابة الدراحية (Q2-Q6H)." else "Continuous vital signs and Q2-Q6H serial response monitoring.",
+                prognosticIndicators = if (isArabic) "تحسن المؤشرات الحيوية والدراحية." else "Improvement in vital signs and serial clinical trajectory.",
                 latestGuidelinesSummary = buildString {
-                    appendLine("الإرشادات المعتمدة من الجمعيات العلمية ($orgList):")
+                    appendLine(if (isArabic) "البروتوكول المحلي المعتمد (${vault.sourceBook}):" else "Approved offline protocol (${vault.sourceBook}):")
                     appendLine(guidelineBulletBlock)
                     if (abstractHighlights.isNotBlank()) {
-                        appendLine("\nملخصات الأبحاث والإرشادات المسترجعة من PubMed:")
+                        appendLine(if (isArabic) "\nملخصات الأبحاث المسترجعة:" else "\nRetrieved research abstracts:")
                         append(abstractHighlights)
                     }
                 }.trim(),
-                criteriaVsImpressionDistinction = "بطاقة بروتوكول سريري محلي مهيكل (Circuit-Breaker Evidence Synthesis) مدمج مع إرشادات PubMed والجمعيات الـ 22 — للأغراض التعليمية ودعم القرار السريري.",
+                criteriaVsImpressionDistinction = if (isArabic) {
+                    "توليد محلي معتمد من مرجع مرجعي (Circuit-Breaker) — للأغراض التعليمية ودعم القرار."
+                } else {
+                    "Approved offline reference synthesis (Circuit-Breaker) — educational knowledge support."
+                },
                 traceableReferences = refs,
                 isCached = true,
-                cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
+                cachedAtLabel = "2026-11-19"
             )
         } else {
             DiagnosisKnowledgeReport(
-                topicTitle = "Evidence-Based Clinical Protocol: $titleLabel",
-                definition = "Structured clinical practice protocol for $titleLabel synthesized from PubMed guideline-filtered literature $PUBMED_GUIDELINE_PT_FILTER and international society standards ($orgList).",
-                epidemiology = "High-acuity respiratory and critical care condition requiring rapid recognition, protocolized stabilization, and multidisciplinary ICU coordination.",
-                pathophysiology = "Impaired gas exchange (V/Q mismatch, intrapulmonary shunting), altered respiratory mechanics (reduced compliance, elevated driving pressure), or systemic hypoperfusion.",
-                riskFactors = "Pneumonia, sepsis, aspiration, inhalational injury, severe trauma, shock, or acute exacerbation of chronic cardiopulmonary disease.",
-                clinicalPresentation = "Acute dyspnea, hypoxemia or hypercapnia, tachypnea, increased work of breathing, abnormal ABG/lactate, and radiographic pulmonary infiltrates.",
-                diagnosticCriteria = primaryGuideline?.recommendations
-                    ?: "Berlin/ESICM 2023-2024 & ATS/SCCM criteria: acute onset/worsening, bilateral imaging findings, PaO2/FiO2 <= 300 mmHg (or SpO2/FiO2 <= 315), and organ dysfunction scoring (SOFA).",
-                diseaseClassification = "Stratified by oxygenation impairment (Mild 200-300, Moderate 100-200, Severe <= 100 mmHg PaO2/FiO2) and hemodynamic/ventilatory support load.",
-                severityAssessment = "Evaluate PaO2/FiO2 ratio, Driving Pressure (ΔP = Pplat - PEEP <= 15 cmH2O), Plateau Pressure (<= 30 cmH2O), ROX index (on HFNC), and serial SOFA score.",
-                differentialDiagnoses = "Cardiogenic pulmonary edema, acute pulmonary embolism, tension pneumothorax, diffuse alveolar hemorrhage, severe pneumonia/VAP.",
-                relevantInvestigations = "Arterial blood gas (ABG) with lactate, portable chest X-ray / lung ultrasound / chest CT, CBC, renal/hepatic panel, procalcitonin, and microbiological cultures.",
-                clinicalAssessmentConsiderations = "Verify airway patency, ventilator-patient synchrony, PBW-indexed tidal volume, cumulative fluid balance, and daily spontaneous awakening/breathing readiness.",
-                potentialComplications = "Ventilator-induced lung injury (VILI), barotrauma/pneumothorax, refractory hypoxemia, hemodynamic collapse, and nosocomial infection.",
-                evidenceBasedManagementPrinciples = actionableRegimen,
-                monitoringConsiderations = "Continuous pulse oximetry, capnography, ventilator waveform/compliance monitoring, serial ABG/lactate checks, and hourly urine output.",
-                prognosticIndicators = "Early driving pressure reduction (< 15 cmH2O), PaO2/FiO2 trajectory over 24-48h, lactate clearance, and SOFA score trend.",
+                topicTitle = "Approved Clinical Protocol: $displayName",
+                definition = resolutionSummary,
+                epidemiology = "Assessed per case context and individual severity.",
+                pathophysiology = "Derived from ${vault.sourceBook} (${vault.chapterReference}).",
+                riskFactors = "Determined from initial clinical assessment and known disease risk factors.",
+                clinicalPresentation = "Taken from the direct bedside assessment.",
+                diagnosticCriteria = "Criteria and management per $displayName (${vault.sourceBook} — ${vault.chapterReference}).",
+                diseaseClassification = "Classified by clinical severity.",
+                severityAssessment = vault.investigationsEn.take(3).joinToString(" • "),
+                differentialDiagnoses = if (differentialNames.isEmpty()) noProtocolNotice else differentialNames.joinToString(", "),
+                relevantInvestigations = investigations.joinToString("\n", prefix = "• "),
+                clinicalAssessmentConsiderations = "Reference specialty: ${vault.specialtySection} — review the local clinical pathway before application.",
+                potentialComplications = "Expected disease-related complications with serial vital signs and organ-function monitoring.",
+                evidenceBasedManagementPrinciples = treatment,
+                monitoringConsiderations = "Continuous vital signs and serial (Q2-Q6H) clinical response monitoring.",
+                prognosticIndicators = "Improvement in vital signs and serial clinical trajectory.",
                 latestGuidelinesSummary = buildString {
-                    appendLine("Core Society Guideline Recommendations ($orgList):")
+                    appendLine("Approved offline protocol (${vault.sourceBook}):")
                     appendLine(guidelineBulletBlock)
                     if (abstractHighlights.isNotBlank()) {
-                        appendLine("\nRetrieved PubMed Guideline & Systematic Review Abstracts:")
+                        appendLine("\nRetrieved research abstracts:")
                         append(abstractHighlights)
                     }
                 }.trim(),
-                criteriaVsImpressionDistinction = "Structured Clinical Protocol Synthesis (Batch 10 PubMed Guideline Filter + Batch 2 Circuit-Breaker Never-Fail) — Educational clinical knowledge support.",
+                criteriaVsImpressionDistinction = "Approved offline reference synthesis (Circuit-Breaker) — educational knowledge support.",
                 traceableReferences = refs,
                 isCached = true,
-                cachedAtLabel = primaryGuideline?.lastVerifiedDate?.ifBlank { "2026-03-01" } ?: "2026-03-01"
+                cachedAtLabel = "2026-11-19"
             )
-        }
-    }
-
-    private fun buildActionableTreatmentRegimenSummary(rawQuery: String, isArabic: Boolean): String {
-        val norm = "${rawQuery.lowercase()} ${MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(rawQuery).lowercase()}"
-        return when {
-            norm.contains("asthma") || norm.contains("ربو") -> if (isArabic) {
-                "• الخط الأول (GINA 2024–2026): موسعات القصبات المستنشقة السريعة (Salbutamol 2.5–5 mg nebulized q20min + Ipratropium 0.5 mg) مع الكورتيكوستيرويد الجهازي المبكر (Methylprednisolone 40–60 mg IV أو Prednisolone فموياً).\n" +
-                    "• الخط الثاني والطوارئ: سلفات المغنيسيوم الوريدي (Magnesium Sulfate 2 g IV over 20 min) في النوبات الشديدة (FEV1/PEF < 40%).\n" +
-                    "• أهداف العناية المركزة والتهوية: SpO2 93–95%، تجنب فرط الانتفاخ الديناميكي (Auto-PEEP) عبر معدل تنفس منخفض (10–14/min) وزمن زفير طويل (I:E 1:4)."
-            } else {
-                "• First-Line Regimen (GINA 2024–2026): High-flow oxygen to target SpO2 93–95%, inhaled SABA + SAMA (Albuterol 2.5–5 mg + Ipratropium 0.5 mg nebulized q20min × 3), and early systemic corticosteroids (Methylprednisolone 40–60 mg IV).\n" +
-                    "• Second-Line / Severe Exacerbation: IV Magnesium Sulfate 2 g over 20 min; consider Heliox or Ketamine sedation if intubated.\n" +
-                    "• ICU & Ventilator Targets: Permissive hypercapnia with low RR (10–14/min), prolonged expiratory time (I:E >= 1:4), and plateau pressure < 30 cmH2O to prevent dynamic hyperinflation."
-            }
-            norm.contains("diabetes") || norm.contains("dka") || norm.contains("سكري") -> if (isArabic) {
-                "• الخط الأول (ADA 2025–2026 / DKA & ICU Protocol): إنعاش السوائل المتوازن (0.9% NaCl أو Balanced Crystalloid بمعدل 15–20 mL/kg في الساعة الأولى) مع فحص البوتاسيوم قبل بدء الإنسولين.\n" +
-                    "• مضخة العناية المركزة (ICU Infusion): تسريب الإنسولين المنتظم الوريدي (Regular Insulin 0.1 units/kg/hr IV infusion) مع إضافة Dextrose 5% فور وصول سكر الدم إلى 200–250 mg/dL.\n" +
-                    "• الأهداف العلاجية: إغلاق الفجوة الأنيونية (Anion Gap <= 12)، مستوى سكر العناية المركزة 140–180 mg/dL، والحفاظ على البوتاسيوم 4.0–5.0 mEq/L."
-            } else {
-                "• First-Line Regimen (ADA 2025–2026 / DKA & ICU Glycemic Protocol): Aggressive isotonic/balanced crystalloid resuscitation (15–20 mL/kg in hour 1) and potassium verification (delay insulin if K+ < 3.5 mEq/L).\n" +
-                    "• ICU Pump & Emergency Dosing: Continuous Regular Insulin IV infusion at 0.1 units/kg/hr; add Dextrose 5% to IV fluids once glucose reaches 200–250 mg/dL while continuing insulin until anion gap closes.\n" +
-                    "• Clinical Targets: Close anion gap (<= 12 mEq/L), ICU glycemic target 140–180 mg/dL, serum K+ 4.0–5.0 mEq/L."
-            }
-            norm.contains("sepsis") || norm.contains("septic") || norm.contains("إنتان") || norm.contains("انتان") -> if (isArabic) {
-                "• الخط الأول (Surviving Sepsis Campaign / SCCM): سحب مزارع الدم واللاكتات فوراً، وإعطاء المضاد الحيوي واسع الطيف وريدياً خلال الساعة الأولى (Golden Hour)، مع سوائل بلورية متوازنة 30 mL/kg.\n" +
-                    "• مضخات رافعات الضغط (ICU Vasopressors): Norepinephrine كخط أول (0.05–0.5 mcg/kg/min)، وإضافة Vasopressin (0.03 units/min) عند الحاجة، مع Hydrocortisone 200 mg/day في الصدمة المعندة.\n" +
-                    "• الأهداف العلاجية: MAP >= 65 mmHg، تصفية اللاكتات >= 20% كل ساعتين، ونتاج بول >= 0.5 mL/kg/hr."
-            } else {
-                "• First-Line Regimen (Surviving Sepsis / SCCM Golden Hour): Obtain blood cultures & serum lactate, administer broad-spectrum IV antimicrobials within 1 hour, and infuse 30 mL/kg balanced crystalloids for hypotension or lactate >= 4 mmol/L.\n" +
-                    "• ICU Vasopressor Infusions: First-line Norepinephrine (0.05–0.5 mcg/kg/min); add Vasopressin (0.03 units/min) as second-line and IV Hydrocortisone 50 mg q6h for refractory shock.\n" +
-                    "• Clinical Targets: MAP >= 65 mmHg, serial lactate clearance, capillary refill normalization, and urine output >= 0.5 mL/kg/hr."
-            }
-            else -> if (isArabic) {
-                "• الخط الأول (ESICM / ATS / SCCM 2024–2026): تهوية رئوية حامية (Vt 4–6 mL/kg PBW، Pplat <= 30 cmH2O، Driving Pressure <= 15 cmH2O) مع ضبط PEEP/FiO2 تدريجياً.\n" +
-                    "• البدائل وتدخلات العناية المركزة: وضعية الانبطاح (Prone Positioning >= 16h/day) عند PaO2/FiO2 < 150 mmHg، وموازنة السوائل التحفظية بعد استقرار الصدمة (MAP >= 65 mmHg).\n" +
-                    "• مضخات التخدير والدعم الدوراني: معايرة التسكين والتخدير وفق هدف RASS (-1 إلى 0) وفحص الجاهزية اليومية للفطام (SAT/SBT) مع ضبط الجرعات الكلوية حسب CrCl."
-            } else {
-                "• First-Line Regimen (ESICM / ATS / SCCM 2024–2026): Lung-protective mechanical ventilation (Vt 4–6 mL/kg PBW, Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O) with individualized PEEP/FiO2 titration.\n" +
-                    "• Second-Line & Rescue ICU Interventions: Early prone positioning (>= 16 hours/day) when PaO2/FiO2 < 150 mmHg; conservative fluid strategy post-stabilization; consider neuromuscular blockade or VV-ECMO evaluation if refractory.\n" +
-                    "• ICU Infusion & Monitoring Targets: Maintain SpO2 88–95% (PaO2 55–80 mmHg), MAP >= 65 mmHg (Norepinephrine 0.05–0.5 mcg/kg/min if hypotensive), light sedation targeting RASS 0 to -2, and renal CrCl dose verification."
-            }
         }
     }
 

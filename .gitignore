@@ -23,3 +23,6 @@ debug.keystore
 *.apks
 *.hprof
 .aistudio/
+
+# Local verification toolchain (JDK + K2 compiler) — not part of the app build
+/.cache/

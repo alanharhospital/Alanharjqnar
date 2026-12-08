@@ -261,17 +261,37 @@ internal fun ActionableTreatmentReference3SectionCard(
     customRegimensText: String = "",
     customGuidelinesText: String = ""
 ) {
-    val cleanQuery = query.trim().ifBlank { "Mechanical Ventilation & ARDS" }
-    val matchedGuidelines = remember(cleanQuery) {
-        val tokens = cleanQuery.lowercase().split(Regex("[^a-z0-9\\u0600-\\u06FF]+")).filter { it.length >= 2 }
-        MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
-            g.topic.contains(cleanQuery, true) ||
-                g.title.contains(cleanQuery, true) ||
-                g.recommendations.contains(cleanQuery, true) ||
-                tokens.any { t -> g.topic.contains(t, true) || g.title.contains(t, true) || g.recommendations.contains(t, true) }
-        }.ifEmpty { MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3) }
+    // EMERGENCY CLINICAL RESTORATION: no hidden "ARDS" default topic and no filler guidelines.
+    // The topic is canonicalised ("maycardi infraction" -> "myocardial infarction") and every deck
+    // is scoped to the resolved family; an unmatched topic shows the explicit notice below.
+    val cleanQuery = query.trim()
+    val resolvedProfile = remember(cleanQuery) {
+        com.example.core.clinical.ClinicalProtocolResolver.resolveTopic(cleanQuery)
     }
-    val structuredRegimen = remember(cleanQuery, customRegimensText) {
+    val matchedGuidelines = remember(cleanQuery, resolvedProfile) {
+        if (!resolvedProfile.isResolved) {
+            emptyList()
+        } else {
+            val tokens = cleanQuery.lowercase()
+                .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
+                .filter { it.length >= 2 }
+            val vaultRecords = com.example.domain.clinical.LocalClinicalVault
+                .forTopic(resolvedProfile, limit = 2)
+                .map { it.toGuidelineRecord() }
+            val taxonomyMatches = MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+                (g.topic.contains(cleanQuery, true) ||
+                    g.title.contains(cleanQuery, true) ||
+                    g.recommendations.contains(cleanQuery, true) ||
+                    tokens.any { t -> g.topic.contains(t, true) || g.title.contains(t, true) || g.recommendations.contains(t, true) }) &&
+                    com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(
+                        resolvedProfile,
+                        "${g.title} ${g.topic}"
+                    )
+            }
+            (vaultRecords + taxonomyMatches).distinctBy { it.id.ifBlank { it.title } }
+        }
+    }
+    val structuredRegimen = remember(cleanQuery, customRegimensText, resolvedProfile) {
         if (customRegimensText.isNotBlank()) {
             customRegimensText
         } else {
@@ -283,8 +303,15 @@ internal fun ActionableTreatmentReference3SectionCard(
                     "• Outpatient First-Line (ADA 2025/2026): Metformin + SGLT2 inhibitor (Empagliflozin/Dapagliflozin) and/or GLP-1 RA for cardiorenal risk reduction (target HbA1c < 7.0%).\n• Acute DKA / HHS ICU Protocol: Hour-1 balanced crystalloid resuscitation (15-20 mL/kg/hr), verify K+ >= 3.3 mEq/L before starting regular insulin IV infusion at 0.1 units/kg/hr (pump titration).\n• Transition Targets: Add Dextrose 5% when BG reaches 200-250 mg/dL; transition to subcutaneous basal insulin with 2-hour IV overlap once anion gap <= 12 mEq/L."
                 q.contains("sepsis") || q.contains("septic") || q.contains("إنتان") ->
                     "• Hour-1 Bundle (Surviving Sepsis / SCCM): Measure serum lactate, obtain 2 sets of blood cultures prior to antimicrobials, administer broad-spectrum IV empirical antibiotics within 60 min.\n• Hemodynamic & ICU Pump Regimen: 30 mL/kg IV balanced crystalloid for hypotension or lactate >= 4 mmol/L; First-line vasopressor: Norepinephrine 0.05-0.5 mcg/kg/min (target MAP >= 65 mmHg); Second-line: add Vasopressin 0.03 units/min.\n• Refractory Shock: IV Hydrocortisone 200 mg/day (50 mg q6h)."
-                else ->
-                    "• First-Line Lung-Protective Strategy (ESICM/ATS/SCCM): Tidal volume 4-6 mL/kg PBW, Plateau pressure <= 30 cmH2O, Driving pressure (Pplat - PEEP) <= 14 cmH2O.\n• Moderate-to-Severe Hypoxemia (PaO2/FiO2 < 150): Prone positioning >= 16 hours/day, higher PEEP titration with recruitment assessment, conservative fluid management.\n• ICU Sedation & Analgesia Pump Targets: Analgosedation first (Fentanyl/Remifentanil + Propofol or Dexmedetomidine) targeting RASS 0 to -1; daily SBT readiness screening."
+                else -> {
+                    // NO ARDS/ESICM DEFAULT: the regimen comes from the matched offline deck for
+                    // THIS topic, or the explicit "no exact protocol mapped" notice.
+                    val deck = com.example.domain.clinical.LocalClinicalVault
+                        .forTopic(resolvedProfile, limit = 1)
+                        .firstOrNull()
+                    deck?.protocol(strings.isArabic)
+                        ?: com.example.core.clinical.ClinicalTopicScopeGuard.noExactProtocolNotice(strings.isArabic)
+                }
             }
         }
     }
@@ -326,6 +353,16 @@ internal fun ActionableTreatmentReference3SectionCard(
                         Text(
                             text = customGuidelinesText,
                             style = MaterialTheme.typography.bodySmall,
+                            color = HospitalIndigo
+                        )
+                    } else if (matchedGuidelines.isEmpty()) {
+                        Text(
+                            text = com.example.core.clinical.ClinicalTopicScopeGuard
+                                .noExactProtocolNotice(strings.isArabic),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                            ),
+                            fontWeight = FontWeight.SemiBold,
                             color = HospitalIndigo
                         )
                     } else {

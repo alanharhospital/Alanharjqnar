@@ -12,9 +12,11 @@ import com.example.domain.model.SortOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.util.Locale
 import java.net.UnknownHostException
 
 private const val TAG = "MultiDatabaseSearch"
@@ -196,7 +198,14 @@ class MultiDatabaseSearchService(
             val trimmed = rawQuery.trim()
             if (trimmed.isBlank()) return "respiratory critical care mechanical ventilation"
             val hasArabic = trimmed.any { it in '\u0600'..'\u06FF' }
-            if (!hasArabic) return trimmed
+            if (!hasArabic) {
+                // Latin input: apply the clinical typo/phonetic tolerance tier.
+                val resilient = com.example.core.search.ClinicalSearchResilience.resolve(trimmed)
+                if (resilient.wasCorrected && resilient.canonical.isNotBlank()) {
+                    return "$trimmed ${resilient.canonical}".replace(Regex("\\s+"), " ").trim()
+                }
+                return trimmed
+            }
 
             val matchedEnglish = mutableListOf<String>()
             var remaining = trimmed
@@ -226,7 +235,13 @@ class MultiDatabaseSearchService(
         fun expandAndBuildClinicalQuery(rawQuery: String): String {
             val trimmed = rawQuery.trim()
             if (trimmed.isBlank()) return buildClinicalQuery(trimmed)
-            val norm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(trimmed)
+            // Tier 2/3 clinical tolerance: never send a raw typo to PubMed.
+            val resilient = com.example.core.search.ClinicalSearchResilience.resolve(trimmed)
+            if (shouldUseConceptBoolean(resilient)) {
+                return resilient.booleanQuery
+            }
+            val effective = resilient.canonical.ifBlank { trimmed }
+            val norm = com.example.core.search.MedicalSearchAccelerator.normalizeClinicalText(effective)
             val matchedGroups = mutableListOf<String>()
             for ((triggers, meshClauses) in BILINGUAL_CLINICAL_MESH_MAP) {
                 if (triggers.any { t ->
@@ -239,7 +254,7 @@ class MultiDatabaseSearchService(
             if (matchedGroups.isNotEmpty()) {
                 return matchedGroups.distinct().joinToString(" AND ")
             }
-            return buildClinicalQuery(trimmed)
+            return buildClinicalQuery(effective)
         }
 
         /**
@@ -349,6 +364,47 @@ class MultiDatabaseSearchService(
                 clauses.distinct().joinToString(" AND ")
             }
             return "$booleanCore$ptFilterSuffix"
+        }
+
+        /**
+         * EMERGENCY RESTORATION — Tier-2/3 clinical tolerance entry points.
+         *
+         * Resolves a raw user query through [ClinicalSearchResilience] so that a simple typo such as
+         * "maycardi infraction" is canonicalised to "myocardial infarction" BEFORE the PubMed /
+         * Europe PMC Boolean expression is built. Returns the untouched query when nothing matches.
+         */
+        fun resolveResilientQuery(rawQuery: String): com.example.core.search.ResilientClinicalQuery =
+            com.example.core.search.ClinicalSearchResilience.resolve(rawQuery)
+
+        /**
+         * Builds a typo-tolerant, concept-expanded PubMed query. When the query resolves to a
+         * curated clinical concept (e.g. myocardial infarction / STEMI / NSTEMI), the Boolean
+         * expression unions the whole synonym family so the registry returns Harrison's & Davidson's
+         * decks instead of an empty white screen.
+         */
+        fun buildResilientClinicalQuery(rawQuery: String): String {
+            val resolved = resolveResilientQuery(rawQuery)
+            if (shouldUseConceptBoolean(resolved)) {
+                return resolved.booleanQuery
+            }
+            val base = resolved.canonical.ifBlank { rawQuery }
+            return buildClinicalQuery(base)
+        }
+
+        /**
+         * A concept Boolean expression replaces the literal query only when the query was actually
+         * CANONICALISED (typo/phonetic correction or root/synonym expansion). A correctly spelled
+         * query keeps the existing bilingual MeSH expander, so "asthma" still resolves through
+         * [BILINGUAL_CLINICAL_MESH_MAP] exactly as before.
+         */
+        fun shouldUseConceptBoolean(resolved: com.example.core.search.ResilientClinicalQuery): Boolean {
+            if (resolved.concept == null) return false
+            if (resolved.booleanQuery.isBlank()) return false
+            return when (resolved.tier) {
+                com.example.core.search.ClinicalSearchTier.TYPO_TOLERANT -> true
+                com.example.core.search.ClinicalSearchTier.SYNONYM_ROOT -> true
+                else -> false
+            }
         }
 
         /**
@@ -703,12 +759,19 @@ class MultiDatabaseSearchService(
         return try {
             val outcome = searchAcrossDatabasesWithStatus(filters, page)
             if (outcome.allSourcesFailed) {
-                val summary = outcome.failedSources.joinToString("; ") {
-                    "${it.sourceName}: ${it.message.ifBlank { it.failureReason.name.lowercase() }}"
+                // OFFLINE-FIRST RESILIENCE: never surface a blocking white error screen when the
+                // network (or a 503 from a provider) is unavailable — serve the local cached deck.
+                val offline = offlineCachedFallback(filters.query)
+                if (offline.isNotEmpty()) {
+                    Result.success(offline)
+                } else {
+                    val summary = outcome.failedSources.joinToString("; ") {
+                        "${it.sourceName}: ${it.message.ifBlank { it.failureReason.name.lowercase() }}"
+                    }
+                    Result.failure(
+                        outcome.lastError ?: IllegalStateException("All academic sources failed ($summary)")
+                    )
                 }
-                Result.failure(
-                    outcome.lastError ?: IllegalStateException("All academic sources failed ($summary)")
-                )
             } else {
                 Result.success(outcome.articles)
             }
@@ -717,6 +780,24 @@ class MultiDatabaseSearchService(
         } catch (e: Exception) {
             Log.e(TAG, "Multi-database search failed", e)
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Offline-first fallback: ranks previously cached articles against the current query.
+     * Pure local read (no network) so an internet outage can never produce an empty screen.
+     */
+    suspend fun offlineCachedFallback(rawQuery: String, limit: Int = 20): List<ResearchArticle> {
+        return try {
+            val cached = cachedArticleDao.observeCachedArticles().first()
+            if (cached.isEmpty()) return emptyList()
+            val articles = cached.map { it.toResearchArticle() }
+            val ranked = if (rawQuery.isBlank()) articles else rankAndFilterByBm25f(articles, rawQuery)
+            ranked.take(limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

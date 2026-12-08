@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NewReleases
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
@@ -107,6 +109,12 @@ fun GuidelinesRegistryScreen(
 
     LaunchedEffect(context, uiState.onBindContextAction) {
         uiState.onBindContextAction(context)
+    }
+
+    // EMERGENCY INTEGRATION: apply a case hand-off (e.g. "Malaria" from the Case Analyzer) and
+    // open the registry filtered on that real identified topic with its offline deck preloaded.
+    LaunchedEffect(Unit) {
+        com.example.core.clinical.ClinicalTopicHandoff.consumeAndApply()
     }
 
     LaunchedEffect(uiState.query) {
@@ -317,7 +325,9 @@ fun GuidelinesRegistryScreen(
                         )
                     }
                 }
-            } else if (uiState.filteredRecords.isEmpty() && !uiState.isSearchingLive && uiState.liveGuidelines.isEmpty() && trimmedProtocolQuery.length < 2) {
+            } else if (uiState.filteredRecords.isEmpty() && !uiState.isSearchingLive && uiState.liveGuidelines.isEmpty() &&
+                trimmedProtocolQuery.length < 2 && !uiState.noExactProtocol
+            ) {
                 item(span = { GridItemSpan(columns) }, key = "registry_empty") {
                     val isEmptyFollowed = uiState.selectedFilter == RegistryFilter.FOLLOWED &&
                         uiState.query.isBlank() &&
@@ -384,6 +394,70 @@ fun GuidelinesRegistryScreen(
                         onToggleFollow = { toggleFollow(record.id) },
                         onOpenSource = { url -> openExternalUrl(context, url) }
                     )
+                }
+            }
+
+            if (uiState.isOfflineFallback) {
+                // OFFLINE RESILIENCE: visible, non-blocking notice — the screen keeps rendering
+                // the approved local deck instead of an empty/red state.
+                item(span = { GridItemSpan(columns) }, key = "guidelines_offline_banner") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_offline_banner"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = copy.offlineBadge,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = copy.offlineBanner,
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.noExactProtocol) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_no_exact_protocol") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_no_exact_protocol"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ) {
+                        Text(
+                            text = copy.noExactProtocolNotice,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -1016,20 +1090,27 @@ private fun SynthesizedClinicalProtocolCard(
             .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
             .filter { it.length >= 2 && it !in setOf("and", "or", "the", "for", "with", "in", "of") }
     }
-    val matchedGuidelines = remember(query, tokens) {
-        val refs = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
-            g.title.contains(query, ignoreCase = true) ||
-                g.topic.contains(query, ignoreCase = true) ||
-                g.recommendations.contains(query, ignoreCase = true) ||
-                tokens.any { tok ->
-                    g.title.contains(tok, ignoreCase = true) ||
-                        g.topic.contains(tok, ignoreCase = true) ||
-                        g.recommendations.contains(tok, ignoreCase = true)
-                }
-        }
-        refs.ifEmpty { com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3) }
+    // TOPIC-SCOPED SYNTHESIS (anti cross-family leak): the query is canonicalised first
+    // ("maycardi infraction" -> "myocardial infarction") and every deck is filtered by family.
+    // No `.ifEmpty { take(3) }` filler is allowed here — an unmatched topic must state that no
+    // exact protocol is mapped rather than borrowing another disease's protocol.
+    val resolvedProfile = remember(query) {
+        com.example.core.clinical.ClinicalProtocolResolver.resolveTopic(query)
     }
-    val matchedTaxonomyCategories = remember(query, tokens) {
+    val vaultEntries = remember(resolvedProfile) {
+        com.example.domain.clinical.LocalClinicalVault.forTopic(resolvedProfile, limit = 3)
+    }
+    val matchedGuidelines = remember(query, tokens, vaultEntries) {
+        val fromVault = vaultEntries.map { it.toGuidelineRecord() }
+        val refs = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+            val haystack = "${g.title} ${g.topic} ${g.recommendations}"
+            val textMatch = haystack.contains(query, ignoreCase = true) ||
+                tokens.any { tok -> haystack.contains(tok, ignoreCase = true) }
+            textMatch && com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(resolvedProfile, haystack)
+        }
+        (fromVault + refs).distinctBy { it.id.ifBlank { it.title } }
+    }
+    val matchedTaxonomyCategories = remember(query, tokens, resolvedProfile) {
         com.example.domain.taxonomy.MedicalTaxonomy.allDefaultCategories.filter { cat ->
             cat.nameEn.contains(query, ignoreCase = true) ||
                 cat.nameAr.contains(query, ignoreCase = true) ||
@@ -1038,10 +1119,14 @@ private fun SynthesizedClinicalProtocolCard(
                     cat.nameEn.contains(tok, ignoreCase = true) ||
                         cat.searchQueryTerms.contains(tok, ignoreCase = true)
                 }
-        }.ifEmpty { com.example.domain.taxonomy.MedicalTaxonomy.allDefaultCategories.take(3) }
+        }
     }
-    val matchedSocieties = remember(allRecords, tokens) {
-        val core22 = allRecords.filter { it.sourceTypeRaw?.contains("Society", ignoreCase = true) == true }
+    val matchedSocieties = remember(allRecords, tokens, vaultEntries) {
+        val vaultOrganizations = vaultEntries.map { it.organization }
+        val core22 = allRecords.filter { rec ->
+            rec.sourceTypeRaw?.contains("Society", ignoreCase = true) == true ||
+                vaultOrganizations.any { org -> rec.nameEn.contains(org, ignoreCase = true) || org.contains(rec.nameEn, ignoreCase = true) }
+        }
         val tokenMatched = core22.filter { rec ->
             tokens.any { tok ->
                 rec.nameEn.contains(tok, ignoreCase = true) ||
@@ -1050,6 +1135,7 @@ private fun SynthesizedClinicalProtocolCard(
         }
         (tokenMatched + core22).distinctBy { it.id }.take(6)
     }
+    val noExactProtocol = vaultEntries.isEmpty() && matchedGuidelines.isEmpty()
     val pubmedPtUrl = remember(query) {
         val ptQuery = "($query) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus Development Conference\"[pt] OR \"Systematic Review\"[pt])"
         "https://pubmed.ncbi.nlm.nih.gov/?term=${java.net.URLEncoder.encode(ptQuery, "UTF-8")}&sort=date"
@@ -1103,6 +1189,18 @@ private fun SynthesizedClinicalProtocolCard(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            if (noExactProtocol) {
+                Text(
+                    text = if (isArabic)
+                        "لا يوجد بروتوكول مطابق للحالة — يُرجى الرجوع إلى البروتوكول الداعم العام"
+                    else
+                        "No exact protocol mapped - refer to general supportive protocol",
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
 

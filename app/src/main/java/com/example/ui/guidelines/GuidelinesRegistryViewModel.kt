@@ -52,6 +52,10 @@ data class GuidelinesRegistryUiState(
     val liveGuidelines: List<ResearchArticle> = emptyList(),
     val isSearchingLive: Boolean = false,
     val liveSearchError: String? = null,
+    /** True when the offline local vault is being displayed because the network failed. */
+    val isOfflineFallback: Boolean = false,
+    /** True when no exact protocol could be mapped for the query (never show a foreign protocol). */
+    val noExactProtocol: Boolean = false,
     internal val onToggleFollowAction: (String) -> Unit = {},
     internal val onBindContextAction: (Context) -> Unit = {}
 )
@@ -76,6 +80,15 @@ class GuidelinesRegistryViewModel(
     private var followCollectJob: Job? = null
     private var liveSearchJob: Job? = null
 
+    // --- Circuit breaker (silent, self-healing) -------------------------------------------
+    // After [CIRCUIT_FAILURE_THRESHOLD] consecutive remote failures the live call is skipped
+    // entirely for [CIRCUIT_COOLDOWN_MS] so the UI renders the local vault instantly instead of
+    // hanging on an HTTP 503 / offline socket.
+    private var consecutiveFailures: Int = 0
+    @Volatile
+    private var circuitOpenUntilMillis: Long = 0L
+    private val clock: () -> Long = { System.currentTimeMillis() }
+
     private val storeLock = Any()
     @Volatile
     private var activeFollowStore: GuidelinesFollowStore? = followStore
@@ -94,6 +107,12 @@ class GuidelinesRegistryViewModel(
     init {
         activeFollowStore?.let(::collectFollowStore)
         reload()
+        // EMERGENCY INTEGRATION: the Case Analyzer stages its real identified topic ("Malaria")
+        // on the process-scoped bus; the registry applies it without any change to the protected
+        // MainActivity navigation host.
+        com.example.core.clinical.ClinicalTopicHandoff.registerHandler { pending ->
+            focusOnTopic(topic = pending.topic, specialtySection = pending.specialtySection)
+        }
     }
 
     fun bindContextIfNeeded(context: Context) {
@@ -187,7 +206,9 @@ class GuidelinesRegistryViewModel(
                 shownCount = filtered.size,
                 liveGuidelines = emptyList(),
                 isSearchingLive = false,
-                liveSearchError = null
+                liveSearchError = null,
+                isOfflineFallback = false,
+                noExactProtocol = false
             )
         }
     }
@@ -213,11 +234,15 @@ class GuidelinesRegistryViewModel(
         if (trimmed.length < MIN_LIVE_QUERY_LENGTH || localMatchCount > FEW_MATCHES_THRESHOLD) {
             liveSearchJob?.cancel()
             liveSearchJob = null
+            // Registry-driven view (the user is browsing the 228 sources): the case-hand-off deck
+            // is not applicable any more, so it must not linger in the UI state.
             _uiState.update {
                 it.copy(
                     liveGuidelines = emptyList(),
                     isSearchingLive = false,
-                    liveSearchError = null
+                    liveSearchError = null,
+                    isOfflineFallback = false,
+                    noExactProtocol = false
                 )
             }
             return
@@ -237,26 +262,58 @@ class GuidelinesRegistryViewModel(
                 )
             }
 
+            if (isCircuitOpen()) {
+                // Network isolation: do not even attempt the remote call while the breaker is open.
+                val deck = offlineLocalGuidelines(trimmed, _uiState.value.allRecords)
+                _uiState.update {
+                    it.copy(
+                        liveGuidelines = deck,
+                        isSearchingLive = false,
+                        liveSearchError = null,
+                        isOfflineFallback = deck.isNotEmpty(),
+                        noExactProtocol = deck.isEmpty() &&
+                            com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(trimmed).isResolved
+                    )
+                }
+                return@launch
+            }
+
             try {
                 val results = fetchLiveGuidelines(trimmed)
                 if (_uiState.value.query.trim() != trimmed) return@launch
+                if (results.isEmpty()) {
+                    recordCircuitFailure()
+                } else {
+                    recordCircuitSuccess()
+                }
+                val usedOffline = results.isEmpty()
                 _uiState.update {
+                    val deck = if (usedOffline) offlineLocalGuidelines(trimmed, it.allRecords) else results
                     it.copy(
-                        liveGuidelines = results,
+                        liveGuidelines = deck,
                         isSearchingLive = false,
-                        liveSearchError = null
+                        liveSearchError = null,
+                        isOfflineFallback = usedOffline,
+                        // Only a genuinely unmapped topic may claim "no exact protocol"; a mapped
+                        // topic with an empty deck simply shows no literature cards.
+                        noExactProtocol = usedOffline && deck.isEmpty() &&
+                            com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(trimmed).isResolved
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 if (_uiState.value.query.trim() != trimmed) return@launch
-                val fallback = buildCircuitBreakerFallbackGuidelines(trimmed, _uiState.value.allRecords)
+                recordCircuitFailure()
+                val deck = offlineLocalGuidelines(trimmed, _uiState.value.allRecords)
                 _uiState.update {
                     it.copy(
-                        liveGuidelines = fallback,
+                        liveGuidelines = deck,
                         isSearchingLive = false,
-                        liveSearchError = null
+                        liveSearchError = null,
+                        isOfflineFallback = true,
+                        noExactProtocol = deck.isEmpty() &&
+                            com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(trimmed).isResolved
                     )
                 }
             }
@@ -264,6 +321,7 @@ class GuidelinesRegistryViewModel(
     }
 
     private suspend fun fetchLiveGuidelines(trimmedQuery: String): List<ResearchArticle> {
+        // Tier-2/3: the remote query is built from the typo-corrected canonical concept.
         val expanded = com.example.data.remote.MultiDatabaseSearchService.expandAndBuildClinicalQuery(trimmedQuery)
         val englishQuery = com.example.data.remote.MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(trimmedQuery)
         val pubmedGuidelineFilters = SearchFilters(
@@ -328,6 +386,96 @@ class GuidelinesRegistryViewModel(
         return buildCircuitBreakerFallbackGuidelines(trimmedQuery, _uiState.value.allRecords)
     }
 
+    private fun isCircuitOpen(): Boolean = clock() < circuitOpenUntilMillis
+
+    private fun recordCircuitSuccess() {
+        consecutiveFailures = 0
+        circuitOpenUntilMillis = 0L
+    }
+
+    private fun recordCircuitFailure() {
+        consecutiveFailures += 1
+        if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
+            circuitOpenUntilMillis = clock() + CIRCUIT_COOLDOWN_MS
+        }
+    }
+
+    /**
+     * OFFLINE-FIRST: approved local decks for the query, ranked by topic family, then the local
+     * taxonomy circuit-breaker records. Never returns cross-family protocols.
+     */
+    internal fun offlineLocalGuidelines(
+        trimmedQuery: String,
+        registryRecords: List<SourceRegistryRecord> = emptyList()
+    ): List<ResearchArticle> {
+        val vaultArticles = com.example.domain.clinical.LocalClinicalVault
+            .asResearchArticlesForTopic(trimmedQuery, limit = 4)
+        if (vaultArticles.isNotEmpty()) return vaultArticles
+        return buildCircuitBreakerFallbackGuidelines(trimmedQuery, registryRecords)
+    }
+
+    /**
+     * EMERGENCY INTEGRATION — opens the registry already filtered on the case topic.
+     *
+     * Shared Preferences always carries the last hand-off so the screen can be recreated (rotation /
+     * process death) without losing the filter. The Mandell infectious-disease capsule for the topic
+     * is resolved immediately from the offline vault, so the malaria case shows its Mandell deck
+     * without waiting for any network round-trip.
+     */
+    fun focusOnTopic(topic: String, specialtySection: String = "") {
+        val canonical = com.example.core.clinical.ClinicalProtocolResolver.canonicalTopicName(topic)
+            .ifBlank { topic.trim() }
+        if (canonical.isBlank()) return
+        lastFocusedTopic = canonical
+        lastFocusedSection = specialtySection.ifBlank {
+            com.example.core.clinical.ClinicalProtocolResolver.specialtySectionFor(canonical)
+        }
+
+        val deck = com.example.domain.clinical.LocalClinicalVault
+            .asResearchArticlesForTopic(canonical, limit = 4)
+        val profile = com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(canonical)
+
+        var filteredCount = 0
+        _uiState.update { current ->
+            val filtered = computeFiltered(
+                records = current.allRecords,
+                query = canonical,
+                filter = current.selectedFilter,
+                followedIds = current.followedIds
+            )
+            filteredCount = filtered.size
+            current.copy(
+                query = canonical,
+                filteredRecords = filtered,
+                shownCount = filtered.size,
+                liveGuidelines = deck,
+                isSearchingLive = false,
+                liveSearchError = null,
+                // The case hand-off is served from the approved offline deck; we do not block on
+                // the network and we never show an empty state for a resolved topic.
+                isOfflineFallback = deck.isNotEmpty(),
+                noExactProtocol = deck.isEmpty() && profile.isResolved
+            )
+        }
+
+        // Only a topic we could not serve locally is worth a live round-trip.
+        if (deck.isEmpty()) {
+            evaluateLiveGuidelineSearch(query = canonical, localMatchCount = filteredCount)
+        } else {
+            liveSearchJob?.cancel()
+            liveSearchJob = null
+        }
+    }
+
+    /** Specialty section of the last hand-off (used by the UI to preselect the topic chip). */
+    @Volatile
+    var lastFocusedTopic: String = ""
+        private set
+
+    @Volatile
+    var lastFocusedSection: String = ""
+        private set
+
     internal fun buildCircuitBreakerFallbackGuidelines(
         trimmedQuery: String,
         registryRecords: List<SourceRegistryRecord> = emptyList()
@@ -348,12 +496,18 @@ class GuidelinesRegistryViewModel(
                         g.recommendations.contains(tok, ignoreCase = true) ||
                         g.organization.contains(tok, ignoreCase = true)
                 }
-        }.ifEmpty {
-            com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3)
+        }.filter { g ->
+            // Anti cross-family leak: only guidelines of the resolved topic family may attach.
+            val scopeProfile = com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(clean)
+            !scopeProfile.isResolved ||
+                com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(
+                    scopeProfile,
+                    "${g.title} ${g.topic}"
+                )
         }
+        // No filler decks and no invented society labels: an unmatched topic yields no cards.
 
         val societyTags = registryRecords.take(6).map { it.nameEn.ifBlank { it.id } }
-            .ifEmpty { listOf("ATS", "ERS", "ESICM", "SCCM", "GINA", "ADA") }
 
         return matchedRefGuidelines.take(4).mapIndexed { idx, g ->
             val encodedTerm = java.net.URLEncoder.encode("(${g.topic}) $STRICT_PUBMED_GUIDELINE_PT_FILTER", "UTF-8")
@@ -449,11 +603,45 @@ class GuidelinesRegistryViewModel(
         followedIds: Set<String>
     ): List<SourceRegistryRecord> {
         val chipFiltered = records.filter { matchesFilter(it, filter, followedIds) }
-        return if (query.isBlank()) {
-            chipFiltered
-        } else {
-            SourceRegistrySearch.search(chipFiltered, query)
+        if (query.isBlank()) return chipFiltered
+        val direct = SourceRegistrySearch.search(chipFiltered, query)
+        if (direct.isNotEmpty()) return direct
+
+        // Tier-2/3 fallback: only the EXACT registry records are replaced by locally approved
+        // matching sources — never by an unrelated society list. The topical protocol deck is
+        // rendered separately by SynthesizedClinicalProtocolCard + the offline vault.
+        val matchingSources = offlineSourcesFor(query, limit = 4)
+        return matchingSources
+    }
+
+    /**
+     * Registry sources relevant to a (possibly misspelled) clinical topic.
+     * Disease society mapping keeps the Guidelines screen useful for "maycardi infraction".
+     */
+    internal fun offlineSourcesFor(query: String, limit: Int = 4): List<SourceRegistryRecord> {
+        val canonical = com.example.core.search.ClinicalSearchResilience.resolve(query).canonical
+            .ifBlank { query }
+        val specialities = com.example.domain.clinical.LocalClinicalVault
+            .asGuidelineRecordsForTopic(canonical)
+            .map { it.specialtyTrack }
+            .distinct()
+        if (specialities.isEmpty()) return emptyList()
+        val hits = _uiState.value.allRecords.filter { record ->
+            val haystack = "${record.nameEn} ${record.nameAr.orEmpty()} ${record.specialtyRaw.orEmpty()}".lowercase()
+            specialities.any { track ->
+                when (track.uppercase()) {
+                    "RESPIRATORY_CARE" -> haystack.contains("respir") || haystack.contains("thorac") || haystack.contains("intensive")
+                    "CARDIOLOGY" -> haystack.contains("cardio") || haystack.contains("heart")
+                    "INFECTIOUS_DISEASES" -> haystack.contains("infect") || haystack.contains("tropical") || haystack.contains("microbio")
+                    "NEUROLOGY" -> haystack.contains("neuro")
+                    "NEPHROLOGY" -> haystack.contains("nephro") || haystack.contains("kidney")
+                    "ENDOCRINOLOGY" -> haystack.contains("endocrin") || haystack.contains("diabet")
+                    "GASTROENTEROLOGY" -> haystack.contains("gastro") || haystack.contains("hepat")
+                    else -> false
+                }
+            }
         }
+        return hits.distinctBy { it.id }.take(limit)
     }
 
     private fun computeFilterCounts(
@@ -489,6 +677,7 @@ class GuidelinesRegistryViewModel(
     }
 
     override fun onCleared() {
+        com.example.core.clinical.ClinicalTopicHandoff.unregisterHandler()
         liveSearchJob?.cancel()
         liveSearchScope.cancel()
         followCollectJob?.cancel()
@@ -501,6 +690,8 @@ class GuidelinesRegistryViewModel(
         const val STRICT_PUBMED_GUIDELINE_PT_FILTER =
             "AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus Development Conference\"[pt] OR \"Systematic Review\"[pt])"
         private const val MIN_LIVE_QUERY_LENGTH = 2
+        const val CIRCUIT_FAILURE_THRESHOLD = 2
+        const val CIRCUIT_COOLDOWN_MS = 5L * 60L * 1000L
         private const val FEW_MATCHES_THRESHOLD = 5
         private const val LIVE_PAGE_SIZE = 15
         const val LIVE_SEARCH_TIMEOUT_MS = com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS
@@ -509,7 +700,13 @@ class GuidelinesRegistryViewModel(
             trimmedQuery: String,
             registryRecords: List<SourceRegistryRecord> = emptyList()
         ): List<ResearchArticle> {
-            val clean = trimmedQuery.trim().ifBlank { "Mechanical Ventilation & ARDS" }
+            val rawClean = trimmedQuery.trim()
+            // No hidden default topic: a blank query must produce no fabricated protocol.
+            if (rawClean.isBlank()) return emptyList()
+            val clean = com.example.core.search.ClinicalSearchResilience
+                .resolve(rawClean)
+                .canonical
+                .ifBlank { rawClean }
             val english = com.example.data.remote.MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(clean)
             val tokens = "$clean $english".lowercase()
                 .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
@@ -525,12 +722,20 @@ class GuidelinesRegistryViewModel(
                             g.recommendations.contains(tok, ignoreCase = true) ||
                             g.organization.contains(tok, ignoreCase = true)
                     }
-            }.ifEmpty {
-                com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.take(3)
+            }.filter { g ->
+                // Family scope only applies to an identified topic, and the guideline's own title
+                // (not its recommendation prose, which often mentions ventilation generically) is
+                // what decides the family.
+                val scopeProfile = com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(clean)
+                !scopeProfile.isResolved ||
+                    com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(
+                        scopeProfile,
+                        "${g.title} ${g.topic}"
+                    )
             }
 
+            // No invented society list: when the registry has no match we simply show none.
             val societyTags = registryRecords.take(6).map { it.nameEn.ifBlank { it.id } }
-                .ifEmpty { listOf("ATS", "ERS", "ESICM", "SCCM", "GINA", "ADA") }
 
             return matchedRefGuidelines.take(4).mapIndexed { idx, g ->
                 val encodedTerm = java.net.URLEncoder.encode("(${g.topic}) $STRICT_PUBMED_GUIDELINE_PT_FILTER", "UTF-8")

@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -173,6 +175,10 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     onExportReportPdf: () -> Unit,
     onPrintReportPdf: () -> Unit,
     onOpenDifferentialTab: () -> Unit,
+    /** EMERGENCY INTEGRATION: opens the evidence explorer filtered on the REAL identified topic. */
+    onExploreCaseReferences: (String) -> Unit = {},
+    /** Opens the Guidelines registry filtered on the case topic (e.g. Infectious Diseases / malaria). */
+    onOpenCaseGuidelines: (String) -> Unit = {},
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
 ) {
@@ -954,6 +960,38 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                 Icon(Icons.Filled.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (strings.isArabic) "التشخيص التفريقي (${res.differentialDiagnoses.size})" else "Differential Diagnoses (${res.differentialDiagnoses.size})")
+                            }
+                            // The identified topic (e.g. "Malaria") — never the raw complaint text —
+                            // is what drives the evidence search and the guideline deep link.
+                            val caseTopic = res.identifiedTopic
+                                .substringBefore(" — ")
+                                .substringBefore("(")
+                                .trim()
+                            OutlinedButton(
+                                onClick = { onExploreCaseReferences(caseTopic) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("case_explore_references_btn")
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (strings.isArabic) "🔍 استكشاف المراجع والأبحاث للحالة"
+                                    else "🔍 Explore References & Research for This Case"
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenCaseGuidelines(caseTopic) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("case_open_guidelines_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (strings.isArabic) "فتح الإرشادات والبروتوكولات المطابقة"
+                                    else "Open Matching Guidelines & Protocols"
+                                )
                             }
                             ReportSectionBlock(
                                 title = if (strings.isArabic) "ملخص البيانات المتوفرة" else "Available Clinical Data Summary",
