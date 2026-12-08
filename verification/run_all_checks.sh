@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Runs the complete headless verification suite for BATCH 1 + BATCH 2.
+#
+#   ./verification/run_all_checks.sh
+#
+# Exit code 0 = every suite passed. Each suite prints its own PASS/FAIL lines.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+JAVA=${JAVA:-.cache/jdk/java-runtime/bin/java}
+KJ=${KJ:-.cache/tools/kj/run_kotlin_kernel/jars}
+CPX="$KJ/kotlin-stdlib-2.3.10-RC.jar:$KJ/kotlin-jupyter-kernel-0.19.0-944-all.jar"
+CORE=.cache/out/core
+
+# Always rebuild: a stale partially-populated output dir silently breaks every suite.
+rm -rf "$CORE"
+bash verification/compile_android_free.sh "$CORE" || exit 2
+
+FAIL=0
+run() { # <label> <dir> <mainclass> [extra sources...]
+  local label="$1" dir="$2" main="$3"; shift 3
+  rm -rf ".cache/out/$dir"
+  "$JAVA" --enable-native-access=ALL-UNNAMED -cp "$CPX" \
+    org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -cp "$CPX:$CORE" \
+    -d ".cache/out/$dir" "$@" 2>&1 | grep -E "error:" | head -5
+  local out
+  out=$("$JAVA" --enable-native-access=ALL-UNNAMED -cp "$CPX:$CORE:.cache/out/$dir" "$main" 2>&1 | grep -vE "^W/|^WARNING")
+  local last
+  last=$(echo "$out" | tail -1)
+  echo "$out" | grep -E "^FAIL" | sed 's/^/     /'
+  printf "  %-14s %s\n" "$label" "$last"
+  echo "$last" | grep -qiE "PASSED" || FAIL=1
+}
+
+echo "== BATCH 2 =="
+run "GRAPH"       g  GraphCheckKt        verification/GraphCheck.kt
+run "DRUGS"       d  DrugSynonymCheckKt  verification/DrugSynonymCheck.kt
+run "MEMORY"      m  MemoryCheckKt       verification/MemoryCheck.kt
+run "ASSETS"      a  AssetInventoryKt    verification/AssetInventory.kt
+echo "== BATCH 1 (regression) =="
+run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt
+run "GATE"        gc GateCheckKt         verification/GateCheck.kt
+run "HANDOFF"     h  HandoffCheckKt      verification/HandoffCheck.kt
+run "EMERGENCY"   em gatestub.EmergencyTestsKt verification/EmergencyTests.kt app/src/main/java/com/example/ui/guidelines/GuidelinesStrings.kt
+run "CRCL"        ev EvaluatorCheckKt    verification/EvaluatorCheck.kt app/src/main/java/com/example/domain/dosage/ClinicalDosageEngine.kt
+run "UI-CONTRACT" u  UiContractCheckKt   verification/UiContractCheck.kt app/src/main/java/com/example/domain/dosage/ClinicalDosageEngine.kt
+echo "== SHA-256 GATE FILES =="
+python3 - <<'PY'
+import hashlib, os
+ok = tot = 0
+for line in open('docs/gate_hashes.txt', encoding='utf-8'):
+    parts = line.split()
+    if len(parts) < 2 or line.startswith('#'):
+        continue
+    tot += 1
+    ok += bool(os.path.exists(parts[-1]) and hashlib.sha256(open(parts[-1], 'rb').read()).hexdigest() == parts[0])
+print(f"  GATE-HASHES    {ok}/{tot} OK")
+raise SystemExit(0 if ok == tot else 1)
+PY
+[ $? -ne 0 ] && FAIL=1
+echo
+[ $FAIL -eq 0 ] && echo "ALL VERIFICATION SUITES PASSED" || echo "SOME SUITES FAILED"
+exit $FAIL
