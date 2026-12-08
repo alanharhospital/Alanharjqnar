@@ -1,0 +1,87 @@
+# TEMPORARY diagnostic — surfaces Kotlin compile errors as check-run annotations so they can be
+# read through the API (build logs live on a storage host unreachable from the dev box).
+# Delete this file once the build is green again.
+name: DIAG compile errors
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: Collect Kotlin errors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Prepare Firebase configuration
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            FOUND_GS=$(find . -maxdepth 2 -type f -name 'google-services*.json' | head -n1 || true)
+            if [ -n "$FOUND_GS" ]; then cp "$FOUND_GS" app/google-services.json
+            elif [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json
+            fi
+          fi
+
+      - name: Prepare debug signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > debug.keystore
+          else
+            keytool -genkeypair -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Compile and publish errors as annotations
+        run: |
+          set +e
+          gradle :app:compileDebugKotlin --no-daemon -Djava.awt.headless=true --continue > build.log 2>&1
+          echo "gradle exit=$?"
+          echo "===== e: lines ====="
+          grep -E "^\s*e: " build.log | head -40
+          echo "===== failed tasks ====="
+          grep -E "Execution failed for task|What went wrong|^> Task .*FAILED|^FAILURE:" build.log | head -20
+          echo "===== tail ====="
+          tail -40 build.log
+          python3 <<'PYPY'
+import re, pathlib
+txt = pathlib.Path('build.log').read_text(errors='replace')
+seen = 0
+for line in txt.splitlines():
+    m = re.match(r'^\s*e: (?:file://)?(?P<f>[^:\s]+):(?P<l>\d+):(?P<c>\d+) (?P<m>.*)$', line)
+    if m and seen < 40:
+        path = m['f'].replace('/home/runner/work/', '')
+        parts = path.split('/', 2)
+        rel = parts[2] if len(parts) == 3 else path
+        print("::error file=%s,line=%s::%s" % (rel, m['l'], m['m'].replace('\n',' ')[:800]))
+        seen += 1
+for line in txt.splitlines():
+    s = line.strip()
+    if s.startswith('FAILURE:') or 'Execution failed for task' in s or 'What went wrong' in s:
+        print("::error file=.github/workflows/diag-compile.yml,line=1::%s" % s[:800])
+if seen == 0:
+    print("::notice::no e: lines found in build.log")
+PYPY
