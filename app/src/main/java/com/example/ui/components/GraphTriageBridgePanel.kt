@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ private val GraphContainer = Color(0xFFEAF1F8)
  * Tapping a chip only reports the id upward — the host screen owns navigation, so this component
  * stays free of navigation dependencies (and stays unit-testable).
  */
+    @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GraphDifferentialPanel(
     matches: List<ClinicalGraphModel.GraphDiseaseMatch>,

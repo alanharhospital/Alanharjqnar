@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -582,6 +583,7 @@ private fun CriterionRow(
  * Step-by-step emergency algorithm walker. Selecting an option advances to the target node until a
  * terminal node is reached, at which point the vault's action text is highlighted.
  */
+    @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DecisionTreeStepper(
     tree: ClinicalDecisionTree,

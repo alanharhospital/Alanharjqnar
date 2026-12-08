@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +54,7 @@ private val DangerContainer = Color(0xFFFDECEC)
  * All values come from the offline vault; [adjustmentFor] is a pure local lookup so dragging the
  * slider never touches IO.
  */
+    @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EmergencyPharmacopeiaPanel(
     drugs: List<EmergencyPharmacopeiaItem>,

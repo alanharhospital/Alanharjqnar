@@ -59,6 +59,11 @@ echo "$COPYOUT" | grep -E "^FAIL" | sed 's/^/     /'
 printf "  %-14s %s\n" "COPY-CONTRACT" "$(echo "$COPYOUT" | tail -1)"
 echo "$COPYOUT" | grep -q "COPY CONTRACT PASSED" || FAIL=1
 
+echo "== COMPOSE STATIC AUDIT =="
+AUDITOUT=$(python3 verification/ApiAudit.py 2>&1)
+echo "$AUDITOUT" | sed 's/^/     /'
+echo "$AUDITOUT" | grep -q "API AUDIT PASSED" || FAIL=1
+
 echo "== SHA-256 GATE FILES =="
 python3 - <<'PY'
 import hashlib, os
