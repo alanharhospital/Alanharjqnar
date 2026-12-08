@@ -1183,7 +1183,7 @@ class ClinicalIntelligenceViewModel(
         )
     }
 
-    private fun buildLocalCaseProtocolFallback(
+    private suspend fun buildLocalCaseProtocolFallback(
         input: ClinicalCaseInput,
         querySeed: String,
         studies: List<ResearchArticle>,

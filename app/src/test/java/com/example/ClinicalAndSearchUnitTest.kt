@@ -311,7 +311,7 @@ class ClinicalAndSearchUnitTest {
     }
 
     @Test
-    fun level4LocalClinicalAnalysis_linksAbgSafetyScreenerAndCockcroftGaultRenalDosing() {
+    fun level4LocalClinicalAnalysis_linksAbgSafetyScreenerAndCockcroftGaultRenalDosing() = kotlinx.coroutines.test.runTest {
         val caseInput = ClinicalCaseInput(
             ageYears = "68",
             sex = PatientSex.MALE,
@@ -612,7 +612,7 @@ class ClinicalAndSearchUnitTest {
     }
 
     @Test
-    fun harden1_batch1_isCachedTrueForFallbackAndFalseForLive() {
+    fun harden1_batch1_isCachedTrueForFallbackAndFalseForLive() = kotlinx.coroutines.test.runTest {
         // 1. Live models default to isCached = false
         val liveArticle = com.example.domain.model.ResearchArticle(
             articleKey = "live_pmid_1",
@@ -910,7 +910,7 @@ class ClinicalAndSearchUnitTest {
     }
 
     @Test
-    fun emergencyRestoration_level4FallbackIsTopicScoped() {
+    fun emergencyRestoration_level4FallbackIsTopicScoped() = kotlinx.coroutines.test.runTest {
         val malariaCase = com.example.data.repository.AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
             caseInput = ClinicalCaseInput(
                 chiefComplaint = "Fever with rigors after travel",

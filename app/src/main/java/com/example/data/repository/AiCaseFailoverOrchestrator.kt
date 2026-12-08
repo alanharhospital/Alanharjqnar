@@ -486,7 +486,7 @@ class AiCaseFailoverOrchestrator(
          * Ideal/Adjusted Body Weight (IBW/AdjBW), and lung-protective tidal volume via [ClinicalDosageEngine],
          * and matches pharmacological monographs from `drug_registry.json` and [com.example.domain.taxonomy.MedicalTaxonomy].
          */
-        fun buildLevel4LocalClinicalAnalysis(
+        suspend fun buildLevel4LocalClinicalAnalysis(
             caseInput: ClinicalCaseInput,
             evidenceRefs: List<ResearchArticle>,
             isArabic: Boolean

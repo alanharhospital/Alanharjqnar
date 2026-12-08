@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import com.example.domain.clinical.model.GraphNode
+import com.example.domain.clinical.model.ClinicalGraphModel
 import com.example.domain.clinical.model.GraphTriageBridgeMapping
 
 private val GraphAccent = Color(0xFF1F4E79)
@@ -45,7 +45,7 @@ private val GraphContainer = Color(0xFFEAF1F8)
  */
 @Composable
 fun GraphDifferentialPanel(
-    matches: List<GraphNode.GraphDiseaseMatch>,
+    matches: List<ClinicalGraphModel.GraphDiseaseMatch>,
     bridge: GraphTriageBridgeMapping?,
     isArabic: Boolean,
     modifier: Modifier = Modifier,
