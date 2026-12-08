@@ -266,7 +266,7 @@ internal fun ActionableTreatmentReference3SectionCard(
     // is scoped to the resolved family; an unmatched topic shows the explicit notice below.
     val cleanQuery = query.trim()
     val resolvedProfile = remember(cleanQuery) {
-        com.example.core.clinical.ClinicalProtocolResolver.resolveTopic(cleanQuery)
+        com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(cleanQuery)
     }
     val matchedGuidelines = remember(cleanQuery, resolvedProfile) {
         if (!resolvedProfile.isResolved) {

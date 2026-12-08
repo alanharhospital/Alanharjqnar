@@ -185,7 +185,7 @@ fun ClinicalIntelligenceScreen(
         com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(vaultLoader)
     }
     var graphMatches by remember {
-        mutableStateOf<List<com.example.domain.clinical.model.GraphNode.GraphDiseaseMatch>>(emptyList())
+        mutableStateOf<List<com.example.domain.clinical.model.ClinicalGraphModel.GraphDiseaseMatch>>(emptyList())
     }
     var graphBridge by remember {
         mutableStateOf<com.example.domain.clinical.model.GraphTriageBridgeMapping?>(null)

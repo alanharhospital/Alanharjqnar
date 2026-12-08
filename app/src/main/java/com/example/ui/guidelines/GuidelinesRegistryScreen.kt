@@ -1136,7 +1136,7 @@ private fun SynthesizedClinicalProtocolCard(
     // No `.ifEmpty { take(3) }` filler is allowed here — an unmatched topic must state that no
     // exact protocol is mapped rather than borrowing another disease's protocol.
     val resolvedProfile = remember(query) {
-        com.example.core.clinical.ClinicalProtocolResolver.resolveTopic(query)
+        com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(query)
     }
     val vaultEntries = remember(resolvedProfile) {
         com.example.domain.clinical.LocalClinicalVault.forTopic(resolvedProfile, limit = 3)
