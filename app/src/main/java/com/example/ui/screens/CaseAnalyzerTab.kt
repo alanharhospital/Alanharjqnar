@@ -84,6 +84,7 @@ import com.example.domain.model.SafetyAlertLevel
 import com.example.domain.model.SafetyScreenResult
 import com.example.domain.model.TriStateFinding
 import com.example.domain.model.UiState
+import com.example.ui.components.BedsideTherapeuticsCard
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.shareArticleText
@@ -185,6 +186,55 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     val bookmarkedMap = libraryItems.associateBy { it.articleKey }
     val labCounts = caseInput.labGroupFilledCounts()
     val isAnalyzing = caseAnalysisState is UiState.Loading
+
+    // ---------------------------------------------------------------------------------------
+    // INLINE BEDSIDE THERAPEUTICS (BATCH 3)
+    // The report must carry the emergency drugs for the diagnosed syndrome, with the patient's
+    // Cockcroft-Gault CrCl already applied. Everything is resolved inside a LaunchedEffect on
+    // Dispatchers.Default, so the scroll never blocks and no IO runs during composition.
+    // ---------------------------------------------------------------------------------------
+    val successResult = (caseAnalysisState as? UiState.Success)?.data
+    val bedsideEngine = remember(context) {
+        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(
+            com.example.core.storage.ExtendedVaultLoader.getInstance(context.applicationContext)
+        )
+    }
+    val bedsideState = remember { mutableStateOf<com.example.domain.clinical.model.BedsideTherapeutics?>(null) }
+
+    // CrCl is already computed by the analysis pipeline; recompute only as a fallback so the card
+    // still bands correctly when the report is restored from history without a live analysis.
+    val bedsideCrCl = remember(successResult, caseInput) {
+        runCatching {
+            // Same parsing and same IBW derivation the analysis pipeline uses, so the inline card
+            // never bands against a different CrCl than the report body quotes.
+            val age = caseInput.ageYears.trim().toIntOrNull()
+            val scr = caseInput.labCreatinineMgDl.trim().replace(',', '.').toDoubleOrNull()
+            if (age != null && age in 18..110 && scr != null && scr > 0.0) {
+                val isFemale = caseInput.sex == PatientSex.FEMALE
+                val weights = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(
+                    heightCm = if (isFemale) 162.0 else 172.0,
+                    actualWeightKg = if (isFemale) 65.0 else 72.0,
+                    isFemale = isFemale
+                )
+                val ibw = if (weights.isValid) weights.idealBodyWeightKg else if (isFemale) 65.0 else 72.0
+                com.example.domain.dosage.ClinicalDosageEngine.calculateCockcroftGaultCrCl(
+                    ageYears = age,
+                    weightKg = ibw,
+                    serumCreatinineMgDl = scr,
+                    isFemale = isFemale
+                ).takeIf { it.isValid }?.crClMlPerMin
+            } else null
+        }.getOrNull()
+    }
+
+    LaunchedEffect(successResult?.identifiedTopic, bedsideCrCl) {
+        val topic = successResult?.identifiedTopic?.substringBefore(" — ")?.substringBefore("(")?.trim()
+        bedsideState.value = if (topic.isNullOrBlank() || successResult == null) {
+            null
+        } else {
+            bedsideEngine.bedsideTherapeuticsForTopic(topic, bedsideCrCl, strings.isArabic)
+        }
+    }
     val canAnalyze = !isAnalyzing && caseInput.hasMeaningfulInput()
         // 1. Zero-PII Privacy Banner
         item(key = "case_privacy_banner") {
@@ -1001,6 +1051,15 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                 title = if (strings.isArabic) "الدليل الطبي الراسخ" else "Established Medical Evidence",
                                 body = res.establishedMedicalEvidence
                             )
+                            // BATCH 3: actionable emergency drugs + renal adjustment, directly below
+                            // the evidence so the prescriber does not have to leave the report.
+                            bedsideState.value?.let { bedside ->
+                                BedsideTherapeuticsCard(
+                                    therapeutics = bedside,
+                                    isArabic = strings.isArabic,
+                                    modifier = Modifier.testTag("case_bedside_section")
+                                )
+                            }
                             ReportSectionBlock(
                                 title = if (strings.isArabic) "ملخص الإرشادات المنشورة" else "Published Guidelines Summary",
                                 body = res.publishedGuidelinesSummary

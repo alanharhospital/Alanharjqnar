@@ -11,7 +11,7 @@ fun main() = runBlocking {
     val dir = File("app/src/main/assets/clinical_vaults")
     val onDisk = dir.listFiles()?.filter { it.extension == "json" }?.map { it.name }?.sorted() ?: emptyList()
     println("assets on disk (${onDisk.size}): $onDisk")
-    check("assets.count", onDisk.size >= 10, "${onDisk.size}")
+    check("assets.count", onDisk.size >= 11, "${onDisk.size}")
     // every declared asset constant must exist on disk
     val declared = listOf(
         ExtendedVaultLoader.MANDELL_ASSET, ExtendedVaultLoader.CURRENT_ASSET,
@@ -19,7 +19,8 @@ fun main() = runBlocking {
         ExtendedVaultLoader.LEXICON_ASSET, ExtendedVaultLoader.HARRISON_ASSET,
         ExtendedVaultLoader.PHARMACOPEIA_ASSET, ExtendedVaultLoader.PHARMACOPEIA_SUPPLEMENT_ASSET,
         ExtendedVaultLoader.BENCHMARK_ASSET, ExtendedVaultLoader.GRAPH_ASSET,
-        ExtendedVaultLoader.TRIAGE_BRIDGE_ASSET
+        ExtendedVaultLoader.TRIAGE_BRIDGE_ASSET,
+        ExtendedVaultLoader.SYNDROME_DRUG_BINDINGS_ASSET
     )
     declared.forEach { path ->
         val name = path.substringAfterLast('/')

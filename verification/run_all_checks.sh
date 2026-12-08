@@ -38,6 +38,7 @@ run "GRAPH"       g  GraphCheckKt        verification/GraphCheck.kt
 run "DRUGS"       d  DrugSynonymCheckKt  verification/DrugSynonymCheck.kt
 run "MEMORY"      m  MemoryCheckKt       verification/MemoryCheck.kt
 run "ASSETS"      a  AssetInventoryKt    verification/AssetInventory.kt
+run "SYNDROME-DRUG" sdb SyndromeDrugBindingCheckKt verification/SyndromeDrugBindingCheck.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt
 run "GATE"        gc GateCheckKt         verification/GateCheck.kt

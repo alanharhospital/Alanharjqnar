@@ -150,6 +150,43 @@ data class EmergencyPharmacopeiaItem(
     }
 }
 
+/** Outcome of resolving a syndrome to formulary drugs. */
+enum class TherapeuticsStatus {
+    /** Syndrome has at least one first-line drug in the shipped formulary. */
+    BOUND,
+
+    /** Syndrome is shipped but no matching drug exists — the UI must say so, never substitute. */
+    FORMULARY_GAP,
+
+    /** No binding row at all for this syndrome id. */
+    NOT_BOUND
+}
+
+/**
+ * The inline "Bedside Therapeutics & Renal Adjustment" payload for one syndrome.
+ *
+ * [cards] are already banded against [patientCrCl], so the UI renders them without recomputing
+ * anything and without touching IO.
+ */
+data class BedsideTherapeutics(
+    val syndromeId: String,
+    val status: TherapeuticsStatus,
+    val cards: List<FormattedPharmaCard>,
+    val patientCrCl: Double?
+) {
+    val isBound: Boolean get() = status == TherapeuticsStatus.BOUND && cards.isNotEmpty()
+
+    /** True when the renal tier shown is an actual adjusted dose rather than the standard dose. */
+    val hasRenalAdjustment: Boolean get() = cards.any { it.isRenalAdjusted }
+
+    /** Dialysis-relevant cards when the patient is below the threshold (CrCl < 15). */
+    val dialysisRelevant: List<FormattedPharmaCard> get() = cards.filter { it.dialysisProtocol.isNotBlank() }
+
+    companion object {
+        val NOT_BOUND = BedsideTherapeutics("", TherapeuticsStatus.NOT_BOUND, emptyList(), null)
+    }
+}
+
 /** Render-ready view of a drug after the renal bucket has been applied. */
 data class FormattedPharmaCard(
     val drugId: String,

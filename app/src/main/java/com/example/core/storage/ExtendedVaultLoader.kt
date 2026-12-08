@@ -182,6 +182,171 @@ class ExtendedVaultLoader private constructor(
         )
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Universal multi-field vault search (BATCH 3)
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * Multi-field token search across ALL integrated vaults (Harrison, Mandell, CMDT).
+     *
+     * The previous behaviour matched only `syndromeId`/display name, so "malaria" missed nothing
+     * (Mandell has that id) but "steatosis", "pearl" or a chapter number matched nothing anywhere,
+     * and Harrison rows were not searchable by content at all because their chapter/criteria/pearl
+     * text was never indexed outside the resolver.
+     *
+     * A row matches when the query tokens hit ANY of: syndromeId, nameEn, nameAr, chapter,
+     * diagnosticCriteria / essentialsOfDiagnosis, clinicalPearl, time-critical action,
+     * contraindications, or first-line regimen. Scoring is field-weighted so a name hit always
+     * outranks a body-text hit, and an exact id/name hit always comes first.
+     *
+     * Runs on Dispatchers.Default; the vault parse itself is cached by [load].
+     */
+    suspend fun searchVaultRecords(
+        query: String,
+        limitPerSource: Int = 5
+    ): UniversalVaultSearch = withContext(Dispatchers.Default) {
+        val raw = query.trim()
+        if (raw.length < 2) return@withContext UniversalVaultSearch.EMPTY
+        val vaults = load()
+
+        // Normalise the query once, and expand acronyms/typos through the shared resilience layer
+        // so "maycardi infraction" still finds the ACS deck.
+        val resolved = runCatching { ClinicalSearchResilience.resolve(raw) }.getOrNull()
+        val forms = buildList {
+            add(raw)
+            resolved?.canonical?.takeIf { it.isNotBlank() && !it.equals(raw, true) }?.let { add(it) }
+            resolved?.concept?.canonicalEn?.takeIf { it.isNotBlank() }?.let { add(it) }
+        }.distinct()
+
+        val tokens = forms
+            .flatMap { it.lowercase(Locale.ROOT).split(NON_ALNUM).filter { t -> t.length >= 3 } }
+            .filter { it !in SEARCH_STOPWORDS }
+            .distinct()
+        if (tokens.isEmpty()) return@withContext UniversalVaultSearch.EMPTY
+
+        fun score(fields: List<Pair<String, Double>>): Double {
+            var best = 0.0
+            for ((text, weight) in fields) {
+                if (text.isBlank()) continue
+                val hay = text.lowercase(Locale.ROOT)
+                val hayTokens by lazy { hay.split(NON_ALNUM).filter { it.isNotEmpty() } }
+                var hits = 0
+                for (t in tokens) {
+                    // Substring for normal hits, plus a bounded edit-distance test so a typo inside
+                    // a single word ("infraction" vs "infarction") still matches. The fuzzy branch
+                    // is skipped for short tokens to avoid noise.
+                    val hit = hay.contains(t) ||
+                        (t.length >= 6 && hayTokens.any { ht ->
+                            kotlin.math.abs(ht.length - t.length) <= 2 && editDistance(t, ht) <= 1
+                        })
+                    if (hit) hits++
+                }
+                if (hits == 0) continue
+                // Full token coverage in a high-weight field wins; partial body hits are absorbed.
+                val coverage = hits.toDouble() / tokens.size
+                val sc = weight * coverage
+                if (sc > best) best = sc
+            }
+            return best
+        }
+
+        val mandellHits: List<VaultSearchHit> = vaults.mandellList.mapNotNull { c ->
+            val sc = score(
+                listOf(
+                    c.syndromeId to 3.0, c.nameEn to 3.0, c.nameAr to 3.0, c.chapter to 2.0,
+                    c.diagnosticCriteria to 1.4, c.empiricAntimicrobialRegimen.joinToString(" ") to 1.0,
+                    c.antimicrobialStewardshipAlert to 0.9, c.treatmentDuration to 0.7
+                )
+            )
+            if (sc <= 0.0) null else VaultSearchHit(
+                source = VaultSource.MANDELL,
+                syndromeId = c.syndromeId,
+                titleEn = c.nameEn,
+                titleAr = c.nameAr,
+                chapter = c.chapter,
+                snippetEn = c.diagnosticCriteria.ifBlank { c.empiricAntimicrobialRegimen.joinToString(" · ") },
+                snippetAr = c.diagnosticCriteria,
+                score = sc
+            )
+        }
+
+        val currentHits: List<VaultSearchHit> = vaults.currentList.mapNotNull { c ->
+            val sc = score(
+                listOf(
+                    c.syndromeId to 3.0, c.nameEn to 3.0, c.nameAr to 3.0, c.chapter to 2.0,
+                    c.essentialsOfDiagnosis.joinToString(" ") to 1.4, c.firstLineTherapy.joinToString(" ") to 1.0, c.clinicalPearl to 0.9
+                )
+            )
+            if (sc <= 0.0) null else VaultSearchHit(
+                source = VaultSource.CMDT,
+                syndromeId = c.syndromeId,
+                titleEn = c.nameEn,
+                titleAr = c.nameAr,
+                chapter = c.chapter,
+                snippetEn = c.essentialsOfDiagnosis.joinToString(" · "),
+                snippetAr = c.essentialsOfDiagnosis.joinToString(" · "),
+                score = sc
+            )
+        }
+
+        // Harrison rows: chapter + triad + regimen + contraindications are all searchable here,
+        // which they were not before (only the resolved-topic path could reach them).
+        val harrisonHits: List<VaultSearchHit> = vaults.syndromeNamesEn.keys.mapNotNull { id ->
+            val regimen = vaults.syndromeRegimens[id].orEmpty().joinToString(" ")
+            val sc = score(
+                listOf(
+                    id to 3.0,
+                    vaults.syndromeNamesEn[id].orEmpty() to 3.0,
+                    vaults.syndromeNamesAr[id].orEmpty() to 3.0,
+                    // Curated aliases from clinical_acronyms_lexicon.json ("maycardi", "infraction",
+                    // "جلطة قلبية"). Without this an alias only helped the topic resolver, so typing
+                    // the alias in a vault search returned nothing.
+                    vaults.acronymMappings[id].orEmpty().joinToString(" ") to 2.6,
+                    vaults.syndromeTriads[id].orEmpty() to 1.6,
+                    regimen to 1.0,
+                    vaults.syndromeTimeCritical[id].orEmpty() to 0.9,
+                    vaults.syndromeContraindications[id].orEmpty().joinToString(" ") to 0.8
+                )
+            )
+            if (sc <= 0.0) null else VaultSearchHit(
+                source = VaultSource.HARRISON,
+                syndromeId = id,
+                titleEn = vaults.syndromeNamesEn[id].orEmpty().ifBlank { id },
+                titleAr = vaults.syndromeNamesAr[id].orEmpty(),
+                chapter = "",
+                snippetEn = vaults.syndromeTriads[id].orEmpty(),
+                snippetAr = vaults.syndromeTriads[id].orEmpty(),
+                score = sc
+            )
+        }
+
+        UniversalVaultSearch(
+            query = raw,
+            canonicalQuery = forms.lastOrNull() ?: raw,
+            harrison = harrisonHits.sortedByDescending { it.score }.take(limitPerSource),
+            mandell = mandellHits.sortedByDescending { it.score }.take(limitPerSource),
+            current = currentHits.sortedByDescending { it.score }.take(limitPerSource)
+        )
+    }
+
+    /** Bounded Levenshtein distance, used only for >=6-char search tokens. */
+    private fun editDistance(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var prev = IntArray(b.length + 1) { it }
+        var cur = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            cur[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+            }
+            val tmp = prev; prev = cur; cur = tmp
+        }
+        return prev[b.length]
+    }
+
     private fun matchesTopic(
         syndromeId: String,
         family: com.example.core.clinical.ClinicalTopicFamily,
@@ -453,6 +618,33 @@ class ExtendedVaultLoader private constructor(
         curated + supplement.filter { normalizeId(it.drugId) !in curatedIds }
     }
 
+    /**
+     * Syndrome -> first-line emergency drug bindings (`syndrome_drug_bindings.json`).
+     *
+     * The pharmacopeia is a flat deck of 13 drugs and carries no indication column, so the Case
+     * Analyzer cannot know which drugs belong to "Malaria" or "STEMI" without this map. A missing
+     * or broken asset degrades to an empty map: the inline card then states that no formulary
+     * binding exists rather than guessing a drug.
+     */
+    suspend fun readSyndromeDrugBindings(): Map<String, List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject(readAsset(SYNDROME_DRUG_BINDINGS_ASSET))
+            val arr = root.optJSONArray("bindings") ?: return@runCatching emptyMap<String, List<String>>()
+            val out = LinkedHashMap<String, List<String>>()
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                val id = normalizeId(row.optString("syndromeId"))
+                if (id.isBlank()) continue
+                val ids = row.optJSONArray("drugIds") ?: continue
+                out[id] = (0 until ids.length()).mapNotNull { ids.optString(it)?.takeIf { v -> v.isNotBlank() } }
+            }
+            out
+        }.getOrElse {
+            Log.w(TAG, "Syndrome drug bindings unavailable: ${it.message}")
+            emptyMap()
+        }
+    }
+
     suspend fun readBenchmarkSuite(): BenchmarkSuite = withContext(Dispatchers.IO) {
         runCatching {
             BenchmarkSuite.fromJson(JSONObject(readAsset(BENCHMARK_ASSET)))
@@ -493,6 +685,15 @@ class ExtendedVaultLoader private constructor(
 
     companion object {
         private const val TAG = "ExtendedVaultLoader"
+
+/** Split on anything that is not a letter/digit (keeps Arabic ranges intact via lowercase()). */
+private val NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
+
+/** Query words that carry no discriminating power in a textbook search. */
+private val SEARCH_STOPWORDS = setOf(
+    "the", "and", "for", "with", "from", "into", "that", "this", "was", "were", "has", "have",
+    "acute", "chronic", "severe", "syndrome", "disease", "patient", "patients", "clinical"
+)
         private const val LOAD_TIMEOUT_MS = 10_000L
 
         const val MANDELL_ASSET = "clinical_vaults/mandell_infectious_pearls_vault.json"
@@ -506,6 +707,7 @@ class ExtendedVaultLoader private constructor(
         const val BENCHMARK_ASSET = "clinical_vaults/clinical_test_benchmark_50.json"
         const val GRAPH_ASSET = "clinical_vaults/clinical_knowledge_graph_engine.json"
         const val TRIAGE_BRIDGE_ASSET = "clinical_vaults/graph_clinical_triage_bridge.json"
+        const val SYNDROME_DRUG_BINDINGS_ASSET = "clinical_vaults/syndrome_drug_bindings.json"
 
         val ALL_ASSETS: List<String> = listOf(MANDELL_ASSET, CURRENT_ASSET, CALCULATORS_ASSET, TREES_ASSET)
 
@@ -516,6 +718,11 @@ class ExtendedVaultLoader private constructor(
 
         /** Documents that may legitimately be absent (the graph can be derived from the registries). */
         val OPTIONAL_ASSETS: List<String> = listOf(GRAPH_ASSET, TRIAGE_BRIDGE_ASSET)
+        /** Shipped syndrome -> first-line drug bindings used by the inline bedside card. */
+        val REQUIRED_ASSETS: List<String> = listOf(
+            MANDELL_ASSET, CURRENT_ASSET, CALCULATORS_ASSET, TREES_ASSET, LEXICON_ASSET, HARRISON_ASSET,
+            PHARMACOPEIA_ASSET, PHARMACOPEIA_SUPPLEMENT_ASSET, BENCHMARK_ASSET, SYNDROME_DRUG_BINDINGS_ASSET
+        )
 
         @Volatile
         private var sharedInstance: ExtendedVaultLoader? = null

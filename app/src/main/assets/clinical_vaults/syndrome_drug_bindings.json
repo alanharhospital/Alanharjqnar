@@ -1,0 +1,209 @@
+{
+  "version": "1.0",
+  "hospital": "Al-Anhar Specialized Hospital — Emergency Department & ICU",
+  "purpose": "Binds every shipped clinical syndrome (Harrison 19 + Mandell 5 + CMDT 4 + Nelson/NICU families) to the first-line emergency drugs that actually exist in unified_emergency_pharmacopeia.json and pharmacopeia_hospital_supplement.json. The Case Analyzer reads this file to render the inline 'Bedside Therapeutics & Renal Adjustment' card for the diagnosed syndrome, with the patient's computed Cockcroft-Gault CrCl applied per drug.",
+  "integrityRules": [
+    "Every drugId below MUST exist in one of the two pharmacopeia files — verified by verification/SyndromeDrugBindingCheck.kt.",
+    "Every syndromeId below MUST exist in the Harrison, Mandell or CMDT vault — verified by the same harness.",
+    "An empty drugIds array is a deliberate, documented gap: the syndrome is shipped but no first-line drug exists in the hospital formulary. The UI must say so explicitly rather than substitute an unrelated drug.",
+    "No drug is ever bound to a syndrome outside its pharmacological indication."
+  ],
+  "bindings": [
+    {
+      "syndromeId": "SEPTIC_SHOCK",
+      "drugIds": ["NOREPINEPHRINE", "VANCOMYCIN", "MEROPENEM", "PIPERACILLIN_TAZO"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Vasopressor-first resuscitation with immediate empiric broad coverage until cultures return.",
+      "rationaleAr": "إنعاش بالرافع الوعائي أولاً مع تغطية تجريبية واسعة فوراً حتى عودة المزارع."
+    },
+    {
+      "syndromeId": "CARDIOGENIC_SHOCK",
+      "drugIds": ["NOREPINEPHRINE", "DOBUTAMINE", "FUROSEMIDE"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Norepinephrine for MAP, inotrope for low cardiac output, diuretic only for volume overload.",
+      "rationaleAr": "نورإبينفرين لضغط الشريان المتوسط، مقوٍّ قلبي لانخفاض النتاج، ومدرّ فقط عند فرط الحمل الحجمي."
+    },
+    {
+      "syndromeId": "ACS_STEMI",
+      "drugIds": ["UNFRACTIONATED_HEPARIN", "ENOXAPARIN", "AMIODARONE"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Antithrombotic backbone for reperfusion; amiodarone for reperfusion-related ventricular arrhythmia.",
+      "rationaleAr": "أساس مضاد للتخثر مع إعادة التروية؛ أميودارون لاضطراب النظم البطيني المرتبط بإعادة التروية."
+    },
+    {
+      "syndromeId": "ACS_NSTEMI",
+      "drugIds": ["ENOXAPARIN", "UNFRACTIONATED_HEPARIN", "AMIODARONE"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Anticoagulation while awaiting risk stratification and invasive strategy.",
+      "rationaleAr": "مضاد تخثر ريثما يتم تصنيف الخطورة والاستراتيجية الغازية."
+    },
+    {
+      "syndromeId": "MASSIVE_PE",
+      "drugIds": ["UNFRACTIONATED_HEPARIN"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Unfractionated heparin is the titratable anticoagulant of choice when thrombolysis or embolectomy may follow.",
+      "rationaleAr": "الهيبارين غير المجزأ هو مضاد التخثر القابل للمعايرة عند احتمالية إعطاء حال للخثرة أو استئصال جراحي."
+    },
+    {
+      "syndromeId": "DEEP_VEIN_THROMBOSIS",
+      "drugIds": ["ENOXAPARIN", "UNFRACTIONATED_HEPARIN"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Weight-based low-molecular-weight heparin with renal dose reduction; UFH if CrCl is very low.",
+      "rationaleAr": "هيبارين منخفض الوزن الجزيئي بجرعة حسب الوزن مع تخفيض كلوي؛ وهيبارين غير مجزأ إذا كانت التصفية منخفضة جداً."
+    },
+    {
+      "syndromeId": "SEVERE_FALCIPARUM_MALARIA",
+      "drugIds": ["ARTESUNATE"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "IV artesunate is the WHO first-line for severe falciparum malaria; switch to oral ACT after 24 h of tolerance.",
+      "rationaleAr": "الأرتيسونات الوريدي هو خط أول منظمة الصحة العالمية للملاريا المنجلية الوخيمة؛ يُنتقل إلى العلاج الفموي بعد 24 ساعة من التحمل."
+    },
+    {
+      "syndromeId": "BACTERIAL_MENINGITIS",
+      "drugIds": ["VANCOMYCIN", "MEROPENEM"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Empiric vancomycin plus a third-generation carbapenem covers resistant pneumococcus and meningococcus.",
+      "rationaleAr": "فانكومايسين تجريبي مع كاربابينيم من الجيل الثالث يغطي المكورات الرئوية والسحائية المقاومة."
+    },
+    {
+      "syndromeId": "INFECTIVE_ENDOCARDITIS",
+      "drugIds": ["VANCOMYCIN", "MEROPENEM"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Empiric coverage pending blood-culture speciation; vancomycin for MRSA-risk native valve disease.",
+      "rationaleAr": "تغطية تجريبية ريثما تُحدَّد الجرثومة من مزارع الدم؛ فانكومايسين عند خطر المكورات العنقودية المقاومة."
+    },
+    {
+      "syndromeId": "FEBRILE_NEUTROPENIA",
+      "drugIds": ["PIPERACILLIN_TAZO", "MEROPENEM", "VANCOMYCIN"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Anti-pseudomonal beta-lactam within 60 minutes; add vancomycin for line infection or MRSA colonisation.",
+      "rationaleAr": "بيتا لاكتام مضاد للزوائف خلال 60 دقيقة؛ يُضاف فانكومايسين عند عدوى القسطرة أو حمل المكورات المقاومة."
+    },
+    {
+      "syndromeId": "COMMUNITY_ACQUIRED_PNEUMONIA",
+      "drugIds": ["PIPERACILLIN_TAZO", "MEROPENEM", "VANCOMYCIN"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Escalate to anti-pseudomonal coverage in severe CAP; add MRSA coverage when risk factors are present.",
+      "rationaleAr": "التصعيد لتغطية الزوائف في الالتهاب الرئوي المكتسب الشديد؛ تُضاف تغطية المكورات المقاومة عند وجود عوامل الخطورة."
+    },
+    {
+      "syndromeId": "NECROTIZING_FASCIITIS",
+      "drugIds": ["PIPERACILLIN_TAZO", "MEROPENEM", "VANCOMYCIN"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Broad gram-positive, gram-negative and anaerobic coverage — but surgery is the definitive therapy.",
+      "rationaleAr": "تغطية واسعة للموجبات والسوالب واللاهوائيات — لكن الجراحة هي العلاج الحاسم."
+    },
+    {
+      "syndromeId": "CLOSTRIDIOIDES_DIFFICILE",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "No oral vancomycin or fidaxomicin exists in the shipped pharmacopeia. Refer to the Mandell capsule for the regimen; do not substitute an IV-only agent.",
+      "rationaleAr": "لا يوجد فانكومايسين فموي أو فيداكسوميسين في دستور المستشفى المرفق. يُرجى الرجوع إلى بطاقة مانديل للبروتوكول؛ لا تُستبدل بأدوية وريدية فقط."
+    },
+    {
+      "syndromeId": "STATUS_ASTHMATICUS",
+      "drugIds": ["MAGNESIUM_SULFATE"],
+      "tier": "ADJUNCT",
+      "rationaleEn": "IV magnesium is the adjuvant for life-threatening asthma not responding to beta-agonist and steroid.",
+      "rationaleAr": "المغنيسيوم الوريدي هو العلاج المساعد في الربو المهدد للحياة غير المستجيب للبيتا agonist والستيرويد."
+    },
+    {
+      "syndromeId": "COPD_EXACERBATION",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "Systemic corticosteroid and bronchodilator therapy are not in the emergency pharmacopeia; the Harrison capsule carries the regimen.",
+      "rationaleAr": "الستيرويد الجهازي وموسعات الشعب غير موجودة في دستور الطوارئ؛ بطاقة هاريسون تحمل البروتوكول."
+    },
+    {
+      "syndromeId": "ARDS_BERLIN",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "ARDS management is ventilatory, not pharmacological; no drug in the formulary treats it directly.",
+      "rationaleAr": "تدبير الضائقة التنفسية الحادة تهوية، لا دوائي؛ لا يوجد دواء في الدستور يعالجه مباشرة."
+    },
+    {
+      "syndromeId": "AKI_KDIGO",
+      "drugIds": ["FUROSEMIDE", "NOREPINEPHRINE"],
+      "tier": "SUPPORTIVE",
+      "rationaleEn": "Loop diuretic for volume overload and vasopressor to maintain renal perfusion pressure — never for oliguria alone.",
+      "rationaleAr": "مدرّ عروي لفرط الحمل ورفع وعائي للحفاظ على ضغط إرواء الكلية — وليس لقلة البول وحدها."
+    },
+    {
+      "syndromeId": "SEVERE_HYPERKALEMIA",
+      "drugIds": ["REGULAR_INSULIN", "FUROSEMIDE"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Insulin-dextrose shifts potassium intracellularly; loop diuretic removes total body potassium if urine output is preserved.",
+      "rationaleAr": "الإنسولين مع الدكستروز ينقل البوتاسيوم داخل الخلايا؛ والمدرّ العروي يزيل البوتاسيوم الكلي إذا كان إدرار البول محفوظاً."
+    },
+    {
+      "syndromeId": "DKA_METABOLIC",
+      "drugIds": ["REGULAR_INSULIN"],
+      "tier": "FIRST_LINE",
+      "rationaleEn": "Fixed-rate IV insulin infusion after fluid resuscitation; do not start until potassium is above the safe threshold.",
+      "rationaleAr": "تسريب إنسولين وريدي بمعدل ثابت بعد إنعاش السوائل؛ لا يُبدأ قبل تجاوز البوتاسيوم الحد الآمن."
+    },
+    {
+      "syndromeId": "SEVERE_DENGUE",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "Dengue shock is managed with crystalloid titration; NSAIDs and anticoagulants are contraindicated and the formulary holds neither.",
+      "rationaleAr": "صدمة الضنك تُدار بمعايرة البلورات؛ مضادات الالتهاب غير الستيرويدية ومضادات التخثر محظورة ولا يوجد أي منها في الدستور."
+    },
+    {
+      "syndromeId": "ACUTE_LIVER_FAILURE",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "N-acetylcysteine is the antidote but is not in the shipped formulary; transplant referral is time-critical.",
+      "rationaleAr": "الأسيتيل سيستئين هو الترياق لكنه غير موجود في دستور المستشفى المرفق؛ الإحالة للزرع حرجة زمنياً."
+    },
+    {
+      "syndromeId": "VARICEAL_BLEEDING",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "Terlipressin/octreotide and prophylactic ceftriaxone are not in the shipped formulary; the Harrison capsule carries the regimen.",
+      "rationaleAr": "التيرليبريسين/الأوكتريوتيد والسيفترياكسون الوقائي غير موجودة في الدستور المرفق؛ بطاقة هاريسون تحمل البروتوكول."
+    },
+    {
+      "syndromeId": "ISCHEMIC_STROKE",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "Thrombolytic (alteplase/tenecteplase) is not in the shipped formulary; the door-to-needle pathway still applies.",
+      "rationaleAr": "الحال للخثرة (ألتيبلاز/تينكتيبلاز) غير موجود في الدستور المرفق؛ مسار Door-to-Needle يبقى قائماً."
+    },
+    {
+      "syndromeId": "STATUS_EPILEPTICUS",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "Benzodiazepines and levetiracetam are not in the shipped formulary; the Harrison capsule carries the escalating regimen.",
+      "rationaleAr": "البنزوديازيبينات والليفيتيراسيتام غير موجودة في الدستور المرفق؛ بطاقة هاريسون تحمل البروتوكول المتدرج."
+    },
+    {
+      "syndromeId": "ACETAMINOPHEN_TOXICITY",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "N-acetylcysteine is the antidote and is not in the shipped formulary — escalate to pharmacy immediately.",
+      "rationaleAr": "الأسيتيل سيستئين هو الترياق وغير موجود في دستور المستشفى المرفق — يجب التصعيد للصيدلية فوراً."
+    },
+    {
+      "syndromeId": "ACUTE_GOUTY_ARTHRITIS",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "Colchicine, NSAIDs and oral steroid are outpatient agents absent from the emergency formulary.",
+      "rationaleAr": "الكولشيسين ومضادات الالتهاب والستيرويد الفموي أدوية عيادات خارجية غير موجودة في دستور الطوارئ."
+    },
+    {
+      "syndromeId": "HELICOBACTER_PYLORI_PUD",
+      "drugIds": [],
+      "tier": "FORMULARY_GAP",
+      "rationaleEn": "Eradication therapy is outpatient and not stocked in the emergency formulary.",
+      "rationaleAr": "علاج الاستئصال عيادات خارجية وغير مخزّن في دستور الطوارئ."
+    },
+    {
+      "syndromeId": "CARDIAC_TAMPONADE",
+      "drugIds": ["NOREPINEPHRINE"],
+      "tier": "BRIDGE",
+      "rationaleEn": "Vasopressor only bridges to pericardiocentesis; it is never a substitute for drainage.",
+      "rationaleAr": "الرافع الوعائي مجرد جسر حتى بزل التامور؛ وليس بديلاً عن التصريف."
+    }
+  ]
+}

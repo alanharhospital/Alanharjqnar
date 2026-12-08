@@ -1,6 +1,8 @@
 package com.example.core.clinical
 
 import com.example.core.storage.ExtendedVaultLoader
+import android.util.Log
+import com.example.domain.clinical.model.BedsideTherapeutics
 import com.example.domain.clinical.model.BenchmarkCaseItem
 import com.example.domain.clinical.model.BenchmarkCaseResult
 import com.example.domain.clinical.model.BenchmarkSuite
@@ -11,6 +13,7 @@ import com.example.domain.clinical.model.FormattedPharmaCard
 import com.example.domain.clinical.model.GraphEdge
 import com.example.domain.clinical.model.GraphNode
 import com.example.domain.clinical.model.GraphTriageBridgeMapping
+import com.example.domain.clinical.model.TherapeuticsStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -32,6 +35,21 @@ import java.util.Locale
  * point is `suspend` and hops to [Dispatchers.Default] / [Dispatchers.IO], and the singleton holds
  * only immutable snapshots — it never retains a Context, so it cannot leak an Activity.
  */
+/** Max drug cards rendered inline in a case report (keeps the report scannable). */
+private const val MAX_BEDSIDE_DRUGS = 4
+
+/** Minimum token score before a topic is allowed to bind a syndrome's drug deck. */
+private const val SYNDROME_MATCH_FLOOR = 0.55
+
+/** Required lead over the runner-up, unless the match is exact. */
+private const val SYNDROME_MATCH_MARGIN = 0.08
+
+/** Qualifiers that appear across many catalog names and therefore carry no discriminating power. */
+private val GENERIC_CLINICAL_TOKENS = setOf(
+    "acute", "severe", "chronic", "syndrome", "disease", "disorder", "with", "without",
+    "and", "the", "for", "of", "in", "due", "non", "plus", "type", "stage", "mild", "moderate"
+)
+
 class ClinicalGraphRuntimeEngine private constructor(
     private val vaultLoader: ExtendedVaultLoader
 ) {
@@ -47,7 +65,11 @@ class ClinicalGraphRuntimeEngine private constructor(
         val benchmarkSuite: BenchmarkSuite,
         val conceptKeys: Map<String, Set<String>>,
         val regimens: Map<String, List<String>>,
-        val contraindications: Map<String, List<String>>
+        val contraindications: Map<String, List<String>>,
+        /** syndrome id -> first-line drug ids (`syndrome_drug_bindings.json`). */
+        val syndromeDrugBindings: Map<String, List<String>> = emptyMap(),
+        /** Raw vault rows, needed for the authoritative syndrome name maps. */
+        val vaults: ExtendedVaultLoader.ExtractedVaults
     ) {
         val isEmpty: Boolean
             get() = graph.nodes.isEmpty() && pharmacopeia.isEmpty() && benchmarkSuite.cases.isEmpty()
@@ -177,6 +199,204 @@ class ClinicalGraphRuntimeEngine private constructor(
     }
 
     suspend fun allEmergencyDrugs(): List<EmergencyPharmacopeiaItem> = load().pharmacopeia
+
+    /**
+     * Bedside therapeutics for a diagnosed syndrome, with the patient's CrCl already applied.
+     *
+     * This is the binding the Case Analyzer was missing: the pharmacopeia is a flat deck with no
+     * indication column, so [syndromeDrugBindings] maps "SEVERE_FALCIPARUM_MALARIA" -> ARTESUNATE
+     * and this method turns that into per-drug cards whose renal tier matches [patientCrCl].
+     *
+     * Contract:
+     *  * a syndrome with no binding row returns [BedsideTherapeutics.NOT_BOUND] — never a guess;
+     *  * a binding row with an empty drug list returns [BedsideTherapeutics.FORMULARY_GAP] so the
+     *    UI can say "no formulary drug for this syndrome" instead of showing an empty card;
+     *  * every returned card is a real pharmacopeia row (ids are validated at load time by
+     *    verification/SyndromeDrugBindingCheck.kt).
+     */
+    suspend fun bedsideTherapeuticsForSyndrome(
+        syndromeId: String?,
+        patientCrCl: Double?,
+        isArabic: Boolean = false
+    ): BedsideTherapeutics = withContext(Dispatchers.Default) {
+        val data = load()
+        val normalized = normalizeNodeId(syndromeId.orEmpty())
+        if (normalized.isBlank()) return@withContext BedsideTherapeutics.NOT_BOUND
+
+        val boundIds = data.syndromeDrugBindings[normalized]
+            ?: data.syndromeDrugBindings.entries
+                .firstOrNull { normalizeNodeId(it.key) == normalized }?.value
+            ?: return@withContext BedsideTherapeutics.NOT_BOUND
+
+        if (boundIds.isEmpty()) {
+            return@withContext BedsideTherapeutics(
+                syndromeId = normalized,
+                status = TherapeuticsStatus.FORMULARY_GAP,
+                cards = emptyList(),
+                patientCrCl = patientCrCl
+            )
+        }
+
+        val byId = data.pharmacopeia.associateBy { normalizeNodeId(it.drugId) }
+        // An unknown drug id is a data defect, not a clinical decision: drop it from the card list
+        // and log once so the file can be corrected. verification/SyndromeDrugBindingCheck.kt fails
+        // the build if any such id exists, so this branch should never fire in a shipped build.
+        val unknownIds = boundIds.filter { byId[normalizeNodeId(it)] == null }
+        if (unknownIds.isNotEmpty()) {
+            Log.w("ClinicalGraphEngine", "Unknown drugId(s) bound to $normalized: $unknownIds")
+        }
+        val cards = boundIds.mapNotNull { rawId ->
+            val drug = byId[normalizeNodeId(rawId)] ?: return@mapNotNull null
+            val band = drug.renalAdjustmentFor(patientCrCl)
+            FormattedPharmaCard(
+                drugId = drug.drugId,
+                genericName = drug.genericName,
+                tradeName = drug.tradeNames.firstOrNull().orEmpty(),
+                drugClass = drug.drugClass,
+                adultDose = drug.adultEmergencyDose,
+                infusionProtocol = drug.infusionProtocol,
+                appliedRenalBand = band?.let { if (isArabic) it.labelAr else it.labelEn }.orEmpty(),
+                adjustedDose = band?.instruction.orEmpty(),
+                dialysisProtocol = drug.dialysisDosingHd.ifBlank { drug.dialysisDosingCrrt },
+                contraindications = drug.contraindications,
+                blackBoxWarning = drug.blackBoxWarning,
+                monitoring = drug.monitoringParameters,
+                patientCrCl = patientCrCl,
+                isRenalAdjusted = band != null,
+                matchedBy = "syndrome_binding:$normalized"
+            )
+        }
+
+        BedsideTherapeutics(
+            syndromeId = normalized,
+            status = if (cards.isEmpty()) TherapeuticsStatus.FORMULARY_GAP else TherapeuticsStatus.BOUND,
+            cards = cards.take(MAX_BEDSIDE_DRUGS),
+            patientCrCl = patientCrCl
+        )
+    }
+
+    /**
+     * Maps a free-text topic ("Malaria", "قلبية", "acute severe asthma", "maycardi infraction")
+     * to the shipped syndrome id whose name/aliases it matches.
+     *
+     * Scoring is deterministic and field-weighted, reusing the same token kernel as the benchmark
+     * classifier so a typo tolerated there is tolerated here too. Returns null when nothing scores
+     * above [SYNDROME_MATCH_FLOOR] — the caller then renders the "no exact protocol mapped" notice
+     * rather than binding the wrong drug deck.
+     */
+    suspend fun resolveSyndromeIdForTopic(topic: String): String? = withContext(Dispatchers.Default) {
+        val raw = topic.trim()
+        if (raw.length < 3) return@withContext null
+        val needle = GraphTextKernel.normalize(raw)
+        if (needle.isBlank()) return@withContext null
+        // Acronym / typo expansion ("DKA" -> "diabetic ketoacidosis") via the shared resilience layer.
+        val expanded = runCatching {
+            val r = com.example.core.search.ClinicalSearchResilience.resolve(raw)
+            listOfNotNull(r.concept?.canonicalEn, r.canonical).map { GraphTextKernel.normalize(it) }
+        }.getOrElse { emptyList() }.filter { it.isNotBlank() && it != needle }
+        val needles = listOf(needle) + expanded
+
+        // The AUTHORITATIVE syndrome ids are the ones the vaults (Harrison / Mandell / CMDT)
+        // actually use, because the drug bindings are keyed by those. conceptKeys is only a
+        // secondary source: it carries legacy/hybrid ids such as "SEVERE_MALARIA" that no vault
+        // row declares, and binding those produced zero drug cards.
+        val data = load()
+        val vaults = data.vaults
+        val namesEn = vaults.syndromeNamesEn
+        val namesAr = vaults.syndromeNamesAr
+        // ONLY ids a vault row actually declares may anchor a drug deck. conceptKeys also holds
+        // legacy ids ("SEVERE_MALARIA", "COMMUNITY_PNEUMONIA") that no vault declares; anchoring on
+        // them silently returned zero cards.
+        val names = LinkedHashMap<String, String>()
+        namesEn.forEach { (id, name) -> names[normalizeNodeId(id)] = name }
+        vaults.mandellList.forEach { names.putIfAbsent(normalizeNodeId(it.syndromeId), it.nameEn) }
+        vaults.currentList.forEach { names.putIfAbsent(normalizeNodeId(it.syndromeId), it.nameEn) }
+
+        var bestId: String? = null
+        var bestScore = 0.0
+        var runnerUp = 0.0
+
+        for ((id, _) in names) {
+            // Build the candidate key set: display name + every concept key that belongs to this id.
+            val keys = buildList {
+                namesEn[id]?.let { add(it) }
+                namesAr[id]?.let { add(it) }
+                data.conceptKeys[id]?.let { addAll(it) }
+                add(id.replace('_', ' '))
+            }
+            var score = 0.0
+            for (needleForm in needles) {
+                for (key in keys) {
+                    val nk = GraphTextKernel.normalize(key)
+                    if (nk.isEmpty()) continue
+                    // (1) whole-phrase similarity (tolerates typos: "maycardi infraction")
+                    val sc = GraphTextKernel.scoreKeyInText(nk, needleForm)
+                    if (sc > score) score = sc
+                    // (2) token coverage, so a SHORT query still anchors a long catalog name:
+                    //     "malaria" -> "severe falciparum malaria", "pneumonia" ->
+                    //     "community acquired pneumonia". Without this the phrase scorer compared
+                    //     a 1-word query against a 3-word name and returned ~0.35.
+                    val cov = tokenCoverage(needleForm, nk)
+                    if (cov > score) score = cov
+                }
+                // An exact id match always wins outright.
+                if (needleForm == GraphTextKernel.normalize(id)) score = 1.0
+            }
+            if (score > bestScore) {
+                runnerUp = bestScore
+                bestScore = score
+                bestId = id
+            } else if (score > runnerUp) {
+                runnerUp = score
+            }
+        }
+        if (bestId == null || bestScore < SYNDROME_MATCH_FLOOR) return@withContext null
+        if (bestScore - runnerUp < SYNDROME_MATCH_MARGIN && bestScore < 1.0) return@withContext null
+        bestId
+    }
+
+    /**
+     * Fraction of the DISTINCTIVE query tokens that appear (exactly or near-exactly) in [name].
+     *
+     * Generic qualifiers ("acute", "severe", "syndrome") are discarded first: they appear in dozens
+     * of catalog names and would otherwise make "acute" match everything.
+     */
+    private fun tokenCoverage(query: String, name: String): Double {
+        val queryTokens = query.split(' ').filter { it.length >= 3 && it !in GENERIC_CLINICAL_TOKENS }
+        if (queryTokens.isEmpty()) return 0.0
+        val nameTokens = name.split(' ').filter { it.isNotBlank() }
+        if (nameTokens.isEmpty()) return 0.0
+        var hit = 0
+        for (qt in queryTokens) {
+            val match = nameTokens.any { nt ->
+                nt == qt || (qt.length >= 4 && nt.length >= 4 &&
+                    com.example.core.clinical.GraphTextKernel.similarity(qt, nt) >= 0.86)
+            }
+            if (match) hit++
+        }
+        val coverage = hit.toDouble() / queryTokens.size
+        // Only a full (or near-full) coverage may anchor a drug deck, and it must be a strong
+        // signal: a single generic token is not enough.
+        return if (coverage >= 0.999) 0.92 else if (coverage >= 0.75) 0.70 else 0.0
+    }
+
+    /** Convenience: the bedside card for a free-text topic (resolves the syndrome first). */
+    suspend fun bedsideTherapeuticsForTopic(
+        topic: String,
+        patientCrCl: Double?,
+        isArabic: Boolean = false
+    ): BedsideTherapeutics {
+        val syndrome = resolveSyndromeIdForTopic(topic) ?: return BedsideTherapeutics.NOT_BOUND
+        return bedsideTherapeuticsForSyndrome(syndrome, patientCrCl, isArabic)
+    }
+
+    /** True when the shipped formulary has at least one drug bound to [syndromeId]. */
+    suspend fun hasBedsideTherapeutics(syndromeId: String?): Boolean {
+        val id = normalizeNodeId(syndromeId.orEmpty())
+        if (id.isBlank()) return false
+        val bindings = load().syndromeDrugBindings
+        return !bindings[id].isNullOrEmpty()
+    }
 
     /** Substring + fuzzy search over generic name, drug id and Arabic trade name. */
     suspend fun findDrugs(query: String, limit: Int = 20): List<EmergencyPharmacopeiaItem> = withContext(
@@ -676,6 +896,8 @@ class ClinicalGraphRuntimeEngine private constructor(
         return RuntimeSnapshot(
             graph = graph,
             pharmacopeia = vaultLoader.readPharmacopeia(),
+            syndromeDrugBindings = vaultLoader.readSyndromeDrugBindings(),
+            vaults = vaults,
             bridges = buildBridges(vaultLoader.readTriageBridges(), vaults),
             benchmarkSuite = vaultLoader.readBenchmarkSuite(),
             conceptKeys = buildConceptKeys(vaults, graph),

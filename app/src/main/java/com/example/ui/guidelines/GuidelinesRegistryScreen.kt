@@ -135,6 +135,18 @@ fun GuidelinesRegistryScreen(
         }
     }
 
+    // BATCH 3 — UNIVERSAL MULTI-FIELD SEARCH across Harrison + Mandell + CMDT.
+    // The topic path above only reaches decks whose family the resolver already identified; this
+    // one indexes chapter / diagnostic criteria / pearls / aliases, so a manual search such as
+    // "malaria", "infraction" or "التهاب رئوي" always returns cards instead of 0 results.
+    val universalSearchState = remember {
+        androidx.compose.runtime.mutableStateOf<com.example.core.storage.UniversalVaultSearch?>(null)
+    }
+    LaunchedEffect(uiState.query, vaultLoader) {
+        val q = uiState.query.trim()
+        universalSearchState.value = if (q.length >= 3) vaultLoader.searchVaultRecords(q) else null
+    }
+
     LaunchedEffect(uiState.query) {
         val q = uiState.query.trim()
         respiratoryCapsulesState.value = respiratoryRepo.searchCapsules(
@@ -297,6 +309,18 @@ fun GuidelinesRegistryScreen(
                         liveGuidelines = uiState.liveGuidelines,
                         isArabic = appStrings.isArabic,
                         onOpenSource = { url -> openExternalUrl(context, url) }
+                    )
+                }
+            }
+
+            // Universal multi-field results first: they are the answer to a manual search and must
+            // appear above the topic-scoped decks so a search never looks empty.
+            val universal = universalSearchState.value
+            if (universal != null && !universal.isEmpty) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_universal_search") {
+                    com.example.ui.components.UniversalVaultSearchSection(
+                        result = universal,
+                        isArabic = appStrings.isArabic
                     )
                 }
             }

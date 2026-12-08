@@ -36,7 +36,8 @@ rm -rf "$OUT"
   $A/core/clinical/ClinicalGraphRuntimeEngine.kt \
   $A/domain/clinical/LocalClinicalVault.kt \
   $A/domain/clinical/model/*.kt \
-  $A/core/storage/ExtendedVaultLoader.kt 2>&1 | grep -E "error:" | head -40
+  $A/core/storage/ExtendedVaultLoader.kt \
+  $A/core/storage/UniversalVaultSearch.kt 2>&1 | grep -E "error:" | head -40
 
 if [ -d "$OUT/com/example" ]; then
   echo "COMPILE OK -> $OUT"
