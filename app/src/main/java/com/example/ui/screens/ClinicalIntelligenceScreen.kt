@@ -272,6 +272,16 @@ fun ClinicalIntelligenceScreen(
             }
         }
 
+        // BATCH 3: bedside drug cards for the analysed case (composable scope lives here;
+        // LazyListScope.caseAnalyzerTabItems is not a composable function).
+        val caseAnalysisResult = (caseAnalysisState as? UiState.Success)?.data
+        val bedsideTherapeutics = rememberBedsideTherapeutics(
+            context = context,
+            caseInput = caseInput,
+            analysis = caseAnalysisResult,
+            isArabic = strings.isArabic
+        )
+
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -296,16 +306,6 @@ fun ClinicalIntelligenceScreen(
                     )
                 }
             }
-
-            // BATCH 3: bedside drug cards for the analysed case (composable scope lives here;
-            // LazyListScope.caseAnalyzerTabItems is not a composable function).
-            val caseAnalysisResult = (caseAnalysisState as? UiState.Success)?.data
-            val bedsideTherapeutics = rememberBedsideTherapeutics(
-                context = context,
-                caseInput = caseInput,
-                analysis = caseAnalysisResult,
-                isArabic = strings.isArabic
-            )
 
             when (safeSubTab) {
                 0 -> clinicalDashboardTabItems(
