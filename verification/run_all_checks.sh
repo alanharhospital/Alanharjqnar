@@ -45,6 +45,20 @@ run "HANDOFF"     h  HandoffCheckKt      verification/HandoffCheck.kt
 run "EMERGENCY"   em gatestub.EmergencyTestsKt verification/EmergencyTests.kt app/src/main/java/com/example/ui/guidelines/GuidelinesStrings.kt
 run "CRCL"        ev EvaluatorCheckKt    verification/EvaluatorCheck.kt app/src/main/java/com/example/domain/dosage/ClinicalDosageEngine.kt
 run "UI-CONTRACT" u  UiContractCheckKt   verification/UiContractCheck.kt app/src/main/java/com/example/domain/dosage/ClinicalDosageEngine.kt
+echo "== LOCALIZED COPY CONTRACT =="
+rm -rf .cache/out/mus .cache/out/cons
+"$JAVA" --enable-native-access=ALL-UNNAMED -cp "$CPX" \
+  org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -cp "$CPX" -d .cache/out/mus \
+  app/src/main/java/com/example/domain/updates/MedicalUpdatesModels.kt \
+  app/src/main/java/com/example/ui/updates/MedicalUpdatesStrings.kt 2>&1 | grep -E "error:" | head -5
+"$JAVA" --enable-native-access=ALL-UNNAMED -cp "$CPX" \
+  org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -cp "$CPX:.cache/out/mus" \
+  -d .cache/out/cons verification/LocalizedCopyContract.kt 2>&1 | grep -E "error:" | head -5
+COPYOUT=$("$JAVA" --enable-native-access=ALL-UNNAMED -cp "$CPX:.cache/out/mus:.cache/out/cons" LocalizedCopyContractKt 2>&1)
+echo "$COPYOUT" | grep -E "^FAIL" | sed 's/^/     /'
+printf "  %-14s %s\n" "COPY-CONTRACT" "$(echo "$COPYOUT" | tail -1)"
+echo "$COPYOUT" | grep -q "COPY CONTRACT PASSED" || FAIL=1
+
 echo "== SHA-256 GATE FILES =="
 python3 - <<'PY'
 import hashlib, os

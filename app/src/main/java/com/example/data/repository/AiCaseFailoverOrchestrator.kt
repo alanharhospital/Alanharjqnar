@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.core.clinical.ClinicalTopicFamily
 import com.example.core.security.AiProviderPreferencesStore
 import com.example.core.security.KeyVaultReader
 import com.example.core.security.SharedPreferencesAiProviderStore

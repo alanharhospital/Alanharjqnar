@@ -44,7 +44,14 @@ data class MedicalUpdatesCopy(
     val quickAddHeader: String,
     val quickAddSubtitle: String,
     val addedLabel: String,
-    val notVerifiedStatusLabel: String
+    val notVerifiedStatusLabel: String,
+    /** Shown above the approved local deck when sync is impossible. */
+    val offlineBanner: String =
+        "عرض المحتوى المحلي المعتمد أوفلاين (المزامنة مع الإنترنت غير متاحة حالياً)",
+    /** Compact chip next to the offline banner. */
+    val offlineBadge: String = "أوفلاين",
+    /** Body text replacing the "no items" empty state while fully offline. */
+    val offlineEmptyNotice: String = "لا توجد تحديثات متاحة محلياً"
 )
 
 fun medicalUpdatesCopy(isArabic: Boolean): MedicalUpdatesCopy {
