@@ -26,3 +26,7 @@ debug.keystore
 
 # Local verification toolchain (JDK + K2 compiler) — not part of the app build
 /.cache/
+
+# Python bytecode from verification/ApiAudit.py
+__pycache__/
+*.pyc
