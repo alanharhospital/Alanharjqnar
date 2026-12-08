@@ -169,6 +169,22 @@ fun CalculatorsScreen(
         vaultCalculatorsState.value = vaultLoader.getAllCalculators()
     }
 
+    // Batch 2 — unified emergency pharmacopeia + the headless 50-case self-test result.
+    // Both run on Dispatchers.Default/IO inside the engine; the tab only renders the result.
+    val graphEngine = remember(vaultLoader) {
+        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(vaultLoader)
+    }
+    val pharmacopeiaState = remember {
+        mutableStateOf<List<com.example.domain.clinical.model.EmergencyPharmacopeiaItem>?>(null)
+    }
+    val benchmarkState = remember {
+        mutableStateOf<com.example.domain.clinical.model.BenchmarkTestResult?>(null)
+    }
+    LaunchedEffect(graphEngine) {
+        pharmacopeiaState.value = graphEngine.allEmergencyDrugs()
+        benchmarkState.value = graphEngine.runBenchmarkSelfTest()
+    }
+
     if (showNursingHub) {
         NursingHubScreen(onBack = { showNursingHub = false })
         return
@@ -322,6 +338,8 @@ fun CalculatorsScreen(
                         groupedCalculators = groupedCalculators,
                         extractedReferenceFormulas = extractedReferenceFormulas,
                         vaultCalculators = vaultCalculatorsState.value,
+                        pharmacopeia = pharmacopeiaState.value,
+                        benchmarkResult = benchmarkState.value,
                         selectedCalculatorId = activeCalculator?.id,
                         onSetUnitSystem = onSetUnitSystem,
                         onSelectCalculator = { selectedCalculatorId = it.id },
@@ -372,6 +390,8 @@ fun CalculatorsScreen(
                             groupedCalculators = groupedCalculators,
                             extractedReferenceFormulas = extractedReferenceFormulas,
                             vaultCalculators = vaultCalculatorsState.value,
+                            pharmacopeia = pharmacopeiaState.value,
+                            benchmarkResult = benchmarkState.value,
                             selectedCalculatorId = null,
                             onSetUnitSystem = onSetUnitSystem,
                             onSelectCalculator = { selectedCalculatorId = it.id },
@@ -506,6 +526,8 @@ private fun CalculatorCatalogPane(
     groupedCalculators: List<Pair<CalculatorCategory, List<CalculatorDefinition>>>,
     extractedReferenceFormulas: List<ExtractedReferenceFormulaEntry>,
     vaultCalculators: List<ClinicalCalculatorModel>? = null,
+    pharmacopeia: List<com.example.domain.clinical.model.EmergencyPharmacopeiaItem>? = null,
+    benchmarkResult: com.example.domain.clinical.model.BenchmarkTestResult? = null,
     selectedCalculatorId: String?,
     onSetUnitSystem: (UnitSystem) -> Unit,
     onSelectCalculator: (CalculatorDefinition) -> Unit,
@@ -1175,10 +1197,46 @@ private fun CalculatorCatalogPane(
                         calc.nameAr.lowercase(Locale.ROOT).contains(vaultQuery) ||
                         calc.calcId.lowercase(Locale.ROOT).contains(vaultQuery)
                 }
+                // Emergency pharmacopeia (ICU) with the live CrCl selector.
+                pharmacopeia?.takeIf { it.isNotEmpty() }?.let { drugs ->
+                    item(key = "pharma_section_header") {
+                        Text(
+                            text = if (isArabic) {
+                                "دستور أدوية الطوارئ والعناية المركزة — تعديل الجرعة الكلوي"
+                            } else {
+                                "Emergency & ICU pharmacopeia — renal dose adjustment"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("pharma_section_header")
+                        )
+                    }
+                    item(key = "pharma_panel") {
+                        com.example.ui.components.EmergencyPharmacopeiaPanel(
+                            drugs = drugs,
+                            isArabic = isArabic
+                        )
+                    }
+                }
+                benchmarkResult?.let { result ->
+                    item(key = "benchmark_badge") {
+                        com.example.ui.components.BenchmarkResultBadge(
+                            totalCases = result.totalCases,
+                            passedCases = result.passedCases,
+                            accuracyPercent = result.diagnosisAccuracyPercent,
+                            contraindicationViolations = result.contraindicationViolations,
+                            mockLeaks = result.mockLeaks,
+                            durationMillis = result.durationMillis,
+                            isArabic = isArabic
+                        )
+                    }
+                }
+
                 item(key = "vault_calc_header") {
                     Text(
                         text = if (isArabic) {
-                            "حاسبات وبروتوكولات مرجع كَرَنت (دون اتصال)"
+                            "حاسبات مرجع كَرَنت السريرية (دون اتصال)"
                         } else {
                             "CURB-65 · Wells DVT · CrCl (offline clinical vault)"
                         },

@@ -179,6 +179,41 @@ fun ClinicalIntelligenceScreen(
         }
     }
 
+    // Batch 2 — knowledge-graph differential ("confirmed clinical pathway") for the case narrative.
+    // Graph traversal runs on Dispatchers.Default inside the engine; only the result is observed.
+    val graphEngine = remember(vaultLoader) {
+        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(vaultLoader)
+    }
+    var graphMatches by remember {
+        mutableStateOf<List<com.example.domain.clinical.model.GraphNode.GraphDiseaseMatch>>(emptyList())
+    }
+    var graphBridge by remember {
+        mutableStateOf<com.example.domain.clinical.model.GraphTriageBridgeMapping?>(null)
+    }
+    val caseNarrative = remember(caseInput) {
+        listOf(
+            caseInput.chiefComplaint,
+            caseInput.preliminaryDiagnosis,
+            caseInput.physicalExamFindings,
+            caseInput.medicalHistory
+        ).filter { it.isNotBlank() }.joinToString(". ")
+    }
+    LaunchedEffect(caseNarrative, graphEngine) {
+        if (caseNarrative.trim().length < 6) {
+            graphMatches = emptyList()
+            graphBridge = null
+        } else {
+            val activeNodes = graphEngine.nodesForNarrative(caseNarrative).map { it.id }
+            val matches = if (activeNodes.isEmpty()) {
+                emptyList()
+            } else {
+                graphEngine.resolveDifferentialFromNodes(activeNodes)
+            }
+            graphMatches = matches
+            graphBridge = matches.firstOrNull()?.let { match -> graphEngine.bridgeForNode("D_" + match.syndromeId) }
+        }
+    }
+
     val subTabs = if (strings.isArabic) {
         listOf(
             "اللوحة السريرية",
@@ -245,6 +280,23 @@ fun ClinicalIntelligenceScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Knowledge-graph differential is rendered ABOVE any statistical/AI inference, as the
+            // "confirmed clinical pathway first" surface required by the directive.
+            if (safeSubTab == 1 && graphMatches.isNotEmpty()) {
+                item(key = "clinical_graph_differential") {
+                    com.example.ui.components.GraphDifferentialPanel(
+                        matches = graphMatches,
+                        bridge = graphBridge,
+                        isArabic = strings.isArabic,
+                        onOpenTree = { treeId ->
+                            selectedSubTab = 0
+                            showChestPainTree = treeId.equals("ACUTE_CHEST_PAIN_TRIAGE", true)
+                        },
+                        onOpenCalculator = { onOpenCalculators() }
+                    )
+                }
+            }
+
             when (safeSubTab) {
                 0 -> clinicalDashboardTabItems(
                     strings = strings,

@@ -1,0 +1,206 @@
+{
+  "version": "1.0_EMERGENCY_RENAL_DOSE",
+  "hospital": "Al-Anhar Specialized Hospital",
+  "systemCategory": "ICU & Emergency Clinical Pharmacology Matrix",
+  "crclFormula": "Cockcroft-Gault: [(140-Age) * Weight(kg)] / (72 * SCr) * [0.85 if female]",
+  "totalDrugs": 10,
+  "drugs": [
+    {
+      "drugId": "NOREPINEPHRINE",
+      "category": "VASOPRESSOR",
+      "tradeNameAr": "نورإبينفرين (ليفوفيد)",
+      "genericNameEn": "Norepinephrine",
+      "standardAdultDosing": "0.05 - 0.4 mcg/kg/min تسريب وريدي مستمر عبر وريد مركزي يستهدف MAP >= 65",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يزال بالغسيل، يستمر التسريب لمعايرة الضغط",
+      "criticalToxicityAlert": "نقص تروية الأطراف واللانظميات؛ يحظر إعطاؤه عبر أوردة محيطية طرفية لفترات طويلة",
+      "monitoringParameters": [
+        "MAP continuous",
+        "Arterial Line",
+        "Peripheral perfusion"
+      ]
+    },
+    {
+      "drugId": "DOBUTAMINE",
+      "category": "INOTROPE",
+      "tradeNameAr": "دوبوتامين",
+      "genericNameEn": "Dobutamine",
+      "standardAdultDosing": "2.5 - 10 mcg/kg/min تسريب وريدي مستمر لدعم التقلص القلبي في الصدمة القلبية",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يتأثر بالغسيل الكلوي، المعايرة سريرية",
+      "criticalToxicityAlert": "تسرع بطيني ونقص تروية عضلة القلب؛ يحظر استخدامه بمفرده إذا كان SBP < 80",
+      "monitoringParameters": [
+        "Continuous ECG",
+        "Blood Pressure",
+        "Cardiac Output"
+      ]
+    },
+    {
+      "drugId": "VANCOMYCIN",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "فانكومايسين",
+      "genericNameEn": "Vancomycin",
+      "standardAdultDosing": "جرعة تحميل: 25-30 mg/kg وريدياً، ثم 15-20 mg/kg كل 8-12 ساعة",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "15-20 mg/kg كل 12 ساعة",
+        "crcl10_30": "15 mg/kg كل 24 ساعة",
+        "crcl_less_10": "15 mg/kg كل 48-72 ساعة (وفق المستوى القاعي)"
+      },
+      "dialysisDosingHD": "جرعة تحميل 15-20 mg/kg بعد الغسيل، ويُقاس المستوى القاعي قبل الجلسة القادمة",
+      "criticalToxicityAlert": "سمية كلوية وسمية سمعية حادة ومتلازمة الرجل الأحمر (Red Man) عند التسريب السريع",
+      "monitoringParameters": [
+        "Trough Level target 15-20 mcg/mL",
+        "Daily Serum Creatinine"
+      ]
+    },
+    {
+      "drugId": "PIPERACILLIN_TAZO",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "بيبراسيللين/تازوباكتام (تازوسين)",
+      "genericNameEn": "Piperacillin/Tazobactam",
+      "standardAdultDosing": "4.5 g وريدياً كل 6 ساعات (تسريب ممتد على 3-4 ساعات)",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "3.375 g كل 6 ساعات",
+        "crcl10_30": "2.25 g كل 6 ساعات",
+        "crcl_less_10": "2.25 g كل 8 ساعات"
+      },
+      "dialysisDosingHD": "2.25 g كل 8 ساعات + جرعة تعويضية 0.75 g بعد كل جلسة غسيل كلوي HD",
+      "criticalToxicityAlert": "قصور كلوي حاد تضاعفي عند دمجه مع الفانكومايسين، وتثبيط نقي العظم",
+      "monitoringParameters": [
+        "Serum Creatinine",
+        "CBC Platelets",
+        "Electrolytes Na+"
+      ]
+    },
+    {
+      "drugId": "MEROPENEM",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "ميروبينيم (ميرونيم)",
+      "genericNameEn": "Meropenem",
+      "standardAdultDosing": "1 g إلى 2 g وريدياً كل 8 ساعات (تسريب على 3 ساعات في الإنتان الشديد)",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "1 g كل 8 ساعات",
+        "crcl10_30": "500 mg إلى 1 g كل 12 ساعة",
+        "crcl_less_10": "500 mg كل 24 ساعة"
+      },
+      "dialysisDosingHD": "500 mg كل 24 ساعة، مع إعطاء الجرعة بعد انتهاء جلسة الغسيل الكلوي",
+      "criticalToxicityAlert": "اختلاجات وتشنجات عصبية عند عدم تخفيض الجرعة في الفشل الكلوي",
+      "monitoringParameters": [
+        "Neurological status",
+        "Renal function tests",
+        "CBC"
+      ]
+    },
+    {
+      "drugId": "COLISTIN",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "كوليستين (بوليميكسين E)",
+      "genericNameEn": "Colistin (CMS)",
+      "standardAdultDosing": "جرعة تحميل: 9 ملايين وحدة دولية (MIU)، ثم 4.5 MIU كل 12 ساعة",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "2.5-3.5 MIU كل 12 ساعة",
+        "crcl10_30": "1.5-2 MIU كل 12 ساعة",
+        "crcl_less_10": "1 MIU كل 24-48 ساعة"
+      },
+      "dialysisDosingHD": "1.5 MIU بعد كل جلسة غسيل كلوي في أيام الغسيل، أو 2 MIU يومياً في غير أيام الغسيل",
+      "criticalToxicityAlert": "سمية كلوية حادة شديدة بنسبة > 40% وحصار عضلي عصبي وتوقف تنفس",
+      "monitoringParameters": [
+        "Strict daily Creatinine",
+        "Urine output",
+        "Respiratory monitoring"
+      ]
+    },
+    {
+      "drugId": "ENOXAPARIN",
+      "category": "ANTICOAGULANT",
+      "tradeNameAr": "إينوكسابارين (كليكسان)",
+      "genericNameEn": "Enoxaparin",
+      "standardAdultDosing": "العلاج: 1 mg/kg كل 12 ساعة تحت الجلد (أو 1.5 mg/kg يومياً) | الوقاية: 40 mg يومياً",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "العلاج: 1 mg/kg كل 12 ساعة",
+        "crcl10_30": "العلاج: 1 mg/kg كل 24 ساعة فقط | الوقاية: 20 mg يومياً",
+        "crcl_less_10": "يحظر استخدامه؛ يستبدل بـ UFH"
+      },
+      "dialysisDosingHD": "يحظر في الغسيل الكلوي التكراري؛ يجب التحويل إلى الهيبارين غير المجزأ (UFH)",
+      "criticalToxicityAlert": "تراكم الدواء وحدوث نزف داخلي ودماغي مميت في القصور الكلوي الشديد",
+      "monitoringParameters": [
+        "Anti-Xa level if available",
+        "Hemoglobin",
+        "Platelets for HIT"
+      ]
+    },
+    {
+      "drugId": "UNFRACTIONATED_HEPARIN",
+      "category": "ANTICOAGULANT",
+      "tradeNameAr": "هيبارين غير مجزأ",
+      "genericNameEn": "Heparin (UFH)",
+      "standardAdultDosing": "التحميل: 60-80 units/kg وريدياً، ثم تسريب 18 units/kg/h بمعايرة aPTT",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة (الخيار الآمن في الفشل الكلوي)"
+      },
+      "dialysisDosingHD": "آمن تماماً في الغسيل الكلوي ويستخدم داخل دارة الغسيل",
+      "criticalToxicityAlert": "نقص الصفائح المحدث بالهيبارين (HIT) ونزف مفرط؛ الترياق: بروتامين سلفات",
+      "monitoringParameters": [
+        "Serial aPTT target 1.5-2.5x control",
+        "Daily Platelet count"
+      ]
+    },
+    {
+      "drugId": "FUROSEMIDE",
+      "category": "DIURETIC",
+      "tradeNameAr": "فوروسيميد (لازيكس)",
+      "genericNameEn": "Furosemide",
+      "standardAdultDosing": "20 - 80 mg وريدياً جرعة أولية (قد ترفع إلى 200-500 mg في القصور الكلوي المتقدم)",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "20-40 mg وريدياً",
+        "crcl10_30": "40-80 mg وريدياً",
+        "crcl_less_10": "100-250 mg وريدياً (مقاومة المدرات)"
+      },
+      "dialysisDosingHD": "غير فعال للإدرار في الغسيل الكلوي الكامل؛ يستخدم فقط لتخفيف السوائل إذا تبقت وظيفة بولية",
+      "criticalToxicityAlert": "سمية سمعية صمم حاد عند التسريب الوريدي السريع لجرعات عالية (> 4 mg/min)",
+      "monitoringParameters": [
+        "Electrolytes K+/Na+",
+        "Daily weights",
+        "Blood Pressure"
+      ]
+    },
+    {
+      "drugId": "REGULAR_INSULIN",
+      "category": "ENDOCRINE",
+      "tradeNameAr": "إنسولين منتظم (أكتريبيد)",
+      "genericNameEn": "Regular Insulin",
+      "standardAdultDosing": "DKA: 0.1 units/kg/h تسريب وريدي | فرط البوتاسيوم: 10 units في 50 mL جلوكوز 50%",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "جرعة كاملة 100%",
+        "crcl10_30": "تخفيض الجرعة إلى 75%",
+        "crcl_less_10": "تخفيض الجرعة إلى 50%"
+      },
+      "dialysisDosingHD": "تخفيض الجرعة الكلية بنسبة 50% مع مراقبة صارمة للسكر",
+      "criticalToxicityAlert": "تراكم الإنسولين وهبوط السكر الصاعق؛ لأن الكلى مسؤولة عن 30-40% من تصفية الإنسولين",
+      "monitoringParameters": [
+        "Hourly Blood Glucose",
+        "Serum Potassium prior to insulin"
+      ]
+    }
+  ]
+}

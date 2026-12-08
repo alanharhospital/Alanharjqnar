@@ -6,7 +6,12 @@ import com.example.core.search.ClinicalSearchResilience
 import com.example.core.clinical.ClinicalTopicScopeGuard
 import com.example.domain.clinical.model.ClinicalCalculatorModel
 import com.example.domain.clinical.model.ClinicalDecisionTree
+import com.example.domain.clinical.model.BenchmarkSuite
+import com.example.domain.clinical.model.firstString
+import com.example.domain.clinical.model.firstStringList
 import com.example.domain.clinical.model.CurrentCapsule
+import com.example.domain.clinical.model.EmergencyPharmacopeiaItem
+import com.example.domain.clinical.model.GraphTriageBridgeMapping
 import com.example.domain.clinical.model.MandellCapsule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -54,7 +59,22 @@ class ExtendedVaultLoader private constructor(
         val calculators: List<ClinicalCalculatorModel>,
         val calculatorsById: Map<String, ClinicalCalculatorModel>,
         val trees: Map<String, ClinicalDecisionTree>,
-        val referenceLabels: List<String>
+        val referenceLabels: List<String>,
+        /** syndrome id -> curated alias list (clinical_acronyms_lexicon.json). */
+        val acronymMappings: Map<String, List<String>> = emptyMap(),
+        /** syndrome id -> English / Arabic display name (Harrison vault + id humanisation). */
+        val syndromeNamesEn: Map<String, String> = emptyMap(),
+        val syndromeNamesAr: Map<String, String> = emptyMap(),
+        /** syndrome id -> diagnostic triad text (Harrison). */
+        val syndromeTriads: Map<String, String> = emptyMap(),
+        /** specialty -> syndrome ids (Harrison). */
+        val specialtySyndromes: Map<String, List<String>> = emptyMap(),
+        /** syndrome id -> curated first-line regimen lines. */
+        val syndromeRegimens: Map<String, List<String>> = emptyMap(),
+        /** syndrome id -> time-critical action. */
+        val syndromeTimeCritical: Map<String, String> = emptyMap(),
+        /** syndrome id -> strict contraindications. */
+        val syndromeContraindications: Map<String, List<String>> = emptyMap()
     ) {
         val isEmpty: Boolean
             get() = mandellList.isEmpty() && currentList.isEmpty() &&
@@ -279,6 +299,60 @@ class ExtendedVaultLoader private constructor(
             emptyMap<String, ClinicalDecisionTree>()
         }
 
+        // ---- Curated clinical registries (Batch 2) -------------------------------------------
+        // clinical_acronyms_lexicon.json : syndrome -> alias list (typo-tolerant resolver source)
+        val acronymMappings = runCatching {
+            val root = JSONObject(readAsset(LEXICON_ASSET))
+            val mappings = root.optJSONObject("mappings") ?: return@runCatching emptyMap()
+            val map = LinkedHashMap<String, List<String>>()
+            val keys = mappings.keys()
+            while (keys.hasNext()) {
+                val rawKey = keys.next()
+                val syndromeId = normalizeId(rawKey)
+                val array = mappings.optJSONArray(rawKey)
+                val aliases = ArrayList<String>()
+                if (array != null) {
+                    for (i in 0 until array.length()) {
+                        array.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let { aliases += it }
+                    }
+                }
+                if (aliases.isNotEmpty()) map[syndromeId] = aliases
+            }
+            map
+        }.getOrElse {
+            Log.w(TAG, "Acronym lexicon unavailable: ${it.message}")
+            emptyMap()
+        }
+
+        // harrison_treatment_vault.json : names, triads, regimens, contraindications
+        val harrison = runCatching {
+            val root = JSONObject(readAsset(HARRISON_ASSET))
+            root.firstStringOrEmpty("references").takeIf { it.isNotBlank() }?.let { labels += it }
+            val items = root.optJSONArray("syndromes") ?: return@runCatching emptyList()
+            buildList {
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val id = normalizeId(item.firstString("syndromeId", "id"))
+                    if (id.isBlank()) continue
+                    add(
+                        HarrisonEntry(
+                            syndromeId = id,
+                            nameEn = item.firstString("nameEn", "name"),
+                            nameAr = item.firstString("nameAr"),
+                            specialty = item.firstString("specialty"),
+                            triad = item.firstString("diagnosticTriad", "triad"),
+                            regimen = item.firstStringList("firstLineRegimen", "regimen"),
+                            contraindications = item.firstStringList("strictContraindications", "contraindications"),
+                            timeCritical = item.firstString("timeCriticalAction", "timeCritical")
+                        )
+                    )
+                }
+            }
+        }.getOrElse {
+            Log.w(TAG, "Harrison vault unavailable: ${it.message}")
+            emptyList()
+        }
+
         return ExtractedVaults(
             mandellById = mandellList.associateBy { normalizeId(it.syndromeId) },
             mandellList = mandellList,
@@ -287,7 +361,19 @@ class ExtendedVaultLoader private constructor(
             calculators = calculators,
             calculatorsById = calculators.associateBy { normalizeId(it.calcId) },
             trees = LinkedHashMap(trees),
-            referenceLabels = labels.distinct()
+            referenceLabels = labels.distinct(),
+            acronymMappings = acronymMappings,
+            syndromeNamesEn = harrison.associate { it.syndromeId to it.nameEn }.filterValues { it.isNotBlank() },
+            syndromeNamesAr = harrison.associate { it.syndromeId to it.nameAr }.filterValues { it.isNotBlank() },
+            syndromeTriads = harrison.associate { it.syndromeId to it.triad }.filterValues { it.isNotBlank() },
+            specialtySyndromes = harrison.filter { it.specialty.isNotBlank() }
+                .groupBy { it.specialty }
+                .mapValues { (_, entries) -> entries.map { it.syndromeId } },
+            syndromeRegimens = harrison.associate { it.syndromeId to it.regimen }.filterValues { it.isNotEmpty() },
+            syndromeTimeCritical = harrison.associate { it.syndromeId to it.timeCritical }
+                .filterValues { it.isNotBlank() },
+            syndromeContraindications = harrison.associate { it.syndromeId to it.contraindications }
+                .filterValues { it.isNotEmpty() }
         )
     }
 
@@ -332,6 +418,79 @@ class ExtendedVaultLoader private constructor(
     private fun JSONObject.firstStringOrEmpty(key: String): String =
         if (has(key) && !isNull(key)) optString(key, "") else ""
 
+    private data class HarrisonEntry(
+        val syndromeId: String,
+        val nameEn: String,
+        val nameAr: String,
+        val specialty: String,
+        val triad: String,
+        val regimen: List<String>,
+        val contraindications: List<String>,
+        val timeCritical: String
+    )
+
+    // ---------------------------------------------------------------------------------------
+    // Batch-2 accessors (pharmacopeia / benchmark / optional graph documents)
+    // ---------------------------------------------------------------------------------------
+
+    suspend fun readPharmacopeia(): List<EmergencyPharmacopeiaItem> = withContext(Dispatchers.IO) {
+        val curated = runCatching {
+            EmergencyPharmacopeiaItem.listFromJson(JSONObject(readAsset(PHARMACOPEIA_ASSET)))
+        }.getOrElse {
+            Log.w(TAG, "Pharmacopeia unavailable: ${it.message}")
+            emptyList()
+        }
+        // Hospital supplement: drugs named by the clinical directive that the curated deck omitted.
+        // Merged AFTER the curated deck so a curated row always wins on a duplicate drugId, and every
+        // supplement row is tagged so the UI can label its provenance instead of implying curation.
+        val supplement = runCatching {
+            EmergencyPharmacopeiaItem.listFromJson(JSONObject(readAsset(PHARMACOPEIA_SUPPLEMENT_ASSET)))
+        }.getOrElse {
+            Log.w(TAG, "Pharmacopeia supplement unavailable: ${it.message}")
+            emptyList()
+        }
+        val curatedIds = curated.map { normalizeId(it.drugId) }.toSet()
+        curated + supplement.filter { normalizeId(it.drugId) !in curatedIds }
+    }
+
+    suspend fun readBenchmarkSuite(): BenchmarkSuite = withContext(Dispatchers.IO) {
+        runCatching {
+            BenchmarkSuite.fromJson(JSONObject(readAsset(BENCHMARK_ASSET)))
+        }.getOrElse {
+            Log.w(TAG, "Benchmark suite unavailable: ${it.message}")
+            BenchmarkSuite("unavailable", "", emptyList())
+        }
+    }
+
+    /** Returns null when the curated graph document was not supplied (the engine derives one). */
+    suspend fun readGraphDocument(): com.example.domain.clinical.model.ClinicalGraphModel? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                com.example.domain.clinical.model.ClinicalGraphModel.fromJson(JSONObject(readAsset(GRAPH_ASSET)))
+                    .takeIf { it.nodes.isNotEmpty() }
+            }.getOrNull()
+        }
+
+    suspend fun readTriageBridges(): List<GraphTriageBridgeMapping> = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject(readAsset(TRIAGE_BRIDGE_ASSET))
+            val array = root.optJSONArray("bridges") ?: root.optJSONArray("mappings")
+                ?: return@runCatching emptyList()
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    runCatching { GraphTriageBridgeMapping.fromJson(item) }
+                        .getOrNull()
+                        ?.takeIf { it.symptomClusterNode.isNotBlank() || it.mappingId.isNotBlank() }
+                        ?.let { add(it) }
+                }
+            }
+        }.getOrElse {
+            Log.w(TAG, "Triage bridge unavailable: ${it.message}")
+            emptyList()
+        }
+    }
+
     companion object {
         private const val TAG = "ExtendedVaultLoader"
         private const val LOAD_TIMEOUT_MS = 10_000L
@@ -340,8 +499,23 @@ class ExtendedVaultLoader private constructor(
         const val CURRENT_ASSET = "clinical_vaults/current_medical_diagnosis_vault.json"
         const val CALCULATORS_ASSET = "clinical_vaults/clinical_calculators_engine_vault.json"
         const val TREES_ASSET = "clinical_vaults/clinical_decision_trees_vault.json"
+        const val LEXICON_ASSET = "clinical_vaults/clinical_acronyms_lexicon.json"
+        const val HARRISON_ASSET = "clinical_vaults/harrison_treatment_vault.json"
+        const val PHARMACOPEIA_ASSET = "clinical_vaults/unified_emergency_pharmacopeia.json"
+        const val PHARMACOPEIA_SUPPLEMENT_ASSET = "clinical_vaults/pharmacopeia_hospital_supplement.json"
+        const val BENCHMARK_ASSET = "clinical_vaults/clinical_test_benchmark_50.json"
+        const val GRAPH_ASSET = "clinical_vaults/clinical_knowledge_graph_engine.json"
+        const val TRIAGE_BRIDGE_ASSET = "clinical_vaults/graph_clinical_triage_bridge.json"
 
         val ALL_ASSETS: List<String> = listOf(MANDELL_ASSET, CURRENT_ASSET, CALCULATORS_ASSET, TREES_ASSET)
+
+        /** Batch-2 assets: curated registries + pharmacopeia + benchmark + (optional) graph docs. */
+        val BATCH2_ASSETS: List<String> = listOf(
+            LEXICON_ASSET, HARRISON_ASSET, PHARMACOPEIA_ASSET, BENCHMARK_ASSET
+        )
+
+        /** Documents that may legitimately be absent (the graph can be derived from the registries). */
+        val OPTIONAL_ASSETS: List<String> = listOf(GRAPH_ASSET, TRIAGE_BRIDGE_ASSET)
 
         @Volatile
         private var sharedInstance: ExtendedVaultLoader? = null

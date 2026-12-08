@@ -1,0 +1,548 @@
+{
+  "version": "3.0_EXPANDED_HAR_MAN",
+  "hospital": "Al-Anhar Specialized Hospital",
+  "references": "Harrison 21st, Davidson 24th, Mandell 10th Ed, Sepsis-3, KDIGO, GOLD 2025",
+  "syndromes": [
+    {
+      "syndromeId": "ACS_STEMI",
+      "specialty": "CARDIOVASCULAR",
+      "nameAr": "جلطة القلب مع ارتفاع ST",
+      "nameEn": "STEMI",
+      "harrisonChapter": "Harrison Ch. 275",
+      "diagnosticTriad": "ألم صدري ضاغط + ارتفاع ST في التخطيط + ارتفاع التروبونين",
+      "firstLineRegimen": [
+        "Aspirin 300 mg مضغ فوراً",
+        "Ticagrelor 180 mg تحميل (أو Clopidogrel 600 mg)",
+        "Heparin 60 u/kg وريدي (حد أقصى 4000 u)",
+        "Atorvastatin 80 mg"
+      ],
+      "strictContraindications": [
+        "حظر النيتروجليسرين إذا SBP < 90 أو جلطة بطين أيمن",
+        "حظر NSAIDs غير الأسبرين"
+      ],
+      "timeCriticalAction": "قسطرة إسعافية عاجلة (Primary PCI) خلال <= 90 دقيقة",
+      "confirmatoryLabs": [
+        "Serial ECG",
+        "hs-cTn",
+        "LFT/RFT"
+      ],
+      "aliases": [
+        "stemi",
+        "mi",
+        "myocardial infarction",
+        "maycardi",
+        "infraction",
+        "جلطة قلبية"
+      ]
+    },
+    {
+      "syndromeId": "ACS_NSTEMI",
+      "specialty": "CARDIOVASCULAR",
+      "nameAr": "الذبحة غير المستقرة و NSTEMI",
+      "nameEn": "NSTEMI",
+      "harrisonChapter": "Harrison Ch. 274",
+      "diagnosticTriad": "ألم صدري خناقي + هبوط ST أو انقلاب T + إيجابية التروبونين",
+      "firstLineRegimen": [
+        "Aspirin 300 mg + Clopidogrel 300-600 mg",
+        "Fondaparinux 2.5 mg SC (أو Enoxaparin 1 mg/kg)",
+        "Atorvastatin 80 mg",
+        "Bisoprolol 2.5-5 mg"
+      ],
+      "strictContraindications": [
+        "حظر مذيبات الخثرة Fibrinolytics في NSTEMI"
+      ],
+      "timeCriticalAction": "قسطرة قلبية خلال 2-24 ساعة حسب خطورة GRACE",
+      "confirmatoryLabs": [
+        "Serial hs-Troponin",
+        "12-lead ECG",
+        "Echo"
+      ],
+      "aliases": [
+        "nstemi",
+        "unstable angina",
+        "ذبحة غير مستقرة"
+      ]
+    },
+    {
+      "syndromeId": "CARDIOGENIC_SHOCK",
+      "specialty": "CARDIOVASCULAR",
+      "nameAr": "الصدمة القلبية وهبوط النتاج",
+      "nameEn": "Cardiogenic Shock",
+      "harrisonChapter": "Harrison Ch. 276",
+      "diagnosticTriad": "هبوط ضغط حاد (MAP < 65) + علامات نقص التروية + احتقان رئوي",
+      "firstLineRegimen": [
+        "Norepinephrine تسريب 0.05-0.4 mcg/kg/min",
+        "Dobutamine تسريب 2.5-10 mcg/kg/min",
+        "Furosemide 40-80 mg بعد استقرار الضغط"
+      ],
+      "strictContraindications": [
+        "حظر حاصرات بيتا في المرحلة الحادة",
+        "حظر الإفراط بالسوائل"
+      ],
+      "timeCriticalAction": "دعم ميكانيكي (IABP/Impella) ونقل لعناية القلب",
+      "confirmatoryLabs": [
+        "ABG",
+        "Lactate",
+        "Echo"
+      ],
+      "aliases": [
+        "cardiogenic shock",
+        "صدمة قلبية",
+        "قصور قلب حاد"
+      ]
+    },
+    {
+      "syndromeId": "CARDIAC_TAMPONADE",
+      "specialty": "CARDIOVASCULAR",
+      "nameAr": "الدكاك القلبي الحاد",
+      "nameEn": "Cardiac Tamponade",
+      "harrisonChapter": "Harrison Ch. 265",
+      "diagnosticTriad": "ثالوث بيك: هبوط ضغط + خفوت أصوات القلب + وداج عنقي بارز",
+      "firstLineRegimen": [
+        "دفعة Normal Saline 500-1000 mL مؤقتاً لرفع الامتلاء",
+        "إيقاف المهدئات وموسعات الأوعية"
+      ],
+      "strictContraindications": [
+        "حظر قاطع لمدرات البول (Furosemide) لأنها تسبب انهياراً دورانياً مميتاً"
+      ],
+      "timeCriticalAction": "بزل التأمور الإسعافي الموجه بالإيكو (Pericardiocentesis)",
+      "confirmatoryLabs": [
+        "POCUS Echo",
+        "ECG Alternans"
+      ],
+      "aliases": [
+        "tamponade",
+        "cardiac tamponade",
+        "دكاك قلبي"
+      ]
+    },
+    {
+      "syndromeId": "STATUS_ASTHMATICUS",
+      "specialty": "RESPIRATORY",
+      "nameAr": "نوبة الربو الحادة الوخيمة",
+      "nameEn": "Status Asthmaticus",
+      "harrisonChapter": "Harrison Ch. 287",
+      "diagnosticTriad": "ضيق تنفس شديد + صدر صامت + عجز عن إكمال جملة",
+      "firstLineRegimen": [
+        "Salbutamol 5 mg + Ipratropium 0.5 mg رذاذ كل 20 دقيقة",
+        "Hydrocortisone 100-200 mg وريدياً",
+        "Magnesium Sulfate 2 g وريدياً على 20 دقيقة"
+      ],
+      "strictContraindications": [
+        "حظر المهدئات ومضادات القلق",
+        "حظر حاصرات بيتا غير النوعية"
+      ],
+      "timeCriticalAction": "تنبيب رغامي عند الإنهاك أو ارتفاع PaCO2",
+      "confirmatoryLabs": [
+        "PEF",
+        "ABG",
+        "CXR"
+      ],
+      "aliases": [
+        "asthma",
+        "status asthmaticus",
+        "ربو حاد",
+        "ازمة ربو"
+      ]
+    },
+    {
+      "syndromeId": "COPD_EXACERBATION",
+      "specialty": "RESPIRATORY",
+      "nameAr": "تفاقم السدة الرئوية (GOLD 2025)",
+      "nameEn": "COPD Exacerbation",
+      "harrisonChapter": "Harrison Ch. 293",
+      "diagnosticTriad": "زيادة ضيق التنفس + بلغم قيحي + حماض تنفسي بالغازات",
+      "firstLineRegimen": [
+        "Salbutamol + Ipratropium رذاذ",
+        "Prednisolone 40 mg فموياً لـ 5 أيام",
+        "Amoxicillin-Clavulanate 1 g مرتين يومياً"
+      ],
+      "strictContraindications": [
+        "حظر الأكسجين عالي التدفق غير المقنن (الهدف 88-92% فقط)",
+        "حظر المهدئات"
+      ],
+      "timeCriticalAction": "بدء التنفس غير التداخلي (BiPAP) فوراً عند pH < 7.35",
+      "confirmatoryLabs": [
+        "Serial ABG",
+        "CXR",
+        "CBC"
+      ],
+      "aliases": [
+        "copd",
+        "gold 2025",
+        "سدة رئوية",
+        "انسداد رئوي"
+      ]
+    },
+    {
+      "syndromeId": "MASSIVE_PE",
+      "specialty": "RESPIRATORY",
+      "nameAr": "الجلطة الرئوية الكتلية عالية الخطورة",
+      "nameEn": "Massive PE",
+      "harrisonChapter": "Harrison Ch. 279",
+      "diagnosticTriad": "ضيق تنفس صاعق + هبوط ضغط دوراني (SBP < 90) + إجهاد بطين أيمن",
+      "firstLineRegimen": [
+        "Alteplase 100 mg وريدياً على ساعتين",
+        "Heparin تحميل 80 u/kg ثم تسريب 18 u/kg/h",
+        "Norepinephrine لدعم MAP"
+      ],
+      "strictContraindications": [
+        "حظر تأخير المذيب عند الصدمة",
+        "حظر إعطاء كميات كبيرة من السوائل (< 500 mL)"
+      ],
+      "timeCriticalAction": "إذابة الخثرة الإسعافية أو قسطرة استئصال الخثرة فوراً",
+      "confirmatoryLabs": [
+        "CTPA",
+        "Echo RV Strain",
+        "Troponin"
+      ],
+      "aliases": [
+        "pe",
+        "pulmonary embolism",
+        "جلطة رئوية"
+      ]
+    },
+    {
+      "syndromeId": "ARDS_BERLIN",
+      "specialty": "RESPIRATORY",
+      "nameAr": "متلازمة الضائقة التنفسية الحادة",
+      "nameEn": "ARDS",
+      "harrisonChapter": "Harrison Ch. 291",
+      "diagnosticTriad": "نقص أكسجة حاد + ارتشاحات ثنائية ليست من أصل قلبي",
+      "firstLineRegimen": [
+        "تهوية حماية الرئة: Low Tidal Volume 4-6 mL/kg",
+        "الضغط الهضبوي Plateau < 30 cmH2O",
+        "High PEEP Protocol"
+      ],
+      "strictContraindications": [
+        "حظر الأحجام المدّية العالية > 8 mL/kg",
+        "حظر الإفراط بالسوائل"
+      ],
+      "timeCriticalAction": "تطبيق وضعية الانبطاح (Prone) 16 ساعة يومياً والتنسيق لـ ECMO",
+      "confirmatoryLabs": [
+        "ABG PaO2/FiO2",
+        "Chest CT"
+      ],
+      "aliases": [
+        "ards",
+        "ضائقة تنفسية حادة"
+      ]
+    },
+    {
+      "syndromeId": "SEPTIC_SHOCK",
+      "specialty": "INFECTIOUS",
+      "nameAr": "الصدمة الإنتانية (Sepsis-3 & Mandell)",
+      "nameEn": "Septic Shock",
+      "harrisonChapter": "Harrison Ch. 303 / Mandell Ch. 71",
+      "diagnosticTriad": "عدوى + هبوط ضغط يتطلب رافعات لـ MAP >= 65 + لاكتات > 2",
+      "firstLineRegimen": [
+        "Crystalloids 30 mL/kg في أول 3 ساعات فقط عند هبوط الضغط أو لاكتات >= 4",
+        "Norepinephrine المستهدف MAP >= 65",
+        "صادات واسعة الطيف في أول ساعة (Hour-1 Bundle)",
+        "Vasopressin 0.03 u/min خط ثانٍ"
+      ],
+      "strictContraindications": [
+        "حظر 30 mL/kg للحالات المستقرة ديناميكياً دون هبوط ضغط",
+        "حظر الدوبامين كرافع أولي"
+      ],
+      "timeCriticalAction": "إكمال حزمة الساعة الأولى سحب مزرعتين والبدء الفوري بالصادات",
+      "confirmatoryLabs": [
+        "Lactate",
+        "Blood Cultures x2",
+        "CBC",
+        "RFT"
+      ],
+      "aliases": [
+        "septic shock",
+        "sepsis",
+        "صدمة انتانية",
+        "تعفن دم"
+      ]
+    },
+    {
+      "syndromeId": "SEVERE_DENGUE",
+      "specialty": "INFECTIOUS",
+      "nameAr": "حمى الضنك الوخيمة والتسرب البلازمي",
+      "nameEn": "Severe Dengue",
+      "harrisonChapter": "Harrison Ch. 209 / WHO",
+      "diagnosticTriad": "حمى حادة + ألم بطني وقيء مستمر + ارتفاع الهيماتوكريت وهبوط الصفائح",
+      "firstLineRegimen": [
+        "Paracetamol 500-1000 mg كل 6-8 ساعات (خافض الحرارة الآمن الوحيد)",
+        "Ringer's Lactate تسريب مقنن 5-7 mL/kg/h يقلل تدريجياً",
+        "ORS فموياً للحالات المستقرة"
+      ],
+      "strictContraindications": [
+        "حظر قطعي ومطلق للأسبرين والبروفين وجميع NSAIDs لتفادي النزف القاتل",
+        "حظر الإنعاش الاندفاعي 30 mL/kg لتفادي الوذمة الرئوية"
+      ],
+      "timeCriticalAction": "تقنين السوائل الوريدية بمحاذاة منحنى الهيماتوكريت ونقل المريض للعناية",
+      "confirmatoryLabs": [
+        "Dengue NS1",
+        "Dengue Serology",
+        "Serial Hct/Platelets"
+      ],
+      "aliases": [
+        "dengue",
+        "dengue fever",
+        "حمى الضنك",
+        "ضنك"
+      ]
+    },
+    {
+      "syndromeId": "BACTERIAL_MENINGITIS",
+      "specialty": "INFECTIOUS",
+      "nameAr": "التهاب السحايا الجرثومي الحاد",
+      "nameEn": "Bacterial Meningitis",
+      "harrisonChapter": "Harrison Ch. 138 / Mandell Ch. 87",
+      "diagnosticTriad": "حمى مفاجئة + صلابة نقرة + تغير الوعي وصداع عنيف",
+      "firstLineRegimen": [
+        "Ceftriaxone 2 g وريدي كل 12 ساعة + Vancomycin 15-20 mg/kg",
+        "Ampicillin 2 g كل 4 ساعات لمن هم > 50 سنة",
+        "Dexamethasone 10 mg مع أو قبل أول جرعة صادات بـ 15 دقيقة"
+      ],
+      "strictContraindications": [
+        "حظر تأخير الصادات لإجراء التصوير الطبقي أو البزل"
+      ],
+      "timeCriticalAction": "بدء الصادات خلال 30 دقيقة من الوصول لمنع الصمم والوفاة",
+      "confirmatoryLabs": [
+        "Lumbar Puncture CSF",
+        "Blood Cultures",
+        "Brain CT"
+      ],
+      "aliases": [
+        "meningitis",
+        "سحايا",
+        "التهاب سحائي"
+      ]
+    },
+    {
+      "syndromeId": "ACUTE_LIVER_FAILURE",
+      "specialty": "GASTROENTEROLOGY",
+      "nameAr": "الفشل الكبدي الحاد والاعتلال الدماغي",
+      "nameEn": "Acute Liver Failure",
+      "harrisonChapter": "Harrison Ch. 336",
+      "diagnosticTriad": "يرقان حاد + اعتلال خثري (INR >= 1.5) + اعتلال دماغي دون تشمع مسبق",
+      "firstLineRegimen": [
+        "N-Acetylcysteine (NAC) وريدياً فوراً لكافة الأسباب",
+        "Lactulose 20-30 g لتخريجتين لينتين يومياً",
+        "Rifaximin 550 mg مرتين يومياً"
+      ],
+      "strictContraindications": [
+        "حظر البنزوديازيبينات والمهدئات لأنها تفاقم وتخفي الغيبوبة",
+        "حظر الباراسيتامول"
+      ],
+      "timeCriticalAction": "التواصل الفوري مع مركز زراعة الكبد (King's College Criteria)",
+      "confirmatoryLabs": [
+        "INR/PT",
+        "Bilirubin",
+        "AST/ALT",
+        "Ammonia",
+        "Glucose"
+      ],
+      "aliases": [
+        "liver failure",
+        "hepatic failure",
+        "فشل كبدي",
+        "غيبوبة كبدية"
+      ]
+    },
+    {
+      "syndromeId": "VARICEAL_BLEEDING",
+      "specialty": "GASTROENTEROLOGY",
+      "nameAr": "نزف دوالي المريء الحاد",
+      "nameEn": "Variceal Bleeding",
+      "harrisonChapter": "Harrison Ch. 317",
+      "diagnosticTriad": "قيء دموي صريح أو تغوط أسود لدى مريض تشمع كبدي",
+      "firstLineRegimen": [
+        "Octreotide 50 mcg بلعة ثم تسريب 50 mcg/h لمدة 3-5 أيام",
+        "Ceftriaxone 1 g وريدي يومياً كوقاية إلزامية من SBP",
+        "نقل دم مقنن مستهدف Hb: 7-8 g/dL فقط"
+      ],
+      "strictContraindications": [
+        "حظر نقل الدم المفرط لرفع Hb فوق 9 لمنع ارتداد ضغط الباب وتفجر النزف",
+        "حظر NSAIDs"
+      ],
+      "timeCriticalAction": "المنظار الهضمي الإسعافي وربط الدوالي (Band Ligation) خلال <= 12 ساعة",
+      "confirmatoryLabs": [
+        "CBC Serial Hb",
+        "PT/INR",
+        "Cross-match 4 units PRBCs"
+      ],
+      "aliases": [
+        "variceal bleeding",
+        "نزف دوالي",
+        "قيء دموي"
+      ]
+    },
+    {
+      "syndromeId": "AKI_KDIGO",
+      "specialty": "NEPHROLOGY",
+      "nameAr": "القصور الكلوي الحاد (KDIGO)",
+      "nameEn": "Acute Kidney Injury",
+      "harrisonChapter": "Harrison Ch. 312",
+      "diagnosticTriad": "ارتفاع الكرياتينين >= 0.3 خلال 48 ساعة أو قلة الإدرار < 0.5 mL/kg/h",
+      "firstLineRegimen": [
+        "إيقاف الأدوية السمية (NSAIDs, ACEi, Aminoglycosides)",
+        "إماهة وريدية مدروسة للحالات ما قبل الكلوية",
+        "تعديل جرعات الأدوية حسب تصفية Cockcroft-Gault"
+      ],
+      "strictContraindications": [
+        "حظر مدرات البول الروتينية للوقاية",
+        "حظر الصبغات دون وقاية"
+      ],
+      "timeCriticalAction": "الغسيل الكلوي الإسعافي عند توفر معايير AEIOU",
+      "confirmatoryLabs": [
+        "Creatinine/Urea",
+        "K+/Na+/HCO3",
+        "Urinalysis"
+      ],
+      "aliases": [
+        "aki",
+        "renal failure",
+        "kdigo",
+        "فشل كلوي حاد"
+      ]
+    },
+    {
+      "syndromeId": "SEVERE_HYPERKALEMIA",
+      "specialty": "NEPHROLOGY",
+      "nameAr": "فرط البوتاسيوم المهدد للحياة",
+      "nameEn": "Severe Hyperkalemia",
+      "harrisonChapter": "Harrison Ch. 310",
+      "diagnosticTriad": "بوتاسيوم >= 6.5 mmol/L أو تغيرات تخطيطية (Peaked T, اتساع QRS)",
+      "firstLineRegimen": [
+        "Calcium Gluconate 10% 10 mL وريدياً على دقيقتين لحماية القلب",
+        "Insulin Regular 10 u + Glucose 50% 50 mL على 15 دقيقة",
+        "Salbutamol رذاذ 10-20 mg",
+        "Sodium Bicarbonate 50 mmol عند الحماض"
+      ],
+      "strictContraindications": [
+        "حظر تأخير الكالسيوم الوريدي بوجود تغير تخطيطي",
+        "حظر المدرات الحافظة للبوتاسيوم"
+      ],
+      "timeCriticalAction": "الغسيل الكلوي الفوري عند استمرار اتساع QRS أو فشل الأدوية",
+      "confirmatoryLabs": [
+        "Repeat K+",
+        "12-lead ECG",
+        "VBG"
+      ],
+      "aliases": [
+        "hyperkalemia",
+        "فرط بوتاسيوم",
+        "ارتفاع البوتاسيوم"
+      ]
+    },
+    {
+      "syndromeId": "ISCHEMIC_STROKE",
+      "specialty": "NEUROLOGY",
+      "nameAr": "السكتة الدماغية الإقفارية الحادة",
+      "nameEn": "Ischemic Stroke",
+      "harrisonChapter": "Harrison Ch. 422",
+      "diagnosticTriad": "عجز عصبي بؤري مفاجئ (وجه، طرف، كلام) ضمن النافذة الحادة",
+      "firstLineRegimen": [
+        "Alteplase 0.9 mg/kg وريدياً خلال 4.5 ساعة بعد نفي النزف بالطبقي",
+        "Tenecteplase 0.25 mg/kg كبديل معتمد",
+        "Aspirin 160-300 mg بعد 24 ساعة من المذيب"
+      ],
+      "strictContraindications": [
+        "حظر المذيب قبل نفي النزف بالطبقي CT",
+        "حظر التخفيض العنيف للضغط ما لم يتجاوز 220/120"
+      ],
+      "timeCriticalAction": "الأشعة المقطعية العاجلة (Door-to-CT <= 20 min) واستئصال الخثرة ميكانيكياً",
+      "confirmatoryLabs": [
+        "Brain CT",
+        "Glucose",
+        "INR/PTT"
+      ],
+      "aliases": [
+        "stroke",
+        "cva",
+        "ischemic stroke",
+        "جلطة دماغية"
+      ]
+    },
+    {
+      "syndromeId": "STATUS_EPILEPTICUS",
+      "specialty": "NEUROLOGY",
+      "nameAr": "الحالة الصرعية المستمرة",
+      "nameEn": "Status Epilepticus",
+      "harrisonChapter": "Harrison Ch. 425",
+      "diagnosticTriad": "نوبة تشنج مستمرة > 5 دقائق أو نوبات متتالية دون استعادة الوعي",
+      "firstLineRegimen": [
+        "Lorazepam 4 mg وريدياً (أو Midazolam 10 mg عضلياً)",
+        "الخط الثاني (خلال 10-20 دقيقة): Levetiracetam (Keppra) 60 mg/kg وريدياً (أو Valproate 40 mg/kg)"
+      ],
+      "strictContraindications": [
+        "حظر تأخير الخط الثاني بعد فشل البنزوديازيبين",
+        "حظر شل المريض دون تأمين التنفس"
+      ],
+      "timeCriticalAction": "التخدير العام والتنبيب الرغامي (Propofol) إذا تجاوزت 30 دقيقة",
+      "confirmatoryLabs": [
+        "Bedside Glucose",
+        "Electrolytes/Ca",
+        "Brain CT"
+      ],
+      "aliases": [
+        "status epilepticus",
+        "صرع مستمر",
+        "تشنج مستمر"
+      ]
+    },
+    {
+      "syndromeId": "DKA_METABOLIC",
+      "specialty": "ENDOCRINOLOGY",
+      "nameAr": "الحماض الكيتوني السكري الحاد (DKA)",
+      "nameEn": "Diabetic Ketoacidosis",
+      "harrisonChapter": "Harrison Ch. 399",
+      "diagnosticTriad": "سكر > 250 mg/dL + كيتونات إيجابية + حماض بفجوة صاعدة (pH < 7.3)",
+      "firstLineRegimen": [
+        "Normal Saline 1000 mL في أول ساعة ثم 250-500 mL/h",
+        "Insulin Regular تسريب 0.1 u/kg/h",
+        "Potassium Chloride 20-30 mEq/L طالما K < 5.2 لمنع هبوطه القاتل",
+        "إضافة Dextrose 5% فور نزول السكر لـ < 200"
+      ],
+      "strictContraindications": [
+        "حظر الإنسولين إذا K < 3.3 حتى يعوض وريدياً",
+        "حظر إيقاف الإنسولين دون غلق فجوة الحماض"
+      ],
+      "timeCriticalAction": "إغلاق فجوة الحماض Anion Gap وبدء الإنسولين تحت الجلد قبل إيقاف التسريب بساعتين",
+      "confirmatoryLabs": [
+        "VBG pH",
+        "Ketones",
+        "Anion Gap",
+        "Glucose"
+      ],
+      "aliases": [
+        "dka",
+        "حماض كيتوني",
+        "حموضة الدم السكرية"
+      ]
+    },
+    {
+      "syndromeId": "ACETAMINOPHEN_TOXICITY",
+      "specialty": "TOXICOLOGY",
+      "nameAr": "تسمم الباراسيتامول الحاد",
+      "nameEn": "Acetaminophen Toxicity",
+      "harrisonChapter": "Harrison Ch. 473",
+      "diagnosticTriad": "جرعة زائدة > 7.5-10 g وتجاوز خط الخطورة في مخطط رومك-ماثيو",
+      "firstLineRegimen": [
+        "N-Acetylcysteine (NAC) وريدياً: 150 mg/kg على ساعة، ثم 50 mg/kg على 4 ساعات، ثم 100 mg/kg على 16 ساعة",
+        "فحم منشط خلال أول ساعتين"
+      ],
+      "strictContraindications": [
+        "حظر تأخير NAC بانتظار التحليل إذا مرت أكثر من 8 ساعات على التناول"
+      ],
+      "timeCriticalAction": "بدء NAC خلال أول 8 ساعات لتحقيق حماية كبدية تامة 100%",
+      "confirmatoryLabs": [
+        "Paracetamol Level",
+        "ALT/AST",
+        "INR"
+      ],
+      "aliases": [
+        "paracetamol toxicity",
+        "تسمم باراسيتامول",
+        "تسمم بنادول"
+      ]
+    }
+  ]
+}

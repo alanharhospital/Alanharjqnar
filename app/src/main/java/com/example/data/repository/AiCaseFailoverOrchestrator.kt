@@ -587,6 +587,59 @@ class AiCaseFailoverOrchestrator(
             )
             val topicProfile = topicResolution.profile
 
+            // ---------------------------------------------------------------------------------
+            // BATCH 2 — GRAPH-FIRST DETERMINISTIC PATHWAY.
+            // The curated knowledge graph is traversed BEFORE any statistical/AI inference, so the
+            // report always opens with the "confirmed clinical pathway first" section. If the graph
+            // has no anchored disease the block is empty and the existing flow is unchanged.
+            // Traversal runs on Dispatchers.Default inside the engine (zero UI hang).
+            // ---------------------------------------------------------------------------------
+            val graphBlock = runCatching {
+                val engine = com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(
+                    com.example.core.storage.ExtendedVaultLoader.getInstance()
+                )
+                val narrative = listOf(
+                    caseInput.chiefComplaint,
+                    caseInput.preliminaryDiagnosis,
+                    caseInput.physicalExamFindings,
+                    caseInput.medicalHistory
+                ).filter { it.isNotBlank() }.joinToString(". ")
+                val matches = if (narrative.trim().length < 6) {
+                    emptyList()
+                } else {
+                    val activeNodes = engine.nodesForNarrative(narrative).map { it.id }
+                    if (activeNodes.isEmpty()) emptyList()
+                    else engine.resolveDifferentialFromNodes(activeNodes)
+                }
+                if (matches.isEmpty()) {
+                    ""
+                } else {
+                    buildString {
+                        appendLine(
+                            if (isArabic) "0. المسار السريري المؤكد (الرسم البياني المعرفي — استدلال حتمي دون اتصال):"
+                            else "0. Confirmed clinical pathway (knowledge graph — deterministic offline inference):"
+                        )
+                        matches.take(3).forEach { match ->
+                            val bridge = engine.bridgeForNode("D_" + match.syndromeId)
+                            appendLine(
+                                "• ${match.nameEn.ifBlank { match.syndromeId }} — ${match.matchPercentage}%" +
+                                    if (match.matchedConditions.isNotEmpty()) {
+                                        " [${match.matchedConditions.take(3).joinToString(", ")}]"
+                                    } else ""
+                            )
+                            if (bridge != null) {
+                                val bits = buildList {
+                                    if (bridge.primaryTreeId.isNotBlank()) add("tree=${bridge.primaryTreeId}")
+                                    if (bridge.recommendedCalculatorId.isNotBlank()) add("calc=${bridge.recommendedCalculatorId}")
+                                    if (bridge.mandatoryLabRules.isNotEmpty()) add("labs=" + bridge.mandatoryLabRules.joinToString("/"))
+                                }
+                                if (bits.isNotEmpty()) appendLine("   ↳ " + bits.joinToString(" · "))
+                            }
+                        }
+                    }.trim()
+                }
+            }.getOrDefault("")
+
             val topicKeywords = com.example.core.search.ClinicalSearchResilience
                 .vaultSearchTerms("$caseTopic $combinedCaseText")
                 .map { it.lowercase(Locale.ROOT) }
@@ -661,6 +714,11 @@ class AiCaseFailoverOrchestrator(
                     if (isArabic) "تحليل سريري ودوائي محلي متكامل (المستوى 4 - دون اتصال - Batch 4 & Batch 10):"
                     else "Level-4 Offline Clinical & Pharmacological Intelligence Synthesis (Batch 4 & Batch 10):"
                 )
+                // Graph-first: the confirmed pathway is printed before any other inference.
+                if (graphBlock.isNotBlank()) {
+                    appendLine(graphBlock)
+                    appendLine()
+                }
                 appendLine("1. ABG & Vitals Linkage (ClinicalSafetyScreener): $abgInterpretationLine")
                 appendLine(safetyFlagsBlock)
                 appendLine("2. Anthropometric & Renal Clearance Engine (ClinicalDosageEngine): $crClSummaryLine")
@@ -679,7 +737,8 @@ class AiCaseFailoverOrchestrator(
             return ClinicalCaseAnalysisResult(
                 identifiedTopic = topicTitle,
                 availableInformationSummary = "${caseInput.buildDeidentifiedSummaryText(isArabic)}\n$abgInterpretationLine\n$crClSummaryLine".trim(),
-                establishedMedicalEvidence = "$safetyFlagsBlock\n$pharmBlock".trim(),
+                establishedMedicalEvidence = listOf(graphBlock, safetyFlagsBlock, pharmBlock)
+                    .filter { it.isNotBlank() }.joinToString("\n").trim(),
                 publishedGuidelinesSummary = guidelinesBlock,
                 researchFindingsSummary = studiesBlock,
                 aiEducationalInterpretation = interpretation,

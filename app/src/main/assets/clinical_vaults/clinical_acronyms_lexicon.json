@@ -1,0 +1,281 @@
+{
+  "version": "1.0_UNIVERSAL_LEXICON",
+  "hospital": "Al-Anhar Specialized Hospital",
+  "mappings": {
+    "ACS_STEMI": [
+      "stemi",
+      "mi",
+      "myocardial infarction",
+      "maycardi",
+      "infraction",
+      "heart attack",
+      "جلطة قلبية",
+      "احتشاء عضلة القلب",
+      "st elevation"
+    ],
+    "ACS_NSTEMI": [
+      "nstemi",
+      "unstable angina",
+      "ua",
+      "ذبحة غير مستقرة",
+      "نقص تروية قلبي",
+      "non stemi",
+      "angina pectoris"
+    ],
+    "CARDIOGENIC_SHOCK": [
+      "cardiogenic shock",
+      "pump failure",
+      "صدمة قلبية",
+      "قصور قلب حاد",
+      "cardiogenik",
+      "shock cardiogenic"
+    ],
+    "HYPERTENSIVE_EMERGENCY": [
+      "hypertensive emergency",
+      "hypertensive crisis",
+      "malignant hypertension",
+      "طوارئ الضغط",
+      "فرط ضغط خبيث",
+      "hypertensiv"
+    ],
+    "CARDIAC_TAMPONADE": [
+      "tamponade",
+      "cardiac tamponade",
+      "pericardial tamponade",
+      "دكاك قلبي",
+      "اندحاس قلبي",
+      "becks triad"
+    ],
+    "ARRHYTHMIA": [
+      "afib",
+      "atrial fibrillation",
+      "afib with rvr",
+      "svt",
+      "vfib",
+      "vtach",
+      "رجفان أذيني",
+      "تسارع بطيني",
+      "رفرفة"
+    ],
+    "AORTIC_DISSECTION": [
+      "aortic dissection",
+      "dissection",
+      "discection",
+      "تسلخ الأبهر",
+      "تمزق الابهر",
+      "acute aortic syndrome"
+    ],
+    "STATUS_ASTHMATICUS": [
+      "asthma",
+      "status asthmaticus",
+      "acute asthma",
+      "sever astma",
+      "ربو حاد",
+      "ازمة ربو",
+      "نوبة ربو وخيمة"
+    ],
+    "COPD_EXACERBATION": [
+      "copd",
+      "copd exacerbation",
+      "gold 2025",
+      "copd exacrbation",
+      "سدة رئوية",
+      "انسداد رئوي مزمن"
+    ],
+    "MASSIVE_PE": [
+      "pe",
+      "pulmonary embolism",
+      "pulmonry embolism",
+      "massive pe",
+      "جلطة رئوية",
+      "انصمام رئوي",
+      "saddle pe"
+    ],
+    "ARDS_BERLIN": [
+      "ards",
+      "acute respiratory distress",
+      "ards failure",
+      "ضائقة تنفسية حادة",
+      "رشح رئوي",
+      "berlin definition"
+    ],
+    "TENSION_PNEUMOTHORAX": [
+      "tension pneumothorax",
+      "pneumothorax",
+      "tenshion pneumothorax",
+      "استرواح صدري موتر",
+      "هواء بالصدر"
+    ],
+    "COMMUNITY_PNEUMONIA": [
+      "pneumonia",
+      "cap",
+      "communit pneumona",
+      "التهاب رئوي",
+      "ذات الرئة",
+      "bacterial pneumonia"
+    ],
+    "SEPTIC_SHOCK": [
+      "septic shock",
+      "sepsis",
+      "sepsis-3",
+      "septic shok",
+      "صدمة انتانية",
+      "تعفن دم",
+      "تسمم دم",
+      "hour-1 bundle"
+    ],
+    "SEVERE_DENGUE": [
+      "dengue",
+      "dengue fever",
+      "severe dengue",
+      "dangue fevr",
+      "حمى الضنك",
+      "ضنك",
+      "dengue shock"
+    ],
+    "BACTERIAL_MENINGITIS": [
+      "meningitis",
+      "bacterial meningitis",
+      "bacteral meningits",
+      "سحايا",
+      "التهاب سحائي",
+      "حمى شوكية"
+    ],
+    "SEVERE_MALARIA": [
+      "malaria",
+      "falciparum malaria",
+      "falciparum malara",
+      "ملاريا وخيمة",
+      "ملاريا دماغية"
+    ],
+    "CLOSTRIDIUM_DIFFICLE": [
+      "c diff",
+      "c diff colitis",
+      "clostridioides",
+      "التهاب قولون غشائي كاذب",
+      "مطثية عسيرة"
+    ],
+    "ACUTE_LIVER_FAILURE": [
+      "liver failure",
+      "acute liver failure",
+      "hepatic failure",
+      "acut liver failur",
+      "فشل كبدي",
+      "غيبوبة كبدية"
+    ],
+    "VARICEAL_BLEEDING": [
+      "variceal bleeding",
+      "gi bleed",
+      "varicil bleedng",
+      "نزف دوالي",
+      "قيء دموي",
+      "دوالي المريء"
+    ],
+    "ACUTE_PANCREATITIS": [
+      "pancreatitis",
+      "acute pancreatitis",
+      "acut pancreatits",
+      "التهاب بنكرياس",
+      "ليباز مرتفع"
+    ],
+    "SPONTANEOUS_BACTERIAL_PERITONITIS": [
+      "sbp",
+      "spontaneous bacterial peritonitis",
+      "peritonits sbp",
+      "التهاب بريتون عفوي",
+      "استسقاء ملتهب"
+    ],
+    "HEPATORENAL_SYNDROME": [
+      "hepatorenal",
+      "hrs",
+      "hepatorenal syndrom",
+      "متلازمة كبدية كلوية"
+    ],
+    "ACUTE_KIDNEY_INJURY": [
+      "aki",
+      "acute kidney injury",
+      "kdigo",
+      "aki kdigo 3",
+      "فشل كلوي حاد",
+      "قصور كلوي"
+    ],
+    "SEVERE_HYPERKALEMIA": [
+      "hyperkalemia",
+      "high potassium",
+      "sever hyperkalema",
+      "فرط بوتاسيوم",
+      "ارتفاع البوتاسيوم"
+    ],
+    "SYMPTOMATIC_HYPONATREMIA": [
+      "hyponatremia",
+      "low sodium",
+      "sever hyponatrema",
+      "نقص صوديوم حاد",
+      "هبوط الصوديوم"
+    ],
+    "RHABDOMYOLYSIS": [
+      "rhabdomyolysis",
+      "rhabdo",
+      "rhabdomyolisis",
+      "انحلال ربيكات",
+      "انحلال عضلي"
+    ],
+    "ACUTE_ISCHEMIC_STROKE": [
+      "stroke",
+      "cva",
+      "ischemic stroke",
+      "acut strok cva",
+      "جلطة دماغية",
+      "سكتة دماغية",
+      "فالج"
+    ],
+    "STATUS_EPILEPTICUS": [
+      "status epilepticus",
+      "seizure",
+      "status epilepticuss",
+      "صرع مستمر",
+      "تشنج مستمر",
+      "نوبة صرع"
+    ],
+    "DIABETIC_KETOACIDOSIS": [
+      "dka",
+      "diabetic ketoacidosis",
+      "dka coma",
+      "حماض كيتوني",
+      "حموضة دم سكرية"
+    ],
+    "HYPEROSMOLAR_HYPERGLYCEMIC_STATE": [
+      "hhs",
+      "hyperosmolar",
+      "hhs hyperosmolr",
+      "غيبوبة سكر لا كيتونية"
+    ],
+    "THYROID_STORM": [
+      "thyroid storm",
+      "throid storm",
+      "عاصفة درقية",
+      "تسمم درقي"
+    ],
+    "ACUTE_ADRENAL_CRISIS": [
+      "adrenal crisis",
+      "addisonian crisis",
+      "adrenal crisiss",
+      "ازمة كظرية",
+      "قصور كظري حاد"
+    ],
+    "ACETAMINOPHEN_TOXICITY": [
+      "paracetamol overdose",
+      "acetaminophen toxicity",
+      "paracetaml overdoss",
+      "تسمم باراسيتامول",
+      "تسمم بنادول"
+    ],
+    "OPIOID_OVERDOSE": [
+      "opioid overdose",
+      "naloxone",
+      "opiod toxidrom",
+      "جرعة زائدة افيونات",
+      "تثبيط تنفس افيوني"
+    ]
+  }
+}

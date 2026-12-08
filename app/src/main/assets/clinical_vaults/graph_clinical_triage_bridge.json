@@ -1,0 +1,96 @@
+{
+  "version": "1.0_AL_ANHAR_TRIAGE_BRIDGE",
+  "hospital": "Al-Anhar Specialized Hospital",
+  "provenance": "DERIVED_FROM_EXISTING_VAULTS",
+  "note": "The Batch-2 directive listed graph_clinical_triage_bridge.json as an attached file, but it was NOT among the uploads. Every mapping below is derived by joining (a) syndromes that exist in the real knowledge-graph layer with (b) tree ids that exist in clinical_decision_trees_vault.json and (c) calculator ids that exist in clinical_calculators_engine_vault.json. No tree or calculator id is invented; mappings whose targets are absent from those two vaults are marked optional=true and are not auto-navigated.",
+  "bridges": [
+    {
+      "mappingId": "BRIDGE_CHEST_PAIN",
+      "symptomClusterNode": "D_ACS_STEMI",
+      "primaryTreeId": "ACUTE_CHEST_PAIN_TRIAGE",
+      "recommendedCalculatorId": "",
+      "mandatoryLabRules": ["Serial ECG", "hs-cTn", "Electrolytes", "CXR"],
+      "syndromeId": "ACS_STEMI",
+      "labelAr": "ألم صدري إسعافي",
+      "labelEn": "Emergency chest pain",
+      "optional": false
+    },
+    {
+      "mappingId": "BRIDGE_CHEST_PAIN_NSTEMI",
+      "symptomClusterNode": "D_ACS_NSTEMI",
+      "primaryTreeId": "ACUTE_CHEST_PAIN_TRIAGE",
+      "recommendedCalculatorId": "",
+      "mandatoryLabRules": ["Serial ECG", "hs-cTn", "Creatinine"],
+      "syndromeId": "ACS_NSTEMI",
+      "labelAr": "ذبحة غير مستقرة",
+      "labelEn": "Unstable angina / NSTEMI",
+      "optional": false
+    },
+    {
+      "mappingId": "BRIDGE_PNEUMONIA_SEVERITY",
+      "symptomClusterNode": "D_COMMUNITY_PNEUMONIA",
+      "primaryTreeId": "",
+      "recommendedCalculatorId": "CURB_65_PNEUMONIA",
+      "mandatoryLabRules": ["CXR", "CBC", "Blood culture", "SpO2", "BUN"],
+      "syndromeId": "COMMUNITY_PNEUMONIA",
+      "labelAr": "التهاب رئوي مجتمعي",
+      "labelEn": "Community-acquired pneumonia",
+      "optional": false
+    },
+    {
+      "mappingId": "BRIDGE_PE_WELLS",
+      "symptomClusterNode": "D_MASSIVE_PE",
+      "primaryTreeId": "",
+      "recommendedCalculatorId": "WELLS_DVT_SCORE",
+      "mandatoryLabRules": ["D-dimer", "CTPA", "ABG", "Troponin"],
+      "syndromeId": "MASSIVE_PE",
+      "labelAr": "انصمام رئوي",
+      "labelEn": "Pulmonary embolism",
+      "optional": false
+    },
+    {
+      "mappingId": "BRIDGE_DVT_WELLS",
+      "symptomClusterNode": "D_DEEP_VEIN_THROMBOSIS",
+      "primaryTreeId": "",
+      "recommendedCalculatorId": "WELLS_DVT_SCORE",
+      "mandatoryLabRules": ["D-dimer", "Doppler ultrasound", "CBC"],
+      "syndromeId": "DEEP_VEIN_THROMBOSIS",
+      "labelAr": "تجلط وريد عميق",
+      "labelEn": "Deep vein thrombosis",
+      "optional": false
+    },
+    {
+      "mappingId": "BRIDGE_RENAL_DOSING",
+      "symptomClusterNode": "D_ACUTE_KIDNEY_INJURY",
+      "primaryTreeId": "",
+      "recommendedCalculatorId": "CRCL_COCKCROFT_GAULT",
+      "mandatoryLabRules": ["Serum creatinine", "Urine output", "Electrolytes"],
+      "syndromeId": "ACUTE_KIDNEY_INJURY",
+      "labelAr": "إصابة كلوية حادة",
+      "labelEn": "Acute kidney injury",
+      "optional": false
+    },
+    {
+      "mappingId": "BRIDGE_SEPTIC_SHOCK",
+      "symptomClusterNode": "D_SEPTIC_SHOCK",
+      "primaryTreeId": "",
+      "recommendedCalculatorId": "CRCL_COCKCROFT_GAULT",
+      "mandatoryLabRules": ["Lactate", "Blood cultures", "CBC", "Creatinine", "ABG"],
+      "syndromeId": "SEPTIC_SHOCK",
+      "labelAr": "صدمة إنتانية",
+      "labelEn": "Septic shock",
+      "optional": false
+    },
+    {
+      "mappingId": "BRIDGE_ARDS",
+      "symptomClusterNode": "D_ARDS_BERLIN",
+      "primaryTreeId": "",
+      "recommendedCalculatorId": "",
+      "mandatoryLabRules": ["ABG", "PaO2/FiO2", "CXR", "Echocardiography"],
+      "syndromeId": "ARDS_BERLIN",
+      "labelAr": "متلازمة الضائقة التنفسية الحادة",
+      "labelEn": "ARDS (Berlin)",
+      "optional": true
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "version": "1.0_AL_ANHAR_HOSPITAL_SUPPLEMENT",
+  "hospital": "Al-Anhar Specialized Hospital",
+  "provenance": "HOSPITAL_FORMULARY_SUPPLEMENT",
+  "note": "Drugs named in the Batch-2 directive that were NOT present in unified_emergency_pharmacopeia.json (which shipped 10 rows). This supplement exists so the bedside formulary is not silently missing them. Every row must be counter-signed by the hospital pharmacy committee before clinical use; rows are clearly marked as supplement-sourced in the UI.",
+  "crclFormula": "Cockcroft-Gault: [(140-Age) * Weight(kg)] / (72 * SCr) * [0.85 if female]",
+  "drugs": [
+    {
+      "drugId": "AMIODARONE",
+      "category": "ANTIARRHYTHMIC",
+      "tradeNameAr": "أميودارون (كوردارون)",
+      "genericNameEn": "Amiodarone",
+      "standardAdultDosing": "VF/pulseless VT: 300 mg IV bolus (ثم 150 mg مرة ثانية). VT مع نبض: 150 mg IV على 10 دقائق ثم تسريب 1 mg/min لمدة 6 ساعات ثم 0.5 mg/min لمدة 18 ساعة",
+      "infusionProtocol": "يُخفف في 250 mL D5W (لا يُخفف في محلول ملحي فقط عند توفر D5W)، وريد مركزي مفضل، مدة التسريب القصوى 2 mg/min طرفياً",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة (لا يُزال بالغسيل)"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل الدموي - تُعطى الجرعة القياسية",
+      "criticalToxicityAlert": "هبوط ضغط وبطء قلب شديد عند التسريب السريع؛ سمية رئوية وتغيّرات الغدة الدرقية بالاستخدام المديد؛ يطيل QT",
+      "monitoringParameters": [
+        "Continuous ECG",
+        "Blood pressure",
+        "QTc",
+        "TSH/LFT عند الاستخدام المديد"
+      ]
+    },
+    {
+      "drugId": "ARTESUNATE",
+      "category": "ANTIMALARIAL",
+      "tradeNameAr": "أرتيسونات (أرتيسونات وريدي)",
+      "genericNameEn": "Artesunate",
+      "standardAdultDosing": "الملاريا الوخيمة: 2.4 mg/kg IV عند 0، 12، 24 ساعة ثم كل 24 ساعة (بديل: 3 mg/kg للمرضى < 20 kg)",
+      "infusionProtocol": "يُحل المسحوق في 1 mL من بيكربونات الصوديوم 5% ثم يُكمل إلى 5-10 mL بمحلول ملحي 0.9%، يُعطى وريدياً بطيئاً خلال 1-2 دقيقة",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يحتاج تعديل جرعة بالغسيل الدموي",
+      "criticalToxicityAlert": "تأخر الانحلال الدموي بعد العلاج (post-artesunate delayed haemolysis) بعد 7-21 يوماً؛ يجب متابعة الهيموغلوبين والبيليروبين",
+      "monitoringParameters": [
+        "Parasitaemia",
+        "Haemoglobin",
+        "Reticulocyte count",
+        "Renal function"
+      ]
+    },
+    {
+      "drugId": "MAGNESIUM_SULFATE",
+      "category": "ELECTROLYTE / ANTICONVULSANT",
+      "tradeNameAr": "كبريتات المغنيسيوم",
+      "genericNameEn": "Magnesium Sulfate",
+      "standardAdultDosing": "تسمم الحمل/الإركام: تحميل 4-6 g IV خلال 20 دقيقة ثم تسريب 1-2 g/hour. الربو الحاد الشديد: 2 g IV خلال 20 دقيقة. torsades de pointes: 2 g IV bolus",
+      "infusionProtocol": "يُخفف 4-6 g في 100 mL محلول ملحي 0.9% ويُعطى خلال 20 دقيقة؛ التسريب المستمر عبر مضخة معايرة",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة مع مراقبة مستوى المغنيسيوم",
+        "crcl10_30": "خفض الجرعة 50% مع مراقبة المغنيسيوم كل 6 ساعات",
+        "crcl_less_10": "خفض الجرعة 50% أو إيقاف التسريب بعد الجرعة التحميلية - خطر تراكم"
+      },
+      "dialysisDosingHD": "يُزال بالغسيل الدموي - يُعطى بعد جلسة الغسيل ويُراقب المستوى",
+      "criticalToxicityAlert": "فقدان المنعكسات الوترية ثم تثبيط تنفسي وتوقف قلب عند المستوى > 12 mg/dL؛ الترياق: غلوكونات الكالسيوم 1 g IV",
+      "monitoringParameters": [
+        "Deep tendon reflexes",
+        "Respiratory rate",
+        "Urine output",
+        "Serum magnesium"
+      ]
+    }
+  ]
+}
