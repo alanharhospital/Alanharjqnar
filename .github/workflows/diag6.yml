@@ -1,0 +1,102 @@
+name: DIAG sprint6 tests
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  build-apk:
+    name: Build Al-Anhar Journal APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # JDK 21 is required: the Android SDK 36 Robolectric unit tests refuse to boot a sandbox
+      # on Java 17 ("Android SDK 36 requires Java 21"). AGP builds fine on 21.
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Prepare Firebase configuration
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            FOUND_GS=$(find . -maxdepth 2 -type f -name 'google-services*.json' | head -n1 || true)
+            if [ -n "$FOUND_GS" ]; then
+              cp "$FOUND_GS" app/google-services.json
+            elif [ -n "$GOOGLE_SERVICES" ]; then
+              printf '%s' "$GOOGLE_SERVICES" > app/google-services.json
+            fi
+          fi
+
+      - name: Prepare debug signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="AI Studio Keystore (جاهز لتسجيل الدخول مباشرة)"
+          elif [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > debug.keystore
+            KEYSTORE_SOURCE="GitHub Secret Keystore (جاهز لتسجيل الدخول مباشرة)"
+          else
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            KEYSTORE_SOURCE="CI Generated Keystore"
+          fi
+
+          CERT_INFO=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android)
+          SHA1=$(echo "$CERT_INFO" | grep -E "SHA1:|SHA-1:" | head -n1 | sed -E 's/.*SHA-?1:[[:space:]]*//')
+          SHA256=$(echo "$CERT_INFO" | grep -E "SHA256:|SHA-256:" | head -n1 | sed -E 's/.*SHA-?256:[[:space:]]*//')
+
+          cat <<EOF > release-notes.md
+          نسخة التثبيت المباشر (APK) لتطبيق **المجلة العلمية الرقمية – مستشفى الأنهار التخصصي (AL-ANHAR SCIENTIFIC JOURNAL)**.
+
+          - اضغط على ملف **Al-Anhar-Journal.apk** بالأسفل للتنزيل والتثبيت مباشرة على هاتف الأندرويد بدون متجر Google Play.
+          - حالة التوقيع: $KEYSTORE_SOURCE
+          - **SHA-1:** \`$SHA1\`
+          - **SHA-256:** \`$SHA256\`
+          EOF
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      # TEMPORARY Sprint 6 diagnostic: run the same filter the gate uses, but print the failure.
+      - name: DIAG unit tests
+        run: |
+          set +e
+          gradle :app:testDebugUnitTest --no-daemon -Djava.awt.headless=true \
+            --tests "com.example.domain.calculators.*" > test.log 2>&1
+          echo "exit=$?"
+          tail -60 test.log
+          grep -rlE "failure|error" app/build/test-results/testDebugUnitTest 2>/dev/null | head -5
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            [ -f "$f" ] && grep -E "<failure|<error" -A6 "$f" | head -40
+          done
+          exit 0
