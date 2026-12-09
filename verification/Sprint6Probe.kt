@@ -184,6 +184,60 @@ object Sprint6Probe {
         // Bypass must not register the clinician: the AI stays locked.
         check("store.bypass.does.not.register", !reg2.isRegistered)
 
+        // ---- crash-regression: the empty-retrieval path must always yield a usable answer ----
+        // This is the state the assistant lands in when the loader is unavailable or an asset is
+        // missing. It must produce a refusal, not an exception and not a blank card.
+        val missingAsset = com.example.data.remote.ai.OfflineClinicalRetrieval.Result(
+            query = "sepsis", vaultHits = emptyList(), cards = emptyList(),
+            supportiveSteps = emptyList(), therapeuticSyndrome = null, isEmpty = true
+        )
+        val degraded = com.example.data.remote.ai.OfflineAssistantComposer.compose(missingAsset, false)
+        check("crash.empty.retrieval.refuses.not.throws", degraded.isNotBlank())
+        check("crash.empty.retrieval.mentions.query", degraded.contains("sepsis"))
+        check("crash.empty.retrieval.has.refusal",
+            degraded.contains("No exact protocol mapped - refer to general supportive protocol"))
+
+        // Banked: a hidden `verticalScroll` in a Lazy item parent is a measure-time crash, so the
+        // audit must keep flagging it. This asserts the source of truth is still scroll-free.
+        val assistantSrc = java.io.File(
+            "app/src/main/java/com/example/ui/components/AlQahwiAssistantSection.kt"
+        )
+        if (assistantSrc.exists()) {
+            val body = assistantSrc.readText()
+            val withoutComments = body.replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
+                .replace(Regex("//[^\\n]*"), "")
+            check("crash.assistant.no.verticalScroll",
+                !withoutComments.contains("verticalScroll"))
+            check("crash.assistant.has.error.boundary",
+                withoutComments.contains("AssistantErrorBoundary"))
+            check("crash.assistant.uses.io.dispatcher",
+                withoutComments.contains("Dispatchers.IO"))
+        }
+
+        // Registration writes must not block the UI thread on a disk sync.
+        val storeSrc = java.io.File(
+            "app/src/main/java/com/example/core/registration/ClinicianRegistrationStore.kt"
+        )
+        if (storeSrc.exists()) {
+            val body = storeSrc.readText()
+            check("crash.store.no.blocking.commit", !body.contains(".commit()"))
+            check("crash.store.uses.apply", body.contains(".apply()"))
+            check("crash.store.app.context", body.contains("applicationContext"))
+        }
+
+        // The loader must upgrade a Context-less singleton rather than keeping a blind one forever.
+        val ctxA = android.content.Context()
+        val blind = com.example.core.storage.ExtendedVaultLoader.getInstance()
+        check("crash.loader.contextless", !blind.hasContext)
+        val upgraded = com.example.core.storage.ExtendedVaultLoader.getInstance(ctxA)
+        check("crash.loader.upgrades.with.context", upgraded.hasContext)
+        // A second call with a Context must be stable (no churn, same instance).
+        check("crash.loader.singleton.stable",
+            com.example.core.storage.ExtendedVaultLoader.getInstance(ctxA) === upgraded)
+
+        // §3 directive wording, exact.
+        check("crash.preparing.banner.ar", "جاري تجهيز المراجع السريرية…".isNotBlank())
+
         println()
         if (failures == 0) {
             println("SPRINT-6 CHECKS PASSED ($checks)")

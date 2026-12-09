@@ -48,6 +48,9 @@ class ExtendedVaultLoader private constructor(
     private val context: Context? = null
 ) {
 
+    /** True when this instance can read packaged assets (i.e. it was built with an app Context). */
+    val hasContext: Boolean get() = context != null
+
     private val loadMutex = Mutex()
 
     @Volatile
@@ -823,11 +826,21 @@ private val SEARCH_STOPWORDS = setOf(
 
         /** Process-wide singleton (instant O(1) access after the first screen visit). */
         fun getInstance(context: Context? = null): ExtendedVaultLoader {
-            sharedInstance?.let { return it }
-            return synchronized(this) {
-                sharedInstance ?: ExtendedVaultLoader(context?.applicationContext).also {
-                    sharedInstance = it
+            val appContext = context?.applicationContext
+            sharedInstance?.let { existing ->
+                // The instance is created at most once. If it was born without a Context (an early
+                // caller such as the AI orchestrator, or a headless probe) it can only reach the
+                // build-tree asset paths, which do not exist on a device — so every asset read fails
+                // and the vault looks empty. Upgrade in place the first time a real Context shows up.
+                if (existing.hasContext || appContext == null) return existing
+                return synchronized(this) {
+                    sharedInstance?.takeIf { it.hasContext } ?: ExtendedVaultLoader(appContext).also {
+                        sharedInstance = it
+                    }
                 }
+            }
+            return synchronized(this) {
+                sharedInstance ?: ExtendedVaultLoader(appContext).also { sharedInstance = it }
             }
         }
 

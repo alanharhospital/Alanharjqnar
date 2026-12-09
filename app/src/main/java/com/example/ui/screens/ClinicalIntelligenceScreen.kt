@@ -444,7 +444,9 @@ fun ClinicalIntelligenceScreen(
                 5 -> item(key = "clinical_alqahwi_assistant") {
                     com.example.ui.components.AlQahwiAssistantSection(
                         gateway = assistantGateway,
-                        loader = vaultLoader,
+                        // Closure, not an instance: the loader singleton must not be created during
+                        // composition, and a Context-less one would poison it process-wide.
+                        loaderProvider = { vaultLoader },
                         therapeutics = assistantTherapeutics,
                         isArabic = strings.isArabic,
                         onNavigateToRegistration = { showRegistrationGate = true }
@@ -483,21 +485,21 @@ fun ClinicalIntelligenceScreen(
         }
     }
 
-        // Sprint 6 §2 — registration gate overlay. Drawn above the scroll content so the red
-        // emergency button is reachable without scrolling, and dismissed permanently once either
-        // path is taken. This lives here rather than in MainActivity because that file is frozen.
-        if (showRegistrationGate) {
-            com.example.ui.components.ClinicianRegistrationOverlay(
-                isArabic = strings.isArabic,
-                onComplete = { showRegistrationGate = false },
-                onEmergencyBypass = {
-                    showRegistrationGate = false
-                    // Zero-delay path: land on the Case Analyzer sub-tab, nothing else to tap.
-                    selectedSubTab = 1
-                }
-            )
-        }
+    // Sprint 6 §2 — registration gate overlay. Drawn above the scroll content so the red
+    // emergency button is reachable without scrolling, and dismissed permanently once either
+    // path is taken. This lives here rather than in MainActivity because that file is frozen.
+    if (showRegistrationGate) {
+        com.example.ui.components.ClinicianRegistrationOverlay(
+            isArabic = strings.isArabic,
+            onComplete = { showRegistrationGate = false },
+            onEmergencyBypass = {
+                showRegistrationGate = false
+                // Zero-delay path: land on the Case Analyzer sub-tab, nothing else to tap.
+                selectedSubTab = 1
+            }
+        )
     }
+    }  // closes the Box that stacks the overlay above the scrolling content
 
     if (pendingPiiWarning != null) {
         AlertDialog(

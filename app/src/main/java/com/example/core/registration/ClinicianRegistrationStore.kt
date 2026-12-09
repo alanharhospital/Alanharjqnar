@@ -14,6 +14,10 @@ import org.json.JSONObject
  * whose only job is "did this person introduce themselves", that is a worse trade.
  *
  * Nothing here touches Room. JournalDatabase stays at schema v3.
+ *
+ * All writes use `apply()` rather than `commit()`: `commit()` blocks the calling thread on a disk
+ * sync, and these calls happen from the UI (the register button and the emergency bypass). `apply()`
+ * persists on a background thread, which is why it is safe to call from composition callbacks.
  */
 class ClinicianRegistrationStore(context: Context) {
 
@@ -32,7 +36,7 @@ class ClinicianRegistrationStore(context: Context) {
         get() = prefs.getBoolean(KEY_BYPASS, false)
 
     fun markEmergencyBypass() {
-        prefs.edit().putBoolean(KEY_BYPASS, true).commit()
+        prefs.edit().putBoolean(KEY_BYPASS, true).apply()
     }
 
     fun save(profile: ClinicianProfile) {
@@ -41,14 +45,14 @@ class ClinicianRegistrationStore(context: Context) {
             .putString(KEY_PROFILE, toJson(profile))
             .putBoolean(KEY_REGISTERED, true)
             .putLong(KEY_REGISTERED_AT, System.currentTimeMillis())
-            .commit()
+            .apply()
     }
 
     fun validate(candidate: ClinicianProfile): List<RegistrationError> =
         ClinicianValidation.validate(candidate)
 
     fun clear() {
-        prefs.edit().clear().commit()
+        prefs.edit().clear().apply()
     }
 
     private fun toJson(profile: ClinicianProfile): String = buildString {

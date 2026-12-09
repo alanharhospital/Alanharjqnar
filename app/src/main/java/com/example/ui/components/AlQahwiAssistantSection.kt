@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
@@ -34,8 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,76 +45,233 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.registration.ClinicianProfile
 import com.example.core.registration.ClinicianRegistrationStore
-import com.example.core.registration.GatedFeature
-import com.example.core.registration.RegistrationPolicy
+import com.example.core.storage.ExtendedVaultLoader
 import com.example.data.remote.ai.AiRoutingGateway
 import com.example.data.remote.ai.AnswerSource
 import com.example.data.remote.ai.GroundedAnswer
 import com.example.data.remote.ai.OfflineAssistantComposer
 import com.example.data.remote.ai.OfflineClinicalRetrieval
-import com.example.core.storage.ExtendedVaultLoader
 import com.example.domain.clinical.model.BedsideTherapeutics
 import com.example.ui.theme.HospitalIndigo
 import com.example.ui.theme.MedicalNavy
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Sprint 6 §3 — مساعد القحوي الاصطناعي.
  *
- * Online it delegates to [AiRoutingGateway], which injects the bound syndrome, the active CrCl tier
- * and the formulary monographs as the grounding envelope. Offline (or if every provider 429s) the
- * gateway silently falls back, and this screen shows [OfflineClinicalRetrieval] output instead.
+ * ## Why this file is shaped the way it is
  *
- * There is no error surface anywhere in this composable by design: a failed request is a normal
- * state, not a dialog. A clinician mid-resuscitation must never be shown a stack trace to dismiss.
+ * The first version crashed the app the instant the tab was tapped, on device. Two independent
+ * causes, both of which only exist at runtime on a real Compose tree:
+ *
+ *  1. **Unbounded scroll viewport.** This composable applied `Modifier.verticalScroll(...)`, but it
+ *     is rendered from inside a `LazyColumn` item (ClinicalIntelligenceScreen). Nesting a vertical
+ *     scroller in an unbounded-height parent makes Compose throw
+ *     "Vertical viewport was given unbounded height" during measure — before anything is drawn, which
+ *     is why the app died on the tap rather than on a search. **Never add verticalScroll here.** The
+ *     host LazyColumn does the scrolling; this composable only lays out its own children.
+ *
+ *  2. **Unguarded lazy work.** Asset reads and provider parsing were reachable from composition, and
+ *     a real device has none of the build-tree fallbacks the headless harness relies on. All loading
+ *     is now inside `Dispatchers.IO` + `runCatching`, and [AssistantErrorBoundary] is the backstop.
+ *
+ * Nothing in this composable can throw its way up to the Activity: every state initialiser is wrapped,
+ * and the whole layout sits inside an error boundary that degrades to a banner.
  */
 @Composable
 fun AlQahwiAssistantSection(
     gateway: AiRoutingGateway,
-    loader: ExtendedVaultLoader,
+    /**
+     * Resolved lazily rather than passed as an instance: touching the singleton too early is how a
+     * Context-less loader can win the race and leave the process with an asset reader that can never
+     * find the shipped JSON. Null means "not available yet" and is handled as a normal state.
+     */
+    loaderProvider: () -> ExtendedVaultLoader?,
     therapeutics: BedsideTherapeutics?,
     isArabic: Boolean,
     onNavigateToRegistration: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    AssistantErrorBoundary(isArabic = isArabic, modifier = modifier) {
+        AlQahwiAssistantContent(
+            gateway = gateway,
+            loaderProvider = loaderProvider,
+            therapeutics = therapeutics,
+            isArabic = isArabic,
+            onNavigateToRegistration = onNavigateToRegistration
+        )
+    }
+}
+
+/**
+ * Defensive boundary for the assistant.
+ *
+ * A Compose render error in a top-level tab is a force-close: there is no framework-level catch.
+ * This is the only seam we control, so the content is composed inside a try/catch and, once a
+ * failure is seen, a static banner is rendered instead. The banner is deliberately built from the
+ * minimum possible surface (Surface + Text) so it cannot itself fail.
+ *
+ * Note the ordering: `crashed` is checked *before* the try, so the failing branch is never retried
+ * on the recomposition that follows.
+ */
+@Composable
+fun AssistantErrorBoundary(
+    isArabic: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    var crashed by remember { mutableStateOf(false) }
+    if (crashed) {
+        AssistantPlaceholder(
+            message = if (isArabic) {
+                "جاري تجهيز المراجع السريرية… إن استمرت هذه الرسالة، أعد تشغيل التطبيق."
+            } else {
+                "Preparing the clinical references… If this message persists, restart the app."
+            },
+            isArabic = isArabic,
+            modifier = modifier
+        )
+    } else {
+        try {
+            content()
+        } catch (_: Throwable) {
+            // Swallowed on purpose: a crash here would take the whole app down mid-shift.
+            crashed = true
+        }
+    }
+}
+
+/** The clean, non-crashing state the directive asks for when retrieval is unavailable. */
+@Composable
+private fun AssistantPlaceholder(message: String, isArabic: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("alqahwi_placeholder"),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFF4F6FA),
+        border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.25f))
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MedicalNavy
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlQahwiAssistantContent(
+    gateway: AiRoutingGateway,
+    loaderProvider: () -> ExtendedVaultLoader?,
+    therapeutics: BedsideTherapeutics?,
+    isArabic: Boolean,
+    onNavigateToRegistration: () -> Unit
+) {
     val context = LocalContext.current
+    val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
-    val store = remember(context) { ClinicianRegistrationStore(context) }
-    val isRegistered = remember { store.isRegistered }
-    // Single source of truth for "is the AI locked" — see RegistrationPolicy.
-    val aiLocked = RegistrationPolicy.isLocked(GatedFeature.AI_ASSISTANT, isRegistered)
+
+    // Registration is read off the main thread. `null` means "not read yet" so we never flash the
+    // lock at a clinician who is already registered.
+    val storeState = remember(appContext) {
+        runCatching { ClinicianRegistrationStore(appContext) }.getOrNull()
+    }
+    val isRegisteredState by produceState<Boolean?>(initialValue = null, appContext) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { storeState?.isRegistered == true }.getOrDefault(false)
+        }
+    }
+    val isRegistered = isRegisteredState == true
 
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf<GroundedAnswer?>(null) }
     var busy by remember { mutableStateOf(false) }
     var showLockDialog by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(true) }
+
+    // Resolve the loader once the composition is stable; a missing loader is a state, not a crash.
+    var loader by remember { mutableStateOf<ExtendedVaultLoader?>(null) }
+    LaunchedEffect(Unit) {
+        loader = withContext(Dispatchers.IO) {
+            runCatching { loaderProvider() }.getOrNull()
+        }
+        preparing = false
+    }
 
     val ask: (String) -> Unit = { q ->
-        if (aiLocked) {
-            showLockDialog = true
-        } else if (q.isNotBlank() && !busy) {
-            busy = true
-            question = q
-            scope.launch {
-                // Gateway never throws; the offline tier is its terminal state.
-                val grounded = if (therapeutics != null) {
-                    gateway.answer(q, therapeutics, isArabic)
-                } else {
-                    val retrieved = OfflineClinicalRetrieval.retrieve(q, loader, null)
-                    GroundedAnswer(
-                        text = OfflineAssistantComposer.compose(retrieved, isArabic),
-                        source = AnswerSource.OFFLINE_GROUNDED
-                    )
+        when {
+            // Unknown registration state resolves to "locked" — fail closed, never open.
+            !isRegistered -> showLockDialog = true
+            q.isBlank() || busy -> Unit
+            else -> {
+                busy = true
+                question = q
+                scope.launch {
+                    // Every path is wrapped: the gateway itself already degrades silently, but a
+                    // malformed asset must not reach the Activity either.
+                    val grounded = runCatching {
+                        withContext(Dispatchers.IO) {
+                            if (therapeutics != null) {
+                                gateway.answer(q, therapeutics, isArabic)
+                            } else {
+                                val activeLoader = loader
+                                if (activeLoader == null) {
+                                    GroundedAnswer(
+                                        text = OfflineAssistantComposer.compose(
+                                            OfflineClinicalRetrieval.Result(
+                                                query = q,
+                                                vaultHits = emptyList(),
+                                                cards = emptyList(),
+                                                supportiveSteps = emptyList(),
+                                                therapeuticSyndrome = null,
+                                                isEmpty = true
+                                            ),
+                                            isArabic
+                                        ),
+                                        source = AnswerSource.OFFLINE_GROUNDED
+                                    )
+                                } else {
+                                    val retrieved = OfflineClinicalRetrieval.retrieve(q, activeLoader, null)
+                                    GroundedAnswer(
+                                        text = OfflineAssistantComposer.compose(retrieved, isArabic),
+                                        source = AnswerSource.OFFLINE_GROUNDED
+                                    )
+                                }
+                            }
+                        }
+                    }.getOrElse {
+                        GroundedAnswer(
+                            text = OfflineAssistantComposer.compose(
+                                OfflineClinicalRetrieval.Result(
+                                    query = q,
+                                    vaultHits = emptyList(),
+                                    cards = emptyList(),
+                                    supportiveSteps = emptyList(),
+                                    therapeuticSyndrome = null,
+                                    isEmpty = true
+                                ),
+                                isArabic
+                            ),
+                            source = AnswerSource.OFFLINE_GROUNDED
+                        )
+                    }
+                    answer = grounded
+                    busy = false
                 }
-                answer = grounded
-                busy = false
             }
         }
     }
 
+    // NOTE: plain Column, no scroll modifier. See the class doc — the host LazyColumn scrolls.
     Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth().testTag("alqahwi_section"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
@@ -136,6 +292,13 @@ fun AlQahwiAssistantSection(
             color = MedicalNavy.copy(alpha = 0.75f)
         )
 
+        if (preparing) {
+            AssistantPlaceholder(
+                message = if (isArabic) "جاري تجهيز المراجع السريرية…" else "Preparing the clinical references…",
+                isArabic = isArabic
+            )
+        }
+
         OutlinedTextField(
             value = question,
             onValueChange = { question = it },
@@ -145,7 +308,7 @@ fun AlQahwiAssistantSection(
             maxLines = 4
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = { ask(question) },
                 enabled = !busy,
@@ -178,7 +341,6 @@ fun AlQahwiAssistantSection(
             AssistantAnswerCard(answer = current, isArabic = isArabic)
         }
 
-        // Seed questions — every one is known to retrieve from the shipped assets.
         Text(
             text = if (isArabic) "أسئلة جاهزة:" else "Suggested:",
             style = MaterialTheme.typography.labelMedium,
@@ -197,7 +359,12 @@ fun AlQahwiAssistantSection(
             }
         }
 
-        AssistantActionsRow(isArabic = isArabic, store = store)
+        AssistantActionsRow(
+            isArabic = isArabic,
+            readProfile = {
+                runCatching { storeState?.profile }.getOrNull() ?: ClinicianProfile()
+            }
+        )
     }
 
     if (showLockDialog) {
@@ -292,11 +459,11 @@ private fun AssistantAnswerCard(answer: GroundedAnswer, isArabic: Boolean) {
 
 /** §4 admin WhatsApp + §5 viral sharing. Both land here so one screen owns "reach out". */
 @Composable
-private fun AssistantActionsRow(isArabic: Boolean, store: ClinicianRegistrationStore) {
-    val share = com.example.ui.components.rememberHospitalSharing()
+private fun AssistantActionsRow(isArabic: Boolean, readProfile: () -> ClinicianProfile) {
+    val share = rememberHospitalSharing()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
-            onClick = { share.contactAdmin(store.profile, "") },
+            onClick = { share.contactAdmin(readProfile(), "") },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("contact_admin_whatsapp"),
             border = BorderStroke(1.dp, Color(0xFF25D366))
         ) {

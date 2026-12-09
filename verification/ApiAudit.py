@@ -102,6 +102,97 @@ def check_cross_references(files):
                 )
 
 
+def _strip_literals(src):
+    """Drop string/char/comment content so brace matching cannot be fooled by text."""
+    out = []
+    i, n = 0, len(src)
+    while i < n:
+        if src.startswith('"""', i):
+            j = src.find('"""', i + 3)
+            i = n if j < 0 else j + 3
+            continue
+        c = src[i]
+        if c in ('"', "'"):
+            quote = c
+            i += 1
+            while i < n:
+                if src[i] == "\\":
+                    i += 2
+                    continue
+                if src[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def _block_after(text, open_idx):
+    """Given the index of a '{', return the substring inside its matching '}'."""
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_idx + 1:i]
+    return text[open_idx + 1:]
+
+
+def check_scroll_nesting(files):
+    """
+    Reject a vertical scroller rendered from inside a LazyColumn item.
+
+    This was the Sprint 6 force-close: AlQahwiAssistantSection applied
+    `Modifier.verticalScroll(...)` while being composed from a LazyColumn `item { }`, and Compose
+    throws "Vertical viewport was given unbounded height" during measure — an instant crash on the
+    tap, before anything is drawn, so no try/catch at the screen level can catch it.
+
+    The check is brace-accurate: it finds the LazyColumn body, then each item lambda inside it, then
+    the composables actually invoked there. A vertical scroller composed from a bounded parent such
+    as a fillMaxSize Box (the registration overlay) is correctly not flagged.
+    """
+    item_composed = set()
+    for path in files:
+        with io.open(path, encoding="utf-8") as fh:
+            raw = fh.read()
+        if "LazyColumn" not in raw:
+            continue
+        text = _strip_literals(raw)
+        for lazy in re.finditer(r"\bLazy(?:Column|Row)\s*[({]", text):
+            body = _block_after(text, text.index("{", lazy.start()))
+            for item in re.finditer(r"\bitems?\s*[({]", body):
+                open_idx = body.index("{", item.start())
+                lambda_body = _block_after(body, open_idx)
+                item_composed.update(re.findall(r"([A-Z]\w+)\s*\(", lambda_body))
+
+    for path in files:
+        with io.open(path, encoding="utf-8") as fh:
+            raw = fh.read()
+        text = _strip_literals(raw)
+        # Only real code counts: the KDoc in this very file names verticalScroll to warn against it.
+        if "verticalScroll" not in text:
+            continue
+        own_lazy = "LazyColumn" in text or "LazyRow" in text
+        declared = set(re.findall(r"^\s*fun\s+(\w+)\s*\(", text, re.M))
+        if declared & item_composed and not own_lazy:
+            problems.append(
+                f"{os.path.relpath(path, ROOT)}: verticalScroll inside a Lazy item parent "
+                f"(unbounded height -> runtime crash)"
+            )
+
+
 def main():
     files = []
     for pat in ("ui/**/*.kt", "core/**/*.kt", "data/**/*.kt", "domain/**/*.kt"):
@@ -113,6 +204,7 @@ def main():
             problems.append(f"{os.path.relpath(path, ROOT)}: audit crashed: {exc}")
 
     check_cross_references(files)
+    check_scroll_nesting(files)
 
     if problems:
         print(f"API AUDIT FAILED ({len(problems)} problems)")
