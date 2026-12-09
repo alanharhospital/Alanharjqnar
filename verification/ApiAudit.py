@@ -75,6 +75,33 @@ def scan(path):
                 problems.append(f"{rel}:{i + 1}: Icons.{m.group(1)} used without import")
 
 
+def check_cross_references(files):
+    """
+    Catch a fully-qualified call to a symbol that does not exist.
+
+    Added after a Sprint 6 edit called `com.example.ui.components.ClinicalRegistrationOverlay`
+    while the function was actually named `ClinicianRegistrationOverlay`. The headless harness
+    excludes Compose, so only the CI compiler saw it — three pushes later. Any `com.example.*`
+    call whose last segment is not a declared function/class/object in the tree is now an error.
+    """
+    declared = set()
+    decl_re = re.compile(r"^\s*(?:public |private |internal |open |abstract |sealed |data |enum |annotation )*"
+                         r"(?:class|object|interface|fun|typealias)\s+(?:<[^>]*>\s*)?(\w+)", re.M)
+    for path in files:
+        with io.open(path, encoding="utf-8") as fh:
+            declared.update(decl_re.findall(fh.read()))
+
+    call_re = re.compile(r"\bcom\.example(?:\.[a-z][\w]*)+?\.([A-Z]\w*)\s*[({<]")
+    for path in files:
+        with io.open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        for name in call_re.findall(text):
+            if name not in declared:
+                problems.append(
+                    f"{os.path.relpath(path, ROOT)}: calls unknown symbol '{name}'"
+                )
+
+
 def main():
     files = []
     for pat in ("ui/**/*.kt", "core/**/*.kt", "data/**/*.kt", "domain/**/*.kt"):
@@ -84,6 +111,8 @@ def main():
             scan(path)
         except Exception as exc:
             problems.append(f"{os.path.relpath(path, ROOT)}: audit crashed: {exc}")
+
+    check_cross_references(files)
 
     if problems:
         print(f"API AUDIT FAILED ({len(problems)} problems)")

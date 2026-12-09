@@ -107,7 +107,15 @@ jobs:
       - name: Build Debug APK
         run: |
           echo "::remove-matcher owner=java::"
-          gradle :app:assembleDebug --no-daemon -Djava.awt.headless=true
+          set +e
+          gradle :app:assembleDebug --no-daemon -Djava.awt.headless=true > build.log 2>&1
+          CODE=$?
+          # Log download is unreliable here, so Kotlin errors are republished as annotations.
+          grep -E "^e: " build.log | head -30 | while IFS= read -r line; do
+            echo "::error title=KOTLIN::$line"
+          done
+          tail -15 build.log
+          exit $CODE
 
       # The release buildType is wired to an "upload" keystore that only exists in the developer's
       # environment. Kotlin compilation for the release variant needs no keystore at all, so it is

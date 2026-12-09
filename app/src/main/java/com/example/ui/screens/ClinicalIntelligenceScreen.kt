@@ -487,7 +487,7 @@ fun ClinicalIntelligenceScreen(
         // emergency button is reachable without scrolling, and dismissed permanently once either
         // path is taken. This lives here rather than in MainActivity because that file is frozen.
         if (showRegistrationGate) {
-            com.example.ui.components.ClinicalRegistrationOverlay(
+            com.example.ui.components.ClinicianRegistrationOverlay(
                 isArabic = strings.isArabic,
                 onComplete = { showRegistrationGate = false },
                 onEmergencyBypass = {

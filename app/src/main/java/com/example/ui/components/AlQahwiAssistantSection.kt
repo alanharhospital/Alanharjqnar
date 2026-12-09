@@ -15,11 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.WhatsApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -300,7 +300,7 @@ private fun AssistantActionsRow(isArabic: Boolean, store: ClinicianRegistrationS
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("contact_admin_whatsapp"),
             border = BorderStroke(1.dp, Color(0xFF25D366))
         ) {
-            Icon(Icons.Filled.WhatsApp, contentDescription = null, tint = Color(0xFF128C7E))
+            Icon(Icons.Filled.Forum, contentDescription = null, tint = Color(0xFF128C7E))
             Spacer(Modifier.width(8.dp))
             Text(if (isArabic) "💬 تواصل مباشر مع إدارة التطبيق" else "💬 Contact app administration")
         }

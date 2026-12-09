@@ -215,15 +215,6 @@ fun ClinicianRegistrationOverlay(
                     else "Skip for now — all clinical tools stay fully open"
                 )
             }
-
         }
     }
 }
-
-/**
- * Whether the overlay should be shown for this launch.
- *
- * A clinician who is registered never sees it. A clinician who has already tapped the emergency
- * bypass also does not see it again in the same installation — re-prompting someone who declined
- * once is how a growth gate turns into an obstacle.
- */
