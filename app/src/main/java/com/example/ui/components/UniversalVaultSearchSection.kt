@@ -83,6 +83,11 @@ fun UniversalVaultSearchSection(
     liveSearch: LiveLiteratureSearch? = null,
     onOpenArticle: ((LiveArticle) -> Unit)? = null
 ) {
+    // Declared outside the Column lambda: the synopsis sheet has to be hosted after it, and a
+    // state hoisted inside a content lambda is not visible there.
+    var selected by remember { mutableStateOf(SearchSourceFilter.ALL) }
+    var sheetHits by remember { mutableStateOf<List<VaultSearchHit>?>(null) }
+
     Column(
         modifier = modifier.fillMaxWidth().testTag("universal_vault_search"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -109,8 +114,6 @@ fun UniversalVaultSearchSection(
 
         // Sprint 5 §2.3 — filter chips. Live-network families (WHO/MSF, PubMed) carry no local
         // vault rows; selecting them states that honestly instead of showing a blank panel.
-        var selected by remember { mutableStateOf(SearchSourceFilter.ALL) }
-        var sheetHits by remember { mutableStateOf<List<VaultSearchHit>?>(null) }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.testTag("universal_search_chips")
