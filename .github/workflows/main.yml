@@ -93,8 +93,26 @@ jobs:
       - name: Unit tests (clinical calculators)
         run: |
           echo "::remove-matcher owner=java::"
+          set +e
           gradle :app:testDebugUnitTest --no-daemon -Djava.awt.headless=true \
-            --tests "com.example.domain.calculators.*"
+            --tests "com.example.domain.calculators.*" > test.log 2>&1
+          CODE=$?
+          # Log download returns EOF in this environment, so failures are republished as
+          # annotations — compiling the test sources is often where UI errors surface first.
+          grep -E "^e: " test.log | head -25 | while IFS= read -r line; do
+            echo "::error title=KOTLIN::$line"
+          done
+          grep -E "FAILED|failed|Caused by" test.log | head -15 | while IFS= read -r line; do
+            echo "::error title=TEST::$line"
+          done
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            [ -f "$f" ] || continue
+            grep -E "<failure|<error" -A3 "$f" | head -15 | while IFS= read -r line; do
+              echo "::error title=XML::$line"
+            done
+          done
+          tail -20 test.log
+          exit $CODE
 
       - name: Upload calculator test report
         if: always()
