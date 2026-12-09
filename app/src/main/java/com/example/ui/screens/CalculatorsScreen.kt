@@ -348,6 +348,7 @@ fun CalculatorsScreen(
                         groupedCalculators = groupedCalculators,
                         extractedReferenceFormulas = extractedReferenceFormulas,
                         vaultCalculators = vaultCalculatorsState.value,
+                        bedsideScales = bedsideScalesState.value,
                         pharmacopeia = pharmacopeiaState.value,
                         benchmarkResult = benchmarkState.value,
                         selectedCalculatorId = activeCalculator?.id,
@@ -400,6 +401,7 @@ fun CalculatorsScreen(
                             groupedCalculators = groupedCalculators,
                             extractedReferenceFormulas = extractedReferenceFormulas,
                             vaultCalculators = vaultCalculatorsState.value,
+                            bedsideScales = bedsideScalesState.value,
                             pharmacopeia = pharmacopeiaState.value,
                             benchmarkResult = benchmarkState.value,
                             selectedCalculatorId = null,
@@ -536,6 +538,7 @@ private fun CalculatorCatalogPane(
     groupedCalculators: List<Pair<CalculatorCategory, List<CalculatorDefinition>>>,
     extractedReferenceFormulas: List<ExtractedReferenceFormulaEntry>,
     vaultCalculators: List<ClinicalCalculatorModel>? = null,
+    bedsideScales: List<com.example.domain.clinical.model.BedsideScaleRef> = emptyList(),
     pharmacopeia: List<com.example.domain.clinical.model.EmergencyPharmacopeiaItem>? = null,
     benchmarkResult: com.example.domain.clinical.model.BenchmarkTestResult? = null,
     selectedCalculatorId: String?,
@@ -729,11 +732,10 @@ private fun CalculatorCatalogPane(
             }
         }
 
-        // Verified Reference Formula Vault (Static/Dynamic Compliance, Driving Pressure, P/F, OI, MAP, A-a, Osmolar Gap + alanhar_calculators.json)
-        if (bedsideScalesState.value.isNotEmpty()) {
+        if (bedsideScales.isNotEmpty()) {
             item(key = "bedside_scales_index_card") {
                 com.example.ui.components.BedsideScalesIndexSection(
-                    scales = bedsideScalesState.value,
+                    scales = bedsideScales,
                     isArabic = isArabic,
                     nativeScaleNames = com.example.domain.calculators.MedicalCalculatorRegistry
                         .byCategory(com.example.domain.calculators.CalculatorCategory.BEDSIDE_NURSING)
@@ -742,6 +744,8 @@ private fun CalculatorCatalogPane(
             }
         }
 
+
+        // Verified Reference Formula Vault (Static/Dynamic Compliance, Driving Pressure, P/F, OI, MAP, A-a, Osmolar Gap + alanhar_calculators.json)
         item(key = "verified_reference_formula_vault_card") {
             Card(
                 modifier = Modifier
