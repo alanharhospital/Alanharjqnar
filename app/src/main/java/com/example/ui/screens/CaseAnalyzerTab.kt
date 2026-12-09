@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import com.example.core.i18n.AppStrings
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
+import com.example.domain.model.fractionalAgeYears
+import com.example.domain.model.measuredHeightCm
 import com.example.domain.model.LabGroupKey
 import com.example.domain.model.LibraryItem
 import com.example.domain.model.MissingPriority
@@ -183,29 +185,35 @@ internal fun rememberBedsideTherapeutics(
     }
     val state = remember { mutableStateOf<com.example.domain.clinical.model.BedsideTherapeutics?>(null) }
 
-    val crCl = remember(analysis, caseInput) {
+    // BATCH 4 — paediatric branch. Below 18 y Cockcroft-Gault is undefined, so the bedside
+    // Schwartz (2009) equation is used with the patient's measured height, or with the age-based
+    // estimate when the height field was left blank (the card states which one fired).
+    val renal = remember(analysis, caseInput) {
         runCatching {
-            val age = caseInput.ageYears.trim().toIntOrNull()
+            val ageYears = caseInput.fractionalAgeYears
             val scr = caseInput.labCreatinineMgDl.trim().replace(',', '.').toDoubleOrNull()
-            if (age != null && age in 18..110 && scr != null && scr > 0.0) {
+            if (ageYears != null && ageYears > 0.0 && ageYears <= 130.0 && scr != null && scr > 0.0) {
                 val isFemale = caseInput.sex == PatientSex.FEMALE
                 val weights = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(
-                    heightCm = if (isFemale) 162.0 else 172.0,
+                    heightCm = caseInput.measuredHeightCm ?: if (isFemale) 162.0 else 172.0,
                     actualWeightKg = if (isFemale) 65.0 else 72.0,
                     isFemale = isFemale
                 )
                 val ibw = if (weights.isValid) weights.idealBodyWeightKg else if (isFemale) 65.0 else 72.0
-                com.example.domain.dosage.ClinicalDosageEngine.calculateCockcroftGaultCrCl(
-                    ageYears = age,
-                    weightKg = ibw,
+                com.example.domain.clinical.model.PediatricRenalDosing.resolveRenalClearance(
+                    ageYears = ageYears,
+                    heightCm = caseInput.measuredHeightCm,
                     serumCreatinineMgDl = scr,
-                    isFemale = isFemale
-                ).takeIf { it.isValid }?.crClMlPerMin
+                    isFemale = isFemale,
+                    adultWeightKg = ibw
+                ).takeIf { it.isValid }
             } else null
         }.getOrNull()
     }
+    val crCl = renal?.crClMlPerMin
+    val isPedsRenal = renal?.let { it.isPediatric } ?: false
 
-    LaunchedEffect(analysis?.identifiedTopic, crCl, isArabic) {
+    LaunchedEffect(analysis?.identifiedTopic, crCl, isArabic, isPedsRenal) {
         val topic = analysis?.identifiedTopic
             ?.substringBefore(" — ")
             ?.substringBefore("(")
@@ -213,7 +221,7 @@ internal fun rememberBedsideTherapeutics(
         state.value = if (analysis == null || topic.isNullOrBlank()) {
             null
         } else {
-            engine.bedsideTherapeuticsForTopic(topic, crCl, isArabic)
+            engine.bedsideTherapeuticsForTopic(topic, crCl, isArabic, isPedsRenal)
         }
     }
     return state.value
@@ -383,7 +391,11 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                         value = caseInput.ageYears,
                         onValueChange = { v -> onUpdateCaseInput { it.copy(ageYears = v) } },
                         label = if (strings.isArabic) "العمر" else "Age",
-                        unit = if (strings.isArabic) "سنة" else "yrs",
+                        unit = when (caseInput.ageUnit) {
+                            com.example.domain.clinical.model.AgeUnit.YEARS -> if (strings.isArabic) "سنة" else "yrs"
+                            com.example.domain.clinical.model.AgeUnit.MONTHS -> if (strings.isArabic) "شهر" else "mo"
+                            com.example.domain.clinical.model.AgeUnit.DAYS -> if (strings.isArabic) "يوم" else "d"
+                        },
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Next,
                         modifier = Modifier.weight(1f),
@@ -414,6 +426,39 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                         )
                     }
                 }
+
+                // Compound paediatric age selector: a neonate is entered in days, an infant in
+                // months. The value is normalised to fractional years at one place
+                // (ClinicalCaseInput.fractionalAgeYears) so no reader has to guess the unit.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        com.example.domain.clinical.model.AgeUnit.YEARS to (if (strings.isArabic) "سنوات" else "Years"),
+                        com.example.domain.clinical.model.AgeUnit.MONTHS to (if (strings.isArabic) "أشهر" else "Months"),
+                        com.example.domain.clinical.model.AgeUnit.DAYS to (if (strings.isArabic) "أيام" else "Days")
+                    ).forEach { (unitOption, labelText) ->
+                        FilterChip(
+                            selected = caseInput.ageUnit == unitOption,
+                            onClick = { onUpdateCaseInput { it.copy(ageUnit = unitOption) } },
+                            label = { Text(labelText, maxLines = 1) },
+                            modifier = Modifier.testTag("case_age_unit_${unitOption.name.lowercase()}")
+                        )
+                    }
+                }
+
+                StableCaseField(
+                    value = caseInput.heightCm,
+                    onValueChange = { v -> onUpdateCaseInput { it.copy(heightCm = v) } },
+                    label = if (strings.isArabic) {
+                        "الطول (سم) — اختياري؛ يُقدَّر آلياً للأطفال دون 18 سنة"
+                    } else {
+                        "Height (cm) — optional; estimated automatically below 18 y"
+                    },
+                    unit = "cm",
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Next,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "case_height_input"
+                )
 
                 StableCaseField(
                     value = caseInput.chiefComplaint,

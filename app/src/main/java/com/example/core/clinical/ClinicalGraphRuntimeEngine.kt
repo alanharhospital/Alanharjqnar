@@ -14,6 +14,7 @@ import com.example.domain.clinical.model.GraphEdge
 import com.example.domain.clinical.model.GraphNode
 import com.example.domain.clinical.model.GraphTriageBridgeMapping
 import com.example.domain.clinical.model.TherapeuticsStatus
+import com.example.domain.clinical.model.SupportiveProtocolStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -68,6 +69,8 @@ class ClinicalGraphRuntimeEngine private constructor(
         val contraindications: Map<String, List<String>>,
         /** syndrome id -> first-line drug ids (`syndrome_drug_bindings.json`). */
         val syndromeDrugBindings: Map<String, List<String>> = emptyMap(),
+        /** syndrome id -> non-pharmacologic steps (ARDS / severe dengue). */
+        val supportiveProtocols: Map<String, List<SupportiveProtocolStep>> = emptyMap(),
         /** Raw vault rows, needed for the authoritative syndrome name maps. */
         val vaults: ExtendedVaultLoader.ExtractedVaults
     ) {
@@ -217,7 +220,8 @@ class ClinicalGraphRuntimeEngine private constructor(
     suspend fun bedsideTherapeuticsForSyndrome(
         syndromeId: String?,
         patientCrCl: Double?,
-        isArabic: Boolean = false
+        isArabic: Boolean = false,
+        isPediatricEstimate: Boolean = false
     ): BedsideTherapeutics = withContext(Dispatchers.Default) {
         val data = load()
         val normalized = normalizeNodeId(syndromeId.orEmpty())
@@ -229,11 +233,19 @@ class ClinicalGraphRuntimeEngine private constructor(
             ?: return@withContext BedsideTherapeutics.NOT_BOUND
 
         if (boundIds.isEmpty()) {
+            // A syndrome can be fully managed without a first-line drug (ARDS, severe dengue).
+            // Those rows ship an explicit protocol; rendering "formulary gap" for them would read
+            // as "no treatment exists", which is false. Only a row with neither drug nor protocol
+            // is a real gap.
+            val protocols = data.supportiveProtocols[normalized].orEmpty()
             return@withContext BedsideTherapeutics(
                 syndromeId = normalized,
-                status = TherapeuticsStatus.FORMULARY_GAP,
+                status = if (protocols.isNotEmpty()) TherapeuticsStatus.SUPPORTIVE_PROTOCOL
+                else TherapeuticsStatus.FORMULARY_GAP,
                 cards = emptyList(),
-                patientCrCl = patientCrCl
+                patientCrCl = patientCrCl,
+                supportiveProtocols = protocols,
+                isPediatricRenalEstimate = isPediatricEstimate
             )
         }
 
@@ -263,7 +275,9 @@ class ClinicalGraphRuntimeEngine private constructor(
                 monitoring = drug.monitoringParameters,
                 patientCrCl = patientCrCl,
                 isRenalAdjusted = band != null,
-                matchedBy = "syndrome_binding:$normalized"
+                matchedBy = "syndrome_binding:$normalized",
+                pediatricDose = drug.pediatricDose,
+                route = drug.route
             )
         }
 
@@ -271,7 +285,8 @@ class ClinicalGraphRuntimeEngine private constructor(
             syndromeId = normalized,
             status = if (cards.isEmpty()) TherapeuticsStatus.FORMULARY_GAP else TherapeuticsStatus.BOUND,
             cards = cards.take(MAX_BEDSIDE_DRUGS),
-            patientCrCl = patientCrCl
+            patientCrCl = patientCrCl,
+            isPediatricRenalEstimate = isPediatricEstimate
         )
     }
 
@@ -384,10 +399,11 @@ class ClinicalGraphRuntimeEngine private constructor(
     suspend fun bedsideTherapeuticsForTopic(
         topic: String,
         patientCrCl: Double?,
-        isArabic: Boolean = false
+        isArabic: Boolean = false,
+        isPediatricEstimate: Boolean = false
     ): BedsideTherapeutics {
         val syndrome = resolveSyndromeIdForTopic(topic) ?: return BedsideTherapeutics.NOT_BOUND
-        return bedsideTherapeuticsForSyndrome(syndrome, patientCrCl, isArabic)
+        return bedsideTherapeuticsForSyndrome(syndrome, patientCrCl, isArabic, isPediatricEstimate)
     }
 
     /** True when the shipped formulary has at least one drug bound to [syndromeId]. */
@@ -897,6 +913,7 @@ class ClinicalGraphRuntimeEngine private constructor(
             graph = graph,
             pharmacopeia = vaultLoader.readPharmacopeia(),
             syndromeDrugBindings = vaultLoader.readSyndromeDrugBindings(),
+            supportiveProtocols = vaultLoader.readSupportiveProtocols(),
             vaults = vaults,
             bridges = buildBridges(vaultLoader.readTriageBridges(), vaults),
             benchmarkSuite = vaultLoader.readBenchmarkSuite(),

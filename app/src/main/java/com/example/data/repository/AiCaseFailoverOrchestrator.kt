@@ -10,6 +10,7 @@ import com.example.domain.model.AiProviderCallException
 import com.example.domain.model.AiProviderId
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
+import com.example.domain.model.fractionalAgeYears
 import com.example.domain.model.FailoverAnalysisOutcome
 import com.example.domain.model.ProviderAttemptFailure
 import com.example.domain.model.ResearchArticle
@@ -493,7 +494,12 @@ class AiCaseFailoverOrchestrator(
         ): ClinicalCaseAnalysisResult {
             val safety = ClinicalSafetyScreener.screen(caseInput, isArabic)
             val isFemale = caseInput.sex == com.example.domain.model.PatientSex.FEMALE
-            val ageInt = caseInput.ageYears.trim().replace(',', '.').toDoubleOrNull()?.toInt() ?: 55
+            // Compound age: 3 days or 9 months must not collapse to "0 years" and then to the
+            // 55-year default. Normalise through the shared helper, then floor at the paediatric
+            // floor so Cockcroft-Gault here only ever handles adults (paediatric clearance is
+            // computed by PediatricRenalDosing in the bedside card).
+            val ageExact = caseInput.fractionalAgeYears ?: 55.0
+            val ageInt = ageExact.toInt()
             val scrVal = caseInput.labCreatinineMgDl.trim().replace(',', '.').toDoubleOrNull()
 
             // Estimate or extract height/weight for Devine IBW, AdjBW, and Cockcroft-Gault CrCl

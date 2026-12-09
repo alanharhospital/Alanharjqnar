@@ -23,8 +23,28 @@ data class EmergencyPharmacopeiaItem(
     val dialysisDosingCrrt: String = "",
     val monitoringParameters: List<String> = emptyList(),
     /** "HOSPITAL_FORMULARY_SUPPLEMENT" when the row was added outside the curated deck. */
-    val provenance: String = "CURATED"
+    val provenance: String = "CURATED",
+    /** Weight-based paediatric dose (Nelson framework). Blank when the drug has no paediatric use. */
+    val pediatricDose: String = "",
+    /** Human-readable route; "Oral" is load-bearing for VANCOMYCIN_ORAL vs VANCOMYCIN. */
+    val route: String = "",
+    /** "APPROVED_CRITICAL_HOSPITAL_STOCK" clears the pending-pharmacy banner. */
+    val approvalStatus: String = "",
+    /** Filter chips: ADULT_MEDICINE / EMERGENCY_ICU / NELSON_PEDIATRICS. */
+    val filterTags: List<String> = emptyList(),
+    /** One-line indication used by the formulary filter cards. */
+    val indicationEn: String = ""
 ) {
+    /** True once the pharmacy committee approved the row — no pending banner is rendered. */
+    val isApprovedCriticalStock: Boolean
+        get() = approvalStatus.equals("APPROVED_CRITICAL_HOSPITAL_STOCK", ignoreCase = true)
+
+    val hasPediatricDose: Boolean get() = pediatricDose.isNotBlank()
+
+    /** Oral-only drugs must never be rendered as an IV line. */
+    val isOralOnly: Boolean
+        get() = route.contains("oral", ignoreCase = true) || route.contains("فموي")
+
     val isSupplement: Boolean get() = provenance.contains("SUPPLEMENT", ignoreCase = true)
 
     val displayName: String get() = genericName.ifBlank { drugId }
@@ -144,7 +164,14 @@ data class EmergencyPharmacopeiaItem(
                 dialysisDosingHd = item.firstString("dialysisDosingHD", "hd", "hemodialysis"),
                 dialysisDosingCrrt = item.firstString("dialysisDosingCRRT", "crrt", "dialysisDosing"),
                 monitoringParameters = item.firstStringList("monitoringParameters", "monitoring"),
-                provenance = provenance
+                // A row may carry its own provenance (the merged master deck mixes curated rows with
+                // former supplement rows); the file-level value is only the fallback.
+                provenance = item.firstString("provenance", default = provenance),
+                pediatricDose = item.firstString("pediatricDose", "pediatric_dose", "paediatricDose"),
+                route = item.firstString("route", "administrationRoute"),
+                approvalStatus = item.firstString("approvalStatus", "approval_status"),
+                filterTags = item.firstStringList("filterTags", "filter_tags"),
+                indicationEn = item.firstString("indicationEn", "indication")
             )
         }
     }
@@ -157,6 +184,9 @@ enum class TherapeuticsStatus {
 
     /** Syndrome is shipped but no matching drug exists — the UI must say so, never substitute. */
     FORMULARY_GAP,
+
+    /** Syndrome has no first-line drug but ships an explicit non-pharmacologic protocol. */
+    SUPPORTIVE_PROTOCOL,
 
     /** No binding row at all for this syndrome id. */
     NOT_BOUND
@@ -172,9 +202,20 @@ data class BedsideTherapeutics(
     val syndromeId: String,
     val status: TherapeuticsStatus,
     val cards: List<FormattedPharmaCard>,
-    val patientCrCl: Double?
+    val patientCrCl: Double?,
+    /**
+     * Non-pharmacologic protocol for syndromes that have no first-line drug (ARDS, severe dengue).
+     * When present the UI renders these steps instead of a drug card, so an empty formulary is
+     * never mistaken for "no treatment exists".
+     */
+    val supportiveProtocols: List<SupportiveProtocolStep> = emptyList(),
+    /** True when [patientCrCl] came from the bedside Schwartz equation (age < 18 y). */
+    val isPediatricRenalEstimate: Boolean = false
 ) {
     val isBound: Boolean get() = status == TherapeuticsStatus.BOUND && cards.isNotEmpty()
+
+    /** The syndrome is treatable by protocol even though no formulary drug exists. */
+    val hasSupportiveProtocol: Boolean get() = supportiveProtocols.isNotEmpty()
 
     /** True when the renal tier shown is an actual adjusted dose rather than the standard dose. */
     val hasRenalAdjustment: Boolean get() = cards.any { it.isRenalAdjusted }
@@ -203,7 +244,10 @@ data class FormattedPharmaCard(
     val monitoring: List<String>,
     val patientCrCl: Double?,
     val isRenalAdjusted: Boolean,
-    val matchedBy: String
+    val matchedBy: String,
+    /** Nelson weight-based dose; blank when the drug has no paediatric indication. */
+    val pediatricDose: String = "",
+    val route: String = ""
 ) {
     fun headline(isArabic: Boolean): String = when {
         isArabic && tradeName.isNotBlank() -> "$genericName — $tradeName"
@@ -253,5 +297,76 @@ data class FormattedPharmaCard(
             isRenalAdjusted = false,
             matchedBy = "NONE"
         )
+    }
+}
+
+/** One step of a non-pharmacologic management protocol (ARDS, severe dengue). */
+data class SupportiveProtocolStep(
+    val labelEn: String,
+    val labelAr: String,
+    val detailEn: String,
+    val detailAr: String
+) {
+    fun label(isArabic: Boolean): String = if (isArabic) labelAr.ifBlank { labelEn } else labelEn
+    fun detail(isArabic: Boolean): String = if (isArabic) detailAr.ifBlank { detailEn } else detailEn
+
+    companion object {
+        fun listFromJson(array: org.json.JSONArray?): List<SupportiveProtocolStep> {
+            if (array == null) return emptyList()
+            val out = ArrayList<SupportiveProtocolStep>(array.length())
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                val labelEn = o.optString("labelEn", "").trim()
+                val labelAr = o.optString("labelAr", "").trim()
+                if (labelEn.isBlank() && labelAr.isBlank()) continue
+                out += SupportiveProtocolStep(
+                    labelEn = labelEn,
+                    labelAr = labelAr,
+                    detailEn = o.optString("detailEn", "").trim(),
+                    detailAr = o.optString("detailAr", "").trim()
+                )
+            }
+            return out
+        }
+    }
+}
+
+/**
+ * One external clinical source from `global_376_medical_registry.json`.
+ *
+ * The list renders entirely from the asset (offline-safe); tapping a row launches a non-blocking
+ * external intent through `openExternalUrl`, never an in-app fetch. A dead link degrades to a
+ * silent no-op instead of blocking the screen — the Circuit Breaker contract.
+ */
+data class GlobalRegistrySource(
+    val id: String,
+    val name: String,
+    val scope: String,
+    val url: String,
+    val category: String
+) {
+    val isOpenable: Boolean get() = url.startsWith("http://") || url.startsWith("https://")
+
+    companion object {
+        fun listFromJson(root: org.json.JSONObject): List<GlobalRegistrySource> {
+            val arr = root.optJSONArray("sources") ?: return emptyList()
+            val out = ArrayList<GlobalRegistrySource>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("name", "").trim()
+                if (name.isBlank()) continue
+                val url = o.optString("url", "").trim()
+                // Developer repositories must never surface in the patient-facing registry.
+                if (url.contains("github.com") || url.contains("gitlab.com")) continue
+                out += GlobalRegistrySource(
+                    id = o.opt("id")?.toString().orEmpty(),
+                    name = name,
+                    scope = o.optString("scope", "").trim(),
+                    url = url,
+                    category = o.optString("category", "SPECIALTY_REFERENCE").trim()
+                )
+            }
+            return out
+        }
     }
 }

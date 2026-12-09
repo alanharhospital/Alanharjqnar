@@ -64,7 +64,16 @@ data class SafetyScreenResult(
 
 data class ClinicalCaseInput(
     // A. Basic Patient Info (Zero PII - no name, MRN, or phone)
+    /**
+     * The number the clinician typed. Its unit is [ageUnit]: with the default YEARS this is the
+     * age in years exactly as before, so every legacy reader keeps working unchanged. With
+     * MONTHS/DAYS it is the age in that unit, and callers must use [fractionalAgeYears].
+     */
     val ageYears: String = "",
+    /** YEARS | MONTHS | DAYS — compound paediatric age selector. */
+    val ageUnit: com.example.domain.clinical.model.AgeUnit = com.example.domain.clinical.model.AgeUnit.YEARS,
+    /** Measured height in cm. Blank = use the age-based paediatric estimate. */
+    val heightCm: String = "",
     val sex: PatientSex = PatientSex.NOT_PROVIDED,
     val demographicsNote: String = "",
     val chiefComplaint: String = "",
@@ -430,3 +439,26 @@ data class SavedClinicalTopic(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+
+/**
+ * Compound-age helpers for [ClinicalCaseInput].
+ *
+ * The case form keeps one numeric field ([ClinicalCaseInput.ageYears]) and a unit selector, so a
+ * clinician can enter "3 days" or "9 months" without converting by hand. Everything downstream
+ * that needs a real age must call [fractionalAgeYears] rather than parsing the raw string.
+ */
+val ClinicalCaseInput.fractionalAgeYears: Double?
+    get() = com.example.domain.clinical.model.PediatricRenalDosing
+        .parseAgeYears(ageYears)
+        ?.let { com.example.domain.clinical.model.PediatricRenalDosing.toYears(it, ageUnit) }
+
+/** Measured height parsed from the form, or null when it was left blank. */
+val ClinicalCaseInput.measuredHeightCm: Double?
+    get() = heightCm.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..250.0 }
+
+/** True while the patient is below the paediatric renal-dosing threshold (18 y). */
+val ClinicalCaseInput.isPediatricPatient: Boolean
+    get() = fractionalAgeYears?.let {
+        it > 0.0 && it < com.example.domain.clinical.model.PediatricRenalDosing.PEDIATRIC_AGE_LIMIT_YEARS
+    } ?: false

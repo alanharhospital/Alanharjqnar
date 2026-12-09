@@ -160,6 +160,24 @@ fun GuidelinesRegistryScreen(
         }
     }
 
+    // BATCH 4 — Section 11 reference deck: the 376-source scientific registry, rendered offline
+    // and opened only through a non-blocking external intent (Circuit Breaker).
+    val globalRegistryState = remember {
+        androidx.compose.runtime.mutableStateOf<List<com.example.domain.clinical.model.GlobalRegistrySource>>(emptyList())
+    }
+    LaunchedEffect(vaultLoader) {
+        globalRegistryState.value = vaultLoader.readGlobalRegistry()
+    }
+    // Book tabs for the reference deck: Harrison / Davidson / Mandell / Nelson.
+    val referenceTabState = remember { androidx.compose.runtime.mutableStateOf("HARRISON") }
+    // Nelson tab renders the real paediatric dosing deck, so the tab is functional rather than a label.
+    val pediatricDeckState = remember {
+        androidx.compose.runtime.mutableStateOf<List<com.example.domain.clinical.model.EmergencyPharmacopeiaItem>>(emptyList())
+    }
+    LaunchedEffect(vaultLoader) {
+        pediatricDeckState.value = vaultLoader.readPharmacopeia().filter { it.hasPediatricDose }
+    }
+
     val activeDiscussionArticle = discussionArticleState.value
     if (activeDiscussionArticle != null) {
         com.example.ui.screens.PaperDiscussionScreen(
@@ -322,6 +340,75 @@ fun GuidelinesRegistryScreen(
                         result = universal,
                         isArabic = appStrings.isArabic
                     )
+                }
+            }
+
+            item(span = { GridItemSpan(columns) }, key = "guidelines_reference_book_tabs") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (appStrings.isArabic) "المرجع الطبي المعتمد" else "Approved textbook reference",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("guidelines_book_tabs_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "HARRISON" to "Harrison",
+                            "DAVIDSON" to "Davidson",
+                            "MANDELL" to "Mandell",
+                            "NELSON" to (if (appStrings.isArabic) "نيلسون للأطفال" else "Nelson Pediatrics")
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = referenceTabState.value == key,
+                                onClick = { referenceTabState.value = key },
+                                label = { Text(label, maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("guidelines_book_tab_${key.lowercase()}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = when (referenceTabState.value) {
+                            "DAVIDSON" -> if (appStrings.isArabic)
+                                "ديفيدسون: فشل القلب الحاد، الفشل التنفسي وتفاقم COPD، الإنتان — بطاقات سريرية دون اتصال."
+                            else
+                                "Davidson: acute heart failure, respiratory failure & COPD exacerbation, sepsis — offline clinical modules."
+                            "MANDELL" -> if (appStrings.isArabic)
+                                "مانديل: كبسولات الأمراض المعدية والصدمة الإنتانية (10th Ed)."
+                            else
+                                "Mandell: infectious disease and septic shock capsules (10th Ed)."
+                            "NELSON" -> if (appStrings.isArabic)
+                                "نيلسون: الجرعات الوزنية للأطفال ومنحنيات الطول التقديرية — تُستدعى آلياً دون 18 سنة."
+                            else
+                                "Nelson: weight-based paediatric dosing and the height estimates used below 18 y."
+                            else -> if (appStrings.isArabic)
+                                "هاريسون: البروتوكولات العلاجية المعتمدة (21st Ed)."
+                            else
+                                "Harrison: approved therapeutic protocols (21st Ed)."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("guidelines_book_tab_caption")
+                    )
+                    if (referenceTabState.value == "NELSON" && pediatricDeckState.value.isNotEmpty()) {
+                        com.example.ui.components.PediatricDosingDeck(
+                            drugs = pediatricDeckState.value,
+                            isArabic = appStrings.isArabic
+                        )
+                    }
+                    if (globalRegistryState.value.isNotEmpty()) {
+                        com.example.ui.components.GlobalRegistrySection(
+                            sources = globalRegistryState.value,
+                            isArabic = appStrings.isArabic
+                        )
+                    }
                 }
             }
 

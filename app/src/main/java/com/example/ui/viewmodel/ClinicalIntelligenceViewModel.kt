@@ -483,7 +483,13 @@ class ClinicalIntelligenceViewModel(
         isArabic: Boolean
     ) {
         val demographicsText = listOfNotNull(
-            input.ageYears.trim().takeIf { it.isNotBlank() }?.let { "Age $it" },
+            input.ageYears.trim().takeIf { it.isNotBlank() }?.let { raw ->
+                when (input.ageUnit) {
+                    com.example.domain.clinical.model.AgeUnit.YEARS -> "Age $raw y"
+                    com.example.domain.clinical.model.AgeUnit.MONTHS -> "Age $raw mo"
+                    com.example.domain.clinical.model.AgeUnit.DAYS -> "Age $raw d"
+                }
+            },
             input.sex.takeIf { it.name != "NOT_PROVIDED" }?.label(isArabic),
             input.demographicsNote.trim().takeIf { it.isNotBlank() }
         ).joinToString(" • ").take(1000)

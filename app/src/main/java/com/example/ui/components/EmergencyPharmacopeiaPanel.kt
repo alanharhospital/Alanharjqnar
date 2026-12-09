@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,9 +67,21 @@ fun EmergencyPharmacopeiaPanel(
 
     var crCl by remember { mutableStateOf(initialCrCl) }
     var selectedClass by remember { mutableStateOf("ALL") }
+    var selectedDeck by remember { mutableStateOf("ALL") }
     val classes = remember(drugs) { drugs.map { it.drugClass }.distinct().sorted() }
-    val visible = remember(drugs, selectedClass) {
-        if (selectedClass == "ALL") drugs else drugs.filter { it.drugClass == selectedClass }
+    // Curated deck chips (directive section 5): All / Nelson paediatrics / Adult / Emergency-ICU.
+    val visible = remember(drugs, selectedClass, selectedDeck) {
+        drugs.filter { drug ->
+            val classOk = selectedClass == "ALL" || drug.drugClass == selectedClass
+            val deckOk = when (selectedDeck) {
+                "ALL" -> true
+                "PEDIATRICS" -> drug.hasPediatricDose
+                "ADULT" -> drug.filterTags.contains("ADULT_MEDICINE")
+                "EMERGENCY" -> drug.filterTags.contains("EMERGENCY_ICU")
+                else -> true
+            }
+            classOk && deckOk
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -138,6 +151,24 @@ fun EmergencyPharmacopeiaPanel(
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // ---- Curated deck filter -----------------------------------------------------------
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                Triple("ALL", if (isArabic) "كل الأدوية 🌐" else "All Drugs 🌐", drugs.size),
+                Triple("PEDIATRICS", if (isArabic) "نيلسون للأطفال 👶" else "Nelson Pediatrics 👶",
+                    drugs.count { it.hasPediatricDose }),
+                Triple("ADULT", if (isArabic) "طب البالغين 🩺" else "Adult Medicine 🩺", drugs.size),
+                Triple("EMERGENCY", if (isArabic) "طوارئ / عناية مركزة 🚨" else "Emergency / ICU 🚨", drugs.size)
+            ).forEach { (deckKey, deckLabel, deckCount) ->
+                FilterChip(
+                    selected = selectedDeck == deckKey,
+                    onClick = { selectedDeck = deckKey },
+                    label = { Text("$deckLabel ($deckCount)", maxLines = 1) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pharma_deck_${deckKey.lowercase(Locale.ROOT)}")
                 )
             }
         }
@@ -226,19 +257,25 @@ private fun EmergencyDrugCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (drug.isSupplement) {
-                Surface(shape = RoundedCornerShape(6.dp), color = DangerContainer) {
-                    Text(
-                        text = if (isArabic) {
-                            "مصدر: ملحق صيدلية المستشفى — يلزم توقيع لجنة الصيدلة"
-                        } else {
-                            "Source: hospital formulary supplement — pharmacy committee sign-off required"
-                        },
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DangerAccent
-                    )
-                }
+            // Approved critical hospital stock: the pending-pharmacy warning was retired by the
+            // pharmacy committee directive of 2026-12-05, so the card states approval instead.
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (drug.isApprovedCriticalStock) Color(0xFFE7F5EC) else DangerContainer,
+                modifier = Modifier.testTag("pharma_approval_${drug.drugId.lowercase(Locale.ROOT)}")
+            ) {
+                Text(
+                    text = if (drug.isApprovedCriticalStock) {
+                        if (isArabic) "✔ مخزون حرج معتمد بالمستشفى" else "✔ Approved critical hospital stock"
+                    } else if (isArabic) {
+                        "مصدر: ملحق صيدلية المستشفى — يلزم توقيع لجنة الصيدلة"
+                    } else {
+                        "Source: hospital formulary supplement — pharmacy committee sign-off required"
+                    },
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (drug.isApprovedCriticalStock) Color(0xFF1B6B3A) else DangerAccent
+                )
             }
 
             LabeledPharmaLine(

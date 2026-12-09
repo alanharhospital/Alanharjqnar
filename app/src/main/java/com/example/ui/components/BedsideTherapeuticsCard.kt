@@ -62,7 +62,10 @@ fun BedsideTherapeuticsCard(
     } else {
         "⚡ Bedside Therapeutics & Renal Adjustment"
     }
-    val subtitle = if (isArabic) {
+    val subtitle = if (therapeutics.isPediatricRenalEstimate) {
+        if (isArabic) "الجرعات مُعدَّلة وفق تصفية معادلة شوارتز السريرية (2009) — مريض أقل من 18 سنة"
+        else "Doses auto-adjusted against the bedside Schwartz (2009) eGFR — patient under 18 y"
+    } else if (isArabic) {
         "الجرعات مُعدَّلة آلياً وفق تصفية الكرياتينين (Cockcroft-Gault) للمريض"
     } else {
         "Doses auto-adjusted against the patient's Cockcroft-Gault creatinine clearance"
@@ -104,6 +107,49 @@ fun BedsideTherapeuticsCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = HospitalIndigo
                         )
+                    }
+                }
+
+                TherapeuticsStatus.SUPPORTIVE_PROTOCOL -> {
+                    if (isArabic) {
+                        Text(
+                            "لا يوجد دواء خط أول لهذه المتلازمة — العلاج بروتوكول داعم مُعتمد:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MedicalNavy
+                        )
+                    } else {
+                        Text(
+                            "No first-line drug exists for this syndrome — the approved supportive protocol is:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MedicalNavy
+                        )
+                    }
+                    therapeutics.supportiveProtocols.forEachIndexed { index, step ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = HospitalIndigo.copy(alpha = 0.06f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("case_supportive_protocol_${index + 1}")
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "${index + 1}. ${step.label(isArabic)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = HospitalIndigo
+                                )
+                                if (step.detail(isArabic).isNotBlank()) {
+                                    Text(
+                                        text = step.detail(isArabic),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MedicalNavy.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -175,11 +221,27 @@ private fun BedsideDrugRow(card: FormattedPharmaCard, isArabic: Boolean) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MedicalNavy
             )
+            if (card.route.isNotBlank()) {
+                Text(
+                    text = (if (isArabic) "الطريق: " else "Route: ") + card.route,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MedicalNavy.copy(alpha = 0.7f)
+                )
+            }
             if (card.infusionProtocol.isNotBlank()) {
                 Text(
                     text = (if (isArabic) "التسريب: " else "Infusion: ") + card.infusionProtocol,
                     style = MaterialTheme.typography.bodySmall,
                     color = MedicalNavy
+                )
+            }
+            // Nelson weight-based paediatric dose — only when the monograph actually carries one.
+            if (card.pediatricDose.isNotBlank()) {
+                Text(
+                    text = (if (isArabic) "جرعة الأطفال (نيلسون): " else "Paediatric dose (Nelson): ") + card.pediatricDose,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MedicalNavy.copy(alpha = 0.85f),
+                    modifier = Modifier.testTag("bedside_peds_${card.drugId.lowercase()}")
                 )
             }
 

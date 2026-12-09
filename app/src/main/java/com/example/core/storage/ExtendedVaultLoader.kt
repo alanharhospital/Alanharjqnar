@@ -13,6 +13,8 @@ import com.example.domain.clinical.model.CurrentCapsule
 import com.example.domain.clinical.model.EmergencyPharmacopeiaItem
 import com.example.domain.clinical.model.GraphTriageBridgeMapping
 import com.example.domain.clinical.model.MandellCapsule
+import com.example.domain.clinical.model.SupportiveProtocolStep
+import com.example.domain.clinical.model.GlobalRegistrySource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -599,6 +601,19 @@ class ExtendedVaultLoader private constructor(
     // ---------------------------------------------------------------------------------------
 
     suspend fun readPharmacopeia(): List<EmergencyPharmacopeiaItem> = withContext(Dispatchers.IO) {
+        // BATCH 4: the merged master deck (alanhar_master_pharmacopeia.json) is authoritative when
+        // present. It already contains a normalised copy of every curated + supplement row, so the
+        // two legacy decks below are read only as a fallback for a partially-provisioned install.
+        val master = runCatching {
+            EmergencyPharmacopeiaItem.listFromJson(JSONObject(readAsset(MASTER_PHARMACOPEIA_ASSET)))
+        }.getOrElse {
+            Log.w(TAG, "Master pharmacopeia unavailable: ${it.message}")
+            emptyList()
+        }
+        if (master.isNotEmpty()) {
+            Log.i(TAG, "Master pharmacopeia: ${master.size} monographs")
+            return@withContext master
+        }
         val curated = runCatching {
             EmergencyPharmacopeiaItem.listFromJson(JSONObject(readAsset(PHARMACOPEIA_ASSET)))
         }.getOrElse {
@@ -642,6 +657,43 @@ class ExtendedVaultLoader private constructor(
         }.getOrElse {
             Log.w(TAG, "Syndrome drug bindings unavailable: ${it.message}")
             emptyMap()
+        }
+    }
+
+    /**
+     * Non-pharmacologic protocol steps per syndrome (`supportiveProtocols` in the bindings file).
+     *
+     * ARDS and severe dengue have no first-line formulary drug: their treatment is a protocol, not
+     * a prescription. Without this map the bedside card would say "no drug" and read as "no
+     * treatment" — a clinically dangerous ambiguity. Keys are normalised syndrome ids.
+     */
+    suspend fun readSupportiveProtocols(): Map<String, List<SupportiveProtocolStep>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val root = JSONObject(readAsset(SYNDROME_DRUG_BINDINGS_ASSET))
+                val arr = root.optJSONArray("bindings") ?: return@runCatching emptyMap()
+                val out = LinkedHashMap<String, List<SupportiveProtocolStep>>()
+                for (i in 0 until arr.length()) {
+                    val row = arr.optJSONObject(i) ?: continue
+                    val id = normalizeId(row.optString("syndromeId"))
+                    if (id.isBlank()) continue
+                    val steps = SupportiveProtocolStep.listFromJson(row.optJSONArray("supportiveProtocols"))
+                    if (steps.isNotEmpty()) out[id] = steps
+                }
+                out
+            }.getOrElse {
+                Log.w(TAG, "Supportive protocols unavailable: ${it.message}")
+                emptyMap()
+            }
+        }
+
+    /** 375 deduplicated clinical source links (offline-rendered, intent-opened). */
+    suspend fun readGlobalRegistry(): List<GlobalRegistrySource> = withContext(Dispatchers.IO) {
+        runCatching {
+            GlobalRegistrySource.listFromJson(JSONObject(readAsset(GLOBAL_REGISTRY_ASSET)))
+        }.getOrElse {
+            Log.w(TAG, "Global registry unavailable: ${it.message}")
+            emptyList()
         }
     }
 
@@ -709,6 +761,12 @@ private val SEARCH_STOPWORDS = setOf(
         const val TRIAGE_BRIDGE_ASSET = "clinical_vaults/graph_clinical_triage_bridge.json"
         const val SYNDROME_DRUG_BINDINGS_ASSET = "clinical_vaults/syndrome_drug_bindings.json"
 
+        /** BATCH 4 merged master formulary (28 monographs, adult + paediatric, real CrCl tiers). */
+        const val MASTER_PHARMACOPEIA_ASSET = "alanhar_master_pharmacopeia.json"
+
+        /** 376-source scientific registry (Section 11 reference cards). */
+        const val GLOBAL_REGISTRY_ASSET = "clinical_vaults/global_376_medical_registry.json"
+
         val ALL_ASSETS: List<String> = listOf(MANDELL_ASSET, CURRENT_ASSET, CALCULATORS_ASSET, TREES_ASSET)
 
         /** Batch-2 assets: curated registries + pharmacopeia + benchmark + (optional) graph docs. */
@@ -721,7 +779,8 @@ private val SEARCH_STOPWORDS = setOf(
         /** Shipped syndrome -> first-line drug bindings used by the inline bedside card. */
         val REQUIRED_ASSETS: List<String> = listOf(
             MANDELL_ASSET, CURRENT_ASSET, CALCULATORS_ASSET, TREES_ASSET, LEXICON_ASSET, HARRISON_ASSET,
-            PHARMACOPEIA_ASSET, PHARMACOPEIA_SUPPLEMENT_ASSET, BENCHMARK_ASSET, SYNDROME_DRUG_BINDINGS_ASSET
+            PHARMACOPEIA_ASSET, PHARMACOPEIA_SUPPLEMENT_ASSET, BENCHMARK_ASSET, SYNDROME_DRUG_BINDINGS_ASSET,
+            MASTER_PHARMACOPEIA_ASSET, GLOBAL_REGISTRY_ASSET
         )
 
         @Volatile

@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.domain.model.fractionalAgeYears
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.SafetyAlertLevel
 import com.example.domain.model.SafetyFlag
@@ -24,8 +25,10 @@ object ClinicalSafetyScreener {
         }
 
         // 0. Non-blocking physiological plausibility checks (never invent lab reference ranges)
-        parseNumber(input.ageYears)?.let { age ->
-            if (age < 0.0 || age > 130.0) {
+        // Age is entered with a unit (years / months / days): validate the *normalised* value, not
+        // the raw number, so "400 days" is not flagged as a 400-year-old patient.
+        input.fractionalAgeYears?.let { age ->
+            if (age <= 0.0 || age > 130.0) {
                 warnRange("العمر", "Age", input.ageYears.trim(), "قيمة غير معتادة (المتوقع 0–130 سنة)", "Unusual age value (expected 0–130 years)")
             }
         }
