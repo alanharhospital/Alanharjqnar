@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -574,6 +575,8 @@ private fun VaultHitCard(hit: VaultSearchHit, isArabic: Boolean) {
         VaultSource.MANDELL -> Icons.Filled.Medication
         VaultSource.CMDT -> Icons.Filled.AutoStories
         VaultSource.NELSON -> Icons.Filled.ChildCare
+        // Nursing pearls read as bedside procedure, not as a textbook chapter.
+        VaultSource.BRUNNER -> Icons.Filled.MedicalServices
     }
     Card(
         modifier = Modifier.fillMaxWidth().testTag("universal_hit_${hit.syndromeId.lowercase()}"),

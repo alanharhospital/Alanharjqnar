@@ -242,6 +242,56 @@ def check_try_around_composable(files):
                 )
 
 
+# --- Exhaustive enum `when` guards ------------------------------------------------------------
+# Adding a VaultSource entry is invisible to the headless compile (Compose files are not part of
+# it) and only surfaces as a CI compile error. Checking it statically here closes that gap.
+
+ENUM_WATCHLIST = {
+    "app/src/main/java/com/example/core/storage/UniversalVaultSearch.kt": "VaultSource",
+}
+
+
+def check_enum_when_exhaustive() -> None:
+    import glob
+    import re
+
+    for decl_path, enum_name in ENUM_WATCHLIST.items():
+        try:
+            src = open(decl_path, encoding="utf-8").read()
+        except OSError:
+            continue
+        body = src.split(f"enum class {enum_name}")[1].split(";")[0]
+        entries = set(re.findall(r"^\s{4}([A-Z_]+)\(", body, re.M))
+        if not entries:
+            continue
+        problems = []
+        for path in glob.glob("app/src/main/java/**/*.kt", recursive=True):
+            text = open(path, encoding="utf-8").read()
+            for match in re.finditer(r"when\s*\(([^)]*\.source)\)\s*\{", text):
+                start = match.end()
+                depth, i = 1, start
+                while i < len(text) and depth > 0:
+                    if text[i] == "{":
+                        depth += 1
+                    elif text[i] == "}":
+                        depth -= 1
+                    i += 1
+                branch_body = text[start:i]
+                if "else ->" in branch_body:
+                    continue
+                covered = {e for e in entries if f"{enum_name}.{e}" in branch_body}
+                missing = sorted(entries - covered)
+                if missing:
+                    line_no = text[: match.start()].count("\n") + 1
+                    problems.append(f"{path}:{line_no} when on {enum_name} misses {missing}")
+        if problems:
+            print("ENUM WHEN FAILED")
+            for problem in problems:
+                print("   " + problem)
+            raise SystemExit(1)
+        print(f"   {enum_name}: all when-expressions exhaustive ({len(entries)} entries)")
+
+
 def main():
     files = []
     for pat in ("ui/**/*.kt", "core/**/*.kt", "data/**/*.kt", "domain/**/*.kt"):
@@ -255,6 +305,7 @@ def main():
     check_cross_references(files)
     check_scroll_nesting(files)
     check_try_around_composable(files)
+    check_enum_when_exhaustive()
 
     if problems:
         print(f"API AUDIT FAILED ({len(problems)} problems)")
