@@ -49,7 +49,6 @@ jobs:
           echo "exit=$?"
           grep -E "^[[:space:]]*e: " build.log | head -40
           tail -30 build.log
-          python3 .github/scripts/publish_errors.py build.log
       - name: DIAG unit tests
         run: |
           set +e
