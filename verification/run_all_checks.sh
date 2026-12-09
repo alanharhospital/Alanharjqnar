@@ -40,6 +40,7 @@ run "MEMORY"      m  MemoryCheckKt       verification/MemoryCheck.kt
 run "ASSETS"      a  AssetInventoryKt    verification/AssetInventory.kt
 run "SYNDROME-DRUG" sdb SyndromeDrugBindingCheckKt verification/SyndromeDrugBindingCheck.kt
 run "BATCH4"       b4  Batch4FormularyCheckKt verification/Batch4FormularyCheck.kt
+run "SPRINT5"      s5  Sprint5CheckKt      verification/Sprint5Check.kt app/src/main/java/com/example/domain/calculators/CalculatorModels.kt app/src/main/java/com/example/domain/calculators/UnitConverters.kt app/src/main/java/com/example/domain/calculators/BedsideNursingCalculators.kt app/src/main/java/com/example/domain/calculators/GeneralAndSeverityCalculators.kt app/src/main/java/com/example/domain/calculators/RespiratoryAbgCalculators.kt app/src/main/java/com/example/domain/calculators/RespiratoryBatchR1Calculators.kt app/src/main/java/com/example/domain/calculators/RespiratoryBatchBCalculators.kt app/src/main/java/com/example/domain/calculators/RespiratoryBatchCCalculators.kt app/src/main/java/com/example/domain/calculators/MedicalCalculatorRegistry.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt
 run "GATE"        gc GateCheckKt         verification/GateCheck.kt

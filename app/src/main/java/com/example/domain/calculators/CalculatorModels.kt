@@ -19,6 +19,15 @@ enum class CalculatorCategory(
     ADDITIONAL_CLINICAL(
         titleEn = "D. Severity, Renal & Cardiac",
         titleAr = "د. الشدة السريرية والكلى والقلب"
+    ),
+    /**
+     * Sprint 5 — bedside nursing scales. A separate category rather than a filter inside
+     * GENERAL because these are scored once per shift at the bedside, by a different user, with a
+     * different action attached to the result (pressure-relief, falls precautions, handover).
+     */
+    BEDSIDE_NURSING(
+        titleEn = "E. Clinical Scales & Nursing",
+        titleAr = "هـ. المقاييس السريرية والتمريض"
     )
 }
 

@@ -34,6 +34,7 @@ import com.example.domain.clinical.model.FormattedPharmaCard
 import com.example.domain.clinical.model.TherapeuticsStatus
 import com.example.ui.theme.HospitalIndigo
 import com.example.ui.theme.HospitalIndigoBg
+import com.example.ui.theme.IcuTriageColors
 import com.example.ui.theme.MedicalNavy
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.UrgentCrimson
@@ -95,7 +96,11 @@ fun BedsideTherapeuticsCard(
             when (therapeutics.status) {
                 TherapeuticsStatus.BOUND -> {
                     therapeutics.cards.forEach { card ->
-                        BedsideDrugRow(card = card, isArabic = isArabic)
+                        BedsideDrugRow(
+                            card = card,
+                            isArabic = isArabic,
+                            tier = triageTierFor(card, therapeutics.patientCrCl)
+                        )
                     }
                     if (therapeutics.cards.any { it.isRenalAdjusted }) {
                         Text(
@@ -195,14 +200,62 @@ private fun GapNotice(text: String) {
     }
 }
 
+/**
+ * Triage tier for a bound drug (Sprint 5 §3.3).
+ *
+ * The classification reads the *drug class* and the patient's own renal tier, never a guess:
+ *  - CRITICAL: vasopressors / inotropes / resuscitation infusions, or a patient whose clearance has
+ *    collapsed to the lowest published band (dosage errors are least forgiving there).
+ *  - URGENT:   first-hour antimicrobials and the time-critical agents (thrombolysis, antidotes).
+ *  - STABLE:   everything else, which at the bedside means oral or routine ward therapy.
+ */
+enum class TriageTier { CRITICAL, URGENT, STABLE }
+
+internal fun triageTierFor(card: FormattedPharmaCard, crCl: Double?): TriageTier {
+    val cls = card.drugClass.uppercase()
+    val critical = listOf("VASOPRESSOR", "VASOACTIVE", "INOTROPE", "THROMBOLYTIC", "ANTIARRHYTHMIC")
+    val urgent = listOf("ANTIBIOTIC", "ANTIMALARIAL", "ANTIDOTE", "ANTIEPILEPTIC", "CORTICOSTEROID", "BRONCHODILATOR", "ELECTROLYTE")
+    return when {
+        critical.any { cls.contains(it) } -> TriageTier.CRITICAL
+        crCl != null && crCl < 10.0 -> TriageTier.CRITICAL
+        urgent.any { cls.contains(it) } -> TriageTier.URGENT
+        else -> TriageTier.STABLE
+    }
+}
+
 @Composable
-private fun BedsideDrugRow(card: FormattedPharmaCard, isArabic: Boolean) {
+private fun BedsideDrugRow(card: FormattedPharmaCard, isArabic: Boolean, tier: TriageTier = TriageTier.STABLE) {
+    val accent = when (tier) {
+        TriageTier.CRITICAL -> IcuTriageColors.Critical
+        TriageTier.URGENT -> IcuTriageColors.Urgent
+        TriageTier.STABLE -> IcuTriageColors.Stable
+    }
+    val accentBg = when (tier) {
+        TriageTier.CRITICAL -> IcuTriageColors.CriticalContainer
+        TriageTier.URGENT -> IcuTriageColors.UrgentContainer
+        TriageTier.STABLE -> IcuTriageColors.StableContainer
+    }
+    val tierLabel = when (tier) {
+        TriageTier.CRITICAL -> if (isArabic) "🔴 حرج" else "🔴 Critical"
+        TriageTier.URGENT -> if (isArabic) "🟡 عاجل" else "🟡 Urgent"
+        TriageTier.STABLE -> if (isArabic) "🟢 مستقر" else "🟢 Stable"
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = HospitalIndigoBg,
+        border = BorderStroke(2.dp, accent),
         modifier = Modifier.fillMaxWidth().testTag("bedside_drug_${card.drugId.lowercase()}")
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(shape = RoundedCornerShape(999.dp), color = accentBg) {
+                Text(
+                    text = tierLabel,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Bolt, contentDescription = null, tint = HospitalIndigo, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))

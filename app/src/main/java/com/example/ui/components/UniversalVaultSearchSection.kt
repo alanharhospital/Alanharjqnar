@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.ui.graphics.Color
+import com.example.core.storage.SearchSourceFilter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,12 +21,16 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -42,6 +52,7 @@ import com.example.ui.theme.OpenAccessEmerald
  * The decks are deliberately kept separate — merging would hide the fact that, for example,
  * malaria has a Mandell antimicrobial pearl but the Harrison regimen lives under a different id.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UniversalVaultSearchSection(
     result: UniversalVaultSearch,
@@ -72,9 +83,130 @@ fun UniversalVaultSearchSection(
             )
         }
 
-        VaultDeckGroup(VaultSource.HARRISON, result.harrison, isArabic)
-        VaultDeckGroup(VaultSource.MANDELL, result.mandell, isArabic)
-        VaultDeckGroup(VaultSource.CMDT, result.current, isArabic)
+        // Sprint 5 §2.3 — filter chips. Live-network families (WHO/MSF, PubMed) carry no local
+        // vault rows; selecting them states that honestly instead of showing a blank panel.
+        var selected by remember { mutableStateOf(SearchSourceFilter.ALL) }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.testTag("universal_search_chips")
+        ) {
+            SearchSourceFilter.entries.forEach { filter ->
+                FilterChip(
+                    selected = selected == filter,
+                    onClick = { selected = filter },
+                    label = { Text(if (isArabic) filter.labelAr else filter.labelEn, maxLines = 1) },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("universal_chip_${filter.name.lowercase()}")
+                )
+            }
+        }
+
+        if (selected.isLiveNetwork) {
+            LiveNetworkChipNotice(filter = selected, isArabic = isArabic)
+            return@Column
+        }
+
+        val pinned = result.pinnedClinicalReferences.filter { selected.allows(it.source) }
+        if (pinned.isNotEmpty()) {
+            PinnedClinicalReferenceBlock(hits = pinned, isArabic = isArabic)
+        }
+
+        if (selected.allows(VaultSource.HARRISON)) VaultDeckGroup(VaultSource.HARRISON, result.harrison, isArabic)
+        if (selected.allows(VaultSource.MANDELL)) VaultDeckGroup(VaultSource.MANDELL, result.mandell, isArabic)
+        if (selected.allows(VaultSource.CMDT)) VaultDeckGroup(VaultSource.CMDT, result.current, isArabic)
+    }
+}
+
+/**
+ * Gold-badged block pinning the authoritative monographs above everything else.
+ *
+ * Sprint 5 §2.2: a looser match from another deck must never push Mandell or Harrison off the top
+ * of the card, because those two are the references the hospital is accredited against.
+ */
+@Composable
+private fun PinnedClinicalReferenceBlock(hits: List<VaultSearchHit>, isArabic: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = if (isArabic) "🏆 المرجع السريري المعتمد" else "🏆 Approved clinical reference",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF8A6D1F),
+            modifier = Modifier.testTag("pinned_reference_header")
+        )
+        hits.forEach { hit ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pinned_hit_${hit.syndromeId.lowercase()}"),
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                border = BorderStroke(1.dp, Color(0xFFD4AF37))
+            ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFD4AF37)) {
+                            Text(
+                                text = if (isArabic) "🏆 المرجع السريري المعتمد" else "🏆 Approved clinical reference",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2B2200),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isArabic) hit.source.labelAr else hit.source.labelEn,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF6B5410)
+                        )
+                    }
+                    Text(
+                        text = hit.title(isArabic),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MedicalNavy
+                    )
+                    val snippet = hit.snippet(isArabic)
+                    if (snippet.isNotBlank()) {
+                        Text(
+                            text = snippet.take(240),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MedicalNavy.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * What a live-network chip shows. The chip is real — it selects a live family that the academic
+ * clients fetch in Tab 2 — but the vault search itself is offline by design, so this panel says so
+ * rather than pretending to have results it does not have.
+ */
+@Composable
+private fun LiveNetworkChipNotice(filter: SearchSourceFilter, isArabic: Boolean) {
+    val text = if (isArabic) {
+        "عرض المحتوى المحلي المعتمد أوفلاين (المزامنة مع الإنترنت غير متاحة حالياً) — " +
+            "${filter.labelAr} يُجلب مباشرة في تبويب الإرشادات عند توفر الشبكة."
+    } else {
+        "Showing approved local content offline (internet sync is currently unavailable) — " +
+            "${filter.labelEn} is fetched live in the Guidelines tab when the network is available."
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFFFF4E5),
+        border = BorderStroke(1.dp, Color(0xFFE0A458)),
+        modifier = Modifier.fillMaxWidth().testTag("universal_live_chip_notice")
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(10.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color(0xFF6B4A12)
+        )
     }
 }
 
@@ -105,6 +237,7 @@ private fun VaultHitCard(hit: VaultSearchHit, isArabic: Boolean) {
         VaultSource.HARRISON -> Icons.Filled.LocalHospital
         VaultSource.MANDELL -> Icons.Filled.Medication
         VaultSource.CMDT -> Icons.Filled.AutoStories
+        VaultSource.NELSON -> Icons.Filled.ChildCare
     }
     Card(
         modifier = Modifier.fillMaxWidth().testTag("universal_hit_${hit.syndromeId.lowercase()}"),

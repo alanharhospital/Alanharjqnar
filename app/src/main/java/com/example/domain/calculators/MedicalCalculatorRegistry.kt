@@ -7,7 +7,8 @@ object MedicalCalculatorRegistry {
             RespiratoryBatchR1Calculators.definitions +
             RespiratoryBatchBCalculators.definitions +
             RespiratoryBatchCCalculators.definitions +
-            GeneralAndSeverityCalculators.definitions)
+            GeneralAndSeverityCalculators.definitions +
+            BedsideNursingCalculators.definitions)
             .sortedBy { it.number }
 
     fun getById(id: String): CalculatorDefinition? = allCalculators.firstOrNull { it.id == id }
@@ -25,6 +26,7 @@ object MedicalCalculatorRegistry {
             ?: RespiratoryBatchBCalculators.evaluate(calculatorId, inputs, unitSystem)
             ?: RespiratoryBatchCCalculators.evaluate(calculatorId, inputs, unitSystem)
             ?: GeneralAndSeverityCalculators.evaluate(calculatorId, inputs, unitSystem)
+            ?: BedsideNursingCalculators.evaluate(calculatorId, inputs, unitSystem)
             ?: CalculatorEvaluation.ValidationError(
                 messageEn = "Unknown calculator: $calculatorId",
                 messageAr = "حاسبة غير معروفة: $calculatorId"

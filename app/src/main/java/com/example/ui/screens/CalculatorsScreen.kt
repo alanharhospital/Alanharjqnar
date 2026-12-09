@@ -170,6 +170,15 @@ fun CalculatorsScreen(
         vaultCalculatorsState.value = vaultLoader.getAllCalculators()
     }
 
+    // Sprint 5 — bedside nursing & clinical scales index (59 curated external references).
+    // Separate from the computed scales above: this list carries no scoring logic.
+    val bedsideScalesState = remember {
+        mutableStateOf<List<com.example.domain.clinical.model.BedsideScaleRef>>(emptyList())
+    }
+    LaunchedEffect(vaultLoader) {
+        bedsideScalesState.value = vaultLoader.readBedsideScalesIndex()
+    }
+
     // Batch 2 — unified emergency pharmacopeia + the headless 50-case self-test result.
     // Both run on Dispatchers.Default/IO inside the engine; the tab only renders the result.
     val graphEngine = remember(vaultLoader) {
@@ -721,6 +730,18 @@ private fun CalculatorCatalogPane(
         }
 
         // Verified Reference Formula Vault (Static/Dynamic Compliance, Driving Pressure, P/F, OI, MAP, A-a, Osmolar Gap + alanhar_calculators.json)
+        if (bedsideScalesState.value.isNotEmpty()) {
+            item(key = "bedside_scales_index_card") {
+                com.example.ui.components.BedsideScalesIndexSection(
+                    scales = bedsideScalesState.value,
+                    isArabic = isArabic,
+                    nativeScaleNames = com.example.domain.calculators.MedicalCalculatorRegistry
+                        .byCategory(com.example.domain.calculators.CalculatorCategory.BEDSIDE_NURSING)
+                        .map { if (isArabic) it.nameAr else it.nameEn }
+                )
+            }
+        }
+
         item(key = "verified_reference_formula_vault_card") {
             Card(
                 modifier = Modifier

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -214,13 +215,17 @@ fun ProfileAdminScreen(
                             listOf(
                                 "system" to (if (strings.isArabic) "تلقائي" else "System"),
                                 "light" to (if (strings.isArabic) "فاتح" else "Light"),
-                                "dark" to (if (strings.isArabic) "داكن (ليلي)" else "Dark (ICU)")
+                                "dark" to (if (strings.isArabic) "داكن" else "Dark"),
+                                // Sprint 5 §3.1 — bedside palette for overnight ICU shifts.
+                                "icu_night" to (if (strings.isArabic) "ليلي ICU (سريري)" else "ICU Night (bedside)")
                             ).forEach { (key, label) ->
                                 FilterChip(
                                     selected = localPrefs.themeMode == key,
                                     onClick = { onSetThemeMode(key) },
-                                    label = { Text(label) },
-                                    modifier = Modifier.testTag("pref_theme_$key")
+                                    label = { Text(label, maxLines = 1) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("pref_theme_$key")
                                 )
                             }
                         }

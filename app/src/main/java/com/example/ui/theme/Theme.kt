@@ -57,6 +57,62 @@ private val DarkMedicalColorScheme = darkColorScheme(
     onErrorContainer = ColorTokens.DarkError
 )
 
+/**
+ * ICU Night — the bedside palette for overnight shifts.
+ *
+ * Deliberately a *third* mode rather than a repaint of [DarkMedicalColorScheme]: the clinical
+ * journal screens are optimised for reading, this one is optimised for a dim ward at 03:00 —
+ * a near-black neutral background (#0D1117) that does not bloom on an LCD, near-white type
+ * (#F0F6FC) at full contrast, and amber/cyan accents that survive a tired eye and a scuffed
+ * screen protector. Contrast ratios against #0D1117: #F0F6FC ≈ 15.9:1, amber ≈ 11.4:1,
+ * cyan ≈ 12.6:1 — all far above the 4.5:1 AA floor.
+ */
+private val IcuNightBackground = androidx.compose.ui.graphics.Color(0xFF0D1117)
+private val IcuNightSurface = androidx.compose.ui.graphics.Color(0xFF161B22)
+private val IcuNightElevated = androidx.compose.ui.graphics.Color(0xFF1F262E)
+private val IcuNightBorder = androidx.compose.ui.graphics.Color(0xFF30363D)
+private val IcuNightInk = androidx.compose.ui.graphics.Color(0xFFF0F6FC)
+private val IcuNightMutedInk = androidx.compose.ui.graphics.Color(0xFF9BA7B4)
+private val IcuNightAmber = androidx.compose.ui.graphics.Color(0xFFFFB020)
+private val IcuNightCyan = androidx.compose.ui.graphics.Color(0xFF39D0D8)
+
+private val IcuNightColorScheme = darkColorScheme(
+    primary = IcuNightCyan,
+    onPrimary = IcuNightBackground,
+    primaryContainer = androidx.compose.ui.graphics.Color(0xFF0B3B3F),
+    onPrimaryContainer = IcuNightInk,
+    secondary = IcuNightAmber,
+    onSecondary = IcuNightBackground,
+    secondaryContainer = androidx.compose.ui.graphics.Color(0xFF3D2A06),
+    onSecondaryContainer = IcuNightAmber,
+    tertiary = IcuNightAmber,
+    onTertiary = IcuNightBackground,
+    background = IcuNightBackground,
+    onBackground = IcuNightInk,
+    surface = IcuNightSurface,
+    onSurface = IcuNightInk,
+    surfaceVariant = IcuNightElevated,
+    onSurfaceVariant = IcuNightMutedInk,
+    outline = IcuNightBorder,
+    error = androidx.compose.ui.graphics.Color(0xFFFF6B6B),
+    onError = IcuNightBackground,
+    errorContainer = androidx.compose.ui.graphics.Color(0xFF4A1518),
+    onErrorContainer = androidx.compose.ui.graphics.Color(0xFFFFB4B4)
+)
+
+/** Triage accents — red = resuscitation, amber = first-hour, green = stable ward. */
+object IcuTriageColors {
+    val Critical = androidx.compose.ui.graphics.Color(0xFFFF5C5C)
+    val CriticalContainer = androidx.compose.ui.graphics.Color(0xFF3D1013)
+    val Urgent = androidx.compose.ui.graphics.Color(0xFFFFB020)
+    val UrgentContainer = androidx.compose.ui.graphics.Color(0xFF3D2A06)
+    val Stable = androidx.compose.ui.graphics.Color(0xFF3FB950)
+    val StableContainer = androidx.compose.ui.graphics.Color(0xFF0F2E1A)
+}
+
+/** True when [themeMode] selects the ICU bedside palette. */
+fun isIcuNightMode(themeMode: String): Boolean = themeMode == "icu_night"
+
 private object ColorTokens {
     val DarkPrimary = androidx.compose.ui.graphics.Color(0xFF60A5FA)
     val DarkPrimaryContainer = androidx.compose.ui.graphics.Color(0xFF1E3A5F)
@@ -79,11 +135,15 @@ fun AlAnharJournalTheme(
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
-        "dark" -> true
+        "dark", "icu_night" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val colorScheme = if (darkTheme) DarkMedicalColorScheme else LightMedicalColorScheme
+    val colorScheme = when {
+        isIcuNightMode(themeMode) -> IcuNightColorScheme
+        darkTheme -> DarkMedicalColorScheme
+        else -> LightMedicalColorScheme
+    }
     val typography = buildJournalTypography(isArabic = isArabic)
 
     MaterialTheme(

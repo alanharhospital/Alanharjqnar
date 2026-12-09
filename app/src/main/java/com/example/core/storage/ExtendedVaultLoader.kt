@@ -15,6 +15,7 @@ import com.example.domain.clinical.model.GraphTriageBridgeMapping
 import com.example.domain.clinical.model.MandellCapsule
 import com.example.domain.clinical.model.SupportiveProtocolStep
 import com.example.domain.clinical.model.GlobalRegistrySource
+import com.example.domain.clinical.model.BedsideScaleRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -220,11 +221,24 @@ class ExtendedVaultLoader private constructor(
             resolved?.concept?.canonicalEn?.takeIf { it.isNotBlank() }?.let { add(it) }
         }.distinct()
 
+        // Sprint 5 §2.1 — clinical intent expansion. The *scored* tokens stay exactly as before
+        // (so the verified relevance order is untouched); the expansion terms are a separate,
+        // bounded bonus. That way "Malaria" still ranks by the proven kernel, but a monograph that
+        // actually says "artesunate"/"treatment" outranks a looser fuzzy match.
+        val intentTerms = com.example.core.storage.ClinicalQueryExpansion.expansionTerms(raw)
         val tokens = forms
             .flatMap { it.lowercase(Locale.ROOT).split(NON_ALNUM).filter { t -> t.length >= 3 } }
             .filter { it !in SEARCH_STOPWORDS }
             .distinct()
         if (tokens.isEmpty()) return@withContext UniversalVaultSearch.EMPTY
+
+        /** How many distinct clinical intent terms a haystack actually contains (0..1). */
+        fun intentScore(text: String): Double {
+            if (intentTerms.isEmpty() || text.isBlank()) return 0.0
+            val hay = text.lowercase(Locale.ROOT)
+            val hit = intentTerms.count { hay.contains(it.lowercase(Locale.ROOT)) }
+            return hit.toDouble() / intentTerms.size
+        }
 
         fun score(fields: List<Pair<String, Double>>): Double {
             var best = 0.0
@@ -259,7 +273,7 @@ class ExtendedVaultLoader private constructor(
                     c.diagnosticCriteria to 1.4, c.empiricAntimicrobialRegimen.joinToString(" ") to 1.0,
                     c.antimicrobialStewardshipAlert to 0.9, c.treatmentDuration to 0.7
                 )
-            )
+            ) + INTENT_BONUS_WEIGHT * intentScore(listOf(c.nameEn, c.nameAr, c.chapter, c.diagnosticCriteria, c.empiricAntimicrobialRegimen.joinToString(" ")).joinToString(" "))
             if (sc <= 0.0) null else VaultSearchHit(
                 source = VaultSource.MANDELL,
                 syndromeId = c.syndromeId,
@@ -278,7 +292,7 @@ class ExtendedVaultLoader private constructor(
                     c.syndromeId to 3.0, c.nameEn to 3.0, c.nameAr to 3.0, c.chapter to 2.0,
                     c.essentialsOfDiagnosis.joinToString(" ") to 1.4, c.firstLineTherapy.joinToString(" ") to 1.0, c.clinicalPearl to 0.9
                 )
-            )
+            ) + INTENT_BONUS_WEIGHT * intentScore(listOf(c.nameEn, c.chapter, c.firstLineTherapy.joinToString(" "), c.clinicalPearl).joinToString(" "))
             if (sc <= 0.0) null else VaultSearchHit(
                 source = VaultSource.CMDT,
                 syndromeId = c.syndromeId,
@@ -309,6 +323,8 @@ class ExtendedVaultLoader private constructor(
                     vaults.syndromeTimeCritical[id].orEmpty() to 0.9,
                     vaults.syndromeContraindications[id].orEmpty().joinToString(" ") to 0.8
                 )
+            ) + INTENT_BONUS_WEIGHT * intentScore(
+                listOf(id, vaults.syndromeNamesEn[id].orEmpty(), regimen, vaults.syndromeTriads[id].orEmpty()).joinToString(" ")
             )
             if (sc <= 0.0) null else VaultSearchHit(
                 source = VaultSource.HARRISON,
@@ -687,6 +703,16 @@ class ExtendedVaultLoader private constructor(
             }
         }
 
+    /** Bedside nursing & clinical scales reference index (59 curated external scales). */
+    suspend fun readBedsideScalesIndex(): List<BedsideScaleRef> = withContext(Dispatchers.IO) {
+        runCatching {
+            BedsideScaleRef.listFromJson(JSONObject(readAsset(BEDSIDE_SCALES_ASSET)))
+        }.getOrElse {
+            Log.w(TAG, "Bedside scales index unavailable: ${it.message}")
+            emptyList()
+        }
+    }
+
     /** 375 deduplicated clinical source links (offline-rendered, intent-opened). */
     suspend fun readGlobalRegistry(): List<GlobalRegistrySource> = withContext(Dispatchers.IO) {
         runCatching {
@@ -738,6 +764,12 @@ class ExtendedVaultLoader private constructor(
     companion object {
         private const val TAG = "ExtendedVaultLoader"
 
+/**
+ * Maximum rank bonus a clinical intent match can add. Kept below one full field weight so the
+ * expansion can only reorder near-ties, never promote an irrelevant row over a real keyword hit.
+ */
+private const val INTENT_BONUS_WEIGHT = 0.45
+
 /** Split on anything that is not a letter/digit (keeps Arabic ranges intact via lowercase()). */
 private val NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
 
@@ -767,6 +799,9 @@ private val SEARCH_STOPWORDS = setOf(
         /** 376-source scientific registry (Section 11 reference cards). */
         const val GLOBAL_REGISTRY_ASSET = "clinical_vaults/global_376_medical_registry.json"
 
+        /** Bedside nursing & clinical scales reference index (Sprint 5). */
+        const val BEDSIDE_SCALES_ASSET = "clinical_vaults/bedside_nursing_scales_index.json"
+
         val ALL_ASSETS: List<String> = listOf(MANDELL_ASSET, CURRENT_ASSET, CALCULATORS_ASSET, TREES_ASSET)
 
         /** Batch-2 assets: curated registries + pharmacopeia + benchmark + (optional) graph docs. */
@@ -780,7 +815,7 @@ private val SEARCH_STOPWORDS = setOf(
         val REQUIRED_ASSETS: List<String> = listOf(
             MANDELL_ASSET, CURRENT_ASSET, CALCULATORS_ASSET, TREES_ASSET, LEXICON_ASSET, HARRISON_ASSET,
             PHARMACOPEIA_ASSET, PHARMACOPEIA_SUPPLEMENT_ASSET, BENCHMARK_ASSET, SYNDROME_DRUG_BINDINGS_ASSET,
-            MASTER_PHARMACOPEIA_ASSET, GLOBAL_REGISTRY_ASSET
+            MASTER_PHARMACOPEIA_ASSET, GLOBAL_REGISTRY_ASSET, BEDSIDE_SCALES_ASSET
         )
 
         @Volatile

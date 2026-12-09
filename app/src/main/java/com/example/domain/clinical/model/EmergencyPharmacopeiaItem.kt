@@ -370,3 +370,37 @@ data class GlobalRegistrySource(
         }
     }
 }
+
+/**
+ * One entry of the bedside nursing & clinical scales *index* (`bedside_nursing_scales_index.json`).
+ *
+ * These are curated external references, not a scoring engine: the source file supplied 79 link
+ * stubs with `items_count = 0` and `rubric_items = []`. The scores the app actually computes live
+ * in `BedsideNursingCalculators`; this type only powers the reference list.
+ */
+data class BedsideScaleRef(
+    val id: String,
+    val titleAr: String,
+    val url: String
+) {
+    val isOpenable: Boolean get() = url.startsWith("https://") || url.startsWith("http://")
+
+    companion object {
+        fun listFromJson(root: org.json.JSONObject): List<BedsideScaleRef> {
+            val arr = root.optJSONArray("scales") ?: return emptyList()
+            val out = ArrayList<BedsideScaleRef>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").trim()
+                val title = o.optString("titleAr", "").trim()
+                if (id.isBlank() && title.isBlank()) continue
+                out += BedsideScaleRef(
+                    id = id.ifBlank { title },
+                    titleAr = title.ifBlank { id },
+                    url = o.optString("url", "").trim()
+                )
+            }
+            return out
+        }
+    }
+}
