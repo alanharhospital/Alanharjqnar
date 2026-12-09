@@ -193,6 +193,55 @@ def check_scroll_nesting(files):
             )
 
 
+def check_try_around_composable(files):
+    """
+    Reject `try { ... } catch` wrapping a composable invocation.
+
+    Added after AssistantErrorBoundary shipped with try/catch around `content()`, which the Compose
+    compiler rejects outright ("Try catch is not supported around composable function invocations").
+    The rule exists because a caught exception leaves the slot table mid-write and corrupts every
+    later frame, so this is a hard compile error, not a style preference.
+
+    Precision matters here: flagging every capitalised call would catch `ParcelFileDescriptor.open`
+    inside a `withContext` block, which is perfectly legal. So the names are resolved first — only a
+    call to a function actually declared `@Composable` in this tree is reported.
+    """
+    composables = set()
+    for path in files:
+        with io.open(path, encoding="utf-8") as fh:
+            raw = fh.read()
+        for m in re.finditer(
+            r"@Composable\s*(?:\n\s*@\w+(?:\([^)]*\))?\s*)*\n\s*(?:private |internal |public )?"
+            r"fun\s+(\w+)\s*\(",
+            raw,
+        ):
+            composables.add(m.group(1))
+
+    for path in files:
+        with io.open(path, encoding="utf-8") as fh:
+            raw = fh.read()
+        if "@Composable" not in raw:
+            continue
+        text = _strip_literals(raw)
+        for match in re.finditer(r"\btry\s*\{", text):
+            depth, i, body = 0, match.end() - 1, ""
+            while i < len(text):
+                if text[i] == "{":
+                    depth += 1
+                elif text[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        body = text[match.end():i]
+                        break
+                i += 1
+            hit = [c for c in composables if re.search(r"\b" + re.escape(c) + r"\s*\(", body)]
+            if hit:
+                problems.append(
+                    f"{os.path.relpath(path, ROOT)}: try/catch around composable "
+                    f"{hit[0]}() (compiler error)"
+                )
+
+
 def main():
     files = []
     for pat in ("ui/**/*.kt", "core/**/*.kt", "data/**/*.kt", "domain/**/*.kt"):
@@ -205,6 +254,7 @@ def main():
 
     check_cross_references(files)
     check_scroll_nesting(files)
+    check_try_around_composable(files)
 
     if problems:
         print(f"API AUDIT FAILED ({len(problems)} problems)")

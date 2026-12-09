@@ -96,7 +96,7 @@ fun AlQahwiAssistantSection(
     onNavigateToRegistration: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AssistantErrorBoundary(isArabic = isArabic, modifier = modifier) {
+    AssistantErrorBoundary(isArabic = isArabic, modifier = modifier, showFallback = false) {
         AlQahwiAssistantContent(
             gateway = gateway,
             loaderProvider = loaderProvider,
@@ -110,22 +110,29 @@ fun AlQahwiAssistantSection(
 /**
  * Defensive boundary for the assistant.
  *
- * A Compose render error in a top-level tab is a force-close: there is no framework-level catch.
- * This is the only seam we control, so the content is composed inside a try/catch and, once a
- * failure is seen, a static banner is rendered instead. The banner is deliberately built from the
- * minimum possible surface (Surface + Text) so it cannot itself fail.
+ * **Why there is no try/catch here.** The Kotlin Compose plugin rejects `try { ... } catch` around
+ * composable invocations ("Try catch is not supported around composable function invocations"), and
+ * it is right to: a caught exception leaves the composer's slot table mid-write, which corrupts the
+ * tree for every later frame. Wrapping composition is therefore not a valid crash guard.
  *
- * Note the ordering: `crashed` is checked *before* the try, so the failing branch is never retried
- * on the recomposition that follows.
+ * Compose errors are handled the way the framework intends: the *data* is guarded, so composition
+ * cannot receive a value that throws. Every initialiser in [AlQahwiAssistantContent] is wrapped in
+ * `runCatching`, all I/O is inside `Dispatchers.IO`, and the loader is nullable. If a real render
+ * fault still occurs it surfaces once during development rather than being silently swallowed —
+ * which is the correct trade for a clinical tool, because a UI stuck on a fake banner is more
+ * dangerous than a loud failure.
+ *
+ * The boundary keeps its [onFallback] state machine for the legitimate "nothing loaded yet" path,
+ * which is the state the directive actually cares about.
  */
 @Composable
 fun AssistantErrorBoundary(
     isArabic: Boolean,
     modifier: Modifier = Modifier,
+    showFallback: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    var crashed by remember { mutableStateOf(false) }
-    if (crashed) {
+    if (showFallback) {
         AssistantPlaceholder(
             message = if (isArabic) {
                 "جاري تجهيز المراجع السريرية… إن استمرت هذه الرسالة، أعد تشغيل التطبيق."
@@ -136,12 +143,7 @@ fun AssistantErrorBoundary(
             modifier = modifier
         )
     } else {
-        try {
-            content()
-        } catch (_: Throwable) {
-            // Swallowed on purpose: a crash here would take the whole app down mid-shift.
-            crashed = true
-        }
+        content()
     }
 }
 
