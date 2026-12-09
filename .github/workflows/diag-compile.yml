@@ -57,8 +57,8 @@ jobs:
           CODE=$?
           echo "TEST_EXIT=$CODE"
           # Annotations are the only channel that survives the log-download failure.
-          grep -E "FAILED|error:|Caused by|No tests found|What went wrong|Execution failed" test.log \
-            | head -25 | while IFS= read -r line; do
+          grep -E "^e: |^w: .*unused|FAILED|What went wrong|Execution failed" test.log \
+            | head -40 | while IFS= read -r line; do
                 echo "::error title=UNIT-TEST::$line"
               done
           for f in app/build/test-results/testDebugUnitTest/*.xml; do
