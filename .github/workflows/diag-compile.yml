@@ -58,3 +58,17 @@ jobs:
           grep -E "^[[:space:]]*e: |FAILED|tests completed" test.log | head -40
           tail -40 test.log
           python3 .github/scripts/publish_errors.py test.log
+      - name: Dump failing test names
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              t = ET.parse(f).getroot()
+              for tc in t.iter('testcase'):
+                  bad = tc.find('failure') is not None or tc.find('error') is not None
+                  if bad:
+                      node = tc.find('failure') if tc.find('failure') is not None else tc.find('error')
+                      msg = (node.get('message') or '')[:300]
+                      print("::error file=%s,line=1::%s.%s :: %s" % (f.split('/')[-1], tc.get('classname'), tc.get('name'), msg.replace('\n',' ')))
+                  print("TESTCASE %s %s %s" % ('FAIL' if bad else 'ok', tc.get('classname'), tc.get('name')))
+          PY
