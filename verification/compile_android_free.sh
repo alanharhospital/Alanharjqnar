@@ -19,6 +19,30 @@ if [ ! -x "$JAVA" ] || [ ! -f "$KJ/kotlin-stdlib-2.3.10-RC.jar" ]; then
   exit 2
 fi
 
+
+# Guard: a blank or unterminated line inside a backslash-continued list silently truncates the
+# file list, which previously meant the compiler never saw a required source and produced
+# cascading "unresolved reference" errors far from the real cause.
+python3 - "$0" <<'PYGUARD'
+import sys, re
+raw = open(sys.argv[1], encoding="utf-8").read()
+# Strip the heredoc body so the guard's own source text can never be scanned as the file list.
+raw = re.sub(r"<<'PYGUARD'.*?\nPYGUARD\n", "", raw, flags=re.S)
+lines = raw.split("\n")
+start = next((i for i, l in enumerate(lines) if "K2JVMCompiler" in l), None)
+end = next((i for i, l in enumerate(lines) if "2>&1" in l and "grep" in l), None)
+if start is not None and end is not None and end > start:
+    broken = [i + 1 for i in range(start + 1, end)
+              if lines[i].strip() and not lines[i].rstrip().endswith(chr(92))]
+    if broken:
+        sys.stderr.write("compile list has broken continuations at lines %s\n" % broken)
+        sys.exit(3)
+PYGUARD
+if [ $? -ne 0 ]; then
+  echo "COMPILE FAILED (script integrity)" >&2
+  exit 3
+fi
+
 rm -rf "$OUT"
 "$JAVA" --enable-native-access=ALL-UNNAMED -cp "$CPX" \
   org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
@@ -27,6 +51,7 @@ rm -rf "$OUT"
   verification/shims/android/AndroidShim.kt \
   verification/shims/android/LogShim.kt \
   verification/shims/orgjson/JsonShim.kt \
+  verification/shims/stubs/AiProviderIdStub.kt \
   $A/core/search/MedicalSearchAccelerator.kt \
   $A/core/search/ClinicalSearchResilience.kt \
   $A/core/clinical/ClinicalTopicScopeGuard.kt \
@@ -42,9 +67,11 @@ rm -rf "$OUT"
   $A/data/remote/LiveLiteratureSearch.kt \
   $A/data/remote/ai/AiFailoverEngine.kt \
   $A/data/remote/ai/AiRoutingGateway.kt \
+$A/data/remote/ai/GroqChatProvider.kt \
   $A/data/remote/ai/OfflineClinicalRetrieval.kt \
   $A/core/storage/ExtendedVaultLoader.kt \
-  $A/core/storage/UniversalVaultSearch.kt 2>&1 | grep -E "error:" | head -40
+$A/core/storage/UniversalVaultSearch.kt \
+  $A/core/security/HospitalKeyPolicy.kt 2>&1 | grep -E "error:" | head -40
 
 if [ -d "$OUT/com/example" ]; then
   echo "COMPILE OK -> $OUT"

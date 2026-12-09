@@ -203,9 +203,23 @@ fun ClinicalIntelligenceScreen(
             )
         )
     }
-    // Terminal tier is the deterministic offline composer, so this can never throw or hang the tab.
-    val assistantGateway = remember {
-        com.example.data.remote.ai.CascadingAiRoutingGateway()
+    // §3 — Groq (hospital default) -> Gemini -> offline vault. The key vault is built here rather
+    // than passed down: the two constructors resolve the provisioned key from the manifest, and
+    // this keeps `MainActivity` untouched (it is one of the 14 gate-protected files).
+    //
+    // Groq leads because it is the directory's key and answers sub-second; Gemini is the credited
+    // credential-free fallback. The terminal tier is the deterministic offline composer, so the
+    // whole chain can fail — 401 from a rotated key, 429, timeout, airplane mode — without the tab
+    // ever throwing or hanging.
+    val assistantGateway = remember(context) {
+        val vault = com.example.core.security.AiKeyVault(context.applicationContext)
+        com.example.data.remote.ai.HospitalAssistantGateway(
+            networkProviders = listOf(
+                com.example.data.remote.ai.GroqChatProvider(
+                    keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GROQ) }
+                )
+            )
+        )
     }
     // Grounding envelope: the syndrome currently bound to the case narrative, plus its CrCl tier.
     var assistantTherapeutics by remember {

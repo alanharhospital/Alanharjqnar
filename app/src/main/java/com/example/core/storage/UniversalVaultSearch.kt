@@ -7,7 +7,8 @@ enum class VaultSource(val labelEn: String, val labelAr: String) {
     HARRISON("Harrison 21st Ed", "هاريسون — الطبعة 21"),
     MANDELL("Mandell 10th Ed", "مانديل — الطبعة 10"),
     CMDT("Current CMDT", "CMDT الحالي"),
-    NELSON("Nelson Pediatrics", "نيلسون — طب الأطفال");
+    NELSON("Nelson Pediatrics", "نيلسون — طب الأطفال"),
+    BRUNNER("Brunner Nursing 15th Ed", "برونر — التمريض الجراحي 15");
 
     /** The two authoritative clinical monographs that are pinned above everything else. */
     val isPinnedClinicalReference: Boolean
@@ -32,6 +33,9 @@ enum class SearchSourceFilter(
     WHO_MSF("WHO / MSF Protocols ⛺", "بروتوكولات WHO / MSF ⛺", emptySet(), isLiveNetwork = true),
     PUBMED("PubMed Clinical 🔬", "PubMed السريري 🔬", emptySet(), isLiveNetwork = true),
     NELSON_PEDS("Nelson Peds 👶", "نيلسون للأطفال 👶", setOf(VaultSource.NELSON));
+    // Note: the Brunner deck deliberately has no dedicated chip. Sprint 5 froze the chip count at
+    // five, and nursing pearls surface under ALL where they belong beside the monographs — a nurse
+    // searching "compartment syndrome" wants the protocol, not a filter to hunt for first.
 
     fun allows(source: VaultSource): Boolean = this == ALL || source in sources
 }
@@ -134,10 +138,12 @@ data class UniversalVaultSearch(
     val canonicalQuery: String,
     val harrison: List<VaultSearchHit>,
     val mandell: List<VaultSearchHit>,
-    val current: List<VaultSearchHit>
+    val current: List<VaultSearchHit>,
+    /** Brunner & Suddarth nursing pearls — peri-operative and bedside recognition/action pairs. */
+    val brunner: List<VaultSearchHit> = emptyList()
 ) {
     val isEmpty: Boolean
-        get() = harrison.isEmpty() && mandell.isEmpty() && current.isEmpty()
+        get() = harrison.isEmpty() && mandell.isEmpty() && current.isEmpty() && brunner.isEmpty()
 
     /**
      * The authoritative monographs, pinned above every other result card.
@@ -152,7 +158,7 @@ data class UniversalVaultSearch(
 
     /** Applies a chip filter without mutating the stored result set. */
     fun filtered(filter: SearchSourceFilter): List<VaultSearchHit> =
-        (harrison + mandell + current)
+        (harrison + mandell + current + brunner)
             .filter { filter.allows(it.source) }
             .sortedWith(
                 compareByDescending<VaultSearchHit> { it.source.isPinnedClinicalReference }
@@ -160,17 +166,18 @@ data class UniversalVaultSearch(
             )
 
     val totalHits: Int
-        get() = harrison.size + mandell.size + current.size
+        get() = harrison.size + mandell.size + current.size + brunner.size
 
     /** Best single hit across all three decks, used to seed the triple-vault card. */
     val bestHit: VaultSearchHit?
-        get() = (harrison + mandell + current).maxByOrNull { it.score }
+        get() = (harrison + mandell + current + brunner).maxByOrNull { it.score }
 
     fun hitsFor(query: String): List<VaultSearchHit> = when (query.trim().uppercase(Locale.ROOT)) {
         "HARRISON" -> harrison
         "MANDELL" -> mandell
         "CMDT", "CURRENT" -> current
-        else -> harrison + mandell + current
+        "BRUNNER" -> brunner
+        else -> harrison + mandell + current + brunner
     }
 
     companion object {

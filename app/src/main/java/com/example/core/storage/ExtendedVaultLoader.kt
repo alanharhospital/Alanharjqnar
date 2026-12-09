@@ -60,6 +60,8 @@ class ExtendedVaultLoader private constructor(
     data class ExtractedVaults(
         val mandellById: Map<String, MandellCapsule>,
         val mandellList: List<MandellCapsule>,
+        /** Brunner & Suddarth nursing pearls (BrunnerPearl). Empty when the asset is absent. */
+        val brunnerList: List<com.example.domain.clinical.model.BrunnerPearl> = emptyList(),
         val currentById: Map<String, CurrentCapsule>,
         val currentList: List<CurrentCapsule>,
         val calculators: List<ClinicalCalculatorModel>,
@@ -341,12 +343,62 @@ class ExtendedVaultLoader private constructor(
             )
         }
 
+        // ---------------------------------------------------------------------------------
+        // Brunner nursing deck.
+        //
+        // Unlike the three monograph decks, this one is gated by a strict entity-token
+        // intersection: a pearl is only eligible if at least one *query* token (in a normalised
+        // form) appears in its identity keys — id, names, chapter or curated aliases. Body text
+        // alone is not enough, which is what stops a fuzzy body hit from attaching, say, a wound
+        // dehiscence pearl to a malaria query. Once a pearl clears that gate, scoring is the same
+        // field-weighted kernel the other decks use, so ordering stays consistent.
+        // ---------------------------------------------------------------------------------
+        val identityTokens: List<Set<String>> = vaults.brunnerList.map { pearl ->
+            pearl.matchKeys
+                .flatMap { key -> key.split(NON_ALNUM).filter { it.isNotEmpty() } }
+                .toSet()
+        }
+        val brunnerHits: List<VaultSearchHit> = vaults.brunnerList.mapIndexedNotNull { index, pearl ->
+            val identity = identityTokens[index]
+            val intersects = tokens.any { token ->
+                identity.any { key -> key == token || (token.length >= 6 && key.length >= 4 && key.startsWith(token.take(4))) }
+            }
+            if (!intersects) return@mapIndexedNotNull null
+
+            val sc = score(
+                listOf(
+                    pearl.pearlId to 3.0,
+                    pearl.nameEn to 3.0,
+                    pearl.nameAr to 3.0,
+                    pearl.aliases.joinToString(" ") to 2.8,
+                    pearl.chapter to 2.0,
+                    pearl.recognitionEn to 1.2,
+                    pearl.actionEn to 1.0,
+                    pearl.criticalThreshold to 0.9
+                )
+            ) + INTENT_BONUS_WEIGHT * intentScore(
+                listOf(pearl.nameEn, pearl.chapter, pearl.recognitionEn, pearl.aliases.joinToString(" ")).joinToString(" ")
+            )
+            if (sc <= 0.0) return@mapIndexedNotNull null
+            VaultSearchHit(
+                source = VaultSource.BRUNNER,
+                syndromeId = pearl.pearlId,
+                titleEn = pearl.nameEn.ifBlank { pearl.pearlId },
+                titleAr = pearl.nameAr,
+                chapter = pearl.chapter,
+                snippetEn = pearl.recognitionEn,
+                snippetAr = pearl.recognitionAr,
+                score = sc
+            )
+        }
+
         UniversalVaultSearch(
             query = raw,
             canonicalQuery = forms.lastOrNull() ?: raw,
             harrison = harrisonHits.sortedByDescending { it.score }.take(limitPerSource),
             mandell = mandellHits.sortedByDescending { it.score }.take(limitPerSource),
-            current = currentHits.sortedByDescending { it.score }.take(limitPerSource)
+            current = currentHits.sortedByDescending { it.score }.take(limitPerSource),
+            brunner = brunnerHits.sortedByDescending { it.score }.take(limitPerSource)
         )
     }
 
@@ -430,6 +482,26 @@ class ExtendedVaultLoader private constructor(
             }
         }.getOrElse {
             Log.w(TAG, "Mandell vault unavailable: ${it.message}")
+            emptyList()
+        }
+
+        // Brunner & Suddarth nursing deck. Parsed with the same tolerate-and-skip policy: one bad
+        // pearl must not cost the clinician the other six.
+        val brunnerList = runCatching {
+            val root = JSONObject(readAsset(BRUNNER_ASSET))
+            root.firstStringOrEmpty("reference").takeIf { it.isNotBlank() }?.let { labels += it }
+            val pearls = root.optJSONArray("pearls") ?: return@runCatching emptyList()
+            buildList {
+                for (index in 0 until pearls.length()) {
+                    val item = pearls.optJSONObject(index) ?: continue
+                    runCatching { com.example.domain.clinical.model.BrunnerPearl.fromJson(item) }
+                        .getOrNull()
+                        ?.takeIf { it.pearlId.isNotBlank() }
+                        ?.let { add(it) }
+                }
+            }
+        }.getOrElse {
+            Log.w(TAG, "Brunner vault unavailable: ${it.message}")
             emptyList()
         }
 
@@ -544,6 +616,7 @@ class ExtendedVaultLoader private constructor(
             mandellList = mandellList,
             currentById = currentList.associateBy { normalizeId(it.syndromeId) },
             currentList = currentList,
+            brunnerList = brunnerList,
             calculators = calculators,
             calculatorsById = calculators.associateBy { normalizeId(it.calcId) },
             trees = LinkedHashMap(trees),
@@ -784,6 +857,7 @@ private val SEARCH_STOPWORDS = setOf(
         private const val LOAD_TIMEOUT_MS = 10_000L
 
         const val MANDELL_ASSET = "clinical_vaults/mandell_infectious_pearls_vault.json"
+        const val BRUNNER_ASSET = "clinical_vaults/brunner_nursing_pearls_vault.json"
         const val CURRENT_ASSET = "clinical_vaults/current_medical_diagnosis_vault.json"
         const val CALCULATORS_ASSET = "clinical_vaults/clinical_calculators_engine_vault.json"
         const val TREES_ASSET = "clinical_vaults/clinical_decision_trees_vault.json"

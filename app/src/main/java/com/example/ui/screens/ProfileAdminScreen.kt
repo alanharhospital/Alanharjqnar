@@ -288,7 +288,8 @@ fun ProfileAdminScreen(
                         onDeleteProviderKey = onDeleteProviderKey,
                         onSelectProviderModel = onSelectProviderModel,
                         onRefreshProviderModels = onRefreshProviderModels,
-                        onTestProviderConnection = onTestProviderConnection
+                        onTestProviderConnection = onTestProviderConnection,
+                        isAdmin = isAdmin
                     )
                 }
             }

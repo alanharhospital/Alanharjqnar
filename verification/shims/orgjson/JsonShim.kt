@@ -29,6 +29,12 @@ open class JSONObject {
         values[key] = value
     }
 
+    /** org.json fluent put: returns this so builders can chain. */
+    fun put(key: String, value: Any?): JSONObject {
+        values[key] = value
+        return this
+    }
+
     fun keys(): Iterator<String> = values.keys.iterator()
 
     fun has(key: String): Boolean = values.containsKey(key)
@@ -84,7 +90,20 @@ open class JSONObject {
 
     fun length(): Int = values.size
 
-    override fun toString(): String = "JSONObject(${values.keys})"
+    // org.json contract: toString() is real JSON, not a debug dump. The debug form previously made
+    // any `JSONObject(x.toString())` round-trip throw "Not an object" — which is exactly how the
+    // assistant payload is serialised before it goes on the wire.
+    override fun toString(): String {
+        val sb = StringBuilder("{")
+        var first = true
+        values.forEach { (k, v) ->
+            if (!first) sb.append(',')
+            first = false
+            sb.append(escapeJsonString(k)).append(':').append(renderJsonValue(v))
+        }
+        return sb.append('}').toString()
+    }
+
 
     companion object {
         val NULL: Any? = null
@@ -228,6 +247,12 @@ class JSONArray {
 
     constructor()
 
+    /** org.json put: appends and returns this. */
+    fun put(value: Any?): JSONArray {
+        items.add(value)
+        return this
+    }
+
     internal fun putRaw(value: Any?) {
         items.add(value)
     }
@@ -249,5 +274,39 @@ class JSONArray {
         }
     }
 
-    override fun toString(): String = "JSONArray(${items.size})"
+    override fun toString(): String {
+        val sb = StringBuilder("[")
+        items.forEachIndexed { index, v ->
+            if (index > 0) sb.append(',')
+            sb.append(renderJsonValue(v))
+        }
+        return sb.append(']').toString()
+    }
+}
+
+/** Escapes a JSON string value per RFC 8259. */
+internal fun escapeJsonString(value: String): String {
+    val sb = StringBuilder("\"")
+    value.forEach { c ->
+        when (c) {
+            '"' -> sb.append("\\\"")
+            '\\' -> sb.append("\\\\")
+            '\n' -> sb.append("\\n")
+            '\r' -> sb.append("\\r")
+            '\t' -> sb.append("\\t")
+            else -> if (c < ' ') sb.append("\\u%04x".format(c.code)) else sb.append(c)
+        }
+    }
+    return sb.append('"').toString()
+}
+
+/** Renders any supported value as JSON text. */
+internal fun renderJsonValue(value: Any?): String = when (value) {
+    null -> "null"
+    is String -> escapeJsonString(value)
+    is Boolean, is Number -> value.toString()
+    is JSONObject, is JSONArray -> value.toString()
+    is Map<*, *> -> JSONObject().also { obj -> value.forEach { (k, v) -> if (k != null) obj.put(k.toString(), v) } }.toString()
+    is Iterable<*> -> JSONArray().also { arr -> value.forEach { arr.put(it) } }.toString()
+    else -> escapeJsonString(value.toString())
 }

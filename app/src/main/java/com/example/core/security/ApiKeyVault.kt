@@ -31,6 +31,13 @@ interface KeyVaultReader {
     fun getKey(providerId: AiProviderId): String?
     fun hasKey(providerId: AiProviderId): Boolean
     fun maskedKey(providerId: AiProviderId): String?
+
+    /**
+     * True when the key in use is the hospital-provisioned default rather than one an
+     * administrator typed in. IT needs to see which of the two is live; clinicians never do.
+     */
+    val isUsingHospitalDefaultKey: Boolean
+        get() = false
 }
 
 /**
@@ -105,16 +112,60 @@ class AndroidKeyStoreCipher : SecretCipher {
 class AiKeyVault(
     private val storageDir: File,
     private val cipher: SecretCipher = AndroidKeyStoreCipher(),
-    private val storageFileName: String = DEFAULT_VAULT_FILE
+    private val storageFileName: String = DEFAULT_VAULT_FILE,
+    /**
+     * Hospital-provisioned default keys, compiled in from `local.properties` / CI secrets.
+     *
+     * Deliberately a plain constructor property with an EMPTY default: the repository, and any
+     * build made from it without the secret, compiles to a blank map and behaves exactly as
+     * before this feature existed. Nothing is fetched over the network at runtime, and no key is
+     * written into an asset, so a leaked APK exposes nothing that a `strings` pass could lift out
+     * of `assets/`. [GeminiScientificAssistant] and the gate hashes are untouched by design.
+     */
+    private val hospitalDefaultKeys: Map<AiProviderId, String>,
+    /**
+     * File marking that an administrator deliberately removed the hospital default. Without it a
+     * deletion would be silently undone on the next launch and IT could never revoke the key.
+     */
+    private val optOutMarkerFileName: String = DEFAULT_OPT_OUT_MARKER
 ) : KeyVaultReader {
 
+    /**
+     * Production entry point. Pulls the provisioned defaults from the manifest so a released APK
+     * works on first launch with no key entry at all.
+     */
     constructor(context: Context, cipher: SecretCipher = AndroidKeyStoreCipher()) : this(
         storageDir = context.filesDir,
-        cipher = cipher
+        cipher = cipher,
+        hospitalDefaultKeys = HospitalDefaultKeys.resolve(context)
     )
+
+    /**
+     * Test/headless constructor preserving the historical signature: no provisioned defaults.
+     * Production must use the [Context] entry point so a release build actually seeds the key.
+     */
+    constructor(
+        storageDir: File,
+        cipher: SecretCipher = AndroidKeyStoreCipher(),
+        storageFileName: String = DEFAULT_VAULT_FILE
+    ) : this(storageDir, cipher, storageFileName, emptyMap())
 
     private val lock = Any()
     private val vaultFile: File get() = File(storageDir, storageFileName)
+
+    private val optOutMarker: File get() = File(storageDir, optOutMarkerFileName)
+
+    /** Provisioned default for a provider, or null. Sanitisation is delegated to the policy. */
+    private fun hospitalDefaultFor(providerId: AiProviderId): String? =
+        HospitalKeyPolicy.sanitize(hospitalDefaultKeys[providerId])
+
+    /** An explicit user-saved key always wins over the provisioned default. */
+    override val isUsingHospitalDefaultKey: Boolean
+        get() = HospitalKeyPolicy.isUsingProvisionedDefault(
+            stored = storedKey(AiProviderId.GROQ),
+            provisioned = hospitalDefaultFor(AiProviderId.GROQ),
+            revoked = optOutMarker.exists()
+        )
 
     fun saveKey(providerId: AiProviderId, rawKey: String): String {
         require(providerId.requiresKey) { "Provider ${providerId.name} does not accept an API key." }
@@ -134,24 +185,67 @@ class AiKeyVault(
         return maskSecret(normalized)
     }
 
+    /**
+     * Resolution order: a key an administrator saved on this device, then the hospital default,
+     * then nothing. The default is never written to disk — it is read from memory each call, so a
+     * device wipe or an app data clear cannot leave a cached copy behind.
+     */
     override fun getKey(providerId: AiProviderId): String? {
         if (!providerId.requiresKey) return null
-        return synchronized(lock) {
-            val obj = readRootJson().optJSONObject(providerId.name) ?: return@synchronized null
-            val iv = obj.optString("iv").takeIf { it.isNotBlank() } ?: return@synchronized null
-            val ct = obj.optString("ct").takeIf { it.isNotBlank() } ?: return@synchronized null
-            runCatching {
-                cipher.decrypt(aliasFor(providerId), EncryptedSecret(iv, ct)).trim().takeIf { it.isNotEmpty() }
-            }.getOrNull()
+        return HospitalKeyPolicy.effectiveKey(
+            stored = storedKey(providerId),
+            provisioned = hospitalDefaultFor(providerId),
+            revoked = optOutMarker.exists()
+        )
+    }
+
+    /** True when a key is available from either source, so the UI can hide the entry field. */
+    override fun hasKey(providerId: AiProviderId): Boolean {
+        if (!providerId.requiresKey) return false
+        return storedKey(providerId) != null || hospitalDefaultKey(providerId) != null
+    }
+
+    /** The administrator-saved key only — never the provisioned default. */
+    private fun storedKey(providerId: AiProviderId): String? = synchronized(lock) {
+        val obj = readRootJson().optJSONObject(providerId.name) ?: return@synchronized null
+        val iv = obj.optString("iv").takeIf { it.isNotBlank() } ?: return@synchronized null
+        val ct = obj.optString("ct").takeIf { it.isNotBlank() } ?: return@synchronized null
+        runCatching {
+            cipher.decrypt(aliasFor(providerId), EncryptedSecret(iv, ct)).trim().takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    /** Yes/no form of [storedKey], used by the opt-out flag without decrypting twice. */
+    private fun hasStoredKey(providerId: AiProviderId): Boolean = synchronized(lock) {
+        val obj = readRootJson().optJSONObject(providerId.name) ?: return@synchronized false
+        obj.optString("iv").isNotBlank() && obj.optString("ct").isNotBlank()
+    }
+
+    /**
+     * The compiled-in default, suppressed permanently once an administrator has removed it.
+     *
+     * A remote-revoked or expired key simply starts failing at the provider; the failover chain
+     * then degrades to the offline vault, which is the behaviour we want. The client cannot
+     * validate expiry without a network round-trip, so it does not try.
+     */
+    private fun hospitalDefaultKey(providerId: AiProviderId): String? =
+        HospitalKeyPolicy.effectiveKey(
+            stored = null,
+            provisioned = hospitalDefaultFor(providerId),
+            revoked = optOutMarker.exists()
+        )
+
+    /** Deletes the stored key AND suppresses the hospital default, so the delete actually sticks. */
+    fun revokeHospitalDefault() {
+        synchronized(lock) {
+            runCatching { if (!optOutMarker.exists()) optOutMarker.createNewFile() }
+            deleteKey(AiProviderId.GROQ)
         }
     }
 
-    override fun hasKey(providerId: AiProviderId): Boolean {
-        if (!providerId.requiresKey) return false
-        return synchronized(lock) {
-            val obj = readRootJson().optJSONObject(providerId.name) ?: return@synchronized false
-            obj.optString("iv").isNotBlank() && obj.optString("ct").isNotBlank()
-        }
+    /** Re-enables the provisioned default after a revoke (IT-only action). */
+    fun restoreHospitalDefault() {
+        synchronized(lock) { runCatching { optOutMarker.delete() } }
     }
 
     override fun maskedKey(providerId: AiProviderId): String? {
@@ -216,6 +310,9 @@ class AiKeyVault(
 
     companion object {
         const val DEFAULT_VAULT_FILE = "secure_ai_keys.json"
+
+        /** Written when an administrator removes the provisioned key, so the removal survives a restart. */
+        const val DEFAULT_OPT_OUT_MARKER = "secure_ai_keys.revoked"
     }
 }
 

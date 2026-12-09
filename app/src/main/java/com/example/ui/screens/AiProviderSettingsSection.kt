@@ -66,7 +66,13 @@ fun AiProviderSettingsSection(
     onDeleteProviderKey: (AiProviderId) -> Unit,
     onSelectProviderModel: (AiProviderId, String) -> Unit,
     onRefreshProviderModels: (AiProviderId) -> Unit,
-    onTestProviderConnection: (AiProviderId) -> Unit
+    onTestProviderConnection: (AiProviderId) -> Unit,
+    /**
+     * When false (the default) this whole card is an administrator surface: clinicians never see a
+     * key field, because the hospital default is already active. `ProfileAdminScreen` passes the
+     * real value; nothing else has to change.
+     */
+    isAdmin: Boolean = false
 ) {
     val isArabic = strings.isArabic
     var consentTargetProvider by remember { mutableStateOf<AiProviderId?>(null) }
@@ -121,12 +127,46 @@ fun AiProviderSettingsSection(
                 }
             }
 
+            // Zero-friction key architecture (§2). The default key ships with the build, so the
+            // field below is normally absent: it only appears when an administrator is signed in
+            // AND no working key exists. The support number is the documented escalation path.
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) {
+                            "مفتاح المستشفى مُدمج مسبقاً — لا حاجة لإدخال أي مفتاح. إعدادات المفاتيح مخصّصة لقسم تقنية المعلومات فقط."
+                        } else {
+                            "The hospital key is pre-provisioned — no key entry is needed. Key settings are for IT only."
+                        },
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Text(
+                        text = if (isArabic) {
+                            "للصيانة والدعم: واتساب ${com.example.core.registration.HospitalContact.ADMIN_WHATSAPP_NUMBER}"
+                        } else {
+                            "Maintenance and support: WhatsApp ${com.example.core.registration.HospitalContact.ADMIN_WHATSAPP_NUMBER}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             providers.forEachIndexed { index, item ->
                 if (index > 0) {
                     HorizontalDivider()
                 }
                 val id = item.providerId
-                val isEditingKey = editingKeyMode[id] == true || !item.hasKey
+                // A clinician never gets an editable key field: only an admin, and only when no key
+                // is working. That is the whole point of provisioning a default.
+                val isEditingKey = isAdmin && (editingKeyMode[id] == true || !item.hasKey)
                 val keyDraft = keyDrafts[id].orEmpty()
                 val now = System.currentTimeMillis()
                 val cooldownSec = if (item.cooldownUntilMillis > now) {

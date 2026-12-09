@@ -31,6 +31,8 @@ enum class ClinicalTopicFamily {
     NEUROLOGICAL,
     HEMATOLOGIC,
     CRITICAL_GENERIC,
+    /** Peri-operative and bedside nursing (Brunner & Suddarth deck). */
+    NURSING,
     UNKNOWN
 }
 
@@ -374,6 +376,7 @@ object ClinicalTopicScopeGuard {
             ClinicalTopicFamily.NEUROLOGICAL -> "Stroke"
             ClinicalTopicFamily.HEMATOLOGIC -> "Hematologic Disorder"
             ClinicalTopicFamily.CRITICAL_GENERIC -> "Critical Illness"
+            ClinicalTopicFamily.NURSING -> "Bedside Nursing Care"
             ClinicalTopicFamily.UNKNOWN -> matchedTerm.replaceFirstChar { it.uppercaseChar() }
         }
     }
@@ -405,6 +408,7 @@ object ClinicalTopicScopeGuard {
             ClinicalTopicFamily.RENAL -> "اضطراب كلوي"
             ClinicalTopicFamily.ENDOCRINE_METABOLIC -> "اضطراب استقلابي"
             ClinicalTopicFamily.NEUROLOGICAL -> "اضطراب عصبي"
+            ClinicalTopicFamily.NURSING -> "رعاية تمريضية سريرية"
             else -> canonical
         }
     }

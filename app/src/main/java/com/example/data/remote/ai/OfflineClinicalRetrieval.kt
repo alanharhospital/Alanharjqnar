@@ -51,9 +51,13 @@ object OfflineClinicalRetrieval {
 
         // Mirror the search screen's priority: authoritative monographs first, then CMDT, then the
         // remaining decks. Never merge — keep source attribution intact so the card can say which book.
+        // Nursing pearls sit after the authoritative monographs: they answer "what do I do at the
+        // bedside right now", which is a different question from "what is the approved regimen".
+        // Already entity-gated inside the loader, so nothing unrelated can surface here.
         val ordered = buildList {
             addAll(vault.pinnedClinicalReferences.take(maxHits))
             addAll(vault.current.take(maxHits / 2))
+            addAll(vault.brunner.take(maxHits / 2))
         }.distinctBy { it.source to it.syndromeId }
 
         val cards = therapeutics?.cards.orEmpty()
