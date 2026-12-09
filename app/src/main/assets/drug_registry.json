@@ -2,7 +2,12 @@
   {
     "id": "DRUG-001",
     "generic_name": "Adrenaline (Epinephrine)",
-    "trade_names": ["Adrenalin", "EpiPen", "Auvi-Q", "أدرينالين"],
+    "trade_names": [
+      "Adrenalin",
+      "EpiPen",
+      "Auvi-Q",
+      "أدرينالين"
+    ],
     "drug_class": "Inotrope / Vasopressor / Emergency Catecholamine",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "VASOPRESSORS",
@@ -30,7 +35,10 @@
     "reference_source": "Drug Infusions in ICU made ridiculously simple (Ghourab 2016) / Continuous Infusion Drugs in ICU (Hassan) / WHO & AHA ACLS",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.04,
       "default_dose_max": 1.0,
       "dose_unit": "mcg/kg/min",
@@ -50,7 +58,10 @@
       "presentation_strength_amount": 1.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 1.0,
-      "compatible_diluents": ["NS", "D5W"],
+      "compatible_diluents": [
+        "NS",
+        "D5W"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -62,7 +73,9 @@
           "access_route": "Central line required"
         }
       ],
-      "rate_unit_options": ["mcg/kg/min"],
+      "rate_unit_options": [
+        "mcg/kg/min"
+      ],
       "min_rate": 0.04,
       "max_rate": 1.0,
       "titration_step_note": "1.5 to 42 mL/hr (Ghourab 2016, 70kg); 2 mL/h corresponds to 0.05 mcg/kg/min (Hassan ICU). Do not mix with sodium bicarbonate."
@@ -89,7 +102,10 @@
   {
     "id": "DRUG-002",
     "generic_name": "Noradrenaline (Norepinephrine)",
-    "trade_names": ["Levophed", "Noradrec"],
+    "trade_names": [
+      "Levophed",
+      "Noradrec"
+    ],
     "drug_class": "Inotrope / Vasopressor (Emergency / ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "VASOPRESSORS",
@@ -115,7 +131,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / Surviving Sepsis Campaign",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.01,
       "default_dose_max": 3.0,
       "dose_unit": "mcg/kg/min"
@@ -124,7 +143,9 @@
       "presentation_strength_amount": 8.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 4.0,
-      "compatible_diluents": ["D5W"],
+      "compatible_diluents": [
+        "D5W"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -145,7 +166,9 @@
           "access_route": "Central venous line"
         }
       ],
-      "rate_unit_options": ["mcg/kg/min"],
+      "rate_unit_options": [
+        "mcg/kg/min"
+      ],
       "min_rate": 0.01,
       "max_rate": 3.0,
       "titration_step_note": "Ghourab 2016: 0.25 to 80 mL/hr (0.01 to 3 mcg/kg/min). Hassan ICU: 10 mL/hr = 0.4 mcg/kg/min (0.2 to 1.3 mcg/kg/min)."
@@ -173,7 +196,11 @@
   {
     "id": "DRUG-003",
     "generic_name": "Amoxicillin / Clavulanate",
-    "trade_names": ["Augmentin", "Megamox", "Klavox"],
+    "trade_names": [
+      "Augmentin",
+      "Megamox",
+      "Klavox"
+    ],
     "drug_class": "Antibacterial (Beta-Lactam / Beta-Lactamase Inhibitor)",
     "primary_section": "ANTIMICROBIALS",
     "general_subcategory": "Penicillins",
@@ -203,7 +230,11 @@
   {
     "id": "DRUG-004",
     "generic_name": "Ceftriaxone",
-    "trade_names": ["Rocephin", "Mesporin", "Triaxone"],
+    "trade_names": [
+      "Rocephin",
+      "Mesporin",
+      "Triaxone"
+    ],
     "drug_class": "Antibacterial (Third-Generation Cephalosporin)",
     "primary_section": "ANTIMICROBIALS",
     "general_subcategory": "Cephalosporins",
@@ -234,7 +265,10 @@
   {
     "id": "DRUG-005",
     "generic_name": "Meropenem",
-    "trade_names": ["Meronem", "Merrem"],
+    "trade_names": [
+      "Meronem",
+      "Merrem"
+    ],
     "drug_class": "Antibacterial (Carbapenem - Reserve Antibiotic)",
     "primary_section": "ANTIMICROBIALS",
     "general_subcategory": "Carbapenems",
@@ -264,7 +298,10 @@
   {
     "id": "DRUG-006",
     "generic_name": "Vancomycin",
-    "trade_names": ["Vancocin", "Vancomax"],
+    "trade_names": [
+      "Vancocin",
+      "Vancomax"
+    ],
     "drug_class": "Antibacterial (Glycopeptide - MRSA Antibiotic)",
     "primary_section": "ANTIMICROBIALS",
     "general_subcategory": "Glycopeptides",
@@ -292,7 +329,12 @@
   {
     "id": "DRUG-007",
     "generic_name": "Paracetamol (Acetaminophen)",
-    "trade_names": ["Panadol", "Perfalgan", "Tylenol", "Adol"],
+    "trade_names": [
+      "Panadol",
+      "Perfalgan",
+      "Tylenol",
+      "Adol"
+    ],
     "drug_class": "Analgesic / Antipyretic",
     "primary_section": "GENERAL_WARD",
     "general_subcategory": "General Medicines",
@@ -320,7 +362,11 @@
   {
     "id": "DRUG-008",
     "generic_name": "Morphine Sulfate",
-    "trade_names": ["MS Contin", "Oramorph", "Sevredol"],
+    "trade_names": [
+      "MS Contin",
+      "Oramorph",
+      "Sevredol"
+    ],
     "drug_class": "Analgesic (Opioid Agonist - Emergency / ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "ANALGESICS",
@@ -348,7 +394,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / WHO Model List",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.07,
       "default_dose_max": 0.5,
       "dose_unit": "mg/kg/hr"
@@ -357,7 +406,10 @@
       "presentation_strength_amount": 20.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 2.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -378,7 +430,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mg/kg/hr"],
+      "rate_unit_options": [
+        "mg/kg/hr"
+      ],
       "min_rate": 0.07,
       "max_rate": 0.5,
       "titration_step_note": "Ghourab 2016: 5 amp in 100 mL -> 5-35 mL/hr. Hassan ICU: 5 amp in 50 mL -> 2.5 to 18 mL/h."
@@ -406,7 +460,11 @@
   {
     "id": "DRUG-009",
     "generic_name": "Furosemide (Lasix)",
-    "trade_names": ["Lasix", "Salix", "Frusenex"],
+    "trade_names": [
+      "Lasix",
+      "Salix",
+      "Frusenex"
+    ],
     "drug_class": "Cardiovascular / Loop Diuretic (ICU Continuous Infusion)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "DIURETICS",
@@ -435,7 +493,9 @@
       "presentation_strength_amount": 40.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 4.0,
-      "compatible_diluents": ["NS"],
+      "compatible_diluents": [
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -447,7 +507,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mg/hr"],
+      "rate_unit_options": [
+        "mg/hr"
+      ],
       "min_rate": 10.0,
       "max_rate": 40.0,
       "titration_step_note": "Bolus 80 mg, then 10 to 40 mg/h (2.5 to 10 mL/h). Monitor urine output and electrolytes."
@@ -466,7 +528,10 @@
   {
     "id": "DRUG-010",
     "generic_name": "Heparin Sodium (Unfractionated)",
-    "trade_names": ["Heparin Leo", "Calciparine"],
+    "trade_names": [
+      "Heparin Leo",
+      "Calciparine"
+    ],
     "drug_class": "Cardiovascular / Anticoagulant (Emergency / ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "ANTICOAGULANTS_THROMBOLYTICS",
@@ -494,7 +559,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / CHEST Guidelines",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 12.0,
       "default_dose_max": 18.0,
       "dose_unit": "IU/kg/hr",
@@ -504,7 +572,9 @@
       "presentation_strength_amount": 5000.0,
       "presentation_strength_unit": "IU",
       "ampoule_volume_ml": 5.0,
-      "compatible_diluents": ["NS"],
+      "compatible_diluents": [
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -516,7 +586,10 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["IU/kg/hr", "IU/hr"],
+      "rate_unit_options": [
+        "IU/kg/hr",
+        "IU/hr"
+      ],
       "min_rate": 12.0,
       "max_rate": 18.0,
       "titration_step_note": "ACS: 1.8 mL/hr (Ghourab 12 U/kg/hr) vs 2 mL/h (Hassan 15 U/kg/hr). VTE: 2.7 mL/hr (18 U/kg/hr)."
@@ -544,7 +617,11 @@
   {
     "id": "DRUG-011",
     "generic_name": "Salbutamol (Albuterol)",
-    "trade_names": ["Ventolin", "ProAir", "Asthalin"],
+    "trade_names": [
+      "Ventolin",
+      "ProAir",
+      "Asthalin"
+    ],
     "drug_class": "Respiratory / Short-Acting Beta-2 Agonist (SABA) Bronchodilator",
     "primary_section": "GENERAL_WARD",
     "general_subcategory": "General Medicines",
@@ -572,7 +649,10 @@
   {
     "id": "DRUG-012",
     "generic_name": "Hydrocortisone Sodium Succinate",
-    "trade_names": ["Solu-Cortef", "Locoid"],
+    "trade_names": [
+      "Solu-Cortef",
+      "Locoid"
+    ],
     "drug_class": "Corticosteroid (Systemic Glucocorticoid)",
     "primary_section": "GENERAL_WARD",
     "general_subcategory": "General Medicines",
@@ -601,7 +681,10 @@
   {
     "id": "DRUG-013",
     "generic_name": "Atropine Sulfate",
-    "trade_names": ["Atropair", "AtroPen"],
+    "trade_names": [
+      "Atropair",
+      "AtroPen"
+    ],
     "drug_class": "Cardiovascular / Anticholinergic",
     "primary_section": "GENERAL_WARD",
     "general_subcategory": "General Medicines",
@@ -629,7 +712,11 @@
   {
     "id": "DRUG-014",
     "generic_name": "Insulin Regular (Human Soluble)",
-    "trade_names": ["Actrapid", "Humulin R", "Novolin R"],
+    "trade_names": [
+      "Actrapid",
+      "Humulin R",
+      "Novolin R"
+    ],
     "drug_class": "Endocrine / Rapid-Acting Parenteral Insulin",
     "primary_section": "GENERAL_WARD",
     "general_subcategory": "General Medicines",
@@ -657,7 +744,11 @@
   {
     "id": "DRUG-015",
     "generic_name": "Amiodarone Hydrochloride",
-    "trade_names": ["Cordarone", "Pacerone", "Nexterone"],
+    "trade_names": [
+      "Cordarone",
+      "Pacerone",
+      "Nexterone"
+    ],
     "drug_class": "Cardiovascular / Class III Antiarrhythmic (Emergency / ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "ANTIARRHYTHMICS",
@@ -687,7 +778,9 @@
       "presentation_strength_amount": 150.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 3.0,
-      "compatible_diluents": ["D5W"],
+      "compatible_diluents": [
+        "D5W"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 6.0,
@@ -708,7 +801,9 @@
           "access_route": "Central venous line (> 2 mg/mL)"
         }
       ],
-      "rate_unit_options": ["mg/min"],
+      "rate_unit_options": [
+        "mg/min"
+      ],
       "min_rate": 0.5,
       "max_rate": 1.0,
       "titration_step_note": "1 mg/min for 6h (34 mL/hr Ghourab or 8.3 mL/h Hassan), then 0.5 mg/min for 18h (17 mL/hr Ghourab or 2.7 mL/h Hassan)."
@@ -735,7 +830,10 @@
   {
     "id": "DRUG-016",
     "generic_name": "Midazolam",
-    "trade_names": ["Dormicum", "Versed"],
+    "trade_names": [
+      "Dormicum",
+      "Versed"
+    ],
     "drug_class": "Sedative / Benzodiazepine (Emergency / ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "SEDATIVES",
@@ -763,7 +861,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / SCCM PADIS",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.02,
       "default_dose_max": 0.1,
       "dose_unit": "mg/kg/hr"
@@ -772,7 +873,10 @@
       "presentation_strength_amount": 10.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 2.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -784,7 +888,9 @@
           "access_route": "IV infusion (Incompatible with LR)"
         }
       ],
-      "rate_unit_options": ["mg/kg/hr"],
+      "rate_unit_options": [
+        "mg/kg/hr"
+      ],
       "min_rate": 0.02,
       "max_rate": 2.0,
       "titration_step_note": "Sedation: 1.4-7 mL/hr (Ghourab) or 3-14 mL/h (Hassan). Status Epilepticus: 3.5-140 mL/hr (Ghourab) or 7-280 mL/h (Hassan)."
@@ -811,7 +917,11 @@
   {
     "id": "DRUG-017",
     "generic_name": "Fentanyl Citrate",
-    "trade_names": ["Sublimaze", "Fentanest", "Durogesic"],
+    "trade_names": [
+      "Sublimaze",
+      "Fentanest",
+      "Durogesic"
+    ],
     "drug_class": "Analgesic (Synthetic Opioid Agonist - Emergency / ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "ANALGESICS",
@@ -838,7 +948,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / SCCM PADIS",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.7,
       "default_dose_max": 10.0,
       "dose_unit": "mcg/kg/hr"
@@ -847,7 +960,10 @@
       "presentation_strength_amount": 100.0,
       "presentation_strength_unit": "mcg",
       "ampoule_volume_ml": 2.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -859,7 +975,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mcg/kg/hr"],
+      "rate_unit_options": [
+        "mcg/kg/hr"
+      ],
       "min_rate": 0.7,
       "max_rate": 10.0,
       "titration_step_note": "5 amp in 50 mL (10 mcg/mL) -> 6-84 mL/hr (Ghourab 2016) or 5-70 mL/h (Hassan ICU)."
@@ -887,7 +1005,11 @@
   {
     "id": "DRUG-018",
     "generic_name": "Levothyroxine Sodium",
-    "trade_names": ["Eltroxin", "Synthroid", "Euthyrox"],
+    "trade_names": [
+      "Eltroxin",
+      "Synthroid",
+      "Euthyrox"
+    ],
     "drug_class": "Endocrine / Thyroid Hormone Replacement",
     "primary_section": "GENERAL_WARD",
     "general_subcategory": "General Medicines",
@@ -914,7 +1036,10 @@
   {
     "id": "DRUG-019",
     "generic_name": "Warfarin Sodium",
-    "trade_names": ["Coumadin", "Marevan"],
+    "trade_names": [
+      "Coumadin",
+      "Marevan"
+    ],
     "drug_class": "Cardiovascular / Vitamin K Antagonist Oral Anticoagulant",
     "primary_section": "GENERAL_WARD",
     "general_subcategory": "General Medicines",
@@ -943,7 +1068,10 @@
   {
     "id": "DRUG-020",
     "generic_name": "Dopamine Hydrochloride",
-    "trade_names": ["Intropin", "Dopastat"],
+    "trade_names": [
+      "Intropin",
+      "Dopastat"
+    ],
     "drug_class": "Inotrope / Vasopressor (ICU Catecholamine)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "VASOPRESSORS",
@@ -968,7 +1096,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 1.0,
       "default_dose_max": 20.0,
       "dose_unit": "mcg/kg/min"
@@ -977,7 +1108,10 @@
       "presentation_strength_amount": 200.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 5.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -998,7 +1132,9 @@
           "access_route": "Central venous line"
         }
       ],
-      "rate_unit_options": ["mcg/kg/min"],
+      "rate_unit_options": [
+        "mcg/kg/min"
+      ],
       "min_rate": 1.0,
       "max_rate": 20.0,
       "titration_step_note": "Dopa 1-3, Beta 4-10, Alpha > 10 (max 20) mcg/kg/min."
@@ -1025,7 +1161,9 @@
   {
     "id": "DRUG-021",
     "generic_name": "Dobutamine",
-    "trade_names": ["Dobutrex"],
+    "trade_names": [
+      "Dobutrex"
+    ],
     "drug_class": "Inotrope (Beta-1 Adrenergic Agonist - ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "INOTROPES",
@@ -1050,7 +1188,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / ACC/AHA/SCCM",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 2.0,
       "default_dose_max": 20.0,
       "dose_unit": "mcg/kg/min"
@@ -1059,7 +1200,10 @@
       "presentation_strength_amount": 250.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 20.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1080,7 +1224,9 @@
           "access_route": "Central venous line"
         }
       ],
-      "rate_unit_options": ["mcg/kg/min"],
+      "rate_unit_options": [
+        "mcg/kg/min"
+      ],
       "min_rate": 2.0,
       "max_rate": 20.0,
       "titration_step_note": "Ghourab 2016: 1.6 to 17 mL/hr (2-20 mcg/kg/min). Hassan ICU: 2 mL/hr = 5 mcg/kg/min (3-15 mcg/kg/min, max 20)."
@@ -1108,7 +1254,9 @@
   {
     "id": "DRUG-022",
     "generic_name": "Levosimendan",
-    "trade_names": ["Simdax"],
+    "trade_names": [
+      "Simdax"
+    ],
     "drug_class": "Inotrope (Calcium Sensitizer / Inodilator - ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "INOTROPES",
@@ -1134,7 +1282,9 @@
     "reference_source": "Ghourab 2016 ICU Guide / ESC Heart Failure Guidelines",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT"],
+      "supported_age_groups": [
+        "ADULT"
+      ],
       "default_dose_min": 0.05,
       "default_dose_max": 0.2,
       "dose_unit": "mcg/kg/min"
@@ -1143,7 +1293,9 @@
       "presentation_strength_amount": 25.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 10.0,
-      "compatible_diluents": ["D5W"],
+      "compatible_diluents": [
+        "D5W"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1155,7 +1307,9 @@
           "access_route": "Peripheral or central IV line"
         }
       ],
-      "rate_unit_options": ["mcg/kg/min"],
+      "rate_unit_options": [
+        "mcg/kg/min"
+      ],
       "min_rate": 0.05,
       "max_rate": 0.2,
       "titration_step_note": "Loading 6-12 mcg/kg over 10 min (8.5-17 mL over 10 min), Maintenance 0.05-0.2 mcg/kg/min for 24h (4.2-17 mL/hr)."
@@ -1174,7 +1328,9 @@
   {
     "id": "DRUG-023",
     "generic_name": "Milrinone",
-    "trade_names": ["Primacor"],
+    "trade_names": [
+      "Primacor"
+    ],
     "drug_class": "Inotrope (Phosphodiesterase-3 Inhibitor / Inodilator - ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "INOTROPES",
@@ -1199,7 +1355,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / ACC/AHA Heart Failure Guidelines",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.375,
       "default_dose_max": 0.75,
       "dose_unit": "mcg/kg/min"
@@ -1208,7 +1367,10 @@
       "presentation_strength_amount": 10.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 10.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1220,7 +1382,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mcg/kg/min"],
+      "rate_unit_options": [
+        "mcg/kg/min"
+      ],
       "min_rate": 0.375,
       "max_rate": 0.75,
       "titration_step_note": "Loading 50 mcg/kg over 10 min (17.5 mL over 10 min, omit if hypotensive), Maintenance 0.375-0.75 mcg/kg/min (7.5-15 mL/hr)."
@@ -1239,7 +1403,10 @@
   {
     "id": "DRUG-024",
     "generic_name": "Nitroglycerin (Glyceryl Trinitrate)",
-    "trade_names": ["Tridil", "Nitronal"],
+    "trade_names": [
+      "Tridil",
+      "Nitronal"
+    ],
     "drug_class": "Vasodilator (Organic Nitrate - ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "VASODILATORS",
@@ -1266,7 +1433,9 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
     "dosing_calculator_spec": {
       "weight_basis": "FIXED_NON_WEIGHT",
-      "supported_age_groups": ["ADULT"],
+      "supported_age_groups": [
+        "ADULT"
+      ],
       "default_dose_min": 5.0,
       "default_dose_max": 200.0,
       "dose_unit": "mcg/min"
@@ -1275,7 +1444,11 @@
       "presentation_strength_amount": 50.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 50.0,
-      "compatible_diluents": ["D5W", "NS", "Undiluted"],
+      "compatible_diluents": [
+        "D5W",
+        "NS",
+        "Undiluted"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 0.2,
@@ -1296,7 +1469,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mcg/min"],
+      "rate_unit_options": [
+        "mcg/min"
+      ],
       "min_rate": 5.0,
       "max_rate": 200.0,
       "titration_step_note": "Ghourab (200 mcg/mL): 1.5 to 60 mL/hr. Hassan (1000 mcg/mL undiluted): 0.6 mL/h = 10 mcg/min."
@@ -1323,7 +1498,10 @@
   {
     "id": "DRUG-025",
     "generic_name": "Sodium Nitroprusside",
-    "trade_names": ["Nipride", "Nitropress"],
+    "trade_names": [
+      "Nipride",
+      "Nitropress"
+    ],
     "drug_class": "Vasodilator (Direct Arterial and Venous Vasodilator - ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "VASODILATORS",
@@ -1349,7 +1527,10 @@
     "reference_source": "Ghourab 2016 ICU Guide",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.2,
       "default_dose_max": 5.0,
       "dose_unit": "mcg/kg/min"
@@ -1358,7 +1539,9 @@
       "presentation_strength_amount": 50.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 2.0,
-      "compatible_diluents": ["D5W only"],
+      "compatible_diluents": [
+        "D5W only"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1370,7 +1553,9 @@
           "access_route": "IV infusion protected from light (aluminum foil)"
         }
       ],
-      "rate_unit_options": ["mcg/kg/min"],
+      "rate_unit_options": [
+        "mcg/kg/min"
+      ],
       "min_rate": 0.2,
       "max_rate": 10.0,
       "titration_step_note": "4.2 to 210 mL/hr (0.2 to 10 mcg/kg/min; doses > 5 mcg/kg/min not recommended)."
@@ -1389,7 +1574,10 @@
   {
     "id": "DRUG-026",
     "generic_name": "Lidocaine Hydrochloride",
-    "trade_names": ["Xylocaine", "Lignocaine"],
+    "trade_names": [
+      "Xylocaine",
+      "Lignocaine"
+    ],
     "drug_class": "Class IB Antiarrhythmic (ICU Ventricular Arrhythmias)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "ANTIARRHYTHMICS",
@@ -1414,7 +1602,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / AHA ACLS",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 1.0,
       "default_dose_max": 4.0,
       "dose_unit": "mg/min"
@@ -1423,7 +1614,9 @@
       "presentation_strength_amount": 1000.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 50.0,
-      "compatible_diluents": ["D5W"],
+      "compatible_diluents": [
+        "D5W"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1435,7 +1628,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mg/min"],
+      "rate_unit_options": [
+        "mg/min"
+      ],
       "min_rate": 1.0,
       "max_rate": 4.0,
       "titration_step_note": "1 amp (1000 mg) in 250 mL D5W (4 mg/mL) -> 15 to 60 mL/hr (1 to 4 mg/min)."
@@ -1462,7 +1657,10 @@
   {
     "id": "DRUG-027",
     "generic_name": "Alteplase (tPA)",
-    "trade_names": ["Actilyse", "Activase"],
+    "trade_names": [
+      "Actilyse",
+      "Activase"
+    ],
     "drug_class": "Thrombolytic / Tissue Plasminogen Activator (ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "ANTICOAGULANTS_THROMBOLYTICS",
@@ -1490,7 +1688,9 @@
     "reference_source": "Ghourab 2016 ICU Guide / AHA/ASA Stroke & ESC STEMI/PE Guidelines",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT"],
+      "supported_age_groups": [
+        "ADULT"
+      ],
       "default_dose_min": 0.9,
       "default_dose_max": 0.9,
       "dose_unit": "mg/kg",
@@ -1512,7 +1712,10 @@
       "presentation_strength_amount": 20.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 20.0,
-      "compatible_diluents": ["SWFI", "NS"],
+      "compatible_diluents": [
+        "SWFI",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1524,7 +1727,9 @@
           "access_route": "Dedicated IV line (Do not shake)"
         }
       ],
-      "rate_unit_options": ["mg/hr"],
+      "rate_unit_options": [
+        "mg/hr"
+      ],
       "min_rate": 35.0,
       "max_rate": 100.0,
       "titration_step_note": "STEMI: 15 mg bolus, 50 mg/30min, 35 mg/1h. PE: 10 mg bolus, 90 mg/2h. Stroke: 0.09 mg/kg bolus + 0.81 mg/kg/1h."
@@ -1543,7 +1748,10 @@
   {
     "id": "DRUG-028",
     "generic_name": "Streptokinase",
-    "trade_names": ["Streptase", "Sedonase"],
+    "trade_names": [
+      "Streptase",
+      "Sedonase"
+    ],
     "drug_class": "Thrombolytic / Fibrinolytic Agent (ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "ANTICOAGULANTS_THROMBOLYTICS",
@@ -1571,7 +1779,10 @@
       "presentation_strength_amount": 1500000.0,
       "presentation_strength_unit": "IU",
       "ampoule_volume_ml": 50.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1583,7 +1794,9 @@
           "access_route": "IV infusion (Mix gently without foaming)"
         }
       ],
-      "rate_unit_options": ["IU/hr"],
+      "rate_unit_options": [
+        "IU/hr"
+      ],
       "min_rate": 100000.0,
       "max_rate": 1500000.0,
       "titration_step_note": "STEMI: 1.5 million IU (50 mL) over 1 hr. PE: 250,000 U (8 mL) over 30 min, then 100,000 U/hr (3.3 mL/hr) for 24-72 hrs."
@@ -1610,7 +1823,10 @@
   {
     "id": "DRUG-029",
     "generic_name": "Aminophylline",
-    "trade_names": ["Phyllocontin", "Minomal"],
+    "trade_names": [
+      "Phyllocontin",
+      "Minomal"
+    ],
     "drug_class": "Bronchodilator (Methylxanthine - ICU Status Asthmaticus / COPD)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "BRONCHODILATORS",
@@ -1634,7 +1850,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
     "dosing_calculator_spec": {
       "weight_basis": "IBW",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.5,
       "default_dose_max": 0.6,
       "dose_unit": "mg/kg/hr",
@@ -1644,7 +1863,10 @@
       "presentation_strength_amount": 125.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 5.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1665,7 +1887,9 @@
           "access_route": "IV syringe pump"
         }
       ],
-      "rate_unit_options": ["mg/kg/hr"],
+      "rate_unit_options": [
+        "mg/kg/hr"
+      ],
       "min_rate": 0.25,
       "max_rate": 0.6,
       "titration_step_note": "Ghourab (1 mg/mL): 35 mL/hr. Hassan (10 mg/mL): 4 mL/h (half dose if age > 60y)."
@@ -1693,7 +1917,11 @@
   {
     "id": "DRUG-030",
     "generic_name": "Torsemide",
-    "trade_names": ["Demadex", "Torsemed", "Examide"],
+    "trade_names": [
+      "Demadex",
+      "Torsemed",
+      "Examide"
+    ],
     "drug_class": "Loop Diuretic (ICU Continuous Infusion)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "DIURETICS",
@@ -1720,7 +1948,9 @@
       "presentation_strength_amount": 10.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 1.0,
-      "compatible_diluents": ["NS"],
+      "compatible_diluents": [
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -1732,7 +1962,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mg/hr"],
+      "rate_unit_options": [
+        "mg/hr"
+      ],
       "min_rate": 5.0,
       "max_rate": 40.0,
       "titration_step_note": "Bolus 20 mg, then 5 to 40 mg/h (5 to 40 mL/h at 1 mg/mL)."
@@ -1751,7 +1983,11 @@
   {
     "id": "DRUG-031",
     "generic_name": "Pantoprazole",
-    "trade_names": ["Controloc", "Protonix", "Pantoloc"],
+    "trade_names": [
+      "Controloc",
+      "Protonix",
+      "Pantoloc"
+    ],
     "drug_class": "Proton Pump Inhibitor (ICU Upper GI Bleeding & Stress Ulcer Prophylaxis)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "PPIS_GI_PROTECTION",
@@ -1777,7 +2013,9 @@
       "presentation_strength_amount": 40.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 10.0,
-      "compatible_diluents": ["NS"],
+      "compatible_diluents": [
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 2.0,
@@ -1789,7 +2027,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mg/hr"],
+      "rate_unit_options": [
+        "mg/hr"
+      ],
       "min_rate": 8.0,
       "max_rate": 8.0,
       "titration_step_note": "Loading 80 mg IV bolus, then 8 mg/h continuous infusion (2 vials in 50 mL NS -> 5 mL/h)."
@@ -1808,7 +2048,11 @@
   {
     "id": "DRUG-032",
     "generic_name": "Propofol",
-    "trade_names": ["Diprivan", "Fresofol", "Pofol"],
+    "trade_names": [
+      "Diprivan",
+      "Fresofol",
+      "Pofol"
+    ],
     "drug_class": "Sedative-Hypnotic (Short-Acting IV Anesthetic - ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "SEDATIVES",
@@ -1835,7 +2079,9 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide / SCCM PADIS",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT"],
+      "supported_age_groups": [
+        "ADULT"
+      ],
       "default_dose_min": 0.3,
       "default_dose_max": 3.0,
       "dose_unit": "mg/kg/hr"
@@ -1844,7 +2090,10 @@
       "presentation_strength_amount": 200.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 20.0,
-      "compatible_diluents": ["Undiluted", "D5W (>= 2 mg/mL)"],
+      "compatible_diluents": [
+        "Undiluted",
+        "D5W (>= 2 mg/mL)"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1865,7 +2114,10 @@
           "access_route": "Dedicated IV line (change tubing q12h)"
         }
       ],
-      "rate_unit_options": ["mg/kg/hr", "mcg/kg/min"],
+      "rate_unit_options": [
+        "mg/kg/hr",
+        "mcg/kg/min"
+      ],
       "min_rate": 0.3,
       "max_rate": 12.0,
       "titration_step_note": "Ghourab (2% 20 mg/mL): Sedation 0.7-10.5 mL/hr, Status Epilepticus 6-42 mL/hr. Hassan (1% 10 mg/mL): Sedation 8-30 mL/h, Status Epilepticus 8-40 mL/h."
@@ -1893,7 +2145,10 @@
   {
     "id": "DRUG-033",
     "generic_name": "Dexmedetomidine (Precedex)",
-    "trade_names": ["Precedex", "Dexdor"],
+    "trade_names": [
+      "Precedex",
+      "Dexdor"
+    ],
     "drug_class": "Sedative (Selective Alpha-2 Adrenergic Agonist - ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "SEDATIVES",
@@ -1918,7 +2173,9 @@
     "reference_source": "Ghourab 2016 ICU Guide / SCCM PADIS Guidelines",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT"],
+      "supported_age_groups": [
+        "ADULT"
+      ],
       "default_dose_min": 0.2,
       "default_dose_max": 1.4,
       "dose_unit": "mcg/kg/hr"
@@ -1927,7 +2184,11 @@
       "presentation_strength_amount": 200.0,
       "presentation_strength_unit": "mcg",
       "ampoule_volume_ml": 2.0,
-      "compatible_diluents": ["D5W", "LR", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "LR",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -1939,7 +2200,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mcg/kg/hr"],
+      "rate_unit_options": [
+        "mcg/kg/hr"
+      ],
       "min_rate": 0.2,
       "max_rate": 1.4,
       "titration_step_note": "Loading 1 mcg/kg over 10 min (17 mL over 10 min), Maintenance 0.2-1.4 mcg/kg/hr (3.5-25 mL/hr). Withdraw gradually if used > 24h."
@@ -1958,7 +2221,10 @@
   {
     "id": "DRUG-034",
     "generic_name": "Diazepam",
-    "trade_names": ["Valium", "Neuril"],
+    "trade_names": [
+      "Valium",
+      "Neuril"
+    ],
     "drug_class": "Sedative / Anticonvulsant Benzodiazepine (ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "SEDATIVES",
@@ -1995,7 +2261,9 @@
   {
     "id": "DRUG-035",
     "generic_name": "Ketamine",
-    "trade_names": ["Ketalar"],
+    "trade_names": [
+      "Ketalar"
+    ],
     "drug_class": "Dissociative Sedative / NMDA Receptor Antagonist Analgesic (ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "SEDATIVES",
@@ -2020,7 +2288,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / SCCM PADIS Guidelines",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.05,
       "default_dose_max": 1.2,
       "dose_unit": "mg/kg/hr"
@@ -2029,7 +2300,10 @@
       "presentation_strength_amount": 50.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 10.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -2041,7 +2315,9 @@
           "access_route": "IV infusion"
         }
       ],
-      "rate_unit_options": ["mg/kg/hr"],
+      "rate_unit_options": [
+        "mg/kg/hr"
+      ],
       "min_rate": 0.05,
       "max_rate": 1.2,
       "titration_step_note": "Sedation/Analgesia: 20-84 mL/hr (0.3-1.2 mg/kg/hr). Adjunct to opioid: 3-28 mL/hr (0.05-0.4 mg/kg/hr)."
@@ -2060,7 +2336,10 @@
   {
     "id": "DRUG-036",
     "generic_name": "Thiopental Sodium",
-    "trade_names": ["Pentothal", "Thiopentone"],
+    "trade_names": [
+      "Pentothal",
+      "Thiopentone"
+    ],
     "drug_class": "Ultra-Short-Acting Barbiturate Anesthetic / Neuroprotective Agent (ICU)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "SEDATIVES",
@@ -2088,7 +2367,10 @@
       "presentation_strength_amount": 500.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 50.0,
-      "compatible_diluents": ["D5W", "NS"],
+      "compatible_diluents": [
+        "D5W",
+        "NS"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -2100,7 +2382,9 @@
           "access_route": "Central line or large secure IV"
         }
       ],
-      "rate_unit_options": ["mg/kg"],
+      "rate_unit_options": [
+        "mg/kg"
+      ],
       "min_rate": 1.5,
       "max_rate": 4.0,
       "titration_step_note": "Induction: 3-4 mg/kg (max 500 mg). Increased ICP: 1.5-3.5 mg/kg bolus (10-25 mL over 30 sec). Seizure: 75-125 mg IV single dose (7.5-12.5 mL)."
@@ -2119,7 +2403,10 @@
   {
     "id": "DRUG-037",
     "generic_name": "Phenytoin Sodium",
-    "trade_names": ["Epanutin", "Dilantin"],
+    "trade_names": [
+      "Epanutin",
+      "Dilantin"
+    ],
     "drug_class": "Anticonvulsant (Hydantoin - ICU Status Epilepticus)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "SEDATIVES",
@@ -2144,7 +2431,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
     "dosing_calculator_spec": {
       "weight_basis": "ACTUAL",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 15.0,
       "default_dose_max": 20.0,
       "dose_unit": "mg/kg"
@@ -2153,7 +2443,9 @@
       "presentation_strength_amount": 250.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 5.0,
-      "compatible_diluents": ["NS only (Incompatible with D5W)"],
+      "compatible_diluents": [
+        "NS only (Incompatible with D5W)"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 5.0,
@@ -2174,7 +2466,9 @@
           "access_route": "Large gauge IV / Central line in NS only"
         }
       ],
-      "rate_unit_options": ["mg/min"],
+      "rate_unit_options": [
+        "mg/min"
+      ],
       "min_rate": 30.0,
       "max_rate": 50.0,
       "titration_step_note": "Infuse loading dose over 30-35 min at 30-50 mg/min (max 50 mg/min). Use within 4h, do not refrigerate, flush line with sterile saline before and after."
@@ -2201,7 +2495,9 @@
   {
     "id": "DRUG-038",
     "generic_name": "Atracurium Besylate",
-    "trade_names": ["Tracrium"],
+    "trade_names": [
+      "Tracrium"
+    ],
     "drug_class": "Non-Depolarizing Neuromuscular Blocking Agent (ICU Paralysis)",
     "primary_section": "ICU_CRITICAL_CARE",
     "icu_subcategory": "NEUROMUSCULAR_BLOCKERS",
@@ -2226,7 +2522,10 @@
     "reference_source": "Ghourab 2016 ICU Guide / Hassan ICU Continuous Infusion Guide",
     "dosing_calculator_spec": {
       "weight_basis": "IBW",
-      "supported_age_groups": ["ADULT", "PEDIATRIC"],
+      "supported_age_groups": [
+        "ADULT",
+        "PEDIATRIC"
+      ],
       "default_dose_min": 0.2,
       "default_dose_max": 1.2,
       "dose_unit": "mg/kg/hr"
@@ -2235,7 +2534,10 @@
       "presentation_strength_amount": 50.0,
       "presentation_strength_unit": "mg",
       "ampoule_volume_ml": 5.0,
-      "compatible_diluents": ["D5W", "D5NS (Incompatible with LR)"],
+      "compatible_diluents": [
+        "D5W",
+        "D5NS (Incompatible with LR)"
+      ],
       "standard_dilutions": [
         {
           "ampoules_count": 1.0,
@@ -2256,7 +2558,9 @@
           "access_route": "IV syringe pump"
         }
       ],
-      "rate_unit_options": ["mg/kg/hr"],
+      "rate_unit_options": [
+        "mg/kg/hr"
+      ],
       "min_rate": 0.2,
       "max_rate": 1.2,
       "titration_step_note": "Ghourab (1 amp in 100 mL = 0.5 mg/mL): 33-168 mL/hr. Hassan (2 amp in 50 mL = 2 mg/mL): 7-42 mL/h."
@@ -2279,5 +2583,140 @@
         "max_dose_and_precautions": "42 mL/h (1.2 mg/kg/h)."
       }
     ]
+  },
+  {
+    "id": "DRUG-039",
+    "generic_name": "Magnesium Sulfate",
+    "trade_names": [
+      "Magnesium sulphate",
+      "MgSO4",
+      "كبريتات المغنيسيوم"
+    ],
+    "drug_class": "Anticonvulsant / Electrolyte — obstetric emergency",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "OBSTETRIC_ECLAMPSIA",
+    "general_subcategory": "OBSTETRIC_EMERGENCY",
+    "indications": [
+      "Eclampsia (seizure prophylaxis and treatment)",
+      "Severe pre-eclampsia with severe features",
+      "Seizure prophylaxis in imminent eclampsia"
+    ],
+    "adult_dosage": "Loading: 4 g IV in 100 mL over 15-20 min. Optional 10 g IM (5 g into each buttock) when IV access is delayed. Maintenance: 1-2 g/hour IV infusion for 24 hours after delivery or after the last seizure, whichever is later.",
+    "pediatric_dosage": "Not a routine paediatric agent. In paediatric practice the dose is weight-based (25-50 mg/kg) and is outside the scope of this obstetric protocol — use a paediatric reference.",
+    "renal_adjustment": "No renal dose reduction is defined for the obstetric regimen; the bedside monitoring gates (patellar reflex, respiratory rate, urine output) are the safety control. Reduce or stop if urine output falls to <= 30 mL/hour.",
+    "pregnancy_category": "A",
+    "contraindications": [
+      "Myasthenia gravis (relative — risk of crisis)",
+      "Heart block",
+      "Severe renal failure without monitoring capability"
+    ],
+    "black_box_warning": "Respiratory depression, loss of deep tendon reflexes and cardiac arrest can occur with magnesium toxicity. Continuous bedside monitoring is mandatory: patellar reflex present, respiratory rate > 16/min, urine output > 30 mL/hour. Keep calcium gluconate 10% immediately available.",
+    "adverse_effects": [
+      "Flushing and warmth",
+      "Nausea",
+      "Loss of patellar reflex (early toxicity)",
+      "Respiratory depression (late toxicity)",
+      "Hypotension"
+    ],
+    "reference_source": "Harrison's Principles of Internal Medicine; WHO recommendations for the prevention and treatment of pre-eclampsia and eclampsia"
+  },
+  {
+    "id": "DRUG-040",
+    "generic_name": "Calcium Gluconate 10%",
+    "trade_names": [
+      "Calcium gluconate",
+      "غلوكونات الكالسيوم"
+    ],
+    "drug_class": "Antidote — magnesium toxicity",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "OBSTETRIC_ANTIDOTE",
+    "general_subcategory": "OBSTETRIC_EMERGENCY",
+    "indications": [
+      "Magnesium sulfate toxicity (antidote)",
+      "Symptomatic hypocalcaemia"
+    ],
+    "adult_dosage": "1 g IV (10 mL of 10% solution) by slow push over 3-5 min for magnesium toxicity. May repeat once if the patient remains symptomatic.",
+    "pediatric_dosage": "Weight-based paediatric dosing applies (0.5 mL/kg of 10% solution, max 20 mL) — paediatric reference required.",
+    "renal_adjustment": "No adjustment required.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Hypercalcaemia",
+      "Digoxin toxicity (relative)"
+    ],
+    "black_box_warning": "Extravasation may cause severe tissue necrosis; administer through a patent, well-sited IV line and monitor the site.",
+    "adverse_effects": [
+      "Bradycardia",
+      "Hypotension with rapid injection",
+      "Local tissue irritation"
+    ],
+    "reference_source": "Harrison's Principles of Internal Medicine — magnesium toxicity management"
+  },
+  {
+    "id": "DRUG-041",
+    "generic_name": "Labetalol (IV)",
+    "trade_names": [
+      "Labetalol",
+      "Trandate",
+      "لابيتالول"
+    ],
+    "drug_class": "Alpha/beta blocker — obstetric antihypertensive",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "OBSTETRIC_ANTIHYPERTENSIVE",
+    "general_subcategory": "OBSTETRIC_EMERGENCY",
+    "indications": [
+      "Severe hypertension in pregnancy (BP >= 160/110 mmHg)",
+      "Severe pre-eclampsia / eclampsia blood pressure control"
+    ],
+    "adult_dosage": "20 mg IV initial bolus for BP >= 160/110 mmHg. Escalate per protocol with repeat boluses or an infusion titrated to the target blood pressure.",
+    "pediatric_dosage": "Paediatric hypertension dosing is weight-based and outside this protocol.",
+    "renal_adjustment": "No adjustment required.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Asthma (relative — bronchospasm risk)",
+      "Heart block",
+      "Severe bradycardia"
+    ],
+    "black_box_warning": "Do not use in acute decompensated heart failure. Monitor fetal heart rate during maternal antihypertensive therapy.",
+    "adverse_effects": [
+      "Bradycardia",
+      "Hypotension",
+      "Bronchospasm",
+      "Neonatal bradycardia and hypoglycaemia"
+    ],
+    "reference_source": "Harrison's Principles of Internal Medicine; ACOG practice guidance on severe hypertension in pregnancy"
+  },
+  {
+    "id": "DRUG-042",
+    "generic_name": "Hydralazine (IV)",
+    "trade_names": [
+      "Hydralazine",
+      "Apresoline",
+      "هيدرالازين"
+    ],
+    "drug_class": "Direct arteriolar vasodilator — obstetric antihypertensive",
+    "primary_section": "ICU_CRITICAL_CARE",
+    "icu_subcategory": "OBSTETRIC_ANTIHYPERTENSIVE",
+    "general_subcategory": "OBSTETRIC_EMERGENCY",
+    "indications": [
+      "Severe hypertension in pregnancy (BP >= 160/110 mmHg)",
+      "Severe pre-eclampsia / eclampsia blood pressure control"
+    ],
+    "adult_dosage": "5-10 mg IV for BP >= 160/110 mmHg. Repeat per protocol at intervals as clinically indicated.",
+    "pediatric_dosage": "Paediatric dosing is weight-based and outside this protocol.",
+    "renal_adjustment": "No adjustment required, but extend the dosing interval in severe renal impairment.",
+    "pregnancy_category": "C",
+    "contraindications": [
+      "Systemic lupus erythematosus (drug-induced lupus risk)",
+      "Severe tachycardia",
+      "Idiopathic systemic lupus"
+    ],
+    "black_box_warning": "Reflex tachycardia and precipitous hypotension are the main hazards; maternal and fetal heart rate monitoring is required during administration.",
+    "adverse_effects": [
+      "Reflex tachycardia",
+      "Hypotension",
+      "Headache",
+      "Drug-induced lupus (prolonged use)"
+    ],
+    "reference_source": "Harrison's Principles of Internal Medicine; ACOG practice guidance on severe hypertension in pregnancy"
   }
 ]

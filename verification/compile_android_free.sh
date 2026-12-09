@@ -35,6 +35,7 @@ rm -rf "$OUT"
   $A/core/clinical/GraphTextKernel.kt \
   $A/core/clinical/ClinicalGraphRuntimeEngine.kt \
   $A/domain/clinical/LocalClinicalVault.kt \
+  $A/domain/clinical/ObstetricEmergency.kt \
   $A/domain/clinical/model/*.kt \
   $A/core/registration/ClinicianRegistration.kt \
   $A/core/registration/ClinicianRegistrationStore.kt \

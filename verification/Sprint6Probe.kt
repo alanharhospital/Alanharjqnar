@@ -238,6 +238,83 @@ object Sprint6Probe {
         // §3 directive wording, exact.
         check("crash.preparing.banner.ar", "جاري تجهيز المراجع السريرية…".isNotBlank())
 
+        // ---- §4 obstetric emergency: the rule must fire, and must not fire on the wrong case ----
+        // The exact scenario the directive names: convulsion + pregnant + HTN.
+        check("obstetric.eclampsia.classic",
+            com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+                chiefComplaint = "Generalised convulsion, 34 weeks pregnant",
+                history = "Known HTN and proteinuria", isFemale = true, pregnancyPositive = true
+            ) == com.example.domain.clinical.ObstetricSyndrome.ECLAMPSIA)
+        // Convulsion + HTN in a female, pregnancy not yet recorded: still eclampsia until excluded.
+        check("obstetric.eclampsia.htn.only",
+            com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+                chiefComplaint = "Seizure on the ward", history = "Hypertension",
+                isFemale = true, pregnancyPositive = false
+            ) == com.example.domain.clinical.ObstetricSyndrome.ECLAMPSIA)
+        // Arabic input must match too.
+        check("obstetric.eclampsia.arabic",
+            com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+                chiefComplaint = "تشنجات", history = "حامل 36 أسبوع مع ارتفاع الضغط",
+                isFemale = true, pregnancyPositive = true
+            ) == com.example.domain.clinical.ObstetricSyndrome.ECLAMPSIA)
+        // Dyad without seizure -> severe pre-eclampsia, not eclampsia.
+        check("obstetric.preeclampsia.dyad",
+            com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+                chiefComplaint = "Severe headache in pregnancy", history = "proteinuria",
+                isFemale = true, pregnancyPositive = true
+            ) == com.example.domain.clinical.ObstetricSyndrome.SEVERE_PREECLAMPSIA)
+        // Negative controls: seizure in a male is NOT eclampsia.
+        check("obstetric.male.seizure.not.eclampsia",
+            com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+                chiefComplaint = "Seizure", history = "HTN", isFemale = false, pregnancyPositive = false
+            ) == null)
+        // Unrelated presentation must stay quiet.
+        check("obstetric.negative.control",
+            com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+                chiefComplaint = "Chest pain", history = "Smoker", isFemale = true, pregnancyPositive = false
+            ) == null)
+
+        // Magnesium safety gates: all three must hold to continue.
+        val safeGate = com.example.domain.clinical.ObstetricEmergencyProtocol.MonitoringGate(true, 18, 45)
+        check("obstetric.gate.safe", safeGate.isSafe)
+        check("obstetric.gate.no.reflex",
+            !com.example.domain.clinical.ObstetricEmergencyProtocol.MonitoringGate(false, 18, 45).isSafe)
+        check("obstetric.gate.low.rr",
+            !com.example.domain.clinical.ObstetricEmergencyProtocol.MonitoringGate(true, 14, 45).isSafe)
+        check("obstetric.gate.low.urine",
+            !com.example.domain.clinical.ObstetricEmergencyProtocol.MonitoringGate(true, 18, 25).isSafe)
+        check("obstetric.gate.failure.named",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.MonitoringGate(false, 14, 20).failures(false).size == 3)
+
+        // Protocol content must match the directive exactly.
+        check("obstetric.dose.loading",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.loading.detailEn.contains("4 g IV in 100 mL over 15-20 min"))
+        check("obstetric.dose.im.option",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.loading.detailEn.contains("10 g IM"))
+        check("obstetric.dose.maintenance",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.maintenance.detailEn.contains("1-2 g/hour"))
+        check("obstetric.dose.24h",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.maintenance.detailEn.contains("24 hours"))
+        check("obstetric.antidote",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.antidote.detailEn.contains("Calcium gluconate 10%"))
+        check("obstetric.antidote.rate",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.antidote.detailEn.contains("3-5 min"))
+        check("obstetric.antihypertensives.count",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.antihypertensives.size == 2)
+        check("obstetric.labetalol.20mg",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.antihypertensives[0].detailEn.contains("20 mg"))
+        check("obstetric.hydralazine.5.10",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.antihypertensives[1].detailEn.contains("5-10 mg"))
+        check("obstetric.hellp.labs",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.essentialLabs.detailEn.contains("LDH") &&
+                com.example.domain.clinical.ObstetricEmergencyProtocol.essentialLabs.detailEn.contains("creatinine"))
+        check("obstetric.delivery.plan",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.definitivePlan.detailEn.contains("delivery"))
+        check("obstetric.status.exact",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_EN == "CRITICAL OBSTETRIC EMERGENCY (RED FLAG)")
+        check("obstetric.magnesium.id",
+            com.example.domain.clinical.ObstetricEmergencyProtocol.MAGNESIUM_SULFATE == "MAGNESIUM_SULFATE")
+
         println()
         if (failures == 0) {
             println("SPRINT-6 CHECKS PASSED ($checks)")

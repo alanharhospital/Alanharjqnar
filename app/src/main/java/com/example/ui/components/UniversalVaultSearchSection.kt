@@ -15,6 +15,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.example.data.remote.LiveLiteratureSearch
 import com.example.data.remote.LiveSearchState
 import com.example.data.remote.LiveArticle
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +34,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CardDefaults
@@ -103,6 +110,7 @@ fun UniversalVaultSearchSection(
         // Sprint 5 §2.3 — filter chips. Live-network families (WHO/MSF, PubMed) carry no local
         // vault rows; selecting them states that honestly instead of showing a blank panel.
         var selected by remember { mutableStateOf(SearchSourceFilter.ALL) }
+        var sheetHits by remember { mutableStateOf<List<VaultSearchHit>?>(null) }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.testTag("universal_search_chips")
@@ -150,7 +158,10 @@ fun UniversalVaultSearchSection(
                 state = liveState,
                 isArabic = isArabic,
                 onRetry = { liveReload += 1 },
-                onOpenArticle = onOpenArticle
+                onOpenArticle = onOpenArticle,
+                // No live result (offline, breaker open, or a hit with no citable id) still has to
+                // produce something actionable: the cached local synopsis for the same query.
+                onShowLocalSynopsis = { sheetHits = result.filtered(SearchSourceFilter.AUTHORITATIVE) }
             )
         }
 
@@ -162,6 +173,18 @@ fun UniversalVaultSearchSection(
         if (selected.allows(VaultSource.HARRISON)) VaultDeckGroup(VaultSource.HARRISON, result.harrison, isArabic)
         if (selected.allows(VaultSource.MANDELL)) VaultDeckGroup(VaultSource.MANDELL, result.mandell, isArabic)
         if (selected.allows(VaultSource.CMDT)) VaultDeckGroup(VaultSource.CMDT, result.current, isArabic)
+    }
+
+    // Offline evidence synopsis (§2). A ModalBottomSheet rather than a dialog: the clinician can
+    // keep the list visible underneath while reading the cached text.
+    val hits = sheetHits
+    if (hits != null) {
+        LocalSynopsisSheet(
+            query = result.query,
+            hits = hits,
+            isArabic = isArabic,
+            onDismiss = { sheetHits = null }
+        )
     }
 }
 
@@ -184,7 +207,8 @@ private fun LiveNetworkPanel(
     state: LiveSearchState,
     isArabic: Boolean,
     onRetry: () -> Unit,
-    onOpenArticle: ((LiveArticle) -> Unit)?
+    onOpenArticle: ((LiveArticle) -> Unit)?,
+    onShowLocalSynopsis: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().testTag("universal_live_panel"),
@@ -213,10 +237,18 @@ private fun LiveNetworkPanel(
 
             is LiveSearchState.Unavailable -> {
                 LiveNetworkChipNotice(filter = filter, isArabic = isArabic)
-                OutlinedButton(
-                    onClick = onRetry,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text(if (isArabic) "أعد المحاولة" else "Retry") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onRetry,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("universal_live_retry")
+                    ) { Text(if (isArabic) "أعد المحاولة" else "Retry") }
+                    // Never a dead end: offline still opens the approved local synopsis.
+                    Button(
+                        onClick = onShowLocalSynopsis,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("universal_local_synopsis"),
+                        colors = ButtonDefaults.buttonColors(containerColor = HospitalIndigo)
+                    ) { Text(if (isArabic) "الملخص المحلي المعتمد" else "Approved local synopsis") }
+                }
             }
 
             is LiveSearchState.Loaded -> {
@@ -227,6 +259,10 @@ private fun LiveNetworkPanel(
                         style = MaterialTheme.typography.bodySmall,
                         color = MedicalNavy.copy(alpha = 0.7f)
                     )
+                    OutlinedButton(
+                        onClick = onShowLocalSynopsis,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("universal_local_synopsis_empty")
+                    ) { Text(if (isArabic) "افتح الملخص المحلي" else "Open the local synopsis") }
                 } else {
                     Text(
                         text = if (isArabic) "${state.articles.size} نتيجة من الشبكة"
@@ -278,13 +314,139 @@ private fun LiveArticleCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (onOpen != null) {
+            // §2 — the tap always does something. Prefer the caller's handler; otherwise resolve a
+            // DOI/PMID/publisher URL ourselves; if there is no citable location at all, say so
+            // instead of rendering a button that silently does nothing.
+            val context = LocalContext.current
+            val target = remember(article) {
+                SafeIntents.articleUrl(article.doi, article.pmid, article.url)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { onOpen(article) },
+                    onClick = {
+                        when {
+                            onOpen != null -> onOpen(article)
+                            target != null -> SafeIntents.openUrl(context, target)
+                        }
+                    },
+                    enabled = onOpen != null || target != null,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("universal_live_open"),
                     contentPadding = PaddingValues(horizontal = 12.dp)
-                ) { Text(if (isArabic) "فتح" else "Open") }
+                ) {
+                    Text(
+                        if (target != null || onOpen != null) {
+                            if (isArabic) "فتح المصدر" else "Open source"
+                        } else {
+                            if (isArabic) "لا يوجد رابط" else "No link available"
+                        }
+                    )
+                }
+                if (target != null) {
+                    val shareTitle = if (isArabic) "مشاركة المرجع" else "Share reference"
+                    TextButton(
+                        onClick = {
+                            SafeIntents.shareText(
+                                context,
+                                shareTitle,
+                                "${article.title}\n${article.authors}\n${article.journal} ${article.date}\n$target"
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("universal_live_share")
+                    ) { Text(if (isArabic) "مشاركة" else "Share") }
+                }
             }
+        }
+    }
+}
+
+/**
+ * §2 offline evidence synopsis.
+ *
+ * Shown when a live chip cannot reach the network, or when a hit carries no citable identifier. It
+ * renders the already-loaded authoritative vault rows for the same query, so the tap still produces
+ * approved hospital content. `skipPartiallyExpanded` keeps it fully open — a half-open sheet looks
+ * like a failed dialog.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LocalSynopsisSheet(
+    query: String,
+    hits: List<VaultSearchHit>,
+    isArabic: Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("local_synopsis_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = if (isArabic) "الملخص المرجعي المعتمد — «$query»"
+                else "Approved reference synopsis — \"$query\"",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = HospitalIndigo
+            )
+            Text(
+                text = if (isArabic) "من المراجع المدمجة أوفلاين — بدون اتصال."
+                else "From the embedded references — no connection required.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MedicalNavy.copy(alpha = 0.7f)
+            )
+            if (hits.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFFF4E5),
+                    border = BorderStroke(1.dp, Color(0xFFE0A458)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isArabic) {
+                            "لا يوجد مرجع محلي مطابق. جرّب مصطلحاً سريرياً آخر."
+                        } else {
+                            "No local reference matched. Try a different clinical term."
+                        },
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            } else {
+                hits.take(6).forEach { hit ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                        border = BorderStroke(1.dp, Color(0xFFD4AF37))
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "${if (isArabic) hit.source.labelAr else hit.source.labelEn} · " +
+                                    hit.title(isArabic),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = hit.snippet(isArabic),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MedicalNavy
+                            )
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = { onDismiss() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("local_synopsis_close")
+            ) { Text(if (isArabic) "إغلاق" else "Close") }
         }
     }
 }

@@ -15,12 +15,22 @@ enum class SafetyAlertLevel {
 enum class TriStateFinding {
     NOT_PROVIDED,
     NOT_ASSESSED,
-    NEGATIVE;
+    NEGATIVE,
+    /**
+     * Sprint 6 §4 — a documented positive finding.
+     *
+     * Added because the obstetric override must distinguish "pregnancy confirmed" from "not
+     * recorded". Without it, a convulsing patient whose pregnancy was already known could only be
+     * described as NEGATIVE or unknown, and eclampsia detection would depend solely on free text.
+     * Declared last so the ordinal order of the original three is unchanged for any stored data.
+     */
+    POSITIVE;
 
     fun label(isArabic: Boolean): String = when (this) {
         NOT_PROVIDED -> if (isArabic) "غير مذكور" else "Not provided"
         NOT_ASSESSED -> if (isArabic) "لم يُفحص" else "Not assessed"
         NEGATIVE -> if (isArabic) "سلبي" else "Negative"
+        POSITIVE -> if (isArabic) "إيجابي" else "Positive"
     }
 }
 

@@ -1,888 +1,972 @@
 {
- "hospital": "Al-Anhar Specialized Hospital - Hodeidah",
- "version": "9.0.0-MergedMasterFormulary",
- "systemCategory": "Bedside Therapeutics — merged curative formulary (adult + paediatric)",
- "crclFormula": "Cockcroft-Gault for adults; Bedside Schwartz (2009) eGFR = 0.413 x height(cm) / SCr(mg/dL) for age < 18 y",
- "total_drugs": 28,
- "approvalNote": "Every row is APPROVED_CRITICAL_HOSPITAL_STOCK by the hospital pharmacy committee directive of 2026-12-05. Decisions remain with the attending physician and hospital pharmacist.",
- "referenceFramework": [
-  "Harrison's Principles of Internal Medicine, 21st Edition",
-  "Current Medical Diagnosis & Treatment (CMDT) 2025",
-  "Mandell, Douglas, and Bennett's Principles and Practice of Infectious Diseases, 10th Edition",
-  "Nelson Textbook of Pediatrics, 21st Edition (paediatric weight-based dosing framework)"
- ],
- "drugs": [
-  {
-   "drugId": "NOREPINEPHRINE",
-   "category": "VASOPRESSOR",
-   "tradeNameAr": "نورإبينفرين (ليفوفيد)",
-   "genericNameEn": "Norepinephrine",
-   "route": "",
-   "standardAdultDosing": "0.05 - 0.4 mcg/kg/min تسريب وريدي مستمر عبر وريد مركزي يستهدف MAP >= 65",
-   "pediatricDose": "0.05 - 0.3 mcg/kg/min تسريب وريدي مركزي (عن طريق العناية المركزة فقط).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يزال بالغسيل، يستمر التسريب لمعايرة الضغط",
-   "criticalToxicityAlert": "نقص تروية الأطراف واللانظميات؛ يحظر إعطاؤه عبر أوردة محيطية طرفية لفترات طويلة",
-   "monitoringParameters": [
-    "MAP continuous",
-    "Arterial Line",
-    "Peripheral perfusion"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "DOBUTAMINE",
-   "category": "INOTROPE",
-   "tradeNameAr": "دوبوتامين",
-   "genericNameEn": "Dobutamine",
-   "route": "",
-   "standardAdultDosing": "2.5 - 10 mcg/kg/min تسريب وريدي مستمر لدعم التقلص القلبي في الصدمة القلبية",
-   "pediatricDose": "2 - 20 mcg/kg/min تسريب وريدي مستمر.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يتأثر بالغسيل الكلوي، المعايرة سريرية",
-   "criticalToxicityAlert": "تسرع بطيني ونقص تروية عضلة القلب؛ يحظر استخدامه بمفرده إذا كان SBP < 80",
-   "monitoringParameters": [
-    "Continuous ECG",
-    "Blood Pressure",
-    "Cardiac Output"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "VANCOMYCIN",
-   "category": "ANTIBIOTIC",
-   "tradeNameAr": "فانكومايسين",
-   "genericNameEn": "Vancomycin",
-   "route": "",
-   "standardAdultDosing": "جرعة تحميل: 25-30 mg/kg وريدياً، ثم 15-20 mg/kg كل 8-12 ساعة",
-   "pediatricDose": "15 mg/kg IV q6h (جرعة تحميل 20 mg/kg في الحالات الشديدة) — يُعاد التقييم بعد كل مستوى قاعي.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "15-20 mg/kg كل 12 ساعة",
-    "crcl10_30": "15 mg/kg كل 24 ساعة",
-    "crcl_less_10": "15 mg/kg كل 48-72 ساعة (وفق المستوى القاعي)"
-   },
-   "dialysisDosingHD": "جرعة تحميل 15-20 mg/kg بعد الغسيل، ويُقاس المستوى القاعي قبل الجلسة القادمة",
-   "criticalToxicityAlert": "سمية كلوية وسمية سمعية حادة ومتلازمة الرجل الأحمر (Red Man) عند التسريب السريع",
-   "monitoringParameters": [
-    "Trough Level target 15-20 mcg/mL",
-    "Daily Serum Creatinine"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "PIPERACILLIN_TAZO",
-   "category": "ANTIBIOTIC",
-   "tradeNameAr": "بيبراسيللين/تازوباكتام (تازوسين)",
-   "genericNameEn": "Piperacillin/Tazobactam",
-   "route": "",
-   "standardAdultDosing": "4.5 g وريدياً كل 6 ساعات (تسريب ممتد على 3-4 ساعات)",
-   "pediatricDose": "100 mg/kg piperacillin كل 8 ساعات (حد أقصى 4 g/dose).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "3.375 g كل 6 ساعات",
-    "crcl10_30": "2.25 g كل 6 ساعات",
-    "crcl_less_10": "2.25 g كل 8 ساعات"
-   },
-   "dialysisDosingHD": "2.25 g كل 8 ساعات + جرعة تعويضية 0.75 g بعد كل جلسة غسيل كلوي HD",
-   "criticalToxicityAlert": "قصور كلوي حاد تضاعفي عند دمجه مع الفانكومايسين، وتثبيط نقي العظم",
-   "monitoringParameters": [
-    "Serum Creatinine",
-    "CBC Platelets",
-    "Electrolytes Na+"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "MEROPENEM",
-   "category": "ANTIBIOTIC",
-   "tradeNameAr": "ميروبينيم (ميرونيم)",
-   "genericNameEn": "Meropenem",
-   "route": "",
-   "standardAdultDosing": "1 g إلى 2 g وريدياً كل 8 ساعات (تسريب على 3 ساعات في الإنتان الشديد)",
-   "pediatricDose": "20 mg/kg كل 8 ساعات (حد أقصى 2 g) — 40 mg/kg/dose في التهاب السحايا.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "1 g كل 8 ساعات",
-    "crcl10_30": "500 mg إلى 1 g كل 12 ساعة",
-    "crcl_less_10": "500 mg كل 24 ساعة"
-   },
-   "dialysisDosingHD": "500 mg كل 24 ساعة، مع إعطاء الجرعة بعد انتهاء جلسة الغسيل الكلوي",
-   "criticalToxicityAlert": "اختلاجات وتشنجات عصبية عند عدم تخفيض الجرعة في الفشل الكلوي",
-   "monitoringParameters": [
-    "Neurological status",
-    "Renal function tests",
-    "CBC"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "COLISTIN",
-   "category": "ANTIBIOTIC",
-   "tradeNameAr": "كوليستين (بوليميكسين E)",
-   "genericNameEn": "Colistin (CMS)",
-   "route": "",
-   "standardAdultDosing": "جرعة تحميل: 9 ملايين وحدة دولية (MIU)، ثم 4.5 MIU كل 12 ساعة",
-   "pediatricDose": "75,000 - 150,000 IU/kg/يوم مقسمة كل 12 ساعة (حد أقصى 9 MU/يوم).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "2.5-3.5 MIU كل 12 ساعة",
-    "crcl10_30": "1.5-2 MIU كل 12 ساعة",
-    "crcl_less_10": "1 MIU كل 24-48 ساعة"
-   },
-   "dialysisDosingHD": "1.5 MIU بعد كل جلسة غسيل كلوي في أيام الغسيل، أو 2 MIU يومياً في غير أيام الغسيل",
-   "criticalToxicityAlert": "سمية كلوية حادة شديدة بنسبة > 40% وحصار عضلي عصبي وتوقف تنفس",
-   "monitoringParameters": [
-    "Strict daily Creatinine",
-    "Urine output",
-    "Respiratory monitoring"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "ENOXAPARIN",
-   "category": "ANTICOAGULANT",
-   "tradeNameAr": "إينوكسابارين (كليكسان)",
-   "genericNameEn": "Enoxaparin",
-   "route": "",
-   "standardAdultDosing": "العلاج: 1 mg/kg كل 12 ساعة تحت الجلد (أو 1.5 mg/kg يومياً) | الوقاية: 40 mg يومياً",
-   "pediatricDose": "1 mg/kg تحت الجلد كل 12 ساعة (عمر > 2 شهر).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "العلاج: 1 mg/kg كل 12 ساعة",
-    "crcl10_30": "العلاج: 1 mg/kg كل 24 ساعة فقط | الوقاية: 20 mg يومياً",
-    "crcl_less_10": "يحظر استخدامه؛ يستبدل بـ UFH"
-   },
-   "dialysisDosingHD": "يحظر في الغسيل الكلوي التكراري؛ يجب التحويل إلى الهيبارين غير المجزأ (UFH)",
-   "criticalToxicityAlert": "تراكم الدواء وحدوث نزف داخلي ودماغي مميت في القصور الكلوي الشديد",
-   "monitoringParameters": [
-    "Anti-Xa level if available",
-    "Hemoglobin",
-    "Platelets for HIT"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "UNFRACTIONATED_HEPARIN",
-   "category": "ANTICOAGULANT",
-   "tradeNameAr": "هيبارين غير مجزأ",
-   "genericNameEn": "Heparin (UFH)",
-   "route": "",
-   "standardAdultDosing": "التحميل: 60-80 units/kg وريدياً، ثم تسريب 18 units/kg/h بمعايرة aPTT",
-   "pediatricDose": "75 units/kg bolus ثم 28 units/kg/hr حسب الـ aPTT.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة (الخيار الآمن في الفشل الكلوي)"
-   },
-   "dialysisDosingHD": "آمن تماماً في الغسيل الكلوي ويستخدم داخل دارة الغسيل",
-   "criticalToxicityAlert": "نقص الصفائح المحدث بالهيبارين (HIT) ونزف مفرط؛ الترياق: بروتامين سلفات",
-   "monitoringParameters": [
-    "Serial aPTT target 1.5-2.5x control",
-    "Daily Platelet count"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "FUROSEMIDE",
-   "category": "DIURETIC",
-   "tradeNameAr": "فوروسيميد (لازيكس)",
-   "genericNameEn": "Furosemide",
-   "route": "",
-   "standardAdultDosing": "20 - 80 mg وريدياً جرعة أولية (قد ترفع إلى 200-500 mg في القصور الكلوي المتقدم)",
-   "pediatricDose": "1 - 2 mg/kg IV (حد أقصى 40 mg/dose).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "20-40 mg وريدياً",
-    "crcl10_30": "40-80 mg وريدياً",
-    "crcl_less_10": "100-250 mg وريدياً (مقاومة المدرات)"
-   },
-   "dialysisDosingHD": "غير فعال للإدرار في الغسيل الكلوي الكامل؛ يستخدم فقط لتخفيف السوائل إذا تبقت وظيفة بولية",
-   "criticalToxicityAlert": "سمية سمعية صمم حاد عند التسريب الوريدي السريع لجرعات عالية (> 4 mg/min)",
-   "monitoringParameters": [
-    "Electrolytes K+/Na+",
-    "Daily weights",
-    "Blood Pressure"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "REGULAR_INSULIN",
-   "category": "ENDOCRINE",
-   "tradeNameAr": "إنسولين منتظم (أكتريبيد)",
-   "genericNameEn": "Regular Insulin",
-   "route": "",
-   "standardAdultDosing": "DKA: 0.1 units/kg/h تسريب وريدي | فرط البوتاسيوم: 10 units في 50 mL جلوكوز 50%",
-   "pediatricDose": "0.05 - 0.1 unit/kg/hr تسريب وريدي (بروتوكول DKA للأطفال).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "جرعة كاملة 100%",
-    "crcl10_30": "تخفيض الجرعة إلى 75%",
-    "crcl_less_10": "تخفيض الجرعة إلى 50%"
-   },
-   "dialysisDosingHD": "تخفيض الجرعة الكلية بنسبة 50% مع مراقبة صارمة للسكر",
-   "criticalToxicityAlert": "تراكم الإنسولين وهبوط السكر الصاعق؛ لأن الكلى مسؤولة عن 30-40% من تصفية الإنسولين",
-   "monitoringParameters": [
-    "Hourly Blood Glucose",
-    "Serum Potassium prior to insulin"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "AMIODARONE",
-   "category": "ANTIARRHYTHMIC",
-   "tradeNameAr": "أميودارون (كوردارون)",
-   "genericNameEn": "Amiodarone",
-   "route": "",
-   "standardAdultDosing": "VF/pulseless VT: 300 mg IV bolus (ثم 150 mg مرة ثانية). VT مع نبض: 150 mg IV على 10 دقائق ثم تسريب 1 mg/min لمدة 6 ساعات ثم 0.5 mg/min لمدة 18 ساعة",
-   "pediatricDose": "5 mg/kg IV bolus في التوقف القلبي (حد أقصى 300 mg).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة (لا يُزال بالغسيل)"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل الدموي - تُعطى الجرعة القياسية",
-   "criticalToxicityAlert": "هبوط ضغط وبطء قلب شديد عند التسريب السريع؛ سمية رئوية وتغيّرات الغدة الدرقية بالاستخدام المديد؛ يطيل QT",
-   "monitoringParameters": [
-    "Continuous ECG",
-    "Blood pressure",
-    "QTc",
-    "TSH/LFT عند الاستخدام المديد"
-   ],
-   "infusionProtocol": "يُخفف في 250 mL D5W (لا يُخفف في محلول ملحي فقط عند توفر D5W)، وريد مركزي مفضل، مدة التسريب القصوى 2 mg/min طرفياً",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
-   "provenance": "HOSPITAL_FORMULARY_SUPPLEMENT",
-   "provenanceNote": "Originally supplied by the hospital formulary supplement; now approved critical stock."
-  },
-  {
-   "drugId": "ARTESUNATE",
-   "category": "ANTIMALARIAL",
-   "tradeNameAr": "أرتيسونات (أرتيسونات وريدي)",
-   "genericNameEn": "Artesunate",
-   "route": "",
-   "standardAdultDosing": "الملاريا الوخيمة: 2.4 mg/kg IV عند 0، 12، 24 ساعة ثم كل 24 ساعة (بديل: 3 mg/kg للمرضى < 20 kg)",
-   "pediatricDose": "3.0 mg/kg (<20 kg) أو 2.4 mg/kg (≥20 kg) IV في 0، 12، 24 ساعة ثم يومياً.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يحتاج تعديل جرعة بالغسيل الدموي",
-   "criticalToxicityAlert": "تأخر الانحلال الدموي بعد العلاج (post-artesunate delayed haemolysis) بعد 7-21 يوماً؛ يجب متابعة الهيموغلوبين والبيليروبين",
-   "monitoringParameters": [
-    "Parasitaemia",
-    "Haemoglobin",
-    "Reticulocyte count",
-    "Renal function"
-   ],
-   "infusionProtocol": "يُحل المسحوق في 1 mL من بيكربونات الصوديوم 5% ثم يُكمل إلى 5-10 mL بمحلول ملحي 0.9%، يُعطى وريدياً بطيئاً خلال 1-2 دقيقة",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
-   "provenance": "HOSPITAL_FORMULARY_SUPPLEMENT",
-   "provenanceNote": "Originally supplied by the hospital formulary supplement; now approved critical stock."
-  },
-  {
-   "drugId": "MAGNESIUM_SULFATE",
-   "category": "ELECTROLYTE / ANTICONVULSANT",
-   "tradeNameAr": "كبريتات المغنيسيوم",
-   "genericNameEn": "Magnesium Sulfate",
-   "route": "",
-   "standardAdultDosing": "تسمم الحمل/الإركام: تحميل 4-6 g IV خلال 20 دقيقة ثم تسريب 1-2 g/hour. الربو الحاد الشديد: 2 g IV خلال 20 دقيقة. torsades de pointes: 2 g IV bolus",
-   "pediatricDose": "25 - 50 mg/kg IV (حد أقصى 2 g) في الربو الشديد.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة مع مراقبة مستوى المغنيسيوم",
-    "crcl10_30": "خفض الجرعة 50% مع مراقبة المغنيسيوم كل 6 ساعات",
-    "crcl_less_10": "خفض الجرعة 50% أو إيقاف التسريب بعد الجرعة التحميلية - خطر تراكم"
-   },
-   "dialysisDosingHD": "يُزال بالغسيل الدموي - يُعطى بعد جلسة الغسيل ويُراقب المستوى",
-   "criticalToxicityAlert": "فقدان المنعكسات الوترية ثم تثبيط تنفسي وتوقف قلب عند المستوى > 12 mg/dL؛ الترياق: غلوكونات الكالسيوم 1 g IV",
-   "monitoringParameters": [
-    "Deep tendon reflexes",
-    "Respiratory rate",
-    "Urine output",
-    "Serum magnesium"
-   ],
-   "infusionProtocol": "يُخفف 4-6 g في 100 mL محلول ملحي 0.9% ويُعطى خلال 20 دقيقة؛ التسريب المستمر عبر مضخة معايرة",
-   "indicationEn": "",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
-   "provenance": "HOSPITAL_FORMULARY_SUPPLEMENT",
-   "provenanceNote": "Originally supplied by the hospital formulary supplement; now approved critical stock."
-  },
-  {
-   "drugId": "TERLIPRESSIN",
-   "category": "VASOACTIVE / SPLANCHNIC",
-   "tradeNameAr": "تيرليبريسين",
-   "genericNameEn": "Terlipressin",
-   "route": "IV (وريدي)",
-   "standardAdultDosing": "2 mg IV bolus every 4 h، ثم 1 mg كل 4 ساعات لمدة 2-5 أيام (نزيف الدوالي).",
-   "pediatricDose": "غير معتمد روتينياً للأطفال (استشارة عناية مركزة).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة — راقب الصوديوم",
-    "crcl10_30": "لا يحتاج تعديل جرعة — حذر عند CrCl < 30",
-    "crcl_less_10": "لا يحتاج تعديل جرعة — حذر شديد ومراقبة الصوديوم"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — تُعطى الجرعة القياسية.",
-   "criticalToxicityAlert": "نقص صوديوم شديد، نقص تروية جلدية/أصابع، وذمة رئوية عند فرط الحمل الحجمي، بطء قلب.",
-   "monitoringParameters": [
-    "Sodium daily",
-    "MAP",
-    "Peripheral perfusion",
-    "ECG in CAD"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "Variceal bleeding / hepatorenal syndrome",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "OCTREOTIDE",
-   "category": "SOMATOSTATIN ANALOGUE",
-   "tradeNameAr": "أوكتريوتيد",
-   "genericNameEn": "Octreotide",
-   "route": "IV / SC",
-   "standardAdultDosing": "50 mcg IV bolus ثم تسريب 50 mcg/hr لمدة 3-5 أيام (نزيف الدوالي).",
-   "pediatricDose": "1-2 mcg/kg IV bolus ثم 1-2 mcg/kg/hr.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
-   "criticalToxicityAlert": "بطء قلب، فرط/نقص سكر الدم، إسهال دهني، حصيات مرارية بالاستخدام المديد.",
-   "monitoringParameters": [
-    "Heart rate",
-    "Blood glucose",
-    "Abdominal pain"
-   ],
-   "infusionProtocol": "يُخفف 50 mcg في 50 mL محلول ملحي ويُسرب بمضخة.",
-   "indicationEn": "Variceal bleeding",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "CEFTRIAXONE",
-   "category": "ANTIBIOTIC / CEPHALOSPORIN",
-   "tradeNameAr": "سيفترياكسون",
-   "genericNameEn": "Ceftriaxone",
-   "route": "IV / IM",
-   "standardAdultDosing": "2 g IV q12h (التهاب سحايا) / 1-2 g مرة يومياً للأخرى.",
-   "pediatricDose": "100 mg/kg/day IV مقسمة q12h (حد أقصى 4 g/يوم).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة (حد أقصى 2 g/يوم عند القصور الكبدي المصاحب)",
-    "crcl_less_10": "لا يحتاج تعديل جرعة (حد أقصى 2 g/يوم)"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية؛ أضف جرعة بعد الجلسة في الحالات الحرجة.",
-   "criticalToxicityAlert": "تسرب صفراوي/حصيات كاذبة، تفاعل مع محاليل الكالسيوم (يُحظر الخلط)، تفاعل تصاعدي مع الليدوكائين.",
-   "monitoringParameters": [
-    "LFT",
-    "Renal function",
-    "Signs of biliary sludge"
-   ],
-   "infusionProtocol": "يُذاب في 10 mL ماء معقم للإعطاء الوريدي البطيء (2-4 دقائق) أو تسريب 30 دقيقة.",
-   "indicationEn": "Meningitis, CAP, sepsis, SBP",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "DEXAMETHASONE",
-   "category": "CORTICOSTEROID",
-   "tradeNameAr": "ديكساميثازون",
-   "genericNameEn": "Dexamethasone",
-   "route": "IV / PO",
-   "standardAdultDosing": "10 mg IV q6h لمدة 4 أيام (التهاب السحايا الجرثومي) — تُعطى قبل أو مع الجرعة الأولى من المضاد الحيوي.",
-   "pediatricDose": "0.15 mg/kg/dose IV q6h لمدة 4 أيام (حد أقصى 10 mg/dose).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
-   "criticalToxicityAlert": "فرط سكر الدم، نزف هضمي، اضطراب نفسي، تفاقم العدوى، احتباس سوائل.",
-   "monitoringParameters": [
-    "Blood glucose",
-    "GI bleeding signs",
-    "Neurological status"
-   ],
-   "infusionProtocol": "بولس وريدي بطيء أو تسريب قصير.",
-   "indicationEn": "Bacterial meningitis adjunct, croup",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "VANCOMYCIN_ORAL",
-   "category": "ANTIBIOTIC / GLYCOPEPTIDE (ORAL)",
-   "tradeNameAr": "فانكومايسين فموي",
-   "genericNameEn": "Vancomycin (oral)",
-   "route": "Oral فقط (يُحظر العلاج الوريدي لهذا الاستطباب)",
-   "standardAdultDosing": "125 mg PO q6h لمدة 10 أيام (عدوى Clostridioides difficile). لا يُستخدم الفموي لعدوى جهازية.",
-   "pediatricDose": "10 mg/kg PO q6h (حد أقصى 500 mg/يوم) لمدة 10 أيام.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة (لا يُرتَشف جهازياً)",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يحتاج تعديلاً — لا يُرتَشف جهازياً.",
-   "criticalToxicityAlert": "لا يُرتَشف من الجهاز الهضمي — بلا سمية كلوية/سمعية عند الإعطاء الفموي. مذاق سيئ وإسهال.",
-   "monitoringParameters": [
-    "Diarrhoea frequency",
-    "Stool output",
-    "Signs of toxic megacolon",
-    "WBC / lactate if severe"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "Clostridioides difficile infection (CDI)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "N_ACETYLCYSTEINE",
-   "category": "ANTIDOTE",
-   "tradeNameAr": "أسيتيل سيستئين",
-   "genericNameEn": "N-Acetylcysteine (NAC)",
-   "route": "IV (أو PO عند تعذر الوريد)",
-   "standardAdultDosing": "150 mg/kg IV في D5W خلال 60 دقيقة، ثم 50 mg/kg خلال 4 ساعات، ثم 100 mg/kg خلال 16 ساعة.",
-   "pediatricDose": "نفس الجرعة الوزنية (150/50/100 mg/kg) دون تجاوز جرعات البالغ.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل بشكل كبير — أكمل البروتوكول الكامل دون تعديل.",
-   "criticalToxicityAlert": "تفاعل تأقاني (Anaphylactoid) عند التسريب السريع — خفّض السرعة أو أوقف مؤقتاً؛ قيء؛ وذمة وعائية نادرة.",
-   "monitoringParameters": [
-    "INR / ALT / AST",
-    "Acetaminophen level",
-    "Serum creatinine",
-    "Allergic reaction during infusion"
-   ],
-   "infusionProtocol": "يُخفف في 200 mL D5W؛ يجب وجود مرشح 0.2 micron.",
-   "indicationEn": "Acetaminophen toxicity, acute liver failure (non-paracetamol)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
-   "adultDoseNoteAr": ""
-  },
-  {
-   "drugId": "DIAZEPAM",
-   "category": "BENZODIAZEPINE",
-   "tradeNameAr": "ديازيبام",
-   "genericNameEn": "Diazepam",
-   "route": "IV بطيء / PR",
-   "standardAdultDosing": "0.2-0.3 mg/kg IV (حد أقصى 10 mg)، أو 0.5 mg/kg PR في النوبات الحادة؛ يمكن تكرار جرعة واحدة بعد 5-10 دقائق.",
-   "pediatricDose": "0.2-0.3 mg/kg IV (حد أقصى 10 mg) — نفس جرعة البالغ الوزنية.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "خفض الجرعة 25%",
-    "crcl10_30": "خفض الجرعة 50% ومراقبة التنفس",
-    "crcl_less_10": "خفض الجرعة 50% وتجنب التكرار — خطر تراكم الميتابوليت"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — تُعطى الجرعة القياسية مع مراقبة.",
-   "criticalToxicityAlert": "تثبيط تنفسي وهبوط ضغط، خاصة مع الأفيونات أو في المسنين؛ رد فعل متناقض؛ اعتماد.",
-   "monitoringParameters": [
-    "Respiratory rate",
-    "SpO2",
-    "Blood pressure",
-    "Sedation scale (RASS)"
-   ],
-   "infusionProtocol": "لا يُخفف؛ يُعطى بولس بطيء 5 mg/min في وريد كبير.",
-   "indicationEn": "Status epilepticus (first line)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "LEVETIRACETAM",
-   "category": "ANTIEPILEPTIC",
-   "tradeNameAr": "ليفيتيراسيتام",
-   "genericNameEn": "Levetiracetam",
-   "route": "IV",
-   "standardAdultDosing": "60 mg/kg IV (حد أقصى 4500 mg) خلال 10 دقائق (حالة صرعية).",
-   "pediatricDose": "60 mg/kg IV (حد أقصى 4500 mg) — نفس جرعة البالغ الوزنية.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "50-70% من الجرعة (مثال 30-40 mg/kg)",
-    "crcl10_30": "25-50% من الجرعة مع مراقبة",
-    "crcl_less_10": "15-20% من الجرعة؛ جرعة إضافية بعد الغسيل"
-   },
-   "dialysisDosingHD": "250-500 mg بعد كل جلسة غسيل دموي (أو 15-20% من الجرعة اليومية).",
-   "criticalToxicityAlert": "نعاس، دوار، تهيّج/تغيّر سلوكي، نادراً وذمة وعائية أو تفاعل جلدي شديد (SJS/TEN).",
-   "monitoringParameters": [
-    "Level of consciousness",
-    "Behavioural change",
-    "Renal function",
-    "Seizure recurrence"
-   ],
-   "infusionProtocol": "يُخفف في 100 mL محلول ملحي ويُسرب خلال 10-15 دقيقة.",
-   "indicationEn": "Status epilepticus (second line)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "ALTEPLASE",
-   "category": "THROMBOLYTIC",
-   "tradeNameAr": "ألتيبلاز (tPA)",
-   "genericNameEn": "Alteplase (tPA)",
-   "route": "IV",
-   "standardAdultDosing": "0.9 mg/kg IV (حد أقصى 90 mg): 10% بولس خلال دقيقة ثم 90% خلال 60 دقيقة (سكتة إقفارية خلال 4.5 ساعة).",
-   "pediatricDose": "غير معتمد للأطفال في السكتة (استشارة أعصاب الأطفال).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية (وزن فعلي).",
-   "criticalToxicityAlert": "نزف داخل القحف أو جهازي — يُحظر عند وجود استطباب مضاد؛ هبوط ضغط عند التسريب السريع.",
-   "monitoringParameters": [
-    "NIHSS",
-    "Blood pressure (target < 180/105)",
-    "Signs of bleeding",
-    "CT/MRI before and 24 h after"
-   ],
-   "infusionProtocol": "يُخفف بالماء المعقم المرفق فقط؛ لا يُرجّ؛ استخدم خطاً وريدياً منفصلاً.",
-   "indicationEn": "Acute ischemic stroke (within 4.5 h)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "PREDNISOLONE",
-   "category": "CORTICOSTEROID",
-   "tradeNameAr": "بريدنيزولون",
-   "genericNameEn": "Prednisolone",
-   "route": "Oral",
-   "standardAdultDosing": "40 mg PO مرة يومياً لمدة 5 أيام (تفاقم COPD).",
-   "pediatricDose": "1-2 mg/kg/day PO (حد أقصى 40 mg/day) لمدة 3-5 أيام.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
-   "criticalToxicityAlert": "فرط سكر الدم، احتباس سوائل، تقرح هضمي، اضطراب نفسي، تفاقم عدوى.",
-   "monitoringParameters": [
-    "Blood glucose",
-    "Fluid balance",
-    "GI symptoms"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "COPD exacerbation, asthma exacerbation",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "SALBUTAMOL",
-   "category": "BRONCHODILATOR",
-   "tradeNameAr": "سالبوتامول",
-   "genericNameEn": "Salbutamol (Albuterol)",
-   "route": "Nebuliser / MDI",
-   "standardAdultDosing": "2.5-5 mg نبوليزر كل 20 دقيقة × 3، ثم كل 1-4 ساعات حسب الاستجابة.",
-   "pediatricDose": "0.15 mg/kg (حد أدنى 2.5 mg) نبوليزر كل 20 دقيقة × 3.",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
-   "criticalToxicityAlert": "تسرع قلب، رجفان، نقص بوتاسيوم، فرط سكر، حماض لاكتيك بجرعات عالية.",
-   "monitoringParameters": [
-    "Heart rate",
-    "Potassium",
-    "SpO2 / PEFR",
-    "Tremor"
-   ],
-   "infusionProtocol": "يُخفف 5 mg في 3 mL محلول ملحي 0.9%.",
-   "indicationEn": "COPD exacerbation, acute asthma",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "EMERGENCY_ICU",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "AMOXICILLIN",
-   "category": "ANTIBIOTIC / PENICILLIN",
-   "tradeNameAr": "أموكسيسيلين",
-   "genericNameEn": "Amoxicillin",
-   "route": "Oral",
-   "standardAdultDosing": "1 g PO twice daily (علاج ثلاثي لجرثومة المعدة، 14 يوماً).",
-   "pediatricDose": "50 mg/kg/day PO مقسمة q12h (حد أقصى 2 g/يوم).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "500 mg q12h (حد أقصى)",
-    "crcl_less_10": "500 mg q24h"
-   },
-   "dialysisDosingHD": "500 mg قبل الغسيل (تُزال جزئياً).",
-   "criticalToxicityAlert": "طفح جلدي، إسهال، تفاعل تأقاني، التهاب قولوني كاذب الغشاء.",
-   "monitoringParameters": [
-    "Allergy history",
-    "Stool pattern",
-    "Renal function"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "H. pylori eradication (triple therapy)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "CLARITHROMYCIN",
-   "category": "ANTIBIOTIC / MACROLIDE",
-   "tradeNameAr": "كلاريثرومايسين",
-   "genericNameEn": "Clarithromycin",
-   "route": "Oral",
-   "standardAdultDosing": "500 mg PO twice daily لمدة 14 يوماً (علاج ثلاثي).",
-   "pediatricDose": "15 mg/kg/day PO مقسمة q12h (حد أقصى 1 g/يوم).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "250-500 mg q24h (نصف الجرعة)",
-    "crcl_less_10": "250 mg q24h"
-   },
-   "dialysisDosingHD": "250 mg q24h بعد الغسيل.",
-   "criticalToxicityAlert": "إطالة QT، تفاعلات دوائية شديدة عبر CYP3A4 (ستاتينات، كولشيسين، كيتانسرين)، طعم معدني، إسهال.",
-   "monitoringParameters": [
-    "ECG / QTc",
-    "Concurrent drug review",
-    "LFT"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "H. pylori eradication (triple therapy)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "OMEPRAZOLE",
-   "category": "PROTON PUMP INHIBITOR",
-   "tradeNameAr": "أوميبرازول",
-   "genericNameEn": "Omeprazole",
-   "route": "Oral",
-   "standardAdultDosing": "20 mg PO twice daily لمدة 14 يوماً (علاج ثلاثي) — يُعطى قبل الطعام بـ 30 دقيقة.",
-   "pediatricDose": "1 mg/kg/day PO (حد أقصى 40 mg/يوم).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "لا يحتاج تعديل جرعة",
-    "crcl10_30": "لا يحتاج تعديل جرعة",
-    "crcl_less_10": "لا يحتاج تعديل جرعة"
-   },
-   "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
-   "criticalToxicityAlert": "صداع، إسهال، نقص مغنيسيوم بالاستخدام المديد، خطر كسور، تفاعل مع كلوبيدوجريل.",
-   "monitoringParameters": [
-    "Magnesium if long-term",
-    "Symptoms of GI bleeding"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "H. pylori eradication (triple therapy)",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE",
-    "NELSON_PEDIATRICS"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  },
-  {
-   "drugId": "COLCHICINE",
-   "category": "ANTI-INFLAMMATORY / ANTI-GOUT",
-   "tradeNameAr": "كولشيسين",
-   "genericNameEn": "Colchicine",
-   "route": "Oral",
-   "standardAdultDosing": "1 mg PO stat، ثم 0.5 mg بعد ساعة، ثم 0.5 mg مرتين يومياً حتى زوال الهجمة.",
-   "pediatricDose": "غير مُوصى به للأطفال عموماً (يُستخدم في الحمى المتوسطية العائلية تحت إشراف).",
-   "renalAdjustment": {
-    "crcl50_plus": "جرعة كاملة 100% دون تعديل",
-    "crcl30_50": "خفض الجرعة 50%",
-    "crcl10_30": "خفض الجرعة 50-75% أو تجنب",
-    "crcl_less_10": "تجنب — خطر سمية عالية (يُطرح كلوياً وكبدياً)"
-   },
-   "dialysisDosingHD": "تجنب — لا تُعطَ جرعة إضافية بعد الغسيل.",
-   "criticalToxicityAlert": "إسهال وقيء شديد (علامة سمية)، اعتلال عضلي/عصبي، تثبيط نقي عظمي — خطر مضاعف مع كلاريثرومايسين ومثبطات CYP3A4/P-gp.",
-   "monitoringParameters": [
-    "Stool frequency",
-    "CK if myalgia",
-    "CBC",
-    "Concurrent CYP3A4/P-gp drugs"
-   ],
-   "infusionProtocol": "",
-   "indicationEn": "Acute gouty arthritis",
-   "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
-   "filterTags": [
-    "ADULT_MEDICINE"
-   ],
-   "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
-  }
- ]
+  "hospital": "Al-Anhar Specialized Hospital - Hodeidah",
+  "version": "9.0.0-MergedMasterFormulary",
+  "systemCategory": "Bedside Therapeutics — merged curative formulary (adult + paediatric)",
+  "crclFormula": "Cockcroft-Gault for adults; Bedside Schwartz (2009) eGFR = 0.413 x height(cm) / SCr(mg/dL) for age < 18 y",
+  "total_drugs": 31,
+  "approvalNote": "Every row is APPROVED_CRITICAL_HOSPITAL_STOCK by the hospital pharmacy committee directive of 2026-12-05. Decisions remain with the attending physician and hospital pharmacist.",
+  "referenceFramework": [
+    "Harrison's Principles of Internal Medicine, 21st Edition",
+    "Current Medical Diagnosis & Treatment (CMDT) 2025",
+    "Mandell, Douglas, and Bennett's Principles and Practice of Infectious Diseases, 10th Edition",
+    "Nelson Textbook of Pediatrics, 21st Edition (paediatric weight-based dosing framework)"
+  ],
+  "drugs": [
+    {
+      "drugId": "NOREPINEPHRINE",
+      "category": "VASOPRESSOR",
+      "tradeNameAr": "نورإبينفرين (ليفوفيد)",
+      "genericNameEn": "Norepinephrine",
+      "route": "",
+      "standardAdultDosing": "0.05 - 0.4 mcg/kg/min تسريب وريدي مستمر عبر وريد مركزي يستهدف MAP >= 65",
+      "pediatricDose": "0.05 - 0.3 mcg/kg/min تسريب وريدي مركزي (عن طريق العناية المركزة فقط).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يزال بالغسيل، يستمر التسريب لمعايرة الضغط",
+      "criticalToxicityAlert": "نقص تروية الأطراف واللانظميات؛ يحظر إعطاؤه عبر أوردة محيطية طرفية لفترات طويلة",
+      "monitoringParameters": [
+        "MAP continuous",
+        "Arterial Line",
+        "Peripheral perfusion"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "DOBUTAMINE",
+      "category": "INOTROPE",
+      "tradeNameAr": "دوبوتامين",
+      "genericNameEn": "Dobutamine",
+      "route": "",
+      "standardAdultDosing": "2.5 - 10 mcg/kg/min تسريب وريدي مستمر لدعم التقلص القلبي في الصدمة القلبية",
+      "pediatricDose": "2 - 20 mcg/kg/min تسريب وريدي مستمر.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يتأثر بالغسيل الكلوي، المعايرة سريرية",
+      "criticalToxicityAlert": "تسرع بطيني ونقص تروية عضلة القلب؛ يحظر استخدامه بمفرده إذا كان SBP < 80",
+      "monitoringParameters": [
+        "Continuous ECG",
+        "Blood Pressure",
+        "Cardiac Output"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "VANCOMYCIN",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "فانكومايسين",
+      "genericNameEn": "Vancomycin",
+      "route": "",
+      "standardAdultDosing": "جرعة تحميل: 25-30 mg/kg وريدياً، ثم 15-20 mg/kg كل 8-12 ساعة",
+      "pediatricDose": "15 mg/kg IV q6h (جرعة تحميل 20 mg/kg في الحالات الشديدة) — يُعاد التقييم بعد كل مستوى قاعي.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "15-20 mg/kg كل 12 ساعة",
+        "crcl10_30": "15 mg/kg كل 24 ساعة",
+        "crcl_less_10": "15 mg/kg كل 48-72 ساعة (وفق المستوى القاعي)"
+      },
+      "dialysisDosingHD": "جرعة تحميل 15-20 mg/kg بعد الغسيل، ويُقاس المستوى القاعي قبل الجلسة القادمة",
+      "criticalToxicityAlert": "سمية كلوية وسمية سمعية حادة ومتلازمة الرجل الأحمر (Red Man) عند التسريب السريع",
+      "monitoringParameters": [
+        "Trough Level target 15-20 mcg/mL",
+        "Daily Serum Creatinine"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "PIPERACILLIN_TAZO",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "بيبراسيللين/تازوباكتام (تازوسين)",
+      "genericNameEn": "Piperacillin/Tazobactam",
+      "route": "",
+      "standardAdultDosing": "4.5 g وريدياً كل 6 ساعات (تسريب ممتد على 3-4 ساعات)",
+      "pediatricDose": "100 mg/kg piperacillin كل 8 ساعات (حد أقصى 4 g/dose).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "3.375 g كل 6 ساعات",
+        "crcl10_30": "2.25 g كل 6 ساعات",
+        "crcl_less_10": "2.25 g كل 8 ساعات"
+      },
+      "dialysisDosingHD": "2.25 g كل 8 ساعات + جرعة تعويضية 0.75 g بعد كل جلسة غسيل كلوي HD",
+      "criticalToxicityAlert": "قصور كلوي حاد تضاعفي عند دمجه مع الفانكومايسين، وتثبيط نقي العظم",
+      "monitoringParameters": [
+        "Serum Creatinine",
+        "CBC Platelets",
+        "Electrolytes Na+"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "MEROPENEM",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "ميروبينيم (ميرونيم)",
+      "genericNameEn": "Meropenem",
+      "route": "",
+      "standardAdultDosing": "1 g إلى 2 g وريدياً كل 8 ساعات (تسريب على 3 ساعات في الإنتان الشديد)",
+      "pediatricDose": "20 mg/kg كل 8 ساعات (حد أقصى 2 g) — 40 mg/kg/dose في التهاب السحايا.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "1 g كل 8 ساعات",
+        "crcl10_30": "500 mg إلى 1 g كل 12 ساعة",
+        "crcl_less_10": "500 mg كل 24 ساعة"
+      },
+      "dialysisDosingHD": "500 mg كل 24 ساعة، مع إعطاء الجرعة بعد انتهاء جلسة الغسيل الكلوي",
+      "criticalToxicityAlert": "اختلاجات وتشنجات عصبية عند عدم تخفيض الجرعة في الفشل الكلوي",
+      "monitoringParameters": [
+        "Neurological status",
+        "Renal function tests",
+        "CBC"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "COLISTIN",
+      "category": "ANTIBIOTIC",
+      "tradeNameAr": "كوليستين (بوليميكسين E)",
+      "genericNameEn": "Colistin (CMS)",
+      "route": "",
+      "standardAdultDosing": "جرعة تحميل: 9 ملايين وحدة دولية (MIU)، ثم 4.5 MIU كل 12 ساعة",
+      "pediatricDose": "75,000 - 150,000 IU/kg/يوم مقسمة كل 12 ساعة (حد أقصى 9 MU/يوم).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "2.5-3.5 MIU كل 12 ساعة",
+        "crcl10_30": "1.5-2 MIU كل 12 ساعة",
+        "crcl_less_10": "1 MIU كل 24-48 ساعة"
+      },
+      "dialysisDosingHD": "1.5 MIU بعد كل جلسة غسيل كلوي في أيام الغسيل، أو 2 MIU يومياً في غير أيام الغسيل",
+      "criticalToxicityAlert": "سمية كلوية حادة شديدة بنسبة > 40% وحصار عضلي عصبي وتوقف تنفس",
+      "monitoringParameters": [
+        "Strict daily Creatinine",
+        "Urine output",
+        "Respiratory monitoring"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "ENOXAPARIN",
+      "category": "ANTICOAGULANT",
+      "tradeNameAr": "إينوكسابارين (كليكسان)",
+      "genericNameEn": "Enoxaparin",
+      "route": "",
+      "standardAdultDosing": "العلاج: 1 mg/kg كل 12 ساعة تحت الجلد (أو 1.5 mg/kg يومياً) | الوقاية: 40 mg يومياً",
+      "pediatricDose": "1 mg/kg تحت الجلد كل 12 ساعة (عمر > 2 شهر).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "العلاج: 1 mg/kg كل 12 ساعة",
+        "crcl10_30": "العلاج: 1 mg/kg كل 24 ساعة فقط | الوقاية: 20 mg يومياً",
+        "crcl_less_10": "يحظر استخدامه؛ يستبدل بـ UFH"
+      },
+      "dialysisDosingHD": "يحظر في الغسيل الكلوي التكراري؛ يجب التحويل إلى الهيبارين غير المجزأ (UFH)",
+      "criticalToxicityAlert": "تراكم الدواء وحدوث نزف داخلي ودماغي مميت في القصور الكلوي الشديد",
+      "monitoringParameters": [
+        "Anti-Xa level if available",
+        "Hemoglobin",
+        "Platelets for HIT"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "UNFRACTIONATED_HEPARIN",
+      "category": "ANTICOAGULANT",
+      "tradeNameAr": "هيبارين غير مجزأ",
+      "genericNameEn": "Heparin (UFH)",
+      "route": "",
+      "standardAdultDosing": "التحميل: 60-80 units/kg وريدياً، ثم تسريب 18 units/kg/h بمعايرة aPTT",
+      "pediatricDose": "75 units/kg bolus ثم 28 units/kg/hr حسب الـ aPTT.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة (الخيار الآمن في الفشل الكلوي)"
+      },
+      "dialysisDosingHD": "آمن تماماً في الغسيل الكلوي ويستخدم داخل دارة الغسيل",
+      "criticalToxicityAlert": "نقص الصفائح المحدث بالهيبارين (HIT) ونزف مفرط؛ الترياق: بروتامين سلفات",
+      "monitoringParameters": [
+        "Serial aPTT target 1.5-2.5x control",
+        "Daily Platelet count"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "FUROSEMIDE",
+      "category": "DIURETIC",
+      "tradeNameAr": "فوروسيميد (لازيكس)",
+      "genericNameEn": "Furosemide",
+      "route": "",
+      "standardAdultDosing": "20 - 80 mg وريدياً جرعة أولية (قد ترفع إلى 200-500 mg في القصور الكلوي المتقدم)",
+      "pediatricDose": "1 - 2 mg/kg IV (حد أقصى 40 mg/dose).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "20-40 mg وريدياً",
+        "crcl10_30": "40-80 mg وريدياً",
+        "crcl_less_10": "100-250 mg وريدياً (مقاومة المدرات)"
+      },
+      "dialysisDosingHD": "غير فعال للإدرار في الغسيل الكلوي الكامل؛ يستخدم فقط لتخفيف السوائل إذا تبقت وظيفة بولية",
+      "criticalToxicityAlert": "سمية سمعية صمم حاد عند التسريب الوريدي السريع لجرعات عالية (> 4 mg/min)",
+      "monitoringParameters": [
+        "Electrolytes K+/Na+",
+        "Daily weights",
+        "Blood Pressure"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "REGULAR_INSULIN",
+      "category": "ENDOCRINE",
+      "tradeNameAr": "إنسولين منتظم (أكتريبيد)",
+      "genericNameEn": "Regular Insulin",
+      "route": "",
+      "standardAdultDosing": "DKA: 0.1 units/kg/h تسريب وريدي | فرط البوتاسيوم: 10 units في 50 mL جلوكوز 50%",
+      "pediatricDose": "0.05 - 0.1 unit/kg/hr تسريب وريدي (بروتوكول DKA للأطفال).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "جرعة كاملة 100%",
+        "crcl10_30": "تخفيض الجرعة إلى 75%",
+        "crcl_less_10": "تخفيض الجرعة إلى 50%"
+      },
+      "dialysisDosingHD": "تخفيض الجرعة الكلية بنسبة 50% مع مراقبة صارمة للسكر",
+      "criticalToxicityAlert": "تراكم الإنسولين وهبوط السكر الصاعق؛ لأن الكلى مسؤولة عن 30-40% من تصفية الإنسولين",
+      "monitoringParameters": [
+        "Hourly Blood Glucose",
+        "Serum Potassium prior to insulin"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "AMIODARONE",
+      "category": "ANTIARRHYTHMIC",
+      "tradeNameAr": "أميودارون (كوردارون)",
+      "genericNameEn": "Amiodarone",
+      "route": "",
+      "standardAdultDosing": "VF/pulseless VT: 300 mg IV bolus (ثم 150 mg مرة ثانية). VT مع نبض: 150 mg IV على 10 دقائق ثم تسريب 1 mg/min لمدة 6 ساعات ثم 0.5 mg/min لمدة 18 ساعة",
+      "pediatricDose": "5 mg/kg IV bolus في التوقف القلبي (حد أقصى 300 mg).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة (لا يُزال بالغسيل)"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل الدموي - تُعطى الجرعة القياسية",
+      "criticalToxicityAlert": "هبوط ضغط وبطء قلب شديد عند التسريب السريع؛ سمية رئوية وتغيّرات الغدة الدرقية بالاستخدام المديد؛ يطيل QT",
+      "monitoringParameters": [
+        "Continuous ECG",
+        "Blood pressure",
+        "QTc",
+        "TSH/LFT عند الاستخدام المديد"
+      ],
+      "infusionProtocol": "يُخفف في 250 mL D5W (لا يُخفف في محلول ملحي فقط عند توفر D5W)، وريد مركزي مفضل، مدة التسريب القصوى 2 mg/min طرفياً",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
+      "provenance": "HOSPITAL_FORMULARY_SUPPLEMENT",
+      "provenanceNote": "Originally supplied by the hospital formulary supplement; now approved critical stock."
+    },
+    {
+      "drugId": "ARTESUNATE",
+      "category": "ANTIMALARIAL",
+      "tradeNameAr": "أرتيسونات (أرتيسونات وريدي)",
+      "genericNameEn": "Artesunate",
+      "route": "",
+      "standardAdultDosing": "الملاريا الوخيمة: 2.4 mg/kg IV عند 0، 12، 24 ساعة ثم كل 24 ساعة (بديل: 3 mg/kg للمرضى < 20 kg)",
+      "pediatricDose": "3.0 mg/kg (<20 kg) أو 2.4 mg/kg (≥20 kg) IV في 0، 12، 24 ساعة ثم يومياً.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يحتاج تعديل جرعة بالغسيل الدموي",
+      "criticalToxicityAlert": "تأخر الانحلال الدموي بعد العلاج (post-artesunate delayed haemolysis) بعد 7-21 يوماً؛ يجب متابعة الهيموغلوبين والبيليروبين",
+      "monitoringParameters": [
+        "Parasitaemia",
+        "Haemoglobin",
+        "Reticulocyte count",
+        "Renal function"
+      ],
+      "infusionProtocol": "يُحل المسحوق في 1 mL من بيكربونات الصوديوم 5% ثم يُكمل إلى 5-10 mL بمحلول ملحي 0.9%، يُعطى وريدياً بطيئاً خلال 1-2 دقيقة",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
+      "provenance": "HOSPITAL_FORMULARY_SUPPLEMENT",
+      "provenanceNote": "Originally supplied by the hospital formulary supplement; now approved critical stock."
+    },
+    {
+      "drugId": "MAGNESIUM_SULFATE",
+      "category": "ELECTROLYTE / ANTICONVULSANT",
+      "tradeNameAr": "كبريتات المغنيسيوم",
+      "genericNameEn": "Magnesium Sulfate",
+      "route": "",
+      "standardAdultDosing": "تسمم الحمل/الإركام: تحميل 4 غرام وريدياً في 100 مل خلال 15-20 دقيقة، مع خيار 10 غرام عضلياً (5 غرام في كل ألية) عند تأخر الوصول الوريدي. الحافظة: 1-2 غرام/ساعة بالتسريب الوريدي لمدة 24 ساعة بعد الولادة أو بعد آخر تشنج. الربو الحاد الشديد: 2 غرام وريدياً خلال 20 دقيقة. torsades de pointes: 2 غرام وريدياً.",
+      "pediatricDose": "25 - 50 mg/kg IV (حد أقصى 2 g) في الربو الشديد.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة مع مراقبة مستوى المغنيسيوم",
+        "crcl10_30": "خفض الجرعة 50% مع مراقبة المغنيسيوم كل 6 ساعات",
+        "crcl_less_10": "خفض الجرعة 50% أو إيقاف التسريب بعد الجرعة التحميلية - خطر تراكم"
+      },
+      "dialysisDosingHD": "يُزال بالغسيل الدموي - يُعطى بعد جلسة الغسيل ويُراقب المستوى",
+      "criticalToxicityAlert": "غيبوبة انعكاس الرضفة ثم تثبيط تنفسي وتوقف قلب عند المستوى > 12 mg/dL. أوقف التسريب عند اختلال أي بوابة مراقبة. الترياق: غلوكونات الكالسيوم 10% — 1 غرام وريدياً خلال 3-5 دقائق.",
+      "monitoringParameters": [
+        "انعكاس الرضفة موجود (Patellar reflex present)",
+        "معدل التنفس > 16/دقيقة (Respiratory rate > 16/min)",
+        "إدرار البول > 30 مل/ساعة (Urine output > 30 mL/hour)",
+        "Deep tendon reflexes",
+        "Serum magnesium if available"
+      ],
+      "infusionProtocol": "يُخفف 4-6 g في 100 mL محلول ملحي 0.9% ويُعطى خلال 20 دقيقة؛ التسريب المستمر عبر مضخة معايرة",
+      "indicationEn": "",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
+      "provenance": "HOSPITAL_FORMULARY_SUPPLEMENT",
+      "provenanceNote": "Originally supplied by the hospital formulary supplement; now approved critical stock.",
+      "antidote": "Calcium Gluconate 10% — 1 g IV push over 3-5 min",
+      "obstetricProtocol": {
+        "statusEn": "CRITICAL OBSTETRIC EMERGENCY (RED FLAG)",
+        "statusAr": "حالة توليدية حرجة (إنذار أحمر)",
+        "antihypertensivesForSevereRange": "IV Labetalol 20 mg initial bolus OR IV Hydralazine 5-10 mg (BP >= 160/110)",
+        "definitivePlan": "Expedited stabilization and delivery; consult the senior obstetrician immediately",
+        "essentialLabs": "Platelet count, AST/ALT, LDH, creatinine (rule out HELLP)"
+      }
+    },
+    {
+      "drugId": "TERLIPRESSIN",
+      "category": "VASOACTIVE / SPLANCHNIC",
+      "tradeNameAr": "تيرليبريسين",
+      "genericNameEn": "Terlipressin",
+      "route": "IV (وريدي)",
+      "standardAdultDosing": "2 mg IV bolus every 4 h، ثم 1 mg كل 4 ساعات لمدة 2-5 أيام (نزيف الدوالي).",
+      "pediatricDose": "غير معتمد روتينياً للأطفال (استشارة عناية مركزة).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة — راقب الصوديوم",
+        "crcl10_30": "لا يحتاج تعديل جرعة — حذر عند CrCl < 30",
+        "crcl_less_10": "لا يحتاج تعديل جرعة — حذر شديد ومراقبة الصوديوم"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — تُعطى الجرعة القياسية.",
+      "criticalToxicityAlert": "نقص صوديوم شديد، نقص تروية جلدية/أصابع، وذمة رئوية عند فرط الحمل الحجمي، بطء قلب.",
+      "monitoringParameters": [
+        "Sodium daily",
+        "MAP",
+        "Peripheral perfusion",
+        "ECG in CAD"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "Variceal bleeding / hepatorenal syndrome",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "OCTREOTIDE",
+      "category": "SOMATOSTATIN ANALOGUE",
+      "tradeNameAr": "أوكتريوتيد",
+      "genericNameEn": "Octreotide",
+      "route": "IV / SC",
+      "standardAdultDosing": "50 mcg IV bolus ثم تسريب 50 mcg/hr لمدة 3-5 أيام (نزيف الدوالي).",
+      "pediatricDose": "1-2 mcg/kg IV bolus ثم 1-2 mcg/kg/hr.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
+      "criticalToxicityAlert": "بطء قلب، فرط/نقص سكر الدم، إسهال دهني، حصيات مرارية بالاستخدام المديد.",
+      "monitoringParameters": [
+        "Heart rate",
+        "Blood glucose",
+        "Abdominal pain"
+      ],
+      "infusionProtocol": "يُخفف 50 mcg في 50 mL محلول ملحي ويُسرب بمضخة.",
+      "indicationEn": "Variceal bleeding",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "CEFTRIAXONE",
+      "category": "ANTIBIOTIC / CEPHALOSPORIN",
+      "tradeNameAr": "سيفترياكسون",
+      "genericNameEn": "Ceftriaxone",
+      "route": "IV / IM",
+      "standardAdultDosing": "2 g IV q12h (التهاب سحايا) / 1-2 g مرة يومياً للأخرى.",
+      "pediatricDose": "100 mg/kg/day IV مقسمة q12h (حد أقصى 4 g/يوم).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة (حد أقصى 2 g/يوم عند القصور الكبدي المصاحب)",
+        "crcl_less_10": "لا يحتاج تعديل جرعة (حد أقصى 2 g/يوم)"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية؛ أضف جرعة بعد الجلسة في الحالات الحرجة.",
+      "criticalToxicityAlert": "تسرب صفراوي/حصيات كاذبة، تفاعل مع محاليل الكالسيوم (يُحظر الخلط)، تفاعل تصاعدي مع الليدوكائين.",
+      "monitoringParameters": [
+        "LFT",
+        "Renal function",
+        "Signs of biliary sludge"
+      ],
+      "infusionProtocol": "يُذاب في 10 mL ماء معقم للإعطاء الوريدي البطيء (2-4 دقائق) أو تسريب 30 دقيقة.",
+      "indicationEn": "Meningitis, CAP, sepsis, SBP",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "DEXAMETHASONE",
+      "category": "CORTICOSTEROID",
+      "tradeNameAr": "ديكساميثازون",
+      "genericNameEn": "Dexamethasone",
+      "route": "IV / PO",
+      "standardAdultDosing": "10 mg IV q6h لمدة 4 أيام (التهاب السحايا الجرثومي) — تُعطى قبل أو مع الجرعة الأولى من المضاد الحيوي.",
+      "pediatricDose": "0.15 mg/kg/dose IV q6h لمدة 4 أيام (حد أقصى 10 mg/dose).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
+      "criticalToxicityAlert": "فرط سكر الدم، نزف هضمي، اضطراب نفسي، تفاقم العدوى، احتباس سوائل.",
+      "monitoringParameters": [
+        "Blood glucose",
+        "GI bleeding signs",
+        "Neurological status"
+      ],
+      "infusionProtocol": "بولس وريدي بطيء أو تسريب قصير.",
+      "indicationEn": "Bacterial meningitis adjunct, croup",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "VANCOMYCIN_ORAL",
+      "category": "ANTIBIOTIC / GLYCOPEPTIDE (ORAL)",
+      "tradeNameAr": "فانكومايسين فموي",
+      "genericNameEn": "Vancomycin (oral)",
+      "route": "Oral فقط (يُحظر العلاج الوريدي لهذا الاستطباب)",
+      "standardAdultDosing": "125 mg PO q6h لمدة 10 أيام (عدوى Clostridioides difficile). لا يُستخدم الفموي لعدوى جهازية.",
+      "pediatricDose": "10 mg/kg PO q6h (حد أقصى 500 mg/يوم) لمدة 10 أيام.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة (لا يُرتَشف جهازياً)",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يحتاج تعديلاً — لا يُرتَشف جهازياً.",
+      "criticalToxicityAlert": "لا يُرتَشف من الجهاز الهضمي — بلا سمية كلوية/سمعية عند الإعطاء الفموي. مذاق سيئ وإسهال.",
+      "monitoringParameters": [
+        "Diarrhoea frequency",
+        "Stool output",
+        "Signs of toxic megacolon",
+        "WBC / lactate if severe"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "Clostridioides difficile infection (CDI)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "N_ACETYLCYSTEINE",
+      "category": "ANTIDOTE",
+      "tradeNameAr": "أسيتيل سيستئين",
+      "genericNameEn": "N-Acetylcysteine (NAC)",
+      "route": "IV (أو PO عند تعذر الوريد)",
+      "standardAdultDosing": "150 mg/kg IV في D5W خلال 60 دقيقة، ثم 50 mg/kg خلال 4 ساعات، ثم 100 mg/kg خلال 16 ساعة.",
+      "pediatricDose": "نفس الجرعة الوزنية (150/50/100 mg/kg) دون تجاوز جرعات البالغ.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل بشكل كبير — أكمل البروتوكول الكامل دون تعديل.",
+      "criticalToxicityAlert": "تفاعل تأقاني (Anaphylactoid) عند التسريب السريع — خفّض السرعة أو أوقف مؤقتاً؛ قيء؛ وذمة وعائية نادرة.",
+      "monitoringParameters": [
+        "INR / ALT / AST",
+        "Acetaminophen level",
+        "Serum creatinine",
+        "Allergic reaction during infusion"
+      ],
+      "infusionProtocol": "يُخفف في 200 mL D5W؛ يجب وجود مرشح 0.2 micron.",
+      "indicationEn": "Acetaminophen toxicity, acute liver failure (non-paracetamol)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol",
+      "adultDoseNoteAr": ""
+    },
+    {
+      "drugId": "DIAZEPAM",
+      "category": "BENZODIAZEPINE",
+      "tradeNameAr": "ديازيبام",
+      "genericNameEn": "Diazepam",
+      "route": "IV بطيء / PR",
+      "standardAdultDosing": "0.2-0.3 mg/kg IV (حد أقصى 10 mg)، أو 0.5 mg/kg PR في النوبات الحادة؛ يمكن تكرار جرعة واحدة بعد 5-10 دقائق.",
+      "pediatricDose": "0.2-0.3 mg/kg IV (حد أقصى 10 mg) — نفس جرعة البالغ الوزنية.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "خفض الجرعة 25%",
+        "crcl10_30": "خفض الجرعة 50% ومراقبة التنفس",
+        "crcl_less_10": "خفض الجرعة 50% وتجنب التكرار — خطر تراكم الميتابوليت"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — تُعطى الجرعة القياسية مع مراقبة.",
+      "criticalToxicityAlert": "تثبيط تنفسي وهبوط ضغط، خاصة مع الأفيونات أو في المسنين؛ رد فعل متناقض؛ اعتماد.",
+      "monitoringParameters": [
+        "Respiratory rate",
+        "SpO2",
+        "Blood pressure",
+        "Sedation scale (RASS)"
+      ],
+      "infusionProtocol": "لا يُخفف؛ يُعطى بولس بطيء 5 mg/min في وريد كبير.",
+      "indicationEn": "Status epilepticus (first line)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "LEVETIRACETAM",
+      "category": "ANTIEPILEPTIC",
+      "tradeNameAr": "ليفيتيراسيتام",
+      "genericNameEn": "Levetiracetam",
+      "route": "IV",
+      "standardAdultDosing": "60 mg/kg IV (حد أقصى 4500 mg) خلال 10 دقائق (حالة صرعية).",
+      "pediatricDose": "60 mg/kg IV (حد أقصى 4500 mg) — نفس جرعة البالغ الوزنية.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "50-70% من الجرعة (مثال 30-40 mg/kg)",
+        "crcl10_30": "25-50% من الجرعة مع مراقبة",
+        "crcl_less_10": "15-20% من الجرعة؛ جرعة إضافية بعد الغسيل"
+      },
+      "dialysisDosingHD": "250-500 mg بعد كل جلسة غسيل دموي (أو 15-20% من الجرعة اليومية).",
+      "criticalToxicityAlert": "نعاس، دوار، تهيّج/تغيّر سلوكي، نادراً وذمة وعائية أو تفاعل جلدي شديد (SJS/TEN).",
+      "monitoringParameters": [
+        "Level of consciousness",
+        "Behavioural change",
+        "Renal function",
+        "Seizure recurrence"
+      ],
+      "infusionProtocol": "يُخفف في 100 mL محلول ملحي ويُسرب خلال 10-15 دقيقة.",
+      "indicationEn": "Status epilepticus (second line)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "ALTEPLASE",
+      "category": "THROMBOLYTIC",
+      "tradeNameAr": "ألتيبلاز (tPA)",
+      "genericNameEn": "Alteplase (tPA)",
+      "route": "IV",
+      "standardAdultDosing": "0.9 mg/kg IV (حد أقصى 90 mg): 10% بولس خلال دقيقة ثم 90% خلال 60 دقيقة (سكتة إقفارية خلال 4.5 ساعة).",
+      "pediatricDose": "غير معتمد للأطفال في السكتة (استشارة أعصاب الأطفال).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية (وزن فعلي).",
+      "criticalToxicityAlert": "نزف داخل القحف أو جهازي — يُحظر عند وجود استطباب مضاد؛ هبوط ضغط عند التسريب السريع.",
+      "monitoringParameters": [
+        "NIHSS",
+        "Blood pressure (target < 180/105)",
+        "Signs of bleeding",
+        "CT/MRI before and 24 h after"
+      ],
+      "infusionProtocol": "يُخفف بالماء المعقم المرفق فقط؛ لا يُرجّ؛ استخدم خطاً وريدياً منفصلاً.",
+      "indicationEn": "Acute ischemic stroke (within 4.5 h)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "PREDNISOLONE",
+      "category": "CORTICOSTEROID",
+      "tradeNameAr": "بريدنيزولون",
+      "genericNameEn": "Prednisolone",
+      "route": "Oral",
+      "standardAdultDosing": "40 mg PO مرة يومياً لمدة 5 أيام (تفاقم COPD).",
+      "pediatricDose": "1-2 mg/kg/day PO (حد أقصى 40 mg/day) لمدة 3-5 أيام.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
+      "criticalToxicityAlert": "فرط سكر الدم، احتباس سوائل، تقرح هضمي، اضطراب نفسي، تفاقم عدوى.",
+      "monitoringParameters": [
+        "Blood glucose",
+        "Fluid balance",
+        "GI symptoms"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "COPD exacerbation, asthma exacerbation",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "SALBUTAMOL",
+      "category": "BRONCHODILATOR",
+      "tradeNameAr": "سالبوتامول",
+      "genericNameEn": "Salbutamol (Albuterol)",
+      "route": "Nebuliser / MDI",
+      "standardAdultDosing": "2.5-5 mg نبوليزر كل 20 دقيقة × 3، ثم كل 1-4 ساعات حسب الاستجابة.",
+      "pediatricDose": "0.15 mg/kg (حد أدنى 2.5 mg) نبوليزر كل 20 دقيقة × 3.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
+      "criticalToxicityAlert": "تسرع قلب، رجفان، نقص بوتاسيوم، فرط سكر، حماض لاكتيك بجرعات عالية.",
+      "monitoringParameters": [
+        "Heart rate",
+        "Potassium",
+        "SpO2 / PEFR",
+        "Tremor"
+      ],
+      "infusionProtocol": "يُخفف 5 mg في 3 mL محلول ملحي 0.9%.",
+      "indicationEn": "COPD exacerbation, acute asthma",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "EMERGENCY_ICU",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "AMOXICILLIN",
+      "category": "ANTIBIOTIC / PENICILLIN",
+      "tradeNameAr": "أموكسيسيلين",
+      "genericNameEn": "Amoxicillin",
+      "route": "Oral",
+      "standardAdultDosing": "1 g PO twice daily (علاج ثلاثي لجرثومة المعدة، 14 يوماً).",
+      "pediatricDose": "50 mg/kg/day PO مقسمة q12h (حد أقصى 2 g/يوم).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "500 mg q12h (حد أقصى)",
+        "crcl_less_10": "500 mg q24h"
+      },
+      "dialysisDosingHD": "500 mg قبل الغسيل (تُزال جزئياً).",
+      "criticalToxicityAlert": "طفح جلدي، إسهال، تفاعل تأقاني، التهاب قولوني كاذب الغشاء.",
+      "monitoringParameters": [
+        "Allergy history",
+        "Stool pattern",
+        "Renal function"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "H. pylori eradication (triple therapy)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "CLARITHROMYCIN",
+      "category": "ANTIBIOTIC / MACROLIDE",
+      "tradeNameAr": "كلاريثرومايسين",
+      "genericNameEn": "Clarithromycin",
+      "route": "Oral",
+      "standardAdultDosing": "500 mg PO twice daily لمدة 14 يوماً (علاج ثلاثي).",
+      "pediatricDose": "15 mg/kg/day PO مقسمة q12h (حد أقصى 1 g/يوم).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "250-500 mg q24h (نصف الجرعة)",
+        "crcl_less_10": "250 mg q24h"
+      },
+      "dialysisDosingHD": "250 mg q24h بعد الغسيل.",
+      "criticalToxicityAlert": "إطالة QT، تفاعلات دوائية شديدة عبر CYP3A4 (ستاتينات، كولشيسين، كيتانسرين)، طعم معدني، إسهال.",
+      "monitoringParameters": [
+        "ECG / QTc",
+        "Concurrent drug review",
+        "LFT"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "H. pylori eradication (triple therapy)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "OMEPRAZOLE",
+      "category": "PROTON PUMP INHIBITOR",
+      "tradeNameAr": "أوميبرازول",
+      "genericNameEn": "Omeprazole",
+      "route": "Oral",
+      "standardAdultDosing": "20 mg PO twice daily لمدة 14 يوماً (علاج ثلاثي) — يُعطى قبل الطعام بـ 30 دقيقة.",
+      "pediatricDose": "1 mg/kg/day PO (حد أقصى 40 mg/يوم).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة",
+        "crcl_less_10": "لا يحتاج تعديل جرعة"
+      },
+      "dialysisDosingHD": "لا يُزال بالغسيل — جرعة قياسية.",
+      "criticalToxicityAlert": "صداع، إسهال، نقص مغنيسيوم بالاستخدام المديد، خطر كسور، تفاعل مع كلوبيدوجريل.",
+      "monitoringParameters": [
+        "Magnesium if long-term",
+        "Symptoms of GI bleeding"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "H. pylori eradication (triple therapy)",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE",
+        "NELSON_PEDIATRICS"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "COLCHICINE",
+      "category": "ANTI-INFLAMMATORY / ANTI-GOUT",
+      "tradeNameAr": "كولشيسين",
+      "genericNameEn": "Colchicine",
+      "route": "Oral",
+      "standardAdultDosing": "1 mg PO stat، ثم 0.5 mg بعد ساعة، ثم 0.5 mg مرتين يومياً حتى زوال الهجمة.",
+      "pediatricDose": "غير مُوصى به للأطفال عموماً (يُستخدم في الحمى المتوسطية العائلية تحت إشراف).",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "خفض الجرعة 50%",
+        "crcl10_30": "خفض الجرعة 50-75% أو تجنب",
+        "crcl_less_10": "تجنب — خطر سمية عالية (يُطرح كلوياً وكبدياً)"
+      },
+      "dialysisDosingHD": "تجنب — لا تُعطَ جرعة إضافية بعد الغسيل.",
+      "criticalToxicityAlert": "إسهال وقيء شديد (علامة سمية)، اعتلال عضلي/عصبي، تثبيط نقي عظمي — خطر مضاعف مع كلاريثرومايسين ومثبطات CYP3A4/P-gp.",
+      "monitoringParameters": [
+        "Stool frequency",
+        "CK if myalgia",
+        "CBC",
+        "Concurrent CYP3A4/P-gp drugs"
+      ],
+      "infusionProtocol": "",
+      "indicationEn": "Acute gouty arthritis",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK",
+      "filterTags": [
+        "ADULT_MEDICINE"
+      ],
+      "source": "Harrison 21 Principles of Internal Medicine 21st Ed / CMDT 2025 / Al-Anhar hospital protocol"
+    },
+    {
+      "drugId": "CALCIUM_GLUCONATE_10",
+      "category": "OBSTETRIC_ANTIDOTE",
+      "tradeNameAr": "غلوكونات الكالسيوم 10%",
+      "genericNameEn": "Calcium Gluconate 10%",
+      "route": "IV",
+      "standardAdultDosing": "1 غرام وريدياً (10 مل من محلول 10%) ببطء خلال 3-5 دقائق عند سمية المغنيسيوم؛ يمكن تكرارها مرة واحدة.",
+      "pediatricDose": "0.5 مل/كغ من محلول 10% وريدياً (بحد أقصى 20 مل) — مرجع أطفال.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة — راقب علامات السمية",
+        "crcl_less_10": "لا تعديل مطلوب"
+      },
+      "dialysisDosingHD": "لا تعديل مطلوب",
+      "criticalToxicityAlert": "التسرب حول الوريد يسبب تنخراً نسيجياً شديداً — تأكد من سلامة الوريد قبل الحقن.",
+      "monitoringParameters": [
+        "IV site patency",
+        "Heart rate",
+        "Blood pressure"
+      ],
+      "infusionProtocol": "حقن وريدي بطيء",
+      "indicationEn": "Antidote for magnesium sulfate toxicity",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK"
+    },
+    {
+      "drugId": "LABETALOL_IV",
+      "category": "OBSTETRIC_ANTIHYPERTENSIVE",
+      "tradeNameAr": "لابيتالول وريدياً",
+      "genericNameEn": "Labetalol (IV)",
+      "route": "IV",
+      "standardAdultDosing": "20 ملغ وريدياً كجرعة أولى عند ضغط >= 160/110 ملم زئبق؛ تُكرر حسب البروتوكول حتى الوصول للهدف.",
+      "pediatricDose": "جرعة أطفال حسب الوزن — خارج نطاق هذا البروتوكول.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة — راقب علامات السمية",
+        "crcl_less_10": "لا تعديل مطلوب"
+      },
+      "dialysisDosingHD": "لا تعديل مطلوب",
+      "criticalToxicityAlert": "بطء القلب والربو والهبوط الضغطي — راقب نبض الجنين أثناء المعالجة.",
+      "monitoringParameters": [
+        "Maternal BP",
+        "Maternal HR",
+        "Fetal heart rate"
+      ],
+      "infusionProtocol": "حقن وريدي بطيء أو تسريب معاير",
+      "indicationEn": "Severe hypertension in pregnancy BP >= 160/110 mmHg",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK"
+    },
+    {
+      "drugId": "HYDRALAZINE_IV",
+      "category": "OBSTETRIC_ANTIHYPERTENSIVE",
+      "tradeNameAr": "هيدرالازين وريدياً",
+      "genericNameEn": "Hydralazine (IV)",
+      "route": "IV",
+      "standardAdultDosing": "5-10 ملغ وريدياً عند ضغط >= 160/110 ملم زئبق؛ تُكرر حسب البروتوكول.",
+      "pediatricDose": "جرعة أطفال حسب الوزن — خارج نطاق هذا البروتوكول.",
+      "renalAdjustment": {
+        "crcl50_plus": "جرعة كاملة 100% دون تعديل",
+        "crcl30_50": "لا يحتاج تعديل جرعة",
+        "crcl10_30": "لا يحتاج تعديل جرعة — راقب علامات السمية",
+        "crcl_less_10": "مدّد الفاصل الزمني في القصور الكلوي الشديد"
+      },
+      "dialysisDosingHD": "لا تعديل مطلوب",
+      "criticalToxicityAlert": "تسرع انعكاسي وهبوط ضغط مفاجئ — راقب الأم والجنين.",
+      "monitoringParameters": [
+        "Maternal BP",
+        "Maternal HR",
+        "Fetal heart rate"
+      ],
+      "infusionProtocol": "حقن وريدي بطيء",
+      "indicationEn": "Severe hypertension in pregnancy BP >= 160/110 mmHg",
+      "approvalStatus": "APPROVED_CRITICAL_HOSPITAL_STOCK"
+    }
+  ]
 }

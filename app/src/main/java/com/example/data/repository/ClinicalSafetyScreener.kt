@@ -145,13 +145,58 @@ object ClinicalSafetyScreener {
             flags.add(SafetyFlag("Consciousness", input.consciousnessLevel.trim(), "Altered level of consciousness", SafetyAlertLevel.URGENT))
         }
 
+        // 4. OBSTETRIC OVERRIDE (Sprint 6 §4). Runs last so it can overrule every numeric flag:
+        // a convulsing pregnant patient is an eclampsia regardless of what the other fields say.
+        val obstetric = com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+            chiefComplaint = input.chiefComplaint,
+            history = input.medicalHistory,
+            isFemale = input.sex == com.example.domain.model.PatientSex.FEMALE,
+            pregnancyPositive = input.pregnancyStatus == com.example.domain.model.TriStateFinding.POSITIVE
+        )
+        if (obstetric != null) {
+            flags.add(
+                0,
+                SafetyFlag(
+                    "Obstetric emergency",
+                    if (isArabic) {
+                        com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_AR
+                    } else {
+                        com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_EN
+                    },
+                    if (isArabic) {
+                        "يُشتبه في ${obstetric.name}: ابدأ بروتوكول كبريتات المغنيسيوم واتصل بأخصائي التوليد فوراً."
+                    } else {
+                        "Suspected ${obstetric.name}: start the magnesium sulfate protocol and call " +
+                            "the senior obstetrician immediately."
+                    },
+                    SafetyAlertLevel.URGENT
+                )
+            )
+        }
+
         val overall = when {
+            obstetric != null -> SafetyAlertLevel.URGENT
             flags.any { it.level == SafetyAlertLevel.URGENT } -> SafetyAlertLevel.URGENT
             flags.any { it.level == SafetyAlertLevel.CAUTION } -> SafetyAlertLevel.CAUTION
             else -> SafetyAlertLevel.NORMAL
         }
 
-        val escalationMsg = when (overall) {
+        val escalationMsg = if (obstetric != null) {
+            val status = if (isArabic) {
+                com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_AR
+            } else {
+                com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_EN
+            }
+            "$status — " + if (isArabic) {
+                "4 غرام مغنيسيوم وريدياً خلال 15-20 دقيقة، ثم 1-2 غرام/ساعة، مع التحقق من انعكاس " +
+                    "الرضفة ومعدل التنفس > 16 وإدرار البول > 30 مل/س. الترياق: غلوكونات الكالسيوم 10%. " +
+                    "استدعِ أخصائي التوليد الآن."
+            } else {
+                "Magnesium sulfate 4 g IV over 15-20 min, then 1-2 g/hour, checking patellar reflex, " +
+                    "respiratory rate > 16/min and urine output > 30 mL/hour. Antidote: calcium " +
+                    "gluconate 10%. Call the senior obstetrician now."
+            }
+        } else when (overall) {
             SafetyAlertLevel.URGENT -> if (isArabic) {
                 "تنبيه سريري عاجل: يُنصح بتقييم فوري على رأس السرير من الفريق المختص وفق إجراءات الطوارئ المعتمدة، وعدم تأخير الرعاية العاجلة."
             } else {

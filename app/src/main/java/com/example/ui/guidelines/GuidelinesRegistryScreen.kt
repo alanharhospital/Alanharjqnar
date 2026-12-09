@@ -343,6 +343,8 @@ fun GuidelinesRegistryScreen(
                         result = universal,
                         isArabic = appStrings.isArabic,
                         liveSearch = liveLiterature,
+                        // §2 — previously null, which made every Open button a silent no-op. The
+                        // card now resolves DOI/PMID itself and falls back to the local synopsis.
                         onOpenArticle = null
                     )
                 }
