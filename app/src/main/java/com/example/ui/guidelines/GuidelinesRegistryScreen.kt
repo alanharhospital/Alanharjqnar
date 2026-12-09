@@ -93,6 +93,9 @@ fun GuidelinesRegistryScreen(
     val appStrings = LocalAppStrings.current
     val copy = remember(appStrings.isArabic) { guidelinesCopy(appStrings.isArabic) }
     val context = LocalContext.current
+    // Sprint 6 §1 — one breaker per screen instance, so consecutive failures on this screen
+    // short-circuit together instead of each chip retrying a dead endpoint.
+    val liveLiterature = remember { com.example.data.remote.LiveSearchFactory.create() }
     val toggleFollow = onToggleFollow ?: uiState.onToggleFollowAction
 
     val respiratoryRepo = remember(context) {
@@ -338,7 +341,9 @@ fun GuidelinesRegistryScreen(
                 item(span = { GridItemSpan(columns) }, key = "guidelines_universal_search") {
                     com.example.ui.components.UniversalVaultSearchSection(
                         result = universal,
-                        isArabic = appStrings.isArabic
+                        isArabic = appStrings.isArabic,
+                        liveSearch = liveLiterature,
+                        onOpenArticle = null
                     )
                 }
             }

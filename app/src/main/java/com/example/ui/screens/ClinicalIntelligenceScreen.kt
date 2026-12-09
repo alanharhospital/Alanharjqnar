@@ -190,6 +190,27 @@ fun ClinicalIntelligenceScreen(
     var graphBridge by remember {
         mutableStateOf<com.example.domain.clinical.model.GraphTriageBridgeMapping?>(null)
     }
+    // ---- Sprint 6 §2/§3: registration gate + Al-Qahwi assistant ----
+    // The store is app-private SharedPreferences; nothing here writes to Room (v3 stays locked).
+    val registrationStore = remember(context) {
+        com.example.core.registration.ClinicianRegistrationStore(context.applicationContext)
+    }
+    var showRegistrationGate by rememberSaveable {
+        mutableStateOf(
+            com.example.core.registration.shouldShowRegistrationGate(
+                isRegistered = registrationStore.isRegistered,
+                emergencyBypassUsed = registrationStore.emergencyBypassUsed
+            )
+        )
+    }
+    // Terminal tier is the deterministic offline composer, so this can never throw or hang the tab.
+    val assistantGateway = remember {
+        com.example.data.remote.ai.CascadingAiRoutingGateway()
+    }
+    // Grounding envelope: the syndrome currently bound to the case narrative, plus its CrCl tier.
+    var assistantTherapeutics by remember {
+        mutableStateOf<com.example.domain.clinical.model.BedsideTherapeutics?>(null)
+    }
     val caseNarrative = remember(caseInput) {
         listOf(
             caseInput.chiefComplaint,
@@ -198,6 +219,19 @@ fun ClinicalIntelligenceScreen(
             caseInput.medicalHistory
         ).filter { it.isNotBlank() }.joinToString(". ")
     }
+
+    // Grounding envelope for the assistant: resolved once the bridge/graph settles, never on main.
+    LaunchedEffect(graphBridge, caseNarrative) {
+        val syndromeId = graphBridge?.syndromeId
+        if (syndromeId.isNullOrBlank()) {
+            assistantTherapeutics = null
+        } else {
+            assistantTherapeutics = withContext(Dispatchers.Default) {
+                graphEngine.bedsideTherapeuticsForSyndrome(syndromeId, null, strings.isArabic)
+            }
+        }
+    }
+
     LaunchedEffect(caseNarrative, graphEngine) {
         if (caseNarrative.trim().length < 6) {
             graphMatches = emptyList()
@@ -220,7 +254,8 @@ fun ClinicalIntelligenceScreen(
             "محلل الحالات",
             "مستكشف التشخيص",
             "أحدث الأدلة والمقارنة",
-            "التشخيص التفريقي وقائمة التقييم"
+            "التشخيص التفريقي وقائمة التقييم",
+            "مساعد القحوي الاصطناعي"
         )
     } else {
         listOf(
@@ -228,12 +263,14 @@ fun ClinicalIntelligenceScreen(
             "Case Analyzer",
             "Diagnosis Explorer",
             "Evidence & Compare",
-            "Differential & Checklist"
+            "Differential & Checklist",
+            "Al-Qahwi Assistant"
         )
     }
 
     val safeSubTab = selectedSubTab.coerceIn(0, subTabs.lastIndex)
 
+    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
             selectedTabIndex = safeSubTab,
@@ -402,6 +439,17 @@ fun ClinicalIntelligenceScreen(
                     onExportReportPdf = onExportReportPdf,
                     onPrintReportPdf = onPrintReportPdf
                 )
+                // Sprint 6 §3 — Al-Qahwi assistant. The tab is always visible; the consult is gated
+                // inside the section, which renders its own lock banner and dialog.
+                5 -> item(key = "clinical_alqahwi_assistant") {
+                    com.example.ui.components.AlQahwiAssistantSection(
+                        gateway = assistantGateway,
+                        loader = vaultLoader,
+                        therapeutics = assistantTherapeutics,
+                        isArabic = strings.isArabic,
+                        onNavigateToRegistration = { showRegistrationGate = true }
+                    )
+                }
             }
 
             // Offline stepwise triage: yes/no questions advancing to the resuscitative action.
@@ -432,6 +480,22 @@ fun ClinicalIntelligenceScreen(
                     testTag = "clinical_copyright_footer"
                 )
             }
+        }
+    }
+
+        // Sprint 6 §2 — registration gate overlay. Drawn above the scroll content so the red
+        // emergency button is reachable without scrolling, and dismissed permanently once either
+        // path is taken. This lives here rather than in MainActivity because that file is frozen.
+        if (showRegistrationGate) {
+            com.example.ui.components.ClinicalRegistrationOverlay(
+                isArabic = strings.isArabic,
+                onComplete = { showRegistrationGate = false },
+                onEmergencyBypass = {
+                    showRegistrationGate = false
+                    // Zero-delay path: land on the Case Analyzer sub-tab, nothing else to tap.
+                    selectedSubTab = 1
+                }
+            )
         }
     }
 

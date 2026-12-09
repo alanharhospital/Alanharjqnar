@@ -6,6 +6,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.ui.graphics.Color
 import com.example.core.storage.SearchSourceFilter
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.data.remote.LiveLiteratureSearch
+import com.example.data.remote.LiveSearchState
+import com.example.data.remote.LiveArticle
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,7 +68,13 @@ import com.example.ui.theme.OpenAccessEmerald
 fun UniversalVaultSearchSection(
     result: UniversalVaultSearch,
     isArabic: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * Sprint 6 §1 — injected rather than constructed here so a preview or a test can pass null and
+     * get the pre-Sprint-6 static behaviour with no network object at all.
+     */
+    liveSearch: LiveLiteratureSearch? = null,
+    onOpenArticle: ((LiveArticle) -> Unit)? = null
 ) {
     Column(
         modifier = modifier.fillMaxWidth().testTag("universal_vault_search"),
@@ -103,9 +119,39 @@ fun UniversalVaultSearchSection(
             }
         }
 
+        // Sprint 6 §1 — the live chips now actually dispatch. State is per-selection: switching
+        // chips cancels the previous request, so tapping PubMed then WHO/MSF cannot let a stale
+        // PubMed response paint over the WHO/MSF panel.
+        var liveState by remember(selected) { mutableStateOf<LiveSearchState>(LiveSearchState.Idle) }
+        var liveReload by remember(selected) { mutableStateOf(0) }
+
+        LaunchedEffect(selected, liveReload) {
+            val fetcher = liveSearch
+            if (!selected.isLiveNetwork || fetcher == null) {
+                liveState = LiveSearchState.Idle
+                return@LaunchedEffect
+            }
+            if (result.query.trim().length < 3) {
+                liveState = LiveSearchState.Idle
+                return@LaunchedEffect
+            }
+            liveState = LiveSearchState.Loaded(emptyList()) // clears any prior error silently
+            val fetched = when (selected) {
+                SearchSourceFilter.WHO_MSF -> fetcher.searchWhoMsf(result.query)
+                else -> fetcher.searchPubMed(result.query)
+            }
+            liveState = fetched
+        }
+
         if (selected.isLiveNetwork) {
-            LiveNetworkChipNotice(filter = selected, isArabic = isArabic)
-            return@Column
+            LiveNetworkPanel(
+                filter = selected,
+                query = result.query,
+                state = liveState,
+                isArabic = isArabic,
+                onRetry = { liveReload += 1 },
+                onOpenArticle = onOpenArticle
+            )
         }
 
         val pinned = result.pinnedClinicalReferences.filter { selected.allows(it.source) }
@@ -116,6 +162,130 @@ fun UniversalVaultSearchSection(
         if (selected.allows(VaultSource.HARRISON)) VaultDeckGroup(VaultSource.HARRISON, result.harrison, isArabic)
         if (selected.allows(VaultSource.MANDELL)) VaultDeckGroup(VaultSource.MANDELL, result.mandell, isArabic)
         if (selected.allows(VaultSource.CMDT)) VaultDeckGroup(VaultSource.CMDT, result.current, isArabic)
+    }
+}
+
+/**
+ * Sprint 6 §1 — the live panel behind the WHO/MSF and PubMed chips.
+ *
+ * Three states, all rendered without a dialog or a stack trace:
+ *  - Unavailable → the offline notice PLUS the local vault cards underneath, so the clinician still
+ *    gets a usable answer. This is the circuit-breaker path.
+ *  - Loaded(empty) → "no hits for this query", with a retry.
+ *  - Loaded(list) → real articles, tappable.
+ *
+ * The local cards are never removed from the screen while a live call is in flight: a slow network
+ * must not blank a panel that was populated a second ago.
+ */
+@Composable
+private fun LiveNetworkPanel(
+    filter: SearchSourceFilter,
+    query: String,
+    state: LiveSearchState,
+    isArabic: Boolean,
+    onRetry: () -> Unit,
+    onOpenArticle: ((LiveArticle) -> Unit)?
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("universal_live_panel"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val header = when (filter) {
+            SearchSourceFilter.WHO_MSF -> if (isArabic) "⛺ بروتوكولات WHO / MSF — بحث حي"
+            else "⛺ WHO / MSF protocols — live search"
+            else -> if (isArabic) "🔬 PubMed السريري — بحث حي"
+            else "🔬 PubMed Clinical — live search"
+        }
+        Text(
+            text = header,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = HospitalIndigo
+        )
+
+        when (state) {
+            is LiveSearchState.Idle -> Text(
+                text = if (isArabic) "اكتب استعلاماً من ٣ أحرف على الأقل للبحث الحي."
+                else "Type at least 3 characters to run the live search.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MedicalNavy.copy(alpha = 0.7f)
+            )
+
+            is LiveSearchState.Unavailable -> {
+                LiveNetworkChipNotice(filter = filter, isArabic = isArabic)
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(if (isArabic) "أعد المحاولة" else "Retry") }
+            }
+
+            is LiveSearchState.Loaded -> {
+                if (state.articles.isEmpty()) {
+                    Text(
+                        text = if (isArabic) "لا توجد نتائج حية لهذا الاستعلام — المراجع المحلية أدناه."
+                        else "No live results for this query — local references below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MedicalNavy.copy(alpha = 0.7f)
+                    )
+                } else {
+                    Text(
+                        text = if (isArabic) "${state.articles.size} نتيجة من الشبكة"
+                        else "${state.articles.size} results from the network",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MedicalNavy.copy(alpha = 0.6f)
+                    )
+                    state.articles.take(6).forEach { article ->
+                        LiveArticleCard(article = article, isArabic = isArabic, onOpen = onOpenArticle)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveArticleCard(
+    article: LiveArticle,
+    isArabic: Boolean,
+    onOpen: ((LiveArticle) -> Unit)?
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("universal_live_article_card"),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF6F8FC)),
+        border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.25f))
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = article.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = listOf(article.journal, article.date)
+                    .filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MedicalNavy.copy(alpha = 0.65f)
+            )
+            if (article.authors.isNotBlank()) {
+                Text(
+                    text = article.authors,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MedicalNavy.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (onOpen != null) {
+                OutlinedButton(
+                    onClick = { onOpen(article) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("universal_live_open"),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) { Text(if (isArabic) "فتح" else "Open") }
+            }
+        }
     }
 }
 
