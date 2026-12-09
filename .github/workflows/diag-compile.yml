@@ -72,12 +72,3 @@ jobs:
                       print("::error file=%s,line=1::%s.%s :: %s" % (f.split('/')[-1], tc.get('classname'), tc.get('name'), msg.replace('\n',' ')))
                   print("TESTCASE %s %s %s" % ('FAIL' if bad else 'ok', tc.get('classname'), tc.get('name')))
           PY
-      - name: Build + unit tests together (Java 21)
-        run: |
-          set +e
-          gradle :app:assembleRelease :app:testDebugUnitTest --no-daemon -Djava.awt.headless=true --continue > full.log 2>&1
-          echo "FULL_EXIT=$?"
-          grep -E "^[[:space:]]*e: |BUILD |tests completed|FAILED" full.log | head -40
-          tail -25 full.log
-          python3 .github/scripts/publish_errors.py full.log
-          ls -l app/build/outputs/apk/release/ 2>/dev/null

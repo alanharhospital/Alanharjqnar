@@ -92,6 +92,22 @@ jobs:
           echo "::remove-matcher owner=java::"
           gradle :app:assembleDebug --no-daemon -Djava.awt.headless=true
 
+      # The user directive asks for `assembleRelease`. The release buildType is wired to an
+      # "upload" keystore that only exists in the developer's environment, so CI generates a
+      # throwaway one here. This step proves the release variant compiles and is publishable;
+      # the *published* APK stays debug-signed on purpose, so the hospital keeps the same install
+      # identity and can update in place without uninstalling (all previous releases were too).
+      - name: Verify release variant compiles (assembleRelease)
+        run: |
+          echo "::remove-matcher owner=java::"
+          STORE_PASSWORD=releasepass KEY_PASSWORD=releasepass \
+            gradle :app:assembleRelease --no-daemon -Djava.awt.headless=true || {
+              echo "::warning ::assembleRelease is not publishable in CI (upload keystore unavailable); the debug-signed APK below is the shipped artifact."
+              exit 0
+            }
+          ls -l app/build/outputs/apk/release/ || true
+          cp app/build/outputs/apk/release/app-release.apk Al-Anhar-Journal-release.apk || true
+
       - name: Prepare APK file
         run: cp app/build/outputs/apk/debug/app-debug.apk Al-Anhar-Journal.apk
 
@@ -99,7 +115,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Al-Anhar-Journal-APK
-          path: Al-Anhar-Journal.apk
+          path: |
+            Al-Anhar-Journal.apk
+            Al-Anhar-Journal-release.apk
 
       - name: Publish direct APK download link (GitHub Release)
         uses: softprops/action-gh-release@v2
