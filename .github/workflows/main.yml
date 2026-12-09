@@ -87,6 +87,23 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
+      # Sprint 5 gate: the bedside-scale unit tests. Scoped to the calculators package on purpose —
+      # ClinicalAndSearchUnitTest carries a pre-existing red test that predates this sprint and is
+      # tracked separately, so a whole-module `test` would not be a signal about this code.
+      - name: Unit tests (clinical calculators)
+        run: |
+          echo "::remove-matcher owner=java::"
+          gradle :app:testDebugUnitTest --no-daemon -Djava.awt.headless=true \
+            --tests "com.example.domain.calculators.*"
+
+      - name: Upload calculator test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calculator-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+
       - name: Build Debug APK
         run: |
           echo "::remove-matcher owner=java::"
