@@ -292,6 +292,48 @@ def check_enum_when_exhaustive() -> None:
         print(f"   {enum_name}: all when-expressions exhaustive ({len(entries)} entries)")
 
 
+# --- Secrets-plugin input safety ---------------------------------------------------------------
+# `.env` and `.env.example` are read by the Secrets Gradle Plugin, which folds their contents into
+# GENERATED JAVA. A double quote, backtick or non-ASCII character in a comment therefore lands
+# inside a Java string literal and fails `compileDebugJavaWithJavac` with "illegal start of
+# expression" -- a build error with no line pointing at the offending file. This has already cost
+# one red CI run, so it is checked statically from here on.
+
+SECRET_INPUT_FILES = (".env.example", ".env")
+FORBIDDEN_IN_SECRET_INPUT = {
+    '"': "double quote",
+    "'": "single quote",
+    "`": "backtick",
+    "\\": "backslash",
+}
+
+
+def check_secrets_input_safety() -> None:
+    problems_found = []
+    for name in SECRET_INPUT_FILES:
+        if not os.path.exists(os.path.join(ROOT, name)):
+            continue
+        with open(os.path.join(ROOT, name), encoding="utf-8") as handle:
+            for line_no, line in enumerate(handle, 1):
+                stripped = line.rstrip("\n")
+                for char, label in FORBIDDEN_IN_SECRET_INPUT.items():
+                    if char in stripped:
+                        problems_found.append(f"{name}:{line_no} contains a {label}")
+                for char in stripped:
+                    if ord(char) > 127:
+                        problems_found.append(
+                            f"{name}:{line_no} contains non-ASCII {char!r}; the Secrets plugin "
+                            f"folds this file into generated Java"
+                        )
+                        break
+    if problems_found:
+        print("SECRETS INPUT FAILED")
+        for problem in problems_found[:20]:
+            print("   " + problem)
+        raise SystemExit(1)
+    print("   .env inputs are Java-literal safe")
+
+
 def main():
     files = []
     for pat in ("ui/**/*.kt", "core/**/*.kt", "data/**/*.kt", "domain/**/*.kt"):
@@ -306,6 +348,7 @@ def main():
     check_scroll_nesting(files)
     check_try_around_composable(files)
     check_enum_when_exhaustive()
+    check_secrets_input_safety()
 
     if problems:
         print(f"API AUDIT FAILED ({len(problems)} problems)")
