@@ -2,7 +2,9 @@ package com.example.verification
 
 import com.example.data.remote.ai.AiProviderType
 import com.example.data.remote.ai.AssistantProviderChain
+import com.example.data.remote.ai.FirebaseAiFailure
 import com.example.data.remote.ai.FirebaseGeminiProvider
+import com.example.data.remote.ai.classifyFirebaseAiFailure
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -63,6 +65,66 @@ fun main() {
     // And the keyless tier must sit in front of the one that needs a key.
     check("chain.ordering", providers.map { it.providerType } ==
         listOf(AiProviderType.GEMINI, AiProviderType.GROQ))
+
+    // ---------------------------------------------------------------- failure classification
+    // The provider must never throw, and must say *why* it failed, because "App Check rejected this
+    // install" and "the network hiccuped" lead to different fixes.
+    check("classify.appcheck.token",
+        classifyFirebaseAiFailure(
+            RuntimeException(
+                "com.google.firebase.appcheck.FirebaseAppCheckTokenException",
+                Exception("App Check token fetch failed")
+            )
+        ) == FirebaseAiFailure.APP_CHECK_TOKEN_UNAVAILABLE)
+
+    check("classify.appcheck.rejected",
+        classifyFirebaseAiFailure(RuntimeException("Permission denied: App Check failed")) ==
+            FirebaseAiFailure.APP_CHECK_REJECTED)
+
+    check("classify.no.firebaseapp",
+        classifyFirebaseAiFailure(IllegalStateException("Default FirebaseApp is not initialized")) ==
+            FirebaseAiFailure.UNAVAILABLE)
+
+    check("classify.timeout",
+        classifyFirebaseAiFailure(RuntimeException("Gemini (Firebase) timed out after 18s")) ==
+            FirebaseAiFailure.EMPTY_OR_TIMEOUT)
+
+    check("classify.transient.default",
+        classifyFirebaseAiFailure(java.io.IOException("connection reset")) ==
+            FirebaseAiFailure.TRANSIENT)
+
+    // A nested cause must classify on the inner exception, not just the wrapper.
+    check("classify.nested.cause",
+        classifyFirebaseAiFailure(RuntimeException("wrapped", RuntimeException("app check token missing"))) ==
+            FirebaseAiFailure.APP_CHECK_TOKEN_UNAVAILABLE)
+
+    // ---------------------------------------------------------------- App Check hardening
+    com.example.BuildConfig.DEBUG = true
+    val ctx = android.content.Context()
+
+    // Clinician-install case: debug build, no adb token extra. Must install the debug factory and
+    // must not throw. This is the exact scenario the published APK is in.
+    val noExtra = com.example.core.firebase.configureAppCheck(ctx, null)
+    check("appcheck.debug.no.extra.ok", noExtra == com.example.core.firebase.AppCheckOutcome.DEBUG_PROVIDER_INSTALLED)
+
+    // Developer case: token supplied via extra is persisted, workflow unchanged.
+    val withExtra = com.example.core.firebase.configureAppCheck(
+        ctx, android.content.Intent().putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", "abc-123")
+    )
+    check("appcheck.debug.with.extra.ok", withExtra == com.example.core.firebase.AppCheckOutcome.DEBUG_PROVIDER_INSTALLED)
+
+    // Release build with a site key: reCAPTCHA, which needs no per-install registration.
+    com.example.BuildConfig.DEBUG = false
+    ctx.resources.siteKey = "6LfTestKey"
+    val release = com.example.core.firebase.configureAppCheck(ctx, null)
+    check("appcheck.release.recaptcha.ok", release == com.example.core.firebase.AppCheckOutcome.RECAPTCHA_PROVIDER_INSTALLED)
+
+    // Release build missing its site key: reports it, does not throw.
+    ctx.resources.siteKey = ""
+    val noKey = com.example.core.firebase.configureAppCheck(ctx, null)
+    check("appcheck.release.no.key.ok", noKey == com.example.core.firebase.AppCheckOutcome.SKIPPED_NO_SITE_KEY)
+
+    com.example.BuildConfig.DEBUG = true
 
     if (failures == 0) println("\nFIREBASE PROVIDER CHECKS PASSED") else {
         println("\nFIREBASE PROVIDER FAILED ($failures)")

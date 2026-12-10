@@ -20,3 +20,4 @@ class GenerativeModel(val modelName: String) {
 }
 
 class GenerateContentResponse(val text: String?)
+

@@ -1,5 +1,7 @@
 package android.content
 
+import android.content.res.Resources
+
 /** TEST-ONLY Android shim (Context/AssetManager/Log) for head-less JVM verification. */
 open class AssetManager {
     private val root: java.io.File? = listOf(
@@ -19,6 +21,10 @@ open class AssetManager {
 open class Context {
     open val assets: AssetManager = AssetManager()
     open val applicationContext: Context get() = this
+    open val packageName: String = "com.example"
+    open val resources: Resources = Resources()
+
+    open fun getString(id: Int): String = resources.getString(id)
 
     private val prefs = SharedPreferences()
 

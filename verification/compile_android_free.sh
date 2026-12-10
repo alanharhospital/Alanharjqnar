@@ -50,6 +50,7 @@ rm -rf "$OUT"
   verification/StubModels.kt \
   verification/shims/android/AndroidShim.kt \
   verification/shims/android/LogShim.kt \
+  verification/shims/android/ResourcesShim.kt \
   verification/shims/orgjson/JsonShim.kt \
   verification/shims/stubs/AiProviderIdStub.kt \
   $A/core/search/MedicalSearchAccelerator.kt \
