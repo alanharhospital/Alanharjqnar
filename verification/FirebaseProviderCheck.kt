@@ -20,14 +20,19 @@ fun main() {
         if (!cond) { println("FAIL $name"); failures++ }
     }
 
-    check("firebase.model.id", FirebaseGeminiProvider.DEFAULT_MODEL == "gemini-flash-lite-latest")
+    // The id must match the analyzer pipeline that is proven to work, and must not be a retired one.
+    check("firebase.model.id.matches.analyzer", FirebaseGeminiProvider.DEFAULT_MODEL == "gemini-3.8-flash")
+    check("firebase.model.not.retired.1.5",
+        !FirebaseGeminiProvider.DEFAULT_MODEL.contains("gemini-1.5"))
+    check("firebase.model.not.dash.latest",
+        !FirebaseGeminiProvider.DEFAULT_MODEL.endsWith("-latest"))
     check("firebase.timeout", FirebaseGeminiProvider.TIMEOUT_MS == 18_000L)
 
     val provider = FirebaseGeminiProvider()
     check("firebase.provider.type", provider.providerType == AiProviderType.GEMINI)
 
     // A healthy model returns text: the stub echoes "stub", proving the adapter maps response.text.
-    val healthy = FirebaseGeminiProvider(modelFactory = { com.google.firebase.ai.GenerativeModel("m") })
+    val healthy = FirebaseGeminiProvider(modelFactory = { com.google.firebase.ai.GenerativeModel(it) })
     val ok = runBlocking { healthy.generate("prompt", "contract") }
     check("firebase.healthy.success", ok.isSuccess)
 
@@ -37,7 +42,7 @@ fun main() {
     check("firebase.broken.failure", brokenResult.isFailure)
 
     // A blank response is a failure, not a success — otherwise the cascade would serve "".
-    val blank = FirebaseGeminiProvider(modelFactory = { com.google.firebase.ai.GenerativeModel("m") })
+    val blank = FirebaseGeminiProvider(modelFactory = { com.google.firebase.ai.GenerativeModel(it) })
     val blankResult = runBlocking { blank.generate("p", "s") }
     check("firebase.blank.is.failure", blankResult.isFailure || blankResult.getOrNull()?.isNotBlank() == true)
 
@@ -89,6 +94,17 @@ fun main() {
         classifyFirebaseAiFailure(RuntimeException("Gemini (Firebase) timed out after 18s")) ==
             FirebaseAiFailure.EMPTY_OR_TIMEOUT)
 
+    // The regression that hid the root cause: a ServerException must be named as a server rejection,
+    // never folded into TRANSIENT.
+    // Mirrors the real SDK hierarchy: ServerException extends FirebaseAIException extends
+    // RuntimeException, and classification is by class name.
+    check("classify.server.rejected",
+        classifyFirebaseAiFailure(ServerException("Invalid requests")) ==
+            FirebaseAiFailure.SERVER_REJECTED)
+    check("classify.server.nested.cause",
+        classifyFirebaseAiFailure(RuntimeException("wrapper", ServerException("unverified"))) ==
+            FirebaseAiFailure.SERVER_REJECTED)
+
     check("classify.transient.default",
         classifyFirebaseAiFailure(java.io.IOException("connection reset")) ==
             FirebaseAiFailure.TRANSIENT)
@@ -131,3 +147,9 @@ fun main() {
         kotlin.system.exitProcess(1)
     }
 }
+
+/** Mirrors `com.google.firebase.ai.type.ServerException` (public type, non-200 response). */
+class ServerException(message: String) : RuntimeException(message)
+
+/** Mirrors `com.google.firebase.ai.type.QuotaExceededException`. */
+class QuotaExceededException(message: String) : RuntimeException(message)

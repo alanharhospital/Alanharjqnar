@@ -19,7 +19,32 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the structured case-analysis schemas; this one is a thin text-in/text-out adapter for the bedside
  * assistant, with its own timeout and its own failure surface.
  */
-private const val FIREBASE_GEMINI_MODEL = "gemini-flash-lite-latest"
+/**
+ * The model id, aligned with the path that is proven to work in production.
+ *
+ * `GeminiScientificAssistant` (Case Analyzer / Research Summarizer) is the only Firebase AI caller
+ * with a working backend, and it requests `gemini-3.8-flash`. Two things were wrong before this:
+ *
+ * 1. `gemini-flash-lite-latest` was requested here. Firebase AI Logic documents the `-latest`
+ *    aliases as supported but not recommended, and the current Flash-Lite id is
+ *    `gemini-3.5-flash-lite` — `gemini-flash-lite-latest` is not a documented Firebase AI Logic
+ *    model name, so the backend can reject it outright.
+ * 2. `gemini-1.5-flash`, the id this file was once asked to adopt, is **shut down**: Google retired
+ *    gemini-1.5-flash on 2025-09-24, and a request to a retired model fails with 404. Adopting it
+ *    would have guaranteed failure.
+ *
+ * Matching the analyzer exactly is also the cheaper diagnostic: one model id, one code path, so a
+ * failure can no longer be blamed on the assistant using a different model than the screen that works.
+ */
+private const val FIREBASE_GEMINI_MODEL = "gemini-3.8-flash"
+
+/**
+ * Ceiling for one assistant call.
+ *
+ * Raised from 8 s to 18 s deliberately: the analyzer asks for a JSON object it can validate, while
+ * the assistant asks for prose, which is longer to generate. The gateway still bounds the whole tier
+ * cascade, so this is not the only guard.
+ */
 private const val FIREBASE_GEMINI_TIMEOUT_MS = 18_000L
 
 /**
@@ -43,7 +68,13 @@ enum class FirebaseAiFailure {
     TRANSIENT,
 
     /** Alive but produced nothing usable, or exceeded the ceiling. */
-    EMPTY_OR_TIMEOUT
+    EMPTY_OR_TIMEOUT,
+
+    /**
+     * The backend answered with a non-200. This is the bucket App Check rejections and invalid
+     * model ids actually land in, and it was previously indistinguishable from a dropped socket.
+     */
+    SERVER_REJECTED
 }
 
 /**
@@ -75,6 +106,12 @@ fun classifyFirebaseAiFailure(e: Throwable): FirebaseAiFailure {
             anyMessage("app check", "appcheck", "permission_denied", "unauthenticated") ->
             FirebaseAiFailure.APP_CHECK_REJECTED
 
+        // The SDK's catch-all for a non-200 response. Checked by type name because the class lives in
+        // `com.google.firebase.ai.type`, which this module deliberately does not import (see the note
+        // above). Before this branch existed, every server rejection was reported as TRANSIENT and
+        // the message — the only clue to the actual cause — was thrown away.
+        anyName("ServerException", "FirebaseAIException") -> FirebaseAiFailure.SERVER_REJECTED
+
         // Missing FirebaseApp is permanent for the life of the process; do not blame the network.
         anyName("IllegalStateException") && anyMessage("default firebaseapp", "firebaseapp") ->
             FirebaseAiFailure.UNAVAILABLE
@@ -88,8 +125,8 @@ fun classifyFirebaseAiFailure(e: Throwable): FirebaseAiFailure {
 class FirebaseGeminiProvider(
     private val modelId: String = FIREBASE_GEMINI_MODEL,
     private val timeoutMs: Long = FIREBASE_GEMINI_TIMEOUT_MS,
-    private val modelFactory: () -> GenerativeModel = {
-        Firebase.ai.generativeModel(modelName = FIREBASE_GEMINI_MODEL)
+    private val modelFactory: (String) -> GenerativeModel = { id ->
+        Firebase.ai.generativeModel(modelName = id)
     },
     private val logger: (String) -> Unit = {}
 ) : AiCallableProvider {
@@ -113,7 +150,7 @@ class FirebaseGeminiProvider(
      * during composition. Deferring means a missing or malformed `google-services.json` degrades to
      * "this tier is unavailable" instead of crashing the consult tab on open.
      */
-    private val model: GenerativeModel by lazy { modelFactory() }
+    private val model: GenerativeModel by lazy { modelFactory(modelId) }
 
     override suspend fun generate(prompt: String, systemPrompt: String?): Result<String> =
         withContext(Dispatchers.IO) {

@@ -280,8 +280,10 @@ class HospitalAssistantGateway(
         // completion all produce the same outcome: advance immediately to the next tier. Nothing
         // here can throw at the caller, and no error dialog is ever shown for an AI failure.
         for (provider in networkProviders) {
+            var tierError: Throwable? = null
             val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
                 runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }
+                    .onFailure { tierError = it }
                     .getOrNull()
             }
             val text = attempt?.getOrNull()?.trim().orEmpty()
@@ -293,7 +295,7 @@ class HospitalAssistantGateway(
                     latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
                 )
             }
-            logger("assistant tier ${provider.providerType} unavailable; advancing to the next tier")
+            logger(describeTierFailure(provider.providerType, tierError))
         }
 
         // Tier 3 — deterministic, offline, cannot fail. Tier two states the provider outage rather
@@ -312,8 +314,11 @@ class HospitalAssistantGateway(
         val prompt = AssistantPromptBuilder.buildUnbound(question, isArabic)
         val started = System.currentTimeMillis()
         for (provider in networkProviders) {
+            var tierError: Throwable? = null
             val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
-                runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }.getOrNull()
+                runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }
+                    .onFailure { tierError = it }
+                    .getOrNull()
             }
             val text = attempt?.getOrNull()?.trim().orEmpty()
             if (text.isNotBlank()) {
@@ -328,7 +333,7 @@ class HospitalAssistantGateway(
                     latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
                 )
             }
-            logger("assistant tier ${provider.providerType} unavailable (unbound query)")
+            logger(describeTierFailure(provider.providerType, tierError) + " (unbound query)")
         }
         return GroundedAnswer(
             text = TwoTierClinicalFormatter.compose(
@@ -338,6 +343,27 @@ class HospitalAssistantGateway(
             ),
             source = AnswerSource.OFFLINE_GROUNDED
         )
+    }
+
+    /**
+     * A failure line a human can act on.
+     *
+     * The previous version logged only "tier X unavailable" and discarded the exception, which is
+     * precisely why a 100%-failure rate on Gemini reached the owner as a console metric rather than
+     * a message. The class name and the message are both included: the class tells you which SDK
+     * layer failed, and the message is the only place the backend's own reason ever appears.
+     *
+     * Nothing here is a secret — an exception message contains a status and a reason, not a key.
+     */
+    private fun describeTierFailure(providerType: AiProviderType, error: Throwable?): String {
+        if (error == null) {
+            return "assistant tier $providerType did not answer within ${perTierCeilingMs}ms; " +
+                "advancing to the next tier"
+        }
+        val root = generateSequence(error) { it.cause }.last()
+        val message = root.message?.replace('\n', ' ')?.take(300)?.trim().orEmpty()
+        return "assistant tier $providerType failed: ${root.javaClass.name}: " +
+            message.ifBlank { "(no message)" } + "; advancing to the next tier"
     }
 
     /** Tier one from the vault, tier two from the winning network provider. */

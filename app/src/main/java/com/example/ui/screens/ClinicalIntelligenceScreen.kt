@@ -220,7 +220,11 @@ fun ClinicalIntelligenceScreen(
             // keyless Firebase Gemini -> Groq -> offline vaults.
             networkProviders = com.example.data.remote.ai.AssistantProviderChain.networkProviders {
                 vault.getKey(it)
-            }
+            },
+            // Without this the gateway falls back to a no-op logger and every AI failure becomes
+            // invisible — which is exactly how a 100% Gemini failure rate stayed undiagnosed.
+            // Warnings only: provider names and exception messages, never prompts or keys.
+            logger = { message -> android.util.Log.w("AssistantCascade", message) }
         )
     }
     // Grounding envelope: the syndrome currently bound to the case narrative, plus its CrCl tier.
