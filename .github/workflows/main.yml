@@ -130,6 +130,15 @@ jobs:
               echo "::error title=XML::$line"
             done
           done
+          # Gradle's own diagnosis, which the greps above cannot match. Publishing it as an
+          # annotation is the only way it survives: the run log is not downloadable in this
+          # environment, so a failure reported only on stdout is lost.
+          if [ "$CODE" -ne 0 ]; then
+            WHY=$(sed -n '/What went wrong/,/Try:/p' test.log | head -12 | tr '\n' '%0A')
+            echo "::error title=GRADLE_WHAT_WENT_WRONG::$WHY"
+            TAIL=$(tail -25 test.log | tr '\n' '%0A')
+            echo "::error title=GRADLE_TAIL::$TAIL"
+          fi
           tail -20 test.log
           exit $CODE
 
