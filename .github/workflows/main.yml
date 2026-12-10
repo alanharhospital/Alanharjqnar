@@ -100,14 +100,7 @@ jobs:
           if [ -n "${GROQ_API_KEY:-}" ]; then
             # Escape backslashes and quotes so the substitution cannot break the Kotlin literal.
             ESCAPED=$(printf '%s' "$GROQ_API_KEY" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
-            python3 - "$FILE" "$ESCAPED" <<'PYEOF'
-import sys
-path, value = sys.argv[1], sys.argv[2]
-src = open(path, encoding="utf-8").read()
-src = src.replace('const val GROQ_API_KEY: String = ""',
-                  'const val GROQ_API_KEY: String = "%s"' % value)
-open(path, "w", encoding="utf-8").write(src)
-PYEOF
+            python3 -c 'import io,sys;p,v=sys.argv[1],sys.argv[2];q=chr(34);s=io.open(p,encoding="utf-8").read();s=s.replace("const val GROQ_API_KEY: String = "+q+q,"const val GROQ_API_KEY: String = "+q+v+q);io.open(p,"w",encoding="utf-8").write(s)' "$FILE" "$ESCAPED"
             echo "::notice title=AI provisioning::GROQ_API_KEY injected from secrets."
           else
             echo "::warning title=AI provisioning::GROQ_API_KEY is not set; Groq tier will be disabled and the runtime settings dialog remains the override."
