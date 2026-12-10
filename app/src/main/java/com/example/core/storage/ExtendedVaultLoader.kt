@@ -360,9 +360,10 @@ class ExtendedVaultLoader private constructor(
         }
         val brunnerHits: List<VaultSearchHit> = vaults.brunnerList.mapIndexedNotNull { index, pearl ->
             val identity = identityTokens[index]
-            val intersects = tokens.any { token ->
-                identity.any { key -> key == token || (token.length >= 6 && key.length >= 4 && key.startsWith(token.take(4))) }
-            }
+            // Exact-token intersection only. A prefix/fuzzy test here would let "severe" or a shared
+            // stem attach a nursing card to an unrelated disease, which is precisely the failure the
+            // directive forbids. The medical search kernel is fuzzy; this identity gate is not.
+            val intersects = tokens.any { token -> token in identity }
             if (!intersects) return@mapIndexedNotNull null
 
             val sc = score(

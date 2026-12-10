@@ -450,11 +450,31 @@ private fun AssistantAnswerCard(answer: GroundedAnswer, isArabic: Boolean) {
                     )
                 }
             }
-            Text(
-                text = answer.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MedicalNavy
-            )
+            // Two-Tier Clinical Format. The first section is always the hospital's approved
+            // reference; the second is the model's commentary, or an explicit statement that no
+            // provider was reachable. A clinician must be able to see which is which at a glance, so
+            // the split is rendered as two labelled blocks rather than one merged paragraph.
+            val sections = remember(answer.text) {
+                com.example.data.remote.ai.TwoTierClinicalFormatter.split(answer.text, isArabic)
+            }
+            sections.forEach { section ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = section.heading,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (section.isApprovedSection) Color(0xFF2E6B4F) else Color(0xFF5A6470),
+                        modifier = Modifier.testTag(
+                            if (section.isApprovedSection) "alqahwi_tier_one" else "alqahwi_tier_two"
+                        )
+                    )
+                    Text(
+                        text = section.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MedicalNavy
+                    )
+                }
+            }
         }
     }
 }

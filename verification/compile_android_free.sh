@@ -67,11 +67,13 @@ rm -rf "$OUT"
   $A/data/remote/LiveLiteratureSearch.kt \
   $A/data/remote/ai/AiFailoverEngine.kt \
   $A/data/remote/ai/AiRoutingGateway.kt \
-$A/data/remote/ai/GroqChatProvider.kt \
+  $A/data/remote/ai/GroqChatProvider.kt \
+  $A/data/remote/ai/GeminiRestChatProvider.kt \
   $A/data/remote/ai/OfflineClinicalRetrieval.kt \
   $A/core/storage/ExtendedVaultLoader.kt \
-$A/core/storage/UniversalVaultSearch.kt \
-  $A/core/security/HospitalKeyPolicy.kt 2>&1 | grep -E "error:" | head -40
+  $A/core/storage/UniversalVaultSearch.kt \
+  $A/core/security/HospitalKeyPolicy.kt \
+  $A/core/security/HospitalCredentials.kt 2>&1 | grep -E "error:" | head -40
 
 if [ -d "$OUT/com/example" ]; then
   echo "COMPILE OK -> $OUT"

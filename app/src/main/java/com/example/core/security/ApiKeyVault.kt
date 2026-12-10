@@ -137,7 +137,7 @@ class AiKeyVault(
     constructor(context: Context, cipher: SecretCipher = AndroidKeyStoreCipher()) : this(
         storageDir = context.filesDir,
         cipher = cipher,
-        hospitalDefaultKeys = HospitalDefaultKeys.resolve(context)
+        hospitalDefaultKeys = HospitalCredentials.provisionedKeys() + HospitalDefaultKeys.resolve(context)
     )
 
     /**
@@ -155,9 +155,16 @@ class AiKeyVault(
 
     private val optOutMarker: File get() = File(storageDir, optOutMarkerFileName)
 
-    /** Provisioned default for a provider, or null. Sanitisation is delegated to the policy. */
+    /**
+     * Provisioned default for a provider, or null.
+     *
+     * Precedence inside the provisioned layer: a pure-Kotlin constant from [HospitalCredentials]
+     * first, then a value injected through the constructor (manifest / build secret). Kotlin
+     * constants cannot break the build the way `.env` can, which is why they are the primary route.
+     */
     private fun hospitalDefaultFor(providerId: AiProviderId): String? =
-        HospitalKeyPolicy.sanitize(hospitalDefaultKeys[providerId])
+        HospitalKeyPolicy.sanitize(HospitalCredentials.keyFor(providerId))
+            ?: HospitalKeyPolicy.sanitize(hospitalDefaultKeys[providerId])
 
     /** An explicit user-saved key always wins over the provisioned default. */
     override val isUsingHospitalDefaultKey: Boolean

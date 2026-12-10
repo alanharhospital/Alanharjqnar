@@ -212,11 +212,19 @@ fun ClinicalIntelligenceScreen(
     // whole chain can fail — 401 from a rotated key, 429, timeout, airplane mode — without the tab
     // ever throwing or hanging.
     val assistantGateway = remember(context) {
+        // Both production keys are seeded inside AiKeyVault from Kotlin constants, so nothing here
+        // asks a clinician for a key and nothing reads .env (which the Secrets plugin folds into
+        // generated Java). Order is the spec: Gemini primary, Groq secondary, vaults tertiary.
         val vault = com.example.core.security.AiKeyVault(context.applicationContext)
         com.example.data.remote.ai.HospitalAssistantGateway(
             networkProviders = listOf(
+                com.example.data.remote.ai.GeminiRestChatProvider(
+                    keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GEMINI) }
+                ),
                 com.example.data.remote.ai.GroqChatProvider(
-                    keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GROQ) }
+                    keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GROQ) },
+                    connectTimeoutMs = com.example.core.security.HospitalCredentials.GROQ_CONNECT_TIMEOUT_MS,
+                    readTimeoutMs = com.example.core.security.HospitalCredentials.GROQ_READ_TIMEOUT_MS
                 )
             )
         )
