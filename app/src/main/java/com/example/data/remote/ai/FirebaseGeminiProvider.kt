@@ -71,5 +71,12 @@ class FirebaseGeminiProvider(
 
         /** Firebase AI has no connect/read split, so one ceiling guards the whole call. */
         const val TIMEOUT_MS = FIREBASE_GEMINI_TIMEOUT_MS
+
+        /**
+         * Tier one needs no credential: Firebase AI authenticates the *app*, via
+         * `google-services.json` and App Check, not the user. Asserted by the contract test, because
+         * a future refactor that reintroduces a key here would silently break every fresh install.
+         */
+        const val REQUIRES_KEY = false
     }
 }

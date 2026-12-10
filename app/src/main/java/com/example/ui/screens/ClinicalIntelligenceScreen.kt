@@ -203,35 +203,24 @@ fun ClinicalIntelligenceScreen(
             )
         )
     }
-    // §3 — Groq (hospital default) -> Gemini -> offline vault. The key vault is built here rather
+    // §3 — keyless Firebase Gemini -> REST Gemini -> Groq -> offline vault. The vault is built here rather
     // than passed down: the two constructors resolve the provisioned key from the manifest, and
     // this keeps `MainActivity` untouched (it is one of the 14 gate-protected files).
     //
-    // Groq leads because it is the directory's key and answers sub-second; Gemini is the credited
-    // credential-free fallback. The terminal tier is the deterministic offline composer, so the
-    // whole chain can fail — 401 from a rotated key, 429, timeout, airplane mode — without the tab
-    // ever throwing or hanging.
+    // Gemini leads because it needs no key at all, so a fresh install answers immediately; Groq is
+    // the secondary and the terminal tier is the deterministic offline composer. The whole chain can
+    // fail — a rotated key, 429, timeout, airplane mode — without the tab ever throwing or hanging.
     val assistantGateway = remember(context) {
         // Both production keys are seeded inside AiKeyVault from Kotlin constants, so nothing here
         // asks a clinician for a key and nothing reads .env (which the Secrets plugin folds into
         // generated Java). Order is the spec: Gemini primary, Groq secondary, vaults tertiary.
         val vault = com.example.core.security.AiKeyVault(context.applicationContext)
         com.example.data.remote.ai.HospitalAssistantGateway(
-            networkProviders = listOf(
-                // Tier 1 — keyless: Firebase AI authenticates with the app's own Firebase project,
-                // so live Gemini works on a fresh install with no dialog and no embedded secret.
-                com.example.data.remote.ai.FirebaseGeminiProvider(),
-                // Tier 1b — REST Gemini, used only when an IT provisioned key exists in the vault.
-                com.example.data.remote.ai.GeminiRestChatProvider(
-                    keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GEMINI) }
-                ),
-                // Tier 2 — build-injected Groq, instant failover on 429/503/timeout.
-                com.example.data.remote.ai.GroqChatProvider(
-                    keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GROQ) },
-                    connectTimeoutMs = com.example.core.security.HospitalCredentials.GROQ_CONNECT_TIMEOUT_MS,
-                    readTimeoutMs = com.example.core.security.HospitalCredentials.GROQ_READ_TIMEOUT_MS
-                )
-            )
+            // The order is owned by AssistantProviderChain so it can be tested headlessly:
+            // keyless Firebase Gemini -> Groq -> offline vaults.
+            networkProviders = com.example.data.remote.ai.AssistantProviderChain.networkProviders {
+                vault.getKey(it)
+            }
         )
     }
     // Grounding envelope: the syndrome currently bound to the case narrative, plus its CrCl tier.

@@ -1,6 +1,7 @@
 package com.example.verification
 
 import com.example.data.remote.ai.AiProviderType
+import com.example.data.remote.ai.AssistantProviderChain
 import com.example.data.remote.ai.FirebaseGeminiProvider
 import kotlinx.coroutines.runBlocking
 
@@ -37,6 +38,31 @@ fun main() {
     val blank = FirebaseGeminiProvider(modelFactory = { com.google.firebase.ai.GenerativeModel("m") })
     val blankResult = runBlocking { blank.generate("p", "s") }
     check("firebase.blank.is.failure", blankResult.isFailure || blankResult.getOrNull()?.isNotBlank() == true)
+
+    // Tier 1 must be keyless. This is the property the whole "works on first install" claim rests
+    // on, so it is asserted rather than assumed.
+    check("firebase.requires.no.key", FirebaseGeminiProvider.REQUIRES_KEY == false)
+
+    // Cascade order is owned by one object so it cannot drift per screen: the keyless tier is first.
+    val order = AssistantProviderChain.cascadeOrder
+    check("chain.primary.is.keyless.gemini", order.first() == "GEMINI")
+    check("chain.second.is.groq", order.getOrNull(1) == "GROQ")
+    check("chain.terminal.is.offline.vaults", order.last() == "OFFLINE_VAULTS")
+    check("chain.length", order.size == 3)
+
+    // A gate on the provider list itself: whatever the vault holds, tier one never demands a key.
+    val providers = AssistantProviderChain.networkProviders(keySource = { null })
+    check("chain.count", providers.size == 2)
+    check("chain.first.type", providers.first().providerType == AiProviderType.GEMINI)
+    check("chain.second.type", providers[1].providerType == AiProviderType.GROQ)
+
+    // Tier one must answer with an empty key source: that is "fresh install, no setup".
+    val withNoKeys = runBlocking { providers.first().generate("q", null) }
+    check("chain.first.works.with.no.keys", withNoKeys.isSuccess)
+
+    // And the keyless tier must sit in front of the one that needs a key.
+    check("chain.ordering", providers.map { it.providerType } ==
+        listOf(AiProviderType.GEMINI, AiProviderType.GROQ))
 
     if (failures == 0) println("\nFIREBASE PROVIDER CHECKS PASSED") else {
         println("\nFIREBASE PROVIDER FAILED ($failures)")
