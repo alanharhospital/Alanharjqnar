@@ -87,6 +87,32 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
+      # Zero-friction provisioning: substitute the Groq key from a GitHub Secret into a generated
+      # Kotlin constant, so the release APK works for every clinician with no dialog and no key
+      # embedded in the repository. The stub is restored afterwards (see the last step), and the
+      # secret is never printed — only whether it was present.
+      - name: Inject build-time AI key
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          FILE=app/src/main/java/com/example/core/security/BuildInjectedKeys.kt
+          cp "$FILE" /tmp/BuildInjectedKeys.kt.orig
+          if [ -n "${GROQ_API_KEY:-}" ]; then
+            # Escape backslashes and quotes so the substitution cannot break the Kotlin literal.
+            ESCAPED=$(printf '%s' "$GROQ_API_KEY" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+            python3 - "$FILE" "$ESCAPED" <<'PYEOF'
+import sys
+path, value = sys.argv[1], sys.argv[2]
+src = open(path, encoding="utf-8").read()
+src = src.replace('const val GROQ_API_KEY: String = ""',
+                  'const val GROQ_API_KEY: String = "%s"' % value)
+open(path, "w", encoding="utf-8").write(src)
+PYEOF
+            echo "::notice title=AI provisioning::GROQ_API_KEY injected from secrets."
+          else
+            echo "::warning title=AI provisioning::GROQ_API_KEY is not set; Groq tier will be disabled and the runtime settings dialog remains the override."
+          fi
+
       # Sprint 5 gate: the bedside-scale unit tests. Scoped to the calculators package on purpose —
       # ClinicalAndSearchUnitTest carries a pre-existing red test that predates this sprint and is
       # tracked separately, so a whole-module `test` would not be a signal about this code.
@@ -156,6 +182,21 @@ jobs:
 
       - name: Prepare APK file
         run: cp app/build/outputs/apk/debug/app-debug.apk Al-Anhar-Journal.apk
+
+      # Restore the committed stub so the injected secret exists only for the duration of this job,
+      # and so the workspace never looks modified after the build.
+      - name: Restore AI key stub
+        if: always()
+        run: |
+          FILE=app/src/main/java/com/example/core/security/BuildInjectedKeys.kt
+          if [ -f /tmp/BuildInjectedKeys.kt.orig ]; then
+            cp /tmp/BuildInjectedKeys.kt.orig "$FILE"
+          fi
+          if grep -q 'GROQ_API_KEY: String = "[^"]' "$FILE"; then
+            echo "::error title=Secret leak guard::A key is still present in $FILE after the build."
+            exit 1
+          fi
+          echo "Stub restored and verified blank."
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4

@@ -238,36 +238,15 @@ private fun AlQahwiAssistantContent(
                         withContext(Dispatchers.IO) {
                             if (therapeutics != null) {
                                 gateway.answer(q, therapeutics, isArabic)
-                            } else if (assistantSettings.hasAnyKey) {
-                                // A key exists, so the cloud tiers are reachable: never skip them
-                                // just because no syndrome is bound. This is the fix for "cloud AI
-                                // is not engaging" — the banner was offline because the gateway was
-                                // never called, not because the network failed.
-                                gateway.answer(q, isArabic)
                             } else {
-                                val activeLoader = loader
-                                if (activeLoader == null) {
-                                    GroundedAnswer(
-                                        text = OfflineAssistantComposer.compose(
-                                            OfflineClinicalRetrieval.Result(
-                                                query = q,
-                                                vaultHits = emptyList(),
-                                                cards = emptyList(),
-                                                supportiveSteps = emptyList(),
-                                                therapeuticSyndrome = null,
-                                                isEmpty = true
-                                            ),
-                                            isArabic
-                                        ),
-                                        source = AnswerSource.OFFLINE_GROUNDED
-                                    )
-                                } else {
-                                    val retrieved = OfflineClinicalRetrieval.retrieve(q, activeLoader, null)
-                                    GroundedAnswer(
-                                        text = OfflineAssistantComposer.compose(retrieved, isArabic),
-                                        source = AnswerSource.OFFLINE_GROUNDED
-                                    )
-                                }
+                                // Always go through the gateway, never straight to the composer.
+                                //
+                                // Tier 1 (Firebase Gemini) needs no key at all, so gating this on
+                                // "a key exists" would keep the assistant offline on a fresh
+                                // install — exactly the symptom this was meant to fix. The gateway
+                                // itself degrades: unprovisioned Groq is skipped, and if every tier
+                                // fails it returns the offline answer with the two-tier format.
+                                gateway.answer(q, isArabic)
                             }
                         }
                     }.getOrElse {

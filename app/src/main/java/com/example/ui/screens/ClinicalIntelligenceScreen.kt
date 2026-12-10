@@ -218,9 +218,14 @@ fun ClinicalIntelligenceScreen(
         val vault = com.example.core.security.AiKeyVault(context.applicationContext)
         com.example.data.remote.ai.HospitalAssistantGateway(
             networkProviders = listOf(
+                // Tier 1 — keyless: Firebase AI authenticates with the app's own Firebase project,
+                // so live Gemini works on a fresh install with no dialog and no embedded secret.
+                com.example.data.remote.ai.FirebaseGeminiProvider(),
+                // Tier 1b — REST Gemini, used only when an IT provisioned key exists in the vault.
                 com.example.data.remote.ai.GeminiRestChatProvider(
                     keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GEMINI) }
                 ),
+                // Tier 2 — build-injected Groq, instant failover on 429/503/timeout.
                 com.example.data.remote.ai.GroqChatProvider(
                     keyProvider = { vault.getKey(com.example.domain.model.AiProviderId.GROQ) },
                     connectTimeoutMs = com.example.core.security.HospitalCredentials.GROQ_CONNECT_TIMEOUT_MS,

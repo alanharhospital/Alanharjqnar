@@ -46,6 +46,7 @@ run "BRUNNER"      br  com.example.verification.BrunnerIntegrationCheckKt verifi
 run "KEY-POLICY"   kp  com.example.verification.KeyPolishCheckKt verification/KeyPolishCheck.kt
 run "DUAL-CASCADE" dc  com.example.verification.DualCascadeCheckKt verification/DualCascadeCheck.kt
 run "ZERO-NOISE"   zn  com.example.verification.ZeroNoiseCheckKt verification/ZeroNoiseCheck.kt
+run "FIREBASE"     fb  com.example.verification.FirebaseProviderCheckKt verification/FirebaseProviderCheck.kt verification/shims/firebase/FirebaseAiStub.kt verification/shims/firebase/FirebaseAi.kt app/src/main/java/com/example/data/remote/ai/AiFailoverEngine.kt app/src/main/java/com/example/data/remote/ai/FirebaseGeminiProvider.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt
 run "GATE"        gc GateCheckKt         verification/GateCheck.kt
