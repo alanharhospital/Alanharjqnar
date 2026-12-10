@@ -155,7 +155,14 @@ fun main() = runBlocking {
     check("grounding.containsSyndrome", prompt.contains("SEVERE_FALCIPARUM_MALARIA"))
     check("grounding.containsDrug", prompt.contains("Artesunate", ignoreCase = true))
     check("grounding.containsCrCl", prompt.contains("45.0"))
-    check("grounding.hasRefusalInstruction", prompt.contains("Not covered by the approved local formulary"))
+    // The assistant is a universal consultant: local cards are supplied as the hospital's position,
+    // and the prompt must never instruct the model to decline a valid medical question.
+    check("grounding.no.refusal.instruction",
+        !prompt.contains("Not covered by the approved local formulary") &&
+            !prompt.lowercase().contains("reply exactly"))
+    check("grounding.supplies.local.position",
+        prompt.contains("locally approved monograph") || prompt.contains("موقف") ||
+            prompt.contains("المونوغراف"))
     val nullCtx = GroundedCaseContext.build(null, false, "anything")
     check("grounding.nullCaseSafe", nullCtx.contains("No syndrome has been bound"))
 

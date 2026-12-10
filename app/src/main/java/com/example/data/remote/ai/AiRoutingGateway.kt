@@ -16,17 +16,14 @@ import com.example.domain.clinical.model.BedsideTherapeutics
  */
 object GroundedCaseContext {
 
-    /** Highest-priority instruction; repeated in the user prompt because models drift. */
-    const val SYSTEM_CONTRACT: String =
-        "You are a bedside clinical reference assistant inside Al-Anhar Specialized Hospital. " +
-        "Answer ONLY from the SUPPLIED CASE CONTEXT below. Do not add drugs, doses, syndromes or " +
-        "guidelines that are not present in it. If the context does not answer the question, say " +
-        "exactly: 'Not covered by the approved local formulary — consult the attending physician.' " +
-        "Never invent a dose. Never change a renal tier. Quote the source book when you cite."
+    /**
+     * The system contract. Universal consultant, not a formulary lookup — see
+     * [ClinicalConsultantPrompt] for why the old "answer only from the context" cage was removed.
+     */
+    val SYSTEM_CONTRACT: String get() = ClinicalConsultantPrompt.UNIVERSAL_EN
 
-    private const val REFUSAL_LINE_EN =
-        "If the answer is not in the case context above, reply exactly: " +
-            "'Not covered by the approved local formulary — consult the attending physician.'"
+    /** Contract for an Arabic question, so the answer comes back in the ward's language. */
+    fun systemContract(isArabic: Boolean): String = ClinicalConsultantPrompt.systemContract(isArabic)
 
     fun build(therapeutics: BedsideTherapeutics?, isArabic: Boolean, question: String): String {
         val sb = StringBuilder()
@@ -71,10 +68,10 @@ object GroundedCaseContext {
         sb.appendLine("=== END CASE CONTEXT ===")
         sb.appendLine()
         sb.appendLine("Clinician question (${if (isArabic) "Arabic" else "English"}): $question")
-        // Repeated in the user turn as well as the system turn: instruction-following drifts, and a
-        // fabricated dose is the one failure mode this box must never produce.
+        // Local monographs are the hospital's position where they apply; they are not a limit on what
+        // may be answered. The instruction says so explicitly rather than inviting a refusal.
         sb.appendLine()
-        sb.appendLine(REFUSAL_LINE_EN)
+        sb.appendLine(ClinicalConsultantPrompt.localReferenceNote(isArabic))
         return sb.toString()
     }
 }
@@ -186,7 +183,7 @@ class CascadingAiRoutingGateway(
         if (cascade != null) {
             val prompt = AssistantPromptBuilder.buildUnbound(question, isArabic)
             val started = System.currentTimeMillis()
-            val result = runCatching { cascade(prompt, AssistantPromptBuilder.SYSTEM_CONTRACT) }.getOrNull()
+            val result = runCatching { cascade(prompt, AssistantPromptBuilder.systemContract(isArabic)) }.getOrNull()
             val text = result?.getOrNull()?.text?.trim().orEmpty()
             if (text.isNotBlank()) {
                 return GroundedAnswer(
@@ -216,7 +213,7 @@ class CascadingAiRoutingGateway(
         if (cascade != null) {
             val prompt = GroundedCaseContext.build(context, isArabic, question)
             val started = System.currentTimeMillis()
-            val result = runCatching { cascade(prompt, GroundedCaseContext.SYSTEM_CONTRACT) }.getOrNull()
+            val result = runCatching { cascade(prompt, GroundedCaseContext.systemContract(isArabic)) }.getOrNull()
             val text = result?.getOrNull()?.text?.trim().orEmpty()
             if (text.isNotBlank()) {
                 return GroundedAnswer(
@@ -284,7 +281,7 @@ class HospitalAssistantGateway(
         // here can throw at the caller, and no error dialog is ever shown for an AI failure.
         for (provider in networkProviders) {
             val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
-                runCatching { provider.generate(prompt, AssistantPromptBuilder.SYSTEM_CONTRACT) }
+                runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }
                     .getOrNull()
             }
             val text = attempt?.getOrNull()?.trim().orEmpty()
@@ -316,7 +313,7 @@ class HospitalAssistantGateway(
         val started = System.currentTimeMillis()
         for (provider in networkProviders) {
             val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
-                runCatching { provider.generate(prompt, AssistantPromptBuilder.SYSTEM_CONTRACT) }.getOrNull()
+                runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }.getOrNull()
             }
             val text = attempt?.getOrNull()?.trim().orEmpty()
             if (text.isNotBlank()) {
@@ -367,10 +364,16 @@ class HospitalAssistantGateway(
     )
 
     private companion object {
+        /**
+         * Section 1 for a question that matches no local monograph.
+         *
+         * Mandated wording. It is an explanation of what Section 1 can and cannot contain, not a
+         * refusal — the substantive answer is Section 2, which is always present.
+         */
         const val UNBOUND_EN =
-            "No syndrome is bound to this query, so no approved formulary card applies. Use Case Analyzer to bind a syndrome for dose-level answers."
+            "This query is not bound to a local monograph; the expanded consultative analysis below applies."
         const val UNBOUND_AR =
-            "لا توجد متلازمة مرتبطة بهذا الاستعلام، لذا لا تُعرض بطاقة دواء معتمدة. استخدم محلل الحالات لربط المتلازمة للحصول على إجابة بجرعة محددة."
+            "هذا الاستفسار غير مقيد بمونوغراف محلي صلب؛ يُعتمد التحليل الاستشاري الموسع أدناه."
 
         /**
          * Hard per-tier ceiling. Generous enough for an 18 s Gemini read plus overhead, tight enough
@@ -389,25 +392,30 @@ class HospitalAssistantGateway(
  */
 object AssistantPromptBuilder {
 
-    const val SYSTEM_CONTRACT: String =
-        "You are the Al-Anhar bedside clinical assistant. Answer ONLY from the CASE CONTEXT supplied. " +
-            "Never invent a dose, a drug, a syndrome or a guideline. If the context does not answer the " +
-            "question, reply exactly: 'Not covered by the approved local formulary — consult the attending physician.' " +
-            "Quote the source deck (Harrison, Mandell, Brunner) when you cite. Be brief: this is read on a ward tablet."
+    /**
+     * The contract for a question with no bound syndrome — which is the common case, and is answered
+     * by the consultant rather than declined.
+     */
+    fun systemContract(isArabic: Boolean): String = ClinicalConsultantPrompt.systemContract(isArabic)
+
+    /** Kept for the Arabic/English call paths that used the single constant. */
+    val SYSTEM_CONTRACT: String get() = ClinicalConsultantPrompt.UNIVERSAL_EN
 
     /**
-     * Prompt for a question with no bound syndrome. States the absence explicitly so the model
-     * cannot assume formulary facts it was not given, and keeps the refusal sentence identical.
+     * Prompt for a question with no bound syndrome.
+     *
+     * This used to instruct the model to refuse unless a formulary card covered the question, which
+     * made the assistant useless for the majority of real ward questions. It now states that no local
+     * monograph applies and asks for a full consultative answer from the named references.
      */
     fun buildUnbound(question: String, isArabic: Boolean): String = buildString {
-        appendLine("=== CASE CONTEXT (authoritative, offline) ===")
-        appendLine("No syndrome is bound to this query. You have NO approved formulary data for it.")
-        appendLine("Answer as general academic/consultative commentary only. Do not state a dose as hospital-approved.")
-        appendLine("=== END CASE CONTEXT ===")
+        appendLine("=== LOCAL REFERENCE STATE ===")
+        appendLine(ClinicalConsultantPrompt.noLocalMonographNote(isArabic))
+        appendLine("=== END LOCAL REFERENCE STATE ===")
         appendLine()
         appendLine("Clinician question (${if (isArabic) "Arabic" else "English"}): $question")
         appendLine()
-        appendLine("If the question requires an approved dose, reply: 'Not covered by the approved local formulary — consult the attending physician.'")
+        appendLine(ClinicalConsultantPrompt.languageReminder(isArabic))
     }
 
     fun build(question: String, context: BedsideTherapeutics, isArabic: Boolean): String = buildString {
@@ -437,7 +445,7 @@ object AssistantPromptBuilder {
         appendLine()
         appendLine("Clinician question (${if (isArabic) "Arabic" else "English"}): $question")
         appendLine()
-        appendLine("If the answer is not above, reply exactly: 'Not covered by the approved local formulary — consult the attending physician.'")
+        appendLine(ClinicalConsultantPrompt.localReferenceNote(isArabic))
     }
 }
 
@@ -483,10 +491,12 @@ object TwoTierClinicalFormatter {
         appendLine(headerTwo(isArabic))
         appendLine(
             analysis?.trim()?.takeIf { it.isNotBlank() }
+                // Only reachable when every network tier failed. States the outage; it is not a
+                // refusal to answer, and Section 1 above is still complete on its own.
                 ?: if (isArabic) {
-                    "غير متاح حالياً (تعذّر الاتصال بمزوّدي الخدمة). المرجع السريري أعلاه هو المعتمد."
+                    "تعذّر الوصول إلى مزوّدي الخدمة الآن. المرجع السريري أعلاه هو المتاح."
                 } else {
-                    "Not available right now (no AI provider reachable). The clinical reference above is authoritative."
+                    "No AI provider was reachable right now. The clinical reference above is what is available."
                 }
         )
     }

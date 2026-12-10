@@ -68,6 +68,7 @@ rm -rf "$OUT"
   $A/data/remote/LiveLiteratureSearch.kt \
   $A/data/remote/ai/AiFailoverEngine.kt \
   $A/data/remote/ai/AiRoutingGateway.kt \
+  $A/data/remote/ai/ClinicalConsultantPrompt.kt \
   $A/data/remote/ai/GroqChatProvider.kt \
   $A/data/remote/ai/GeminiRestChatProvider.kt \
   $A/data/remote/ai/OfflineClinicalRetrieval.kt \

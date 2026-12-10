@@ -146,9 +146,11 @@ fun main() {
     val offlineAnswer = runBlocking { allDown.answer("q", therapeutics, true) }
     check("cascade.offline.source", offlineAnswer.source == AnswerSource.OFFLINE_GROUNDED)
     check("cascade.offline.tiered", offlineAnswer.text.contains(TwoTierClinicalFormatter.TIER_ONE_HEADER_AR))
+    // Tier two must still state the outage when no provider answered. Asserted on the outage phrase
+    // rather than the old "غير متاح" wording, which was replaced by plainer Arabic.
     check("cascade.offline.states.outage",
         offlineAnswer.text.contains(TwoTierClinicalFormatter.TIER_TWO_HEADER_AR) &&
-            offlineAnswer.text.contains("غير متاح"))
+            offlineAnswer.text.contains("تعذّر الوصول إلى مزوّدي الخدمة"))
 
     // A provider that hangs is abandoned at the ceiling rather than pinning the caller.
     val hanging = HospitalAssistantGateway(
@@ -185,7 +187,7 @@ fun main() {
             it.size == 1 && it[0].isApprovedSection
         })
     check("format.empty.analysis.stated",
-        TwoTierClinicalFormatter.compose("a", null, false).contains("Not available right now"))
+        TwoTierClinicalFormatter.compose("a", null, false).contains("No AI provider was reachable"))
     check("format.empty.approved.stated",
         TwoTierClinicalFormatter.compose("", "b", false).contains("No approved protocol"))
 
