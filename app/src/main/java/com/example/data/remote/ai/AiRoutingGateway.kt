@@ -97,6 +97,15 @@ interface AiRoutingGateway {
     val routeDescription: List<String>
 
     suspend fun answer(question: String, context: BedsideTherapeutics, isArabic: Boolean): GroundedAnswer
+
+    /**
+     * Same contract without a bound syndrome.
+     *
+     * The assistant must be able to reach the cloud tiers even when no case is loaded — otherwise a
+     * free-text question silently degrades to the offline deck and the clinician reads "offline
+     * banner" as "the AI is broken". Tier one simply states that nothing is bound.
+     */
+    suspend fun answer(question: String, isArabic: Boolean): GroundedAnswer
 }
 
 enum class AnswerSource { NETWORK_AI, OFFLINE_GROUNDED }
@@ -167,6 +176,36 @@ class CascadingAiRoutingGateway(
 
     override val routeDescription: List<String> =
         (providerNames.ifEmpty { listOf("Gemini Flash", "Groq", "OpenRouter") }) + "Offline capsule deck"
+
+    /**
+     * Unbound variant: the legacy cascade takes a fully built prompt, so the only thing missing when
+     * no syndrome is bound is the envelope. It states that absence rather than skipping the tiers.
+     */
+    override suspend fun answer(question: String, isArabic: Boolean): GroundedAnswer {
+        val cascade = networkCascade
+        if (cascade != null) {
+            val prompt = AssistantPromptBuilder.buildUnbound(question, isArabic)
+            val started = System.currentTimeMillis()
+            val result = runCatching { cascade(prompt, AssistantPromptBuilder.SYSTEM_CONTRACT) }.getOrNull()
+            val text = result?.getOrNull()?.text?.trim().orEmpty()
+            if (text.isNotBlank()) {
+                return GroundedAnswer(
+                    text = text,
+                    source = AnswerSource.NETWORK_AI,
+                    provider = result?.getOrNull()?.providerUsed,
+                    latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
+                )
+            }
+        }
+        return GroundedAnswer(
+            text = if (isArabic) {
+                "لا توجد متلازمة مرتبطة بهذا الاستعلام، ولا يوجد مزوّد متاح حالياً."
+            } else {
+                "No syndrome is bound to this query and no provider is reachable right now."
+            },
+            source = AnswerSource.OFFLINE_GROUNDED
+        )
+    }
 
     override suspend fun answer(
         question: String,
@@ -272,6 +311,38 @@ class HospitalAssistantGateway(
         )
     }
 
+    override suspend fun answer(question: String, isArabic: Boolean): GroundedAnswer {
+        val prompt = AssistantPromptBuilder.buildUnbound(question, isArabic)
+        val started = System.currentTimeMillis()
+        for (provider in networkProviders) {
+            val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
+                runCatching { provider.generate(prompt, AssistantPromptBuilder.SYSTEM_CONTRACT) }.getOrNull()
+            }
+            val text = attempt?.getOrNull()?.trim().orEmpty()
+            if (text.isNotBlank()) {
+                return GroundedAnswer(
+                    text = TwoTierClinicalFormatter.compose(
+                        approved = if (isArabic) UNBOUND_AR else UNBOUND_EN,
+                        analysis = text,
+                        isArabic = isArabic
+                    ),
+                    source = AnswerSource.NETWORK_AI,
+                    provider = provider.providerType,
+                    latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
+                )
+            }
+            logger("assistant tier ${provider.providerType} unavailable (unbound query)")
+        }
+        return GroundedAnswer(
+            text = TwoTierClinicalFormatter.compose(
+                approved = if (isArabic) UNBOUND_AR else UNBOUND_EN,
+                analysis = null,
+                isArabic = isArabic
+            ),
+            source = AnswerSource.OFFLINE_GROUNDED
+        )
+    }
+
     /** Tier one from the vault, tier two from the winning network provider. */
     private fun withTwoTierFormat(
         question: String,
@@ -295,7 +366,12 @@ class HospitalAssistantGateway(
         isArabic = isArabic
     )
 
-    companion object {
+    private companion object {
+        const val UNBOUND_EN =
+            "No syndrome is bound to this query, so no approved formulary card applies. Use Case Analyzer to bind a syndrome for dose-level answers."
+        const val UNBOUND_AR =
+            "لا توجد متلازمة مرتبطة بهذا الاستعلام، لذا لا تُعرض بطاقة دواء معتمدة. استخدم محلل الحالات لربط المتلازمة للحصول على إجابة بجرعة محددة."
+
         /**
          * Hard per-tier ceiling. Generous enough for an 18 s Gemini read plus overhead, tight enough
          * that a silently hanging socket cannot pin the consult tab.
@@ -318,6 +394,21 @@ object AssistantPromptBuilder {
             "Never invent a dose, a drug, a syndrome or a guideline. If the context does not answer the " +
             "question, reply exactly: 'Not covered by the approved local formulary — consult the attending physician.' " +
             "Quote the source deck (Harrison, Mandell, Brunner) when you cite. Be brief: this is read on a ward tablet."
+
+    /**
+     * Prompt for a question with no bound syndrome. States the absence explicitly so the model
+     * cannot assume formulary facts it was not given, and keeps the refusal sentence identical.
+     */
+    fun buildUnbound(question: String, isArabic: Boolean): String = buildString {
+        appendLine("=== CASE CONTEXT (authoritative, offline) ===")
+        appendLine("No syndrome is bound to this query. You have NO approved formulary data for it.")
+        appendLine("Answer as general academic/consultative commentary only. Do not state a dose as hospital-approved.")
+        appendLine("=== END CASE CONTEXT ===")
+        appendLine()
+        appendLine("Clinician question (${if (isArabic) "Arabic" else "English"}): $question")
+        appendLine()
+        appendLine("If the question requires an approved dose, reply: 'Not covered by the approved local formulary — consult the attending physician.'")
+    }
 
     fun build(question: String, context: BedsideTherapeutics, isArabic: Boolean): String = buildString {
         appendLine("=== CASE CONTEXT (authoritative, offline) ===")

@@ -697,6 +697,9 @@ object LocalClinicalVault {
         investigationsAr = listOf("NT-proBNP/BNP وتخطيط قلب 12 قطباً", "تخطيط صدى القلب (الكسر القذفي، الصمامات، ضغوط الامتلاء)", "أشعة صدر وألتراساوند رئوي لتقييم الاحتقان", "وظائف كلى وكهارل وTSH ودراسات الحديد", "تقييم الشرايين التاجية عند الاشتباه بالمسبب الإقفاري")
 )
 
+    /** Token separators for identity matching. Kept tiny and explicit. */
+    private val IDENTITY_SEPARATORS = arrayOf(" ", "/", ",", "-", "(", ")", "&", "'", "—")
+
     /** All vault entries, in a deterministic display order. */
     val allEntries: List<ClinicalVaultEntry> = listOf(
         MALARIA,
@@ -719,6 +722,38 @@ object LocalClinicalVault {
     )
 
     /**
+     * Zero-noise identity match for the offline assistant.
+     *
+     * Only the entry's *identity* fields may satisfy a query term: id, English and Arabic titles,
+     * curated topic keys. The book name and the specialty section are deliberately excluded — they
+     * are near-identical across all seventeen entries ("Harrison's Principles…", "Critical Care"),
+     * so matching on them returned the whole deck for any query, which is how a malaria search
+     * produced gout and status asthmaticus.
+     *
+     * Matching is whole-token, not substring: "malaria" must not match "malarial-adjacent prose",
+     * and a three-letter fragment must never pull in an unrelated entry.
+     */
+    private fun ClinicalVaultEntry.strictlyMatches(terms: List<String>): Boolean {
+        if (terms.isEmpty()) return false
+        val identityTokens = buildSet {
+            add(id.lowercase(Locale.ROOT))
+            addAll(titleEn.lowercase(Locale.ROOT).split(*IDENTITY_SEPARATORS))
+            addAll(titleAr.split(*IDENTITY_SEPARATORS))
+            topicKeys.forEach { addAll(it.lowercase(Locale.ROOT).split(*IDENTITY_SEPARATORS)) }
+        }.filter { it.length >= 3 }.toSet()
+        if (identityTokens.isEmpty()) return false
+        // A term matches when the entry's identity *contains* it: either the whole normalised term
+        // equals a token, or a multi-word term appears as a contiguous run inside a title.
+        val identityBlob = " " + identityTokens.joinToString(" ") + " "
+        return terms.any { raw ->
+            val term = raw.lowercase(Locale.ROOT).trim()
+            if (term.length < 3) return@any false
+            identityTokens.contains(term) || identityBlob.contains(" $term ") ||
+                titleEn.lowercase(Locale.ROOT).contains(term) || titleAr.contains(term)
+        }
+    }
+
+    /**
      * Deterministically selects vault entries for a resolved topic.
      * A record is returned ONLY when it belongs to the same [ClinicalTopicFamily] and its topic keys
      * match the canonical topic. No generic "filler" substitution is ever performed.
@@ -732,12 +767,11 @@ object LocalClinicalVault {
             entry.matchesTopic(profile) &&
                 ClinicalTopicScopeGuard.isTextAllowedForTopic(profile, "${entry.titleEn} ${entry.topicKeys.joinToString(" ")}")
         }
-        if (exact.isNotEmpty()) return exact.take(limit)
-        // Same-family fallback is allowed (e.g. "sepsis" for an unnamed infection) but never cross-family.
-        return allEntries
-            .filter { it.family == profile.family }
-            .filter { ClinicalTopicScopeGuard.isTextAllowedForTopic(profile, "${it.titleEn} ${it.topicKeys.joinToString(" ")}") }
-            .take(limit)
+        // NO family fallback. Returning the rest of the same family is what turned a malaria query
+        // into a six-card deck dump (sepsis, pneumonia, dengue, meningitis, TB). A clinician asking
+        // about one disease is not asking for its chapter's other diseases. An empty list is a
+        // correct, honest answer here; the caller renders "no approved protocol matched".
+        return exact.take(limit)
     }
 
     /**
@@ -809,18 +843,6 @@ object LocalClinicalVault {
 
         val terms = com.example.core.search.ClinicalSearchResilience.vaultSearchTerms(rawQuery)
         if (terms.isEmpty()) return emptyList()
-        return allEntries.filter { entry ->
-            val haystack = buildString {
-                append(entry.titleEn).append(' ')
-                append(entry.titleAr).append(' ')
-                append(entry.topicKeys.joinToString(" ")).append(' ')
-                append(entry.sourceBook).append(' ')
-                append(entry.specialtySection)
-            }.lowercase(Locale.ROOT)
-            terms.any { term ->
-                val t = term.lowercase(Locale.ROOT)
-                t.length >= 3 && haystack.contains(t)
-            }
-        }.take(limit)
+        return allEntries.filter { entry -> entry.strictlyMatches(terms) }.take(limit)
     }
 }

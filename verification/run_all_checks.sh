@@ -45,6 +45,7 @@ run "SPRINT6"      s6  com.example.verification.Sprint6Probe verification/Sprint
 run "BRUNNER"      br  com.example.verification.BrunnerIntegrationCheckKt verification/BrunnerIntegrationCheck.kt
 run "KEY-POLICY"   kp  com.example.verification.KeyPolishCheckKt verification/KeyPolishCheck.kt
 run "DUAL-CASCADE" dc  com.example.verification.DualCascadeCheckKt verification/DualCascadeCheck.kt
+run "ZERO-NOISE"   zn  com.example.verification.ZeroNoiseCheckKt verification/ZeroNoiseCheck.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt
 run "GATE"        gc GateCheckKt         verification/GateCheck.kt

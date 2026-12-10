@@ -334,6 +334,30 @@ def check_secrets_input_safety() -> None:
     print("   .env inputs are Java-literal safe")
 
 
+# --- Duplicate imports -------------------------------------------------------------------------
+# Compose files are not part of the headless compile, so a repeated import line only fails in CI
+# ("conflicting import" / redeclaration). Cheap to catch statically.
+
+def check_duplicate_imports(files) -> None:
+    found = []
+    for path in files:
+        seen = {}
+        with open(path, encoding="utf-8") as handle:
+            for line_no, line in enumerate(handle, 1):
+                if line.startswith("import "):
+                    key = line.rstrip("\n")
+                    if key in seen:
+                        found.append(f"{os.path.relpath(path, ROOT)}:{line_no} duplicate {key.strip()}")
+                    else:
+                        seen[key] = line_no
+    if found:
+        print("DUPLICATE IMPORTS FAILED")
+        for item in found[:20]:
+            print("   " + item)
+        raise SystemExit(1)
+    print("   no duplicate imports")
+
+
 def main():
     files = []
     for pat in ("ui/**/*.kt", "core/**/*.kt", "data/**/*.kt", "domain/**/*.kt"):
@@ -349,6 +373,7 @@ def main():
     check_try_around_composable(files)
     check_enum_when_exhaustive()
     check_secrets_input_safety()
+    check_duplicate_imports(files)
 
     if problems:
         print(f"API AUDIT FAILED ({len(problems)} problems)")

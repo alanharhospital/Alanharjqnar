@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -24,12 +25,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -207,6 +209,20 @@ private fun AlQahwiAssistantContent(
         preparing = false
     }
 
+    // §1 Runtime key entry. Persisted through AiKeyVault (AES-256-GCM, app-private), so a support
+    // engineer can paste the two production keys on the physical device without a rebuild. The
+    // values are never echoed back: the fields show a masked placeholder once a key exists.
+    val keyVault = remember(context) {
+        runCatching { com.example.core.security.AiKeyVault(context.applicationContext) }.getOrNull()
+    }
+    var showKeyDialog by remember { mutableStateOf(false) }
+    val assistantSettings = remember(keyVault, showKeyDialog) {
+        AssistantSettingsState(
+            hasGemini = keyVault?.hasKey(com.example.domain.model.AiProviderId.GEMINI) == true,
+            hasGroq = keyVault?.hasKey(com.example.domain.model.AiProviderId.GROQ) == true
+        )
+    }
+
     val ask: (String) -> Unit = { q ->
         when {
             // Unknown registration state resolves to "locked" — fail closed, never open.
@@ -222,6 +238,12 @@ private fun AlQahwiAssistantContent(
                         withContext(Dispatchers.IO) {
                             if (therapeutics != null) {
                                 gateway.answer(q, therapeutics, isArabic)
+                            } else if (assistantSettings.hasAnyKey) {
+                                // A key exists, so the cloud tiers are reachable: never skip them
+                                // just because no syndrome is bound. This is the fix for "cloud AI
+                                // is not engaging" — the banner was offline because the gateway was
+                                // never called, not because the network failed.
+                                gateway.answer(q, isArabic)
                             } else {
                                 val activeLoader = loader
                                 if (activeLoader == null) {
@@ -276,13 +298,30 @@ private fun AlQahwiAssistantContent(
         modifier = Modifier.fillMaxWidth().testTag("alqahwi_section"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = if (isArabic) "🤖 مساعد القحوي الاصطناعي" else "🤖 Al-Qahwi AI Assistant",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = HospitalIndigo,
-            modifier = Modifier.testTag("alqahwi_title")
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isArabic) "🤖 مساعد القحوي الاصطناعي" else "🤖 Al-Qahwi AI Assistant",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = HospitalIndigo,
+                modifier = Modifier.weight(1f).testTag("alqahwi_title")
+            )
+            // Settings is deliberately always visible: during a support call the first question is
+            // "is a key configured?", and hiding this behind a menu makes that unanswerable.
+            IconButton(
+                onClick = { showKeyDialog = true },
+                modifier = Modifier.testTag("alqahwi_settings_button")
+            ) {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = if (isArabic) "إعدادات المفاتيح" else "Key settings",
+                    tint = if (assistantSettings.hasAnyKey) Color(0xFF2E6B4F) else Color(0xFFB3261E)
+                )
+            }
+        }
         Text(
             text = if (isArabic) {
                 "استشاري سريري مربوط بمراجع المستشفى المعتمدة: هاريسون، مانديل، نيلسون، المقاييس السريرية."
@@ -339,7 +378,15 @@ private fun AlQahwiAssistantContent(
         }
 
         val current = answer
-        if (current != null) {
+        if (showKeyDialog) {
+        AssistantKeyDialog(
+            isArabic = isArabic,
+            keyVault = keyVault,
+            onDismiss = { showKeyDialog = false }
+        )
+    }
+
+    if (current != null) {
             AssistantAnswerCard(answer = current, isArabic = isArabic)
         }
 
@@ -503,4 +550,142 @@ private fun AssistantActionsRow(isArabic: Boolean, readProfile: () -> ClinicianP
             Text(if (isArabic) "📲 شارك التطبيق مع زملائك الأطباء" else "📲 Share the app with colleagues")
         }
     }
+}
+
+/** Which tiers are configured, recomputed whenever the dialog opens or closes. */
+private data class AssistantSettingsState(
+    val hasGemini: Boolean = false,
+    val hasGroq: Boolean = false
+) {
+    val hasAnyKey: Boolean get() = hasGemini || hasGroq
+}
+
+/**
+ * Runtime key entry for support engineers.
+ *
+ * Writes straight into [AiKeyVault], which is AES-256-GCM over app-private storage — the same path
+ * an administrator save uses, so there is one storage implementation and one place a key can leak
+ * from (nowhere: it is never logged, never echoed, never written to an asset).
+ *
+ * Fields start blank and are never pre-filled from storage: a masked value that can be read back is
+ * one shoulder-surf over. The existing state is shown as a status line instead.
+ */
+@Composable
+private fun AssistantKeyDialog(
+    isArabic: Boolean,
+    keyVault: com.example.core.security.AiKeyVault?,
+    onDismiss: () -> Unit
+) {
+    var geminiDraft by remember { mutableStateOf("") }
+    var groqDraft by remember { mutableStateOf("") }
+    var savedMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val geminiSet = remember(keyVault, savedMessage) {
+        keyVault?.hasKey(com.example.domain.model.AiProviderId.GEMINI) == true
+    }
+    val groqSet = remember(keyVault, savedMessage) {
+        keyVault?.hasKey(com.example.domain.model.AiProviderId.GROQ) == true
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("alqahwi_key_dialog"),
+        title = {
+            Text(if (isArabic) "🔑 مفاتيح الذكاء الاصطناعي" else "🔑 AI Provider Keys")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (isArabic) {
+                        "تُحفظ على هذا الجهاز فقط (مشفّرة). اترك الحقل فارغاً للإبقاء على المفتاح الحالي."
+                    } else {
+                        "Stored on this device only, encrypted. Leave a field blank to keep the existing key."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MedicalNavy.copy(alpha = 0.75f)
+                )
+                OutlinedTextField(
+                    value = geminiDraft,
+                    onValueChange = { geminiDraft = it },
+                    label = { Text("Gemini API Key") },
+                    placeholder = { Text("AQ.Ab...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("gemini_key_field")
+                )
+                Text(
+                    text = if (geminiSet) {
+                        if (isArabic) "• Gemini: مفتاح محفوظ ✓" else "• Gemini: key stored ✓"
+                    } else {
+                        if (isArabic) "• Gemini: غير مهيأ" else "• Gemini: not configured"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (geminiSet) Color(0xFF2E6B4F) else Color(0xFFB3261E)
+                )
+                OutlinedTextField(
+                    value = groqDraft,
+                    onValueChange = { groqDraft = it },
+                    label = { Text("Groq API Key") },
+                    placeholder = { Text("gsk_...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("groq_key_field")
+                )
+                Text(
+                    text = if (groqSet) {
+                        if (isArabic) "• Groq: مفتاح محفوظ ✓" else "• Groq: key stored ✓"
+                    } else {
+                        if (isArabic) "• Groq: غير مهيأ" else "• Groq: not configured"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (groqSet) Color(0xFF2E6B4F) else Color(0xFFB3261E)
+                )
+                savedMessage?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = Color(0xFF2E6B4F))
+                }
+                errorMessage?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB3261E))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (keyVault == null) {
+                        errorMessage = if (isArabic) "تعذّر الوصول إلى مخزن المفاتيح." else "Key vault unavailable."
+                        return@TextButton
+                    }
+                    val problems = mutableListOf<String>()
+                    runCatching {
+                        if (geminiDraft.isNotBlank()) {
+                            keyVault.saveKey(com.example.domain.model.AiProviderId.GEMINI, geminiDraft)
+                        }
+                    }.onFailure {
+                        problems += "Gemini: ${it.message ?: "rejected"}"
+                    }
+                    runCatching {
+                        if (groqDraft.isNotBlank()) {
+                            keyVault.saveKey(com.example.domain.model.AiProviderId.GROQ, groqDraft)
+                        }
+                    }.onFailure {
+                        problems += "Groq: ${it.message ?: "rejected"}"
+                    }
+                    if (problems.isEmpty()) {
+                        geminiDraft = ""
+                        groqDraft = ""
+                        savedMessage = if (isArabic) "تم الحفظ. أعد السؤال الآن." else "Saved. Ask the question again."
+                        errorMessage = null
+                    } else {
+                        errorMessage = problems.joinToString(" · ")
+                    }
+                },
+                modifier = Modifier.testTag("alqahwi_key_save")
+            ) {
+                Text(if (isArabic) "حفظ واتصال" else "Save & Connect")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("alqahwi_key_close")) {
+                Text(if (isArabic) "إغلاق" else "Close")
+            }
+        }
+    )
 }
