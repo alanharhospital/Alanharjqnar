@@ -61,7 +61,7 @@ object AssistantProviderChain {
     /** Cascade order including the offline tier, for the status line and the contract test. */
     val cascadeOrder: List<String> =
         listOf(
-            AiProviderType.GEMINI.name,
+            AiProviderType.CLOUDFLARE.name,
             AiProviderType.GROQ.name,
             OFFLINE_TIER
         )

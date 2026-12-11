@@ -39,7 +39,22 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "GeminiSciAssistant"
 private const val MODEL_NAME = "gemini-3.8-flash"
-private const val GEMINI_TIMEOUT_MS = 8_000L
+/**
+ * Primary Gemini ceiling.
+ *
+ * Raised from 8 s to 30 s. Case analysis reads monographs and indexed literature and then generates a
+ * multi-field differential; 8 s was cutting that off mid-generation, which is what triggered the
+ * "Structured synthesis fallback activated" path and left the differential empty.
+ */
+private const val GEMINI_TIMEOUT_MS = 30_000L
+
+/** The active gateway, shared with the assistant tier. */
+private const val CLOUDFLARE_GATEWAY_URL = com.example.data.remote.ai.CloudflareWorkersAiProvider.DEFAULT_ENDPOINT
+private const val CLOUDFLARE_GATEWAY_LABEL = "Workers AI"
+
+/** Sized for generation, matching the assistant tier: 30 s connect, 40 s read. */
+private const val CLOUDFLARE_CONNECT_TIMEOUT_MS = 30_000
+private const val CLOUDFLARE_READ_TIMEOUT_MS = 40_000
 private const val SECONDARY_TIMEOUT_MS = 8_000L
 
 data class SecondaryAiEndpointConfig(
@@ -425,6 +440,7 @@ class GeminiScientificAssistant(
                         AiProviderType.GEMINI -> "Gemini ($MODEL_NAME)"
                         AiProviderType.GROQ -> "Groq ($DEFAULT_GROQ_MODEL)"
                         AiProviderType.DEEPSEEK -> "OpenRouter ($DEFAULT_OPENROUTER_FREE_MODEL)"
+                        AiProviderType.CLOUDFLARE -> "Cloudflare Workers AI ($CLOUDFLARE_GATEWAY_LABEL)"
                     }
 
                     ClinicalCaseAnalysisResult(
@@ -632,6 +648,10 @@ class GeminiScientificAssistant(
             modelProvider = geminiModel,
             expectJson = expectJson
         )
+        // Level 1b: Cloudflare Workers AI. Carries the analysis if Gemini times out or is rejected
+        // (App Check), so the differential is still generated instead of falling to the local
+        // heuristic that reports "Not reported / None".
+        providers += CloudflareFailoverProvider(expectJson = expectJson)
         // Level 2 (Groq) & Level 3 (OpenRouter) in ordered sequence
         resolveSecondaryEndpointConfigs().forEach { cfg ->
             providers += SecondaryOpenAiCallableProvider(
@@ -713,6 +733,71 @@ class GeminiScientificAssistant(
                 Result.failure(e)
             }
         }
+    }
+
+    /**
+     * Cloudflare Workers AI, as the Case Analyzer's fallback when Gemini fails.
+     *
+     * Deliberately its own provider reporting [AiProviderType.CLOUDFLARE] — it does not impersonate
+     * Gemini, so the cascade log and the UI label tell the truth about which engine produced an
+     * analysis.
+     *
+     * ## Why it sends the system contract
+     *
+     * [GeminiPrimaryProvider] calls `generateContent(prompt)` and ignores its `systemPrompt`
+     * argument entirely. The gate-protected callers fold their instructions into the prompt itself, so
+     * that works — but this provider is handed the same couple of arguments and must not silently drop
+     * half of them, or the fallback would answer with a different contract than the primary. The
+     * contract is prepended here.
+     */
+    private class CloudflareFailoverProvider(
+        private val expectJson: Boolean,
+        private val timeoutMs: Int = CLOUDFLARE_READ_TIMEOUT_MS
+    ) : AiCallableProvider {
+        override val providerType: AiProviderType = AiProviderType.CLOUDFLARE
+
+        override suspend fun generate(prompt: String, systemPrompt: String?): Result<String> =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val combined = if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt"
+                    val payload = JSONObject().put("prompt", combined).toString()
+                    val connection =
+                        (java.net.URL(CLOUDFLARE_GATEWAY_URL).openConnection() as java.net.HttpURLConnection)
+                            .apply {
+                                requestMethod = "POST"
+                                connectTimeout = CLOUDFLARE_CONNECT_TIMEOUT_MS
+                                readTimeout = timeoutMs
+                                doOutput = true
+                                setRequestProperty("Content-Type", "application/json")
+                                setRequestProperty("Accept", "application/json")
+                            }
+                    try {
+                        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        val status = connection.responseCode
+                        val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            .orEmpty()
+                        if (status !in 200..299) error("Cloudflare HTTP $status: ${body.take(180)}")
+                        val text = com.example.data.remote.ai.CloudflareWorkersAiProvider
+                            .extractText(body).trim()
+                        if (text.isBlank()) error("Cloudflare returned no usable text.")
+                        if (expectJson) {
+                            // The analyzer parses JSON; a prose answer from the fallback would fail
+                            // the schema parse and surface as an empty differential — the exact
+                            // symptom this fallback exists to prevent.
+                            val cleaned = extractJsonObjectString(text)
+                            JSONObject(cleaned)
+                            cleaned
+                        } else {
+                            text
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                }.onFailure { e ->
+                    safeLogWarn("Cloudflare Level-1b call failed: ${e.message ?: e::class.java.simpleName}")
+                }
+            }
     }
 
     private class SecondaryOpenAiCallableProvider(

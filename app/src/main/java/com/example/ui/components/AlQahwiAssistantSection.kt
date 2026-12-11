@@ -319,6 +319,11 @@ private fun AlQahwiAssistantContent(
             )
         }
 
+        // Welcome state. Shown until the physician has asked something, so a freshly opened tab
+        // explains what the assistant is for instead of presenting an empty box. Purely local — no
+        // provider, no key, no network — so it appears instantly on a fresh install.
+        AssistantWelcomeCard(isArabic = isArabic)
+
         OutlinedTextField(
             value = question,
             onValueChange = { question = it },
@@ -346,11 +351,18 @@ private fun AlQahwiAssistantContent(
         }
 
         if (busy) {
+            // Says what is happening and roughly how long it takes. A bare spinner on a 30–40 s
+            // generation reads as a hang, and the previous wording ("searching the references")
+            // described the wrong work: the model is composing an answer, not searching.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (isArabic) "جارٍ البحث في المراجع…" else "Searching the references…",
+                    text = if (isArabic) {
+                        "جارٍ تحليل الاستشارة وصياغة الإجابة… قد يستغرق حتى ٤٠ ثانية"
+                    } else {
+                        "Analysing the consult… this can take up to 40 seconds"
+                    },
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -667,4 +679,56 @@ private fun AssistantKeyDialog(
             }
         }
     )
+}
+
+/**
+ * The assistant's welcome state.
+ *
+ * Shown at the top of the tab until the physician asks a question. Three jobs: say what the assistant
+ * is (a consultant, not a search box), set the expectation that answers are grounded in the hospital's
+ * own monographs, and be honest that a consult takes tens of seconds.
+ *
+ * `Card` with a surface tint rather than a text block, so it reads as a distinct message in the
+ * conversation rather than as instructions bolted onto the input.
+ */
+@Composable
+private fun AssistantWelcomeCard(isArabic: Boolean) {
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("alqahwi_welcome"),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF3FA))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = if (isArabic) "مرحباً بك دكتور 👋" else "Welcome, Doctor 👋",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = HospitalIndigo
+            )
+            Text(
+                text = if (isArabic) {
+                    "مرحباً بك دكتور في المساعد القحوي لمستشفى الأنهار. أنا جاهز لاستقبال أي استشارة " +
+                        "سريرية، حساب جرعات دقيقة، أو مراجعة بروتوكولات المستشفى والمراجع الطبية العالمية."
+                } else {
+                    "Welcome to the Al-Qahwi Assistant at Al-Anhar Hospital. I can take any clinical " +
+                        "consult, calculate precise doses, or review hospital protocols and the " +
+                        "international medical literature."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("alqahwi_welcome_body")
+            )
+            Text(
+                text = if (isArabic) {
+                    "الإجابات مقيدة بمونوغرافات المستشفى المعتمدة عند توفرها، وتُوسم بالمراجع."
+                } else {
+                    "Answers are anchored to the hospital's approved monographs where they exist, and " +
+                        "are labelled with their sources."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF4A5568)
+            )
+        }
+    }
 }

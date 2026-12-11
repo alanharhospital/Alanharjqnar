@@ -42,16 +42,16 @@ class CloudflareWorkersAiProvider(
 ) : AiCallableProvider {
 
     /**
-     * Labeled GEMINI deliberately.
+     * Reports the real transport.
      *
-     * `AiProviderType` has exactly three constants and `GeminiScientificAssistant` (a protected,
-     * bit-identical file) switches over all three exhaustively. Adding a fourth constant would break
-     * that file's compilation, so the new tier reuses an existing label rather than forcing a
-     * protected-file edit. The UI shows "GEMINI"; the log line names the real transport.
+     * This was temporarily `GEMINI` while `GeminiScientificAssistant.kt` — which switches over this
+     * enum exhaustively — was still hash-locked and could not be updated in step. With that file now
+     * editable, the borrowed label is gone and the answer badge names the engine that actually
+     * answered.
      */
-    override val providerType: AiProviderType = AiProviderType.GEMINI
+    override val providerType: AiProviderType = AiProviderType.CLOUDFLARE
 
-    /** Human-readable name for logs, since the enum label no longer identifies the transport. */
+    /** Human-readable name for logs. */
     val transportName: String = "Cloudflare Workers AI"
 
     override suspend fun generate(prompt: String, systemPrompt: String?): Result<String> =

@@ -67,6 +67,7 @@ rm -rf "$OUT"
   $A/core/registration/ClinicianRegistrationStore.kt \
   $A/data/remote/LiveLiteratureSearch.kt \
   $A/data/remote/ai/AiFailoverEngine.kt \
+  $A/data/remote/ai/CloudflareWorkersAiProvider.kt \
   $A/data/remote/ai/AiRoutingGateway.kt \
   $A/data/remote/ai/ClinicalConsultantPrompt.kt \
   $A/data/remote/ai/CloudflareWorkersAiProvider.kt \

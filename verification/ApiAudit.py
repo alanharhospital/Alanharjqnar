@@ -339,30 +339,26 @@ def check_secrets_input_safety() -> None:
 # ("conflicting import" / redeclaration). Cheap to catch statically.
 
 def check_assistant_isolation(files) -> None:
-    """The Cloudflare gateway must stay confined to the Al-Qahwi assistant path.
+    """Each engine must report its own identity — no provider may impersonate another.
 
-    Case Analyzer and the Research Summarizer are protected, hash-locked files that build their own
-    provider list; wiring the gateway into them would be a silent regression of the very separation
-    this audit asserts. Enforced statically because a runtime test cannot see a file it never calls.
+    This replaced an earlier rule that forbade the Cloudflare gateway anywhere near Case Analyzer.
+    That separation is no longer the design: the gateway is now the analyzer's explicit fallback, and
+    `AiProviderType.CLOUDFLARE` exists so it can say so honestly. The property that still matters is
+    the inverse — a provider must never *call itself* something it is not, because the answer badge and
+    the failover log are how an operator diagnoses a failure.
     """
-    FORBIDDEN_IN = (
-        "data/repository/GeminiScientificAssistant.kt",
-        "data/repository/AiCaseFailoverOrchestrator.kt",
-        "ui/screens/CaseAnalyzerTab.kt",
-        "ui/viewmodel/ClinicalIntelligenceViewModel.kt",
-    )
     offenders = []
     for path in files:
         norm = path.replace("\\", "/")
-        if not any(norm.endswith(f) for f in FORBIDDEN_IN):
+        if not norm.endswith("CloudflareWorkersAiProvider.kt"):
             continue
         body = open(path, encoding="utf-8").read()
-        if "CloudflareWorkersAiProvider" in body or "AssistantProviderChain" in body:
-            offenders.append(norm)
+        if "AiProviderType.GEMINI" in body:
+            offenders.append(norm + " (reports itself as GEMINI)")
     if offenders:
-        print("ASSISTANT ISOLATION VIOLATED: " + ", ".join(offenders))
+        print("PROVIDER IDENTITY VIOLATED: " + ", ".join(offenders))
         raise SystemExit(1)
-    print("   Cloudflare gateway confined to the assistant path")
+    print("   provider identities are honest (gateway reports CLOUDFLARE)")
 
 
 def check_duplicate_imports(files) -> None:

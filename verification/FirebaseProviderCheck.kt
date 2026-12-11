@@ -52,7 +52,7 @@ fun main() {
 
     // Cascade order is owned by one object so it cannot drift per screen: the keyless tier is first.
     val order = AssistantProviderChain.cascadeOrder
-    check("chain.primary.is.keyless.gemini", order.first() == "GEMINI")
+    check("chain.primary.is.cloudflare", order.first() == "CLOUDFLARE")
     check("chain.second.is.groq", order.getOrNull(1) == "GROQ")
     check("chain.terminal.is.offline.vaults", order.last() == "OFFLINE_VAULTS")
     check("chain.length", order.size == 3)
@@ -60,7 +60,7 @@ fun main() {
     // A gate on the provider list itself: whatever the vault holds, tier one never demands a key.
     val providers = AssistantProviderChain.networkProviders(keySource = { null })
     check("chain.count", providers.size == 2)
-    check("chain.first.type", providers.first().providerType == AiProviderType.GEMINI)
+    check("chain.first.type", providers.first().providerType == AiProviderType.CLOUDFLARE)
     check("chain.second.type", providers[1].providerType == AiProviderType.GROQ)
 
     // Tier one must need no credential: that is "fresh install, no setup". It is the Cloudflare
@@ -76,7 +76,7 @@ fun main() {
 
     // And the keyless tier must sit in front of the one that needs a key.
     check("chain.ordering", providers.map { it.providerType } ==
-        listOf(AiProviderType.GEMINI, AiProviderType.GROQ))
+        listOf(AiProviderType.CLOUDFLARE, AiProviderType.GROQ))
 
     // ---------------------------------------------------------------- failure classification
     // The provider must never throw, and must say *why* it failed, because "App Check rejected this
