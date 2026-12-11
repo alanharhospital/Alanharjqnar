@@ -408,7 +408,7 @@ class CloudflareWorkersAiCaseProvider(
         modelId: String?,
         isArabic: Boolean
     ): Result<String> =
-        transport.generate(prompt = "Reply with the single word: ready").fold(
+        transport.generate(prompt = "Reply with the single word: ready", systemPrompt = null).fold(
             onSuccess = {
                 Result.success(
                     if (isArabic) "متصل — البوابة ردّت فعلياً من Llama 3.3 70B"
@@ -428,15 +428,5 @@ class CloudflareWorkersAiCaseProvider(
 
         /** The name that ends up on the analysis card. */
         const val PROVIDER_LABEL = "Cloudflare Workers AI (Llama 3.3 70B)"
-
-        /**
-         * How long the orchestrator must let one attempt run.
-         *
-         * Equal to the transport's read timeout, not a guess: the orchestrator cancels the coroutine
-         * when its own ceiling expires, so a ceiling below the read timeout reports a timeout for a
-         * request that was still streaming — the exact symptom that made the analyzer look offline
-         * while the gateway was healthy.
-         */
-        val TIER_TIMEOUT_MS: Long = CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS.toLong()
     }
 }

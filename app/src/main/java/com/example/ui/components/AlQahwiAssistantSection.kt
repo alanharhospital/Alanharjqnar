@@ -103,6 +103,7 @@ fun AlQahwiAssistantSection(
     AssistantErrorBoundary(isArabic = isArabic, modifier = modifier, showFallback = false) {
         AlQahwiAssistantContent(
             gateway = gateway,
+            onQuestionSubmitted = onQuestionSubmitted,
             loaderProvider = loaderProvider,
             therapeutics = therapeutics,
             isArabic = isArabic,
@@ -178,6 +179,7 @@ private fun AlQahwiAssistantContent(
     loaderProvider: () -> ExtendedVaultLoader?,
     therapeutics: BedsideTherapeutics?,
     isArabic: Boolean,
+    onQuestionSubmitted: (String) -> Unit,
     onNavigateToRegistration: () -> Unit
 ) {
     val context = LocalContext.current

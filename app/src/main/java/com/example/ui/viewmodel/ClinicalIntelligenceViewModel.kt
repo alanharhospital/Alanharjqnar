@@ -159,12 +159,24 @@ class ClinicalIntelligenceViewModel(
         )
     }
 
+    /**
+     * Turns a provider on or off from the settings switch.
+     *
+     * Persists to the store the orchestrator reads, so a switch flipped here is in effect on the next
+     * analysis and survives a restart. A provider that demands consent cannot be switched on without
+     * it — the screen opens the consent dialog and calls [acceptConsentAndEnableProvider] — because a
+     * consent record that a switch could grant silently would be worth less than none.
+     *
+     * Re-enabling clears any cooldown: otherwise a provider left in a 60 s cooling-off period by an
+     * earlier outage would look broken the moment it was switched back on.
+     */
     fun setProviderEnabled(providerId: AiProviderId, enabled: Boolean) {
         val store = providerPrefsStore ?: return
         if (enabled && providerId.requiresConsent && !store.hasConsent(providerId)) {
             return
         }
         store.setEnabled(providerId, enabled)
+        if (enabled) store.setCooldownUntilMillis(providerId, 0L)
         refreshProvidersSnapshot()
     }
 
@@ -176,23 +188,6 @@ class ClinicalIntelligenceViewModel(
         if (keyVault?.hasKey(providerId) == true) {
             refreshProviderModels(providerId, forceRefresh = false, isArabic = isArabic)
         }
-    }
-
-    /**
-     * Turns a provider on or off from the settings switch.
-     *
-     * Persists to the same store the orchestrator reads, so a switch flipped here is in effect on the
-     * next analysis and survives a restart. Consent is deliberately *not* written here: the screen asks
-     * for it first, and a consent record that a switch could grant silently would be worth less than
-     * none. Cloudflare's `requiresConsent` is false, so it needs no dialog at all.
-     */
-    fun setProviderEnabled(providerId: AiProviderId, enabled: Boolean) {
-        val store = providerPrefsStore ?: return
-        store.setEnabled(providerId, enabled)
-        // Re-enabling should give the provider an immediate chance rather than inheriting a stale
-        // cooldown from a previous outage — otherwise "on" looks broken for the remaining seconds.
-        if (enabled) store.setCooldownUntilMillis(providerId, 0L)
-        refreshProvidersSnapshot()
     }
 
     fun saveProviderKey(providerId: AiProviderId, rawKey: String, isArabic: Boolean) {
@@ -336,19 +331,37 @@ class ClinicalIntelligenceViewModel(
         else ConsultLanguage.detect(typedText).isArabic
     }
 
+    /**
+     * The model name to show for a provider that has never been configured.
+     *
+     * One helper rather than a `when` in each branch of [buildProviderSettingsList]: the keyless
+     * providers have a fixed model (there is nothing to enumerate), and showing the right one is what
+     * makes the Cloudflare row meaningful on first run.
+     */
+    private fun defaultModelLabelFor(providerId: AiProviderId): String? = when (providerId) {
+        AiProviderId.CLOUDFLARE -> CloudflareWorkersAiCaseProvider.CLOUDFLARE_MODEL_LABEL
+        AiProviderId.GEMINI -> GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL
+        else -> null
+    }
+
     private fun buildProviderSettingsList(): List<ProviderSettingsItemState> {
-        val store = providerPrefsStore ?: return listOf(
+        val store = providerPrefsStore ?: return AiProviderId.entries.sortedBy { it.orderIndex }.map { id ->
+            // No store: keep every provider listed, read-only.
+            //
+            // The previous fallback returned a single Gemini row, so on a device where the store could
+            // not be opened Cloudflare simply disappeared from settings — the same invisibility this
+            // change is meant to end.
             ProviderSettingsItemState(
-                providerId = AiProviderId.GEMINI,
-                enabled = true,
+                providerId = id,
+                enabled = id == AiProviderId.CLOUDFLARE || id == AiProviderId.GEMINI,
                 hasKey = false,
                 maskedKey = null,
-                consentAccepted = true,
-                selectedModelId = GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL,
+                consentAccepted = !id.requiresConsent,
+                selectedModelId = defaultModelLabelFor(id),
                 availableModels = emptyList(),
                 modelsLastFetchedMillis = 0L
             )
-        )
+        }
         return AiProviderId.entries.sortedBy { it.orderIndex }.map { id ->
             val cached = store.getCachedModels(id)
             val uiStatus = providerUiStatusOverrides[id] ?: ProviderTransientUiStatus()
@@ -359,12 +372,7 @@ class ClinicalIntelligenceViewModel(
                 hasKey = hasKey,
                 maskedKey = if (hasKey) keyVault?.maskedKey(id) else null,
                 consentAccepted = store.hasConsent(id),
-                selectedModelId = store.getSelectedModelId(id)
-                    ?: when (id) {
-                        AiProviderId.GEMINI -> GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL
-                        AiProviderId.CLOUDFLARE -> CloudflareWorkersAiCaseProvider.CLOUDFLARE_MODEL_LABEL
-                        else -> null
-                    },
+                selectedModelId = store.getSelectedModelId(id) ?: defaultModelLabelFor(id),
                 availableModels = cached?.models.orEmpty(),
                 modelsLastFetchedMillis = cached?.fetchedAtMillis ?: 0L,
                 modelsLoading = uiStatus.modelsLoading,

@@ -111,7 +111,7 @@ class AiCaseFailoverOrchestrator(
                     isArabic = isArabic,
                     apiKey = apiKey,
                     modelId = resolvedModelId,
-                    tierTimeoutMs = tierTimeoutFor(id)
+                    ceilingMs = tierTimeoutFor(id)
                 )
 
                 if (attemptResult.isSuccess) {
@@ -131,7 +131,7 @@ class AiCaseFailoverOrchestrator(
                         isArabic = isArabic,
                         apiKey = apiKey,
                         modelId = resolvedModelId,
-                        tierTimeoutMs = tierTimeoutFor(id)
+                        ceilingMs = tierTimeoutFor(id)
                     )
                     if (attemptResult.isSuccess) {
                         val data = attemptResult.getOrThrow().copy(isCached = false)
@@ -379,9 +379,12 @@ class AiCaseFailoverOrchestrator(
          * and reported a timeout for a call that was still making progress. The ceiling has to sit
          * above the transport it wraps, or it is not a safety net, it is the bug.
          *
-         * Taken from the provider itself so the two numbers cannot drift apart in a future edit.
+         * Read from the transport itself, so the ceiling and the read timeout cannot drift apart in a
+         * future edit.
          */
-        const val AI_TIER_TIMEOUT_CLOUDFLARE_MS = CloudflareWorkersAiCaseProvider.TIER_TIMEOUT_MS
+        val AI_TIER_TIMEOUT_CLOUDFLARE_MS: Long =
+            com.example.data.remote.ai.CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS.toLong()
+
         /**
          * Whole-cascade ceiling: the slowest tier, its single retry, and the keyed tiers after it.
          *
@@ -389,7 +392,7 @@ class AiCaseFailoverOrchestrator(
          * cascade mid-generation, so it now covers Cloudflare's attempt + retry (80 s) plus a 15 s
          * window for each keyed provider that might still be queued behind it.
          */
-        const val AI_TOTAL_CEILING_MS = (2 * AI_TIER_TIMEOUT_CLOUDFLARE_MS) + (2 * AI_TIER_TIMEOUT_MS)
+        val AI_TOTAL_CEILING_MS: Long = (2 * AI_TIER_TIMEOUT_CLOUDFLARE_MS) + (2 * AI_TIER_TIMEOUT_MS)
         const val DEFAULT_COOLDOWN_SECONDS = 60L
 
         fun isRetryableTransientFailure(kind: AiFailureKind): Boolean {
