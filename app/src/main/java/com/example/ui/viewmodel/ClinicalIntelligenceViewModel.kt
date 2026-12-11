@@ -431,7 +431,10 @@ class ClinicalIntelligenceViewModel(
                     .joinToString(" ")
                     .ifBlank { "acute respiratory failure critical care" }
 
-                val finalAnalysis = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+                // The outer guard sits above the orchestrator's own ceiling (see cascadeCeilingMs);
+                // using the orchestrator's number here would time out first by a few microseconds and
+                // mask the orchestrator's provider-named error.
+                val finalAnalysis = withTimeoutOrNull(cascadeCeilingMs) {
                     val guidelineFilteredSeed = buildPubMedGuidelineFilteredQuery(querySeed)
                     val studies = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
                         runCatching {
@@ -467,7 +470,7 @@ class ClinicalIntelligenceViewModel(
 
                     // `runWithSingleTransientRetry` returns the value or null, not a Result, so the
                     // reason for a null is captured around the call rather than through `onFailure`.
-                    fun assistantAttempt(): ClinicalCaseAnalysisResult? {
+                    suspend fun assistantAttempt(): ClinicalCaseAnalysisResult? {
                         var lastError: Throwable? = null
                         val value = runCatching {
                             runWithSingleTransientRetry {
