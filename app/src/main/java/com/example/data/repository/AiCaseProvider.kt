@@ -12,6 +12,7 @@ import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.DifferentialDiagnosisItem
 import com.example.domain.model.MissingInfoItem
 import com.example.domain.model.MissingPriority
+import com.example.domain.model.ProtocolDoseReference
 import com.example.domain.model.ResearchArticle
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,7 +56,13 @@ object ClinicalCasePromptAndParser {
             5. Clearly separate Established Medical Evidence, Published Guidelines, Research Findings, AI Educational Interpretation, and Missing Information.
             6. Only cite traceable references from the verified list provided or well-established major society guidelines (never fabricate DOIs/PMIDs or invent references).
             7. $langNote
-            8. Respond ONLY with a valid raw JSON object (no markdown fences, no commentary) matching this exact schema:
+            8. ACT AS A SENIOR ATTENDING PHYSICIAN, NOT A CHECKLIST:
+               a) Rank every differential by the probability implied by THIS patient's presented features, most likely first. State, per diagnosis, the entered findings that support it and the entered findings that argue against it. Never pad the list to look thorough.
+               b) Never request a routine or "screening" panel. Every investigation must name the finding in this case that justifies it. Arterial blood gas and chest imaging are FORBIDDEN unless a trigger is documented: SpO2 below 92% (94% for imaging), respiratory rate above 24, lactate 2 mmol/L or more, GCS below 8, focal chest findings, or suspected pulmonary oedema/acidosis.
+               c) For suspected malaria the decision tests are Giemsa thick and thin films, a rapid diagnostic test, CBC with platelets, blood glucose, LFTs, renal function and lactate — not a chest film.
+               d) Give the hospital-approval reference dose for each recommended drug (drug, route, mg/kg or mg, interval, duration), attributed to Harrison's or the local formulary. Present it as a REFERENCE DOSE, not as an order for this patient; renal adjustment and monitoring belong beside it.
+               e) Say plainly when the data are insufficient to rank a differential, and name the specific missing item that would change the ranking.
+            9. Respond ONLY with a valid raw JSON object (no markdown fences, no commentary) matching this exact schema:
             {
               "identifiedTopic": "string",
               "availableInformationSummary": "string",
@@ -75,8 +82,19 @@ object ClinicalCasePromptAndParser {
                 "supportingReferences": ["string"]
               }],
               "relevantInvestigations": ["string"],
-              "traceableReferences": ["string"]
+              "traceableReferences": ["string"],
+              "rankedDifferentialRationale": ["string"],
+              "protocolDoses": [{
+                "drug": "string",
+                "indication": "string",
+                "referenceDose": "string",
+                "renalAdjustment": "string",
+                "monitoring": "string",
+                "source": "string"
+              }]
             }
+            The last two fields are mandatory: "rankedDifferentialRationale" holds one line per differential
+            explaining its rank, and "protocolDoses" holds the reference-dose table described in rule 8(d).
         """.trimIndent()
     }
 
@@ -96,6 +114,39 @@ object ClinicalCasePromptAndParser {
             VERIFIED INDEXED STUDIES RETRIEVED FOR THIS CASE:
             $refContext
         """.trimIndent()
+    }
+
+    /**
+     * Parses the two clinical fields the consultant prompt added.
+     *
+     * Kept as a separate public function so the hash-locked `GeminiScientificAssistant` can use exactly
+     * the same parser instead of a second copy that drifts. Both fields are optional at parse time: a
+     * model that ignores the schema still yields a usable analysis, just without the ranking prose.
+     */
+    fun parseRankedRationale(json: JSONObject): List<String> =
+        jsonArrayToList(json.optJSONArray("rankedDifferentialRationale"))
+
+    fun parseProtocolDoses(json: JSONObject): List<ProtocolDoseReference> {
+        val arr = json.optJSONArray("protocolDoses") ?: return emptyList()
+        val out = mutableListOf<ProtocolDoseReference>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val drug = o.optString("drug").trim()
+            val dose = o.optString("referenceDose").trim()
+            // A row without a drug or a dose is noise; dropping it is safer than rendering "— : —".
+            if (drug.isBlank() || dose.isBlank()) continue
+            out.add(
+                ProtocolDoseReference(
+                    drug = drug,
+                    indication = o.optString("indication").trim(),
+                    referenceDose = dose,
+                    renalAdjustment = o.optString("renalAdjustment").trim().ifBlank { "—" },
+                    monitoring = o.optString("monitoring").trim(),
+                    source = o.optString("source").trim()
+                )
+            )
+        }
+        return out
     }
 
     fun parseCaseAnalysisJson(
@@ -175,6 +226,8 @@ object ClinicalCasePromptAndParser {
             differentialDiagnoses = diffs,
             relevantInvestigations = jsonArrayToList(json.optJSONArray("relevantInvestigations")),
             traceableReferences = jsonArrayToList(json.optJSONArray("traceableReferences")),
+            rankedDifferentialRationale = parseRankedRationale(json),
+            protocolDoses = parseProtocolDoses(json),
             providerLabel = providerLabel
         )
     }

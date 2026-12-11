@@ -151,8 +151,16 @@ fun main() {
     // ---------------------------------------------------------------- headings
     check("format.tier1.mandated",
         TwoTierClinicalFormatter.TIER_ONE_HEADER_AR == "[القسم 1: المرجع السريري المعتمد بالمستشفى]")
+    // The owner's wording, and the assertion that it is what `compose` actually emits — a constant that
+    // nothing renders is how the two drift apart.
     check("format.tier2.mandated",
-        TwoTierClinicalFormatter.TIER_TWO_HEADER_AR == "[القسم 2: الاستشارة والتحليل السريري الذكي]")
+        TwoTierClinicalFormatter.TIER_TWO_OPEN_AR == "[القسم 2: التحليل والتوصية السريرية]")
+    check("format.tier2.emitted.bound",
+        TwoTierClinicalFormatter.compose("ref", "analysis", true, hasLocalMonograph = true)
+            .contains(TwoTierClinicalFormatter.TIER_TWO_OPEN_AR))
+    check("format.tier2.emitted.unbound",
+        TwoTierClinicalFormatter.compose("ref", "analysis", true, hasLocalMonograph = false)
+            .contains(TwoTierClinicalFormatter.TIER_TWO_OPEN_AR))
 
     // ---------------------------------------------------------------- real error on screen
     val outage = TwoTierClinicalFormatter.compose(

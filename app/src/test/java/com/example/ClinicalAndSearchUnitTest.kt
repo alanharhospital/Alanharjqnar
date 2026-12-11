@@ -331,7 +331,9 @@ class ClinicalAndSearchUnitTest {
             evidenceRefs = emptyList(),
             isArabic = false
         )
-        assertTrue(result.providerLabel.contains("Level-4"))
+        // The label no longer says "Level-4": it names what this actually is, the hospital's local
+        // reference. "Level-4" read as an engine tier and made the fallback sound like a result.
+        assertTrue(result.providerLabel.contains("Local hospital reference"))
         assertTrue(result.availableInformationSummary.contains("CrCl"))
         assertTrue(result.availableInformationSummary.contains("PaO2/FiO2"))
         assertTrue(result.establishedMedicalEvidence.contains("Norepinephrine") || result.establishedMedicalEvidence.contains("Meropenem"))

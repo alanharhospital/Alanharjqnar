@@ -150,7 +150,7 @@ fun main() {
     // rather than the old "غير متاح" wording, which was replaced by plainer Arabic.
     // Section 2 must still explain the outage, but it now prefers the real cause when one exists.
     check("cascade.offline.states.outage",
-        offlineAnswer.text.contains(TwoTierClinicalFormatter.TIER_TWO_HEADER_AR) &&
+        offlineAnswer.text.contains(TwoTierClinicalFormatter.TIER_TWO_OPEN_AR) &&
             (offlineAnswer.text.contains("تعذّر الوصول إلى مزوّدي الخدمة") ||
                 offlineAnswer.text.contains("السبب:") ||
                 offlineAnswer.text.contains("Reason:")))

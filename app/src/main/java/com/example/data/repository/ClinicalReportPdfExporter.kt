@@ -416,6 +416,23 @@ class ClinicalReportPdfExporter(private val context: Context) {
             if (analysis.relevantInvestigations.isEmpty()) notReported
             else analysis.relevantInvestigations.joinToString("\n") { "• $it" }
         )
+        // The ranking rationale and the reference doses belong in the signed printout, not only on
+        // screen: the report is what gets filed and reviewed, and a dose without its attribution is
+        // the part a reviewer cannot check.
+        if (analysis.rankedDifferentialRationale.isNotEmpty()) {
+            addSection(
+                "8أ. مبررات ترتيب التشخيص التفريقي",
+                "8a. Differential Ranking Rationale",
+                analysis.rankedDifferentialRationale.joinToString("\n") { "• $it" }
+            )
+        }
+        if (analysis.protocolDoses.isNotEmpty()) {
+            addSection(
+                "8ب. الجرعات المرجعية المعتمدة (للمراجعة — ليست أمراً علاجياً)",
+                "8b. Approved Reference Doses (for review, not an order)",
+                analysis.protocolDoses.joinToString("\n") { it.render(isArabic) }
+            )
+        }
         addSection(
             "9. مؤشرات السلامة السريرية والتنبيهات",
             "9. Clinical Safety Considerations",

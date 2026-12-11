@@ -75,8 +75,8 @@ fun main() {
     // ---------------------------------------------------------------- two-tier shape
     check("format.tier1.header", TwoTierClinicalFormatter.TIER_ONE_HEADER_AR ==
         "[القسم 1: المرجع السريري المعتمد بالمستشفى]")
-    check("format.tier2.header", TwoTierClinicalFormatter.TIER_TWO_HEADER_AR ==
-        "[القسم 2: الاستشارة والتحليل السريري الذكي]")
+    check("format.tier2.header", TwoTierClinicalFormatter.TIER_TWO_OPEN_AR ==
+        "[القسم 2: التحليل والتوصية السريرية]")
 
     val unboundAr = TwoTierClinicalFormatter.compose(
         approved = "هذا الاستفسار غير مقيد بمونوغراف محلي صلب؛ يُعتمد التحليل الاستشاري الموسع أدناه.",

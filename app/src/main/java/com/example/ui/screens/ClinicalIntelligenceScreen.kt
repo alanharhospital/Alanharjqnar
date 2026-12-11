@@ -961,9 +961,14 @@ internal fun CollapsibleCaseSection(
 }
 
 @Composable
-fun ReportSectionBlock(title: String, body: String) {
+fun ReportSectionBlock(
+    title: String,
+    body: String,
+    /** Optional tag so the case card can assert the block is present. */
+    modifier: Modifier = Modifier
+) {
     if (body.isBlank()) return
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,

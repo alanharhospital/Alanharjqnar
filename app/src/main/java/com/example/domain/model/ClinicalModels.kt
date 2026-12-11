@@ -348,6 +348,29 @@ data class DifferentialDiagnosisItem(
     val supportingReferences: List<String>
 )
 
+/**
+ * One drug's hospital-approval **reference dose**.
+ *
+ * Worded as a reference, not an order, on purpose. The prompt is forbidden from prescribing for this
+ * patient, and the physician needs the published dose *with its attribution and its renal caveat* to
+ * prescribe safely themselves. The two fields that make it usable are [renalAdjustment] and
+ * [monitoring]: a dose without them is where errors happen.
+ */
+data class ProtocolDoseReference(
+    val drug: String,
+    val indication: String,
+    val referenceDose: String,
+    val renalAdjustment: String,
+    val monitoring: String,
+    val source: String
+) {
+    fun render(isArabic: Boolean): String = if (isArabic) {
+        "• $drug ($indication): $referenceDose — تعديل كلوي: $renalAdjustment — مراقبة: $monitoring — المصدر: $source"
+    } else {
+        "• $drug ($indication): $referenceDose — renal: $renalAdjustment — monitor: $monitoring — source: $source"
+    }
+}
+
 data class ClinicalCaseAnalysisResult(
     val identifiedTopic: String,
     val availableInformationSummary: String,
@@ -360,6 +383,18 @@ data class ClinicalCaseAnalysisResult(
     val differentialDiagnoses: List<DifferentialDiagnosisItem>,
     val relevantInvestigations: List<String>,
     val traceableReferences: List<String>,
+    /**
+     * Why each differential sits where it does, one line each.
+     *
+     * Separate from [differentialDiagnoses] because ranking is the part a senior physician is judged on:
+     * the list can be right and the order wrong, and only this field shows the reasoning.
+     */
+    val rankedDifferentialRationale: List<String> = emptyList(),
+    /**
+     * The reference-dose table. Defaulted to empty so every existing construction site and every stored
+     * case stays source-compatible — this is an additive field, not a schema migration.
+     */
+    val protocolDoses: List<ProtocolDoseReference> = emptyList(),
     val providerLabel: String = "",
     val isCached: Boolean = false,
     val cachedAtLabel: String = ""

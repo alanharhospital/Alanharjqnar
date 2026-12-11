@@ -627,7 +627,13 @@ class AiFailoverAndVaultTest {
         val compState = vm.evidenceComparisonState.value
         assertTrue("Expected Never-Fail UiState.Success for compareEvidenceForTopic, got $compState", compState is UiState.Success)
 
-        // 3. Case Analysis Level-4 Local Clinical & Pharmacological Fallback
+        // 3. Case Analysis with every cloud provider down.
+        //
+        // The contract changed deliberately. It used to assert a success whose providerLabel said
+        // "Level-4" and whose interpretation mentioned the screening engines — i.e. it certified the
+        // canned fallback as an analysis. What matters now is that the screen still carries the
+        // hospital's own evidence AND says, in the answer, why no model produced it. A silent
+        // substitution is the failure this asserts against.
         vm.updateCaseInput {
             it.copy(
                 chiefComplaint = "Severe ARDS and septic shock",
@@ -643,10 +649,26 @@ class AiFailoverAndVaultTest {
             Thread.sleep(20)
         }
         val caseState = vm.caseAnalysisState.value
-        assertTrue("Expected Level-4 Never-Fail UiState.Success for analyzeClinicalCase, got $caseState", caseState is UiState.Success)
+        assertTrue("Expected UiState.Success with the local floor, got $caseState", caseState is UiState.Success)
         val caseRes = (caseState as UiState.Success).data
-        assertTrue(caseRes.providerLabel.contains("Level-4"))
+        // Named honestly, not as an "intelligence synthesis".
+        assertTrue(
+            "The local floor must be labelled as such: '${caseRes.providerLabel}'",
+            caseRes.providerLabel.contains("Local hospital reference")
+        )
+        // The clinician must be told why no cloud provider answered.
+        assertTrue(
+            "The answer must state the provider failure reason",
+            caseRes.aiEducationalInterpretation.contains("Why no cloud provider answered")
+        )
+        // And the evidence engine still contributes: no regression in the offline floor.
         assertTrue(caseRes.aiEducationalInterpretation.contains("ClinicalSafetyScreener"))
         assertTrue(caseRes.aiEducationalInterpretation.contains("ClinicalDosageEngine"))
+        // A differential is now produced instead of an empty list — an empty DDx was the symptom that
+        // made the old fallback look like a silent failure.
+        assertTrue(
+            "The local floor must still rank a differential: ${caseRes.differentialDiagnoses.size}",
+            caseRes.differentialDiagnoses.isNotEmpty()
+        )
     }
 }

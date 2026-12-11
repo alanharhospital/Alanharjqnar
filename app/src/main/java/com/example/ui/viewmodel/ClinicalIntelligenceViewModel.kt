@@ -461,19 +461,26 @@ class ClinicalIntelligenceViewModel(
                     val enrichedStudies = mergeStudiesWithSocietyGuidelines(querySeed, studies)
                     _caseSupportingStudies.value = enrichedStudies
 
+                    // The reason no model answered, kept so the card can state it instead of showing a
+                    // confident local panel as though it were an analysis.
+                    var failureReason: String? = null
+
                     val aiAnalysis: ClinicalCaseAnalysisResult? = if (orchestrator != null) {
                         withTimeoutOrNull(cascadeCeilingMs) {
                             runCatching {
                                 when (val outcome = orchestrator.analyzeCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))) {
                                     is FailoverAnalysisOutcome.Success -> outcome.result.copy(isCached = false)
-                                    is FailoverAnalysisOutcome.Failure -> null
+                                    is FailoverAnalysisOutcome.Failure -> {
+                                        failureReason = outcome.combinedMessage
+                                        null
+                                    }
                                 }
-                            }.getOrNull()
+                            }.onFailure { failureReason = it.message }.getOrNull()
                         }
                     } else {
                         runWithSingleTransientRetry {
                             geminiAssistant.analyzeClinicalCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))
-                        }?.copy(isCached = false)
+                        }.onFailure { failureReason = it.message }?.copy(isCached = false)
                     }
 
                     aiAnalysis?.copy(
@@ -481,7 +488,7 @@ class ClinicalIntelligenceViewModel(
                             "Gemini (${GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL})"
                         },
                         isCached = false
-                    ) ?: buildLocalCaseProtocolFallback(input, querySeed, enrichedStudies, isArabic)
+                    ) ?: buildLocalCaseProtocolFallback(input, querySeed, enrichedStudies, isArabic, failureReason)
                 } ?: buildLocalCaseProtocolFallback(input, querySeed, _caseSupportingStudies.value, isArabic)
 
                 _caseAnalysisState.value = UiState.Success(finalAnalysis)
@@ -1258,17 +1265,41 @@ class ClinicalIntelligenceViewModel(
         )
     }
 
+    /**
+     * The local floor: the hospital's own evidence and dosing engine, used when no model answered.
+     *
+     * It is no longer a silent substitute. [failureReason] is carried into the card so the physician reads
+     * "the provider was unreachable, here is the diagnosis" rather than mistaking a deterministic panel
+     * for a clinical analysis. When the reason is null the caller genuinely never attempted a model (for
+     * example no orchestrator), and the wording says that instead.
+     */
     private suspend fun buildLocalCaseProtocolFallback(
         input: ClinicalCaseInput,
         querySeed: String,
         studies: List<ResearchArticle>,
-        isArabic: Boolean
+        isArabic: Boolean,
+        failureReason: String? = null
     ): ClinicalCaseAnalysisResult {
         val enrichedStudies = mergeStudiesWithSocietyGuidelines(querySeed, studies)
-        return AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+        val local = AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
             caseInput = input,
             evidenceRefs = enrichedStudies,
             isArabic = isArabic
+        )
+        val reason = failureReason?.takeIf { it.isNotBlank() }
+            ?: (if (isArabic) "لم يُستدعَ أي مزوّد ذكاء اصطناعي في هذه المحاولة."
+                else "No AI provider was attempted on this run.")
+        return local.copy(
+            providerLabel = if (isArabic) {
+                "مرجع المستشفى المحلي (بدون مزوّد سحابي)"
+            } else {
+                "Local hospital reference (no cloud provider)"
+            },
+            // The diagnostic lands where a clinician will look for it — the interpretation field —
+            // and the existing card already renders that field.
+            aiEducationalInterpretation = local.aiEducationalInterpretation +
+                "\n\n" + (if (isArabic) "سبب عدم استخدام المزوّد السحابي: $reason"
+                else "Why no cloud provider answered: $reason")
         )
     }
 

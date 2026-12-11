@@ -107,6 +107,41 @@ interface AiRoutingGateway {
 
 enum class AnswerSource { NETWORK_AI, OFFLINE_GROUNDED }
 
+/**
+ * What the assistant tab's status line should say, before anything has been asked.
+ *
+ * A static "Cloudflare Workers AI 🟢 (ready)" was the previous behaviour, and it was a claim the app had
+ * not earned: the badge was green on a device in airplane mode. [probe] answers the only question a
+ * badge can honestly answer at rest — "can this build reach its primary engine?" — and [from] reports
+ * what actually happened on the last question.
+ */
+enum class AssistantEngineStatus(val emoji: String) {
+    /** Primary gateway configured and the last real attempt (or probe) succeeded. */
+    READY("🟢"),
+
+    /** A real answer came from a fallback tier, or the primary was never exercised. */
+    FALLBACK("🟡"),
+
+    /** The last attempt or probe failed. The reason is shown beside it. */
+    UNREACHABLE("🔴");
+
+    companion object {
+        /**
+         * Maps the last grounded answer onto a status.
+         *
+         * Offline with a recorded failure is RED; offline without one means no network tier was even
+         * tried, which is AMBER rather than green — "nothing was attempted" is not "ready".
+         */
+        fun from(answer: GroundedAnswer?): AssistantEngineStatus = when {
+            answer == null -> FALLBACK
+            answer.source == AnswerSource.NETWORK_AI && answer.provider == AiProviderType.CLOUDFLARE -> READY
+            answer.source == AnswerSource.NETWORK_AI -> FALLBACK
+            answer.text.contains("السبب:") || answer.text.contains("Reason:") -> UNREACHABLE
+            else -> FALLBACK
+        }
+    }
+}
+
 data class GroundedAnswer(
     val text: String,
     val source: AnswerSource,
@@ -579,17 +614,24 @@ object TwoTierClinicalFormatter {
         else -> TIER_ONE_HEADER_AR
     }
 
-    fun headingTwoFor(isArabic: Boolean, hasLocalMonograph: Boolean): String = when {
-        !hasLocalMonograph && isArabic -> TIER_TWO_OPEN_AR
-        !isArabic -> TIER_TWO_HEADER_EN
-        else -> TIER_TWO_HEADER_AR
-    }
+    /**
+     * Section 2 is always the analysis-and-recommendation section.
+     *
+     * The owner's wording for it was "[القسم 2: التحليل والتوصية السريرية]", and unlike Section 1 there
+     * is nothing it can misrepresent: whatever is below the heading *is* clinical analysis and
+     * recommendation, whether or not a local monograph matched. So the mandated wording is used in both
+     * cases instead of switching to the older "consultation and clinical intelligence" phrasing — one
+     * heading the ward can rely on, and one fewer thing that changes under the reader's eyes.
+     */
+    fun headingTwoFor(isArabic: Boolean, @Suppress("UNUSED_PARAMETER") hasLocalMonograph: Boolean): String =
+        if (isArabic) TIER_TWO_OPEN_AR else TIER_TWO_HEADER_EN
     const val TIER_ONE_HEADER_EN = "[Section 1: Hospital-approved clinical reference]"
     const val TIER_TWO_HEADER_EN = "[Section 2: Consultation and clinical intelligence]"
 
     fun headerOne(isArabic: Boolean): String = if (isArabic) TIER_ONE_HEADER_AR else TIER_ONE_HEADER_EN
 
-    fun headerTwo(isArabic: Boolean): String = if (isArabic) TIER_TWO_HEADER_AR else TIER_TWO_HEADER_EN
+    /** Default Section-2 heading when the caller has no monograph context (see [headingTwoFor]). */
+    fun headerTwo(isArabic: Boolean): String = if (isArabic) TIER_TWO_OPEN_AR else TIER_TWO_HEADER_EN
 
     /**
      * @param approved locally-assembled reference text; never empty, because it falls back to a
@@ -686,7 +728,8 @@ object TwoTierClinicalFormatter {
         // The whole point of the unbound path is that its analysis is *not* locally approved.
         val oneCandidates = if (isArabic) listOf(TIER_ONE_HEADER_AR, TIER_ONE_LOCAL_AR)
         else listOf(TIER_ONE_HEADER_EN)
-        val twoCandidates = if (isArabic) listOf(TIER_TWO_HEADER_AR, TIER_TWO_OPEN_AR)
+        // Older stored answers still carry the previous Section-2 heading, so it stays parseable.
+        val twoCandidates = if (isArabic) listOf(TIER_TWO_OPEN_AR, TIER_TWO_HEADER_AR)
         else listOf(TIER_TWO_HEADER_EN)
 
         // The heading actually present, so the rendered card shows what the answer really says

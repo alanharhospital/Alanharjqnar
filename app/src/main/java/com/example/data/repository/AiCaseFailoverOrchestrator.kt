@@ -65,7 +65,7 @@ class AiCaseFailoverOrchestrator(
 
         val outcomeWithinCeiling = withTimeoutOrNull(totalCeilingMs) {
             for (id in configuredIds) {
-                val provider = providers[id] ?: continue
+                val provider = resolveProvider(id) ?: continue
                 val cooldownUntil = prefsStore.getCooldownUntilMillis(id)
                 if (cooldownUntil > now) {
                     val secLeft = ((cooldownUntil - now + 999L) / 1000L).coerceAtLeast(1L)
@@ -214,7 +214,7 @@ class AiCaseFailoverOrchestrator(
     }
 
     suspend fun refreshModels(providerId: AiProviderId, forceRefresh: Boolean = true): Result<List<AiModelOption>> {
-        val provider = providers[providerId] ?: return Result.failure(
+        val provider = resolveProvider(providerId) ?: return Result.failure(
             IllegalStateException("Provider ${providerId.name} is unavailable")
         )
         val now = clockMillis()
@@ -238,7 +238,7 @@ class AiCaseFailoverOrchestrator(
     }
 
     suspend fun testConnection(providerId: AiProviderId, isArabic: Boolean): Result<String> {
-        val provider = providers[providerId] ?: return Result.failure(
+        val provider = resolveProvider(providerId) ?: return Result.failure(
             IllegalStateException("Provider ${providerId.name} not registered")
         )
         val key = if (providerId.requiresKey) keyVault.getKey(providerId) else null
@@ -284,6 +284,35 @@ class AiCaseFailoverOrchestrator(
         }
         return Result.success(chosen.id)
     }
+
+    /**
+     * The provider instance for [id], falling back to a default for keyless tiers.
+     *
+     * ## The bug this fixes
+     *
+     * The registry map is built by hand in the composition root, and a provider absent from it was
+     * skipped with `?: continue` — no failure recorded, no log line, nothing on screen. Cloudflare was
+     * added to [REGISTERED_FAILOVER_ORDER] and to the settings screen, so the analyzer *started* with
+     * it and then silently jumped to Gemini, which cannot authenticate from a debug-signed install
+     * (App Check), leaving the canned local synthesis to answer. The switch in settings looked active
+     * while the engine that was supposed to be primary was never called at all.
+     *
+     * A keyless tier needs no credential, so it can be constructed here safely: there is nothing in
+     * its construction that depends on what the composition root knows. A *keyed* tier is different —
+     * its configuration legitimately lives in that root, and inventing one without its key would fail
+     * for the wrong reason — so a missing keyed provider still falls through to the next tier, and
+     * that skip is now recorded rather than silent.
+     */
+    private fun resolveProvider(id: AiProviderId): AiCaseProvider? {
+        providers[id]?.let { return it }
+        if (id.requiresKey) return null
+        return when (id) {
+            AiProviderId.CLOUDFLARE -> CloudflareWorkersAiCaseProvider()
+            else -> null
+        }
+    }
+
+    internal fun hasProvider(id: AiProviderId): Boolean = resolveProvider(id) != null
 
     /** The per-attempt ceiling for one provider; see [AI_TIER_TIMEOUT_CLOUDFLARE_MS]. */
     internal fun tierTimeoutFor(providerId: AiProviderId): Long = when (providerId) {
@@ -768,8 +797,13 @@ class AiCaseFailoverOrchestrator(
 
             val interpretation = buildString {
                 appendLine(
-                    if (isArabic) "تحليل سريري ودوائي محلي متكامل (المستوى 4 - دون اتصال - Batch 4 & Batch 10):"
-                    else "Level-4 Offline Clinical & Pharmacological Intelligence Synthesis (Batch 4 & Batch 10):"
+                    // Says what this is: the hospital's own evidence and dosing engine, used because no
+                    // model answered. Not an "intelligence synthesis" that could be mistaken for one.
+                    if (isArabic) {
+                        "مرجع المستشفى المحلي — تعذّر وصول المحلل إلى المزوّد السحابي، وهذا ما تملكه المستشفى دون اتصال:"
+                    } else {
+                        "Local hospital reference — the cloud provider was unreachable; this is what the hospital holds offline:"
+                    }
                 )
                 // Graph-first: the confirmed pathway is printed before any other inference.
                 if (graphBlock.isNotBlank()) {
@@ -799,43 +833,30 @@ class AiCaseFailoverOrchestrator(
                 publishedGuidelinesSummary = guidelinesBlock,
                 researchFindingsSummary = studiesBlock,
                 aiEducationalInterpretation = interpretation,
-                missingInformation = buildList {
-                    if (scrVal == null) {
-                        add(
-                            com.example.domain.model.MissingInfoItem(
-                                fieldName = if (isArabic) "كرياتينين المصل (Serum Creatinine)" else "Serum Creatinine (mg/dL)",
-                                priority = com.example.domain.model.MissingPriority.IMPORTANT,
-                                whyItMatters = if (isArabic) "لحساب تصفية الكرياتينين (Cockcroft-Gault CrCl) وضبط جرعات المضادات الحيوية بدقة."
-                                else "Required for exact Cockcroft-Gault CrCl calculation and renal antimicrobial dosing adjustment."
-                            )
-                        )
-                    }
-                    if (phVal == null || paco2Val == null) {
-                        add(
-                            com.example.domain.model.MissingInfoItem(
-                                fieldName = if (isArabic) "غازات الدم الشرياني (ABG: pH, PaCO2, PaO2)" else "Arterial Blood Gas (pH, PaCO2, PaO2)",
-                                priority = com.example.domain.model.MissingPriority.ESSENTIAL,
-                                whyItMatters = if (isArabic) "لتقييم التوازن الحمضي القاعدي ونسبة PaO2/FiO2 وضبط تهوية الرئة الحامية."
-                                else "Essential to quantify acid-base status, PaO2/FiO2 ratio, and lung-protective ventilation targets."
-                            )
-                        )
-                    }
-                },
+                // Trigger-aware: an ABG is demanded only when a documented finding makes it decision-
+                // changing, and a malaria case is asked for the film and glucose that actually decide it.
+                missingInformation = com.example.data.remote.ai.ClinicalReasoning
+                    .decisionBlockingGaps(caseInput, isArabic),
                 assessmentChecklist = listOf(
                     "Vitals & ABG Safety Screen: $abgInterpretationLine",
                     "Dosing & Renal Engine: $crClSummaryLine",
                     "Verify high-alert ICU infusion pump rates (mcg/kg/min -> mL/hr) and renal CrCl thresholds in Drug Center."
                 ),
-                differentialDiagnoses = topicResolution.differentials,
-                relevantInvestigations = buildScopedInvestigations(
-                    profile = topicProfile,
-                    isArabic = isArabic,
-                    abgLine = abgInterpretationLine,
-                    vtLowMl = vtLowMl,
-                    vtHighMl = vtHighMl
-                ),
+                // Graph first (it is the only part that is condition-bound), then the ranked,
+                // presentation-driven differential. Never empty: an empty list is what made the old
+                // fallback look like a failure with a success status.
+                differentialDiagnoses = com.example.data.remote.ai.ClinicalReasoning
+                    .deterministicDifferential(caseInput, isArabic)
+                    .ifEmpty { topicResolution.differentials },
+                relevantInvestigations = (topicResolution.differentials.firstOrNull()
+                    ?.evaluationInvestigations.orEmpty()
+                    .ifEmpty {
+                        com.example.data.remote.ai.ClinicalReasoning
+                            .investigationsFor(caseInput, isArabic)
+                            .map { if (isArabic) it.investigationAr else it.investigationEn }
+                    }),
                 traceableReferences = refs,
-                providerLabel = "Level-4 Local Clinical & Pharmacological Engine (Offline Safety/Dosage Synthesis)",
+                providerLabel = "Local hospital reference (offline) — no AI provider reached",
                 isCached = true,
                 cachedAtLabel = com.example.core.i18n.HardenCacheStrings.defaultTimestampLabel()
             )

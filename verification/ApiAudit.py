@@ -405,7 +405,12 @@ def check_assistant_mandated_copy() -> None:
         "welcome.body.sources":
             "\u0627\u0644\u0645\u0633\u062a\u0634\u0641\u0649 \u0627\u0644\u0645\u0639\u062a\u0645\u062f\u0629",
         "provider.badge.tag": "alqahwi_provider_badge",
-        "provider.badge.copy": "\u0627\u0644\u0645\u0632\u0648\u062f \u0627\u0644\u0646\u0634\u0637: Cloudflare Workers AI",
+        # The badge text is now chosen from the observed engine state, so the literal is split; the
+        # assertions below check both halves and the state plumbing that selects between them.
+        "provider.badge.copy":
+            "\u0627\u0644\u0645\u0632\u0648\u062f \u0627\u0644\u0646\u0634\u0637: Cloudflare Workers AI",
+        "provider.badge.derived": "AssistantEngineStatus.from(answer)",
+        "provider.badge.ready.emoji": "AssistantEngineStatus.READY ->",
         "failure.badge.tag": "alqahwi_answer_failure_badge",
     }
     problems = [name for name, needle in required.items() if needle not in src]

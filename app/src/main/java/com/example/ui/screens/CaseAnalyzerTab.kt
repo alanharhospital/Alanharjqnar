@@ -1111,6 +1111,28 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                 title = if (strings.isArabic) "الدليل الطبي الراسخ" else "Established Medical Evidence",
                                 body = res.establishedMedicalEvidence
                             )
+                            // Ranked reasoning: why each diagnosis sits where it does. Rendered above
+                            // the detail blocks because the order is the clinical judgement.
+                            if (res.rankedDifferentialRationale.isNotEmpty()) {
+                                ReportSectionBlock(
+                                    title = if (strings.isArabic) "لماذا هذا الترتيب التشخيصي" else "Why the Differential Is Ranked This Way",
+                                    body = res.rankedDifferentialRationale.joinToString("\n") { "• $it" },
+                                    modifier = Modifier.testTag("case_ranked_rationale")
+                                )
+                            }
+                            // Reference doses, attributed. Worded as reference doses with the renal caveat
+                            // and monitoring beside them, never as an order for this patient.
+                            if (res.protocolDoses.isNotEmpty()) {
+                                ReportSectionBlock(
+                                    title = if (strings.isArabic) {
+                                        "الجرعات المرجعية المعتمدة (هاريسون / سجل الأدوية) — للمراجعة لا كأمر علاجي"
+                                    } else {
+                                        "Approved Reference Doses (Harrison's / hospital formulary) — for review, not an order"
+                                    },
+                                    body = res.protocolDoses.joinToString("\n") { it.render(strings.isArabic) },
+                                    modifier = Modifier.testTag("case_protocol_doses")
+                                )
+                            }
                             // BATCH 3: actionable emergency drugs + renal adjustment, directly below
                             // the evidence so the prescriber does not have to leave the report.
                             bedsideTherapeutics?.let { bedside ->

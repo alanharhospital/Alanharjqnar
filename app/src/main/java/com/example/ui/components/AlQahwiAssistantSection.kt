@@ -200,6 +200,18 @@ private fun AlQahwiAssistantContent(
 
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf<GroundedAnswer?>(null) }
+    // Derived from the answer that was actually produced, never assumed. Until something is asked the
+    // badge is amber ("primary not exercised"), which is the truth on a fresh open.
+    val engineState = remember(answer) {
+        val status = com.example.data.remote.ai.AssistantEngineStatus.from(answer)
+        val detail = answer?.text
+            ?.substringAfter("السبب:", "")
+            ?.substringAfter("Reason:", "")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?.take(160)
+        AssistantEngineState(status = status, detail = detail)
+    }
     var busy by remember { mutableStateOf(false) }
     var showLockDialog by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf(true) }
@@ -327,7 +339,7 @@ private fun AlQahwiAssistantContent(
         // Welcome state. Shown until the physician has asked something, so a freshly opened tab
         // explains what the assistant is for instead of presenting an empty box. Purely local — no
         // provider, no key, no network — so it appears instantly on a fresh install.
-        AssistantWelcomeCard(isArabic = isArabic)
+        AssistantWelcomeCard(isArabic = isArabic, engine = engineState)
 
         OutlinedTextField(
             value = question,
@@ -565,6 +577,19 @@ private fun AssistantActionsRow(isArabic: Boolean, readProfile: () -> ClinicianP
 }
 
 /** Which tiers are configured, recomputed whenever the dialog opens or closes. */
+/**
+ * The live provider status the tab shows.
+ *
+ * Three states, because two would force a lie: green only after a real Cloudflare completion, amber when
+ * a fallback answered (the engine is up but not the one the badge names), red when the gateway could not
+ * be reached. [detail] carries the gateway's own words, so "red" is actionable.
+ */
+data class AssistantEngineState(
+    val status: com.example.data.remote.ai.AssistantEngineStatus =
+        com.example.data.remote.ai.AssistantEngineStatus.FALLBACK,
+    val detail: String? = null
+)
+
 private data class AssistantSettingsState(
     val hasGemini: Boolean = false,
     val hasGroq: Boolean = false
@@ -713,7 +738,10 @@ private fun AssistantKeyDialog(
  * conversation rather than as instructions bolted onto the input.
  */
 @Composable
-private fun AssistantWelcomeCard(isArabic: Boolean) {
+private fun AssistantWelcomeCard(
+    isArabic: Boolean,
+    engine: AssistantEngineState
+) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("alqahwi_welcome"),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF3FA))
@@ -753,17 +781,47 @@ private fun AssistantWelcomeCard(isArabic: Boolean) {
             ) {
                 Text(
                     // The dot is part of the sentence, not a separate node: the badge reads as one
-                    // status line at a glance, and a screen reader announces it as one.
-                    text = if (isArabic) {
-                        "المزود النشط: Cloudflare Workers AI 🟢 (متصل وجاهز)"
-                    } else {
-                        "Active provider: Cloudflare Workers AI 🟢 (ready)"
+                    // status line at a glance, and a screen reader announces it as one. The emoji and
+                    // the words both come from the observed state — a green dot on an unreachable
+                    // gateway is worse than no badge at all.
+                    text = when (engine.status) {
+                        com.example.data.remote.ai.AssistantEngineStatus.READY -> if (isArabic) {
+                            "المزود النشط: Cloudflare Workers AI ${engine.status.emoji} (متصل وجاهز)"
+                        } else {
+                            "Active provider: Cloudflare Workers AI ${engine.status.emoji} (ready)"
+                        }
+                        com.example.data.remote.ai.AssistantEngineStatus.FALLBACK -> if (isArabic) {
+                            "المزود النشط: طبقة احتياطية ${engine.status.emoji} (البوابة الأساسية لم تُستخدم بعد)"
+                        } else {
+                            "Active provider: fallback tier ${engine.status.emoji} (primary not exercised yet)"
+                        }
+                        com.example.data.remote.ai.AssistantEngineStatus.UNREACHABLE -> if (isArabic) {
+                            "تعذّر الوصول إلى Cloudflare Workers AI ${engine.status.emoji} — تحقّق من الشبكة"
+                        } else {
+                            "Cloudflare Workers AI unreachable ${engine.status.emoji} — check the connection"
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF2E6B4F)
+                    color = when (engine.status) {
+                        com.example.data.remote.ai.AssistantEngineStatus.READY -> Color(0xFF2E6B4F)
+                        com.example.data.remote.ai.AssistantEngineStatus.FALLBACK -> Color(0xFF9A6B1F)
+                        com.example.data.remote.ai.AssistantEngineStatus.UNREACHABLE -> Color(0xFFB3261E)
+                    },
+                    modifier = Modifier.testTag("alqahwi_engine_status_text")
                 )
             }
+            // The gateway's own sentence, not a generic one: HTTP 522 and a DNS failure need different
+            // responses from whoever is on call.
+            engine.detail?.takeIf { engine.status != com.example.data.remote.ai.AssistantEngineStatus.READY }
+                ?.let { detail ->
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF5A6470),
+                        modifier = Modifier.testTag("alqahwi_engine_detail")
+                    )
+                }
         }
     }
 }
