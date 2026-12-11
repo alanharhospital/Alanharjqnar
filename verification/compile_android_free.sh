@@ -69,6 +69,8 @@ rm -rf "$OUT"
   $A/data/remote/ai/AiFailoverEngine.kt \
   $A/data/remote/ai/AiRoutingGateway.kt \
   $A/data/remote/ai/ClinicalConsultantPrompt.kt \
+  $A/data/remote/ai/CloudflareWorkersAiProvider.kt \
+  $A/data/remote/ai/AssistantGroundingEnvelope.kt \
   $A/data/remote/ai/GroqChatProvider.kt \
   $A/data/remote/ai/GeminiRestChatProvider.kt \
   $A/data/remote/ai/OfflineClinicalRetrieval.kt \

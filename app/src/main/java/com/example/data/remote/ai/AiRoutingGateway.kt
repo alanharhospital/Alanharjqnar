@@ -324,7 +324,9 @@ class HospitalAssistantGateway(
             if (text.isNotBlank()) {
                 return GroundedAnswer(
                     text = TwoTierClinicalFormatter.compose(
-                        approved = if (isArabic) UNBOUND_AR else UNBOUND_EN,
+                        // Section 1 is retrieved, not templated: when a local monograph matches the
+                        // question it is shown as the hospital's approved position.
+                        approved = groundedSection(question, isArabic),
                         analysis = text,
                         isArabic = isArabic
                     ),
@@ -337,7 +339,7 @@ class HospitalAssistantGateway(
         }
         return GroundedAnswer(
             text = TwoTierClinicalFormatter.compose(
-                approved = if (isArabic) UNBOUND_AR else UNBOUND_EN,
+                approved = groundedSection(question, isArabic),
                 analysis = null,
                 isArabic = isArabic
             ),
@@ -400,6 +402,28 @@ class HospitalAssistantGateway(
             "This query is not bound to a local monograph; the expanded consultative analysis below applies."
         const val UNBOUND_AR =
             "هذا الاستفسار غير مقيد بمونوغراف محلي صلب؛ يُعتمد التحليل الاستشاري الموسع أدناه."
+
+        /**
+         * Section 1 when local evidence *does* exist for the query.
+         *
+         * Assembled from [LocalClinicalVault] only — never from the model. Putting model prose here
+         * would label it as hospital-approved, which is the one mistake the two-tier format exists to
+         * prevent.
+         */
+        internal fun groundedSection(
+            question: String,
+            isArabic: Boolean
+        ): String {
+            val entries = AssistantGroundingEnvelope.retrieve(question)
+            if (entries.isEmpty()) return if (isArabic) UNBOUND_AR else UNBOUND_EN
+            val sb = StringBuilder()
+            entries.forEach { entry ->
+                sb.appendLine("• ${entry.title(isArabic)} — ${entry.sourceBook}, ${entry.chapterReference}")
+                sb.appendLine(entry.protocol(isArabic).take(600))
+                sb.appendLine()
+            }
+            return sb.toString().trim()
+        }
 
         /**
          * Hard per-tier ceiling. Generous enough for an 18 s Gemini read plus overhead, tight enough

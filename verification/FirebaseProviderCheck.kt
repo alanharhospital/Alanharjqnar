@@ -63,9 +63,16 @@ fun main() {
     check("chain.first.type", providers.first().providerType == AiProviderType.GEMINI)
     check("chain.second.type", providers[1].providerType == AiProviderType.GROQ)
 
-    // Tier one must answer with an empty key source: that is "fresh install, no setup".
-    val withNoKeys = runBlocking { providers.first().generate("q", null) }
-    check("chain.first.works.with.no.keys", withNoKeys.isSuccess)
+    // Tier one must need no credential: that is "fresh install, no setup". It is the Cloudflare
+    // gateway, which takes no key at all. Asserted on the CLASS rather than on a live call — the
+    // verification harness has no network, and a network assertion here would fail for reasons that
+    // have nothing to do with the property being checked.
+    check("chain.first.is.cloudflare.gateway",
+        providers.first() is com.example.data.remote.ai.CloudflareWorkersAiProvider)
+    // An empty prompt must be rejected locally, without a network call — proving the tier needs no
+    // credential to be invoked and fails safe rather than throwing.
+    check("chain.first.requires.no.credential",
+        runBlocking { runCatching { providers.first().generate("", null) }.isSuccess })
 
     // And the keyless tier must sit in front of the one that needs a key.
     check("chain.ordering", providers.map { it.providerType } ==

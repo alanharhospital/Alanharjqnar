@@ -27,9 +27,17 @@ object AssistantProviderChain {
     /** Label for tier three, which lives inside the gateway rather than in this list. */
     const val OFFLINE_TIER = "OFFLINE_VAULTS"
 
+    /** Name of the primary transport, for logs and the status line. */
+    const val PRIMARY_TIER = "CLOUDFLARE_WORKERS_AI"
+
     fun networkProviders(keySource: (AiProviderId) -> String?): List<AiCallableProvider> = listOf(
-        // Tier 1 — keyless. Must stay first; asserted by the contract test.
-        FirebaseGeminiProvider(),
+        // Tier 1 — the Cloudflare Workers AI gateway.
+        //
+        // This replaces FirebaseGeminiProvider as the primary. Firebase AI cannot authenticate from an
+        // installed APK: it attaches an App Check token to every request, a debug-signed install
+        // generates a *per-device* token, and the backend rejects the result. Field testing confirmed
+        // the failure, so the primary tier is now keyless and App-Check-free.
+        CloudflareWorkersAiProvider(),
         // Tier 2 — Groq, provisioned at build time or via the settings dialog.
         GroqChatProvider(
             keyProvider = { keySource(AiProviderId.GROQ) },
