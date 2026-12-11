@@ -465,6 +465,21 @@ class ClinicalIntelligenceViewModel(
                     // confident local panel as though it were an analysis.
                     var failureReason: String? = null
 
+                    // `runWithSingleTransientRetry` returns the value or null, not a Result, so the
+                    // reason for a null is captured around the call rather than through `onFailure`.
+                    fun assistantAttempt(): ClinicalCaseAnalysisResult? {
+                        var lastError: Throwable? = null
+                        val value = runCatching {
+                            runWithSingleTransientRetry {
+                                geminiAssistant
+                                    .analyzeClinicalCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))
+                                    .onFailure { lastError = it }
+                            }
+                        }.getOrNull()
+                        if (value == null) failureReason = lastError?.message?.takeIf { it.isNotBlank() }
+                        return value?.copy(isCached = false)
+                    }
+
                     val aiAnalysis: ClinicalCaseAnalysisResult? = if (orchestrator != null) {
                         withTimeoutOrNull(cascadeCeilingMs) {
                             runCatching {
@@ -475,12 +490,10 @@ class ClinicalIntelligenceViewModel(
                                         null
                                     }
                                 }
-                            }.onFailure { failureReason = it.message }.getOrNull()
+                            }.getOrNull()
                         }
                     } else {
-                        runWithSingleTransientRetry {
-                            geminiAssistant.analyzeClinicalCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))
-                        }.onFailure { failureReason = it.message }?.copy(isCached = false)
+                        assistantAttempt()
                     }
 
                     aiAnalysis?.copy(
