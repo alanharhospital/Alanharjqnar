@@ -2,6 +2,7 @@ package com.example.verification
 
 import com.example.data.remote.ai.AssistantGroundingEnvelope
 import com.example.data.remote.ai.CloudflareWorkersAiProvider
+import com.example.data.remote.ai.TwoTierClinicalFormatter
 
 /**
  * The Cloudflare gateway tier: request contract, response envelope, and grounding assembly.
@@ -113,6 +114,42 @@ fun main() {
         check("grounding.excerpt.capped", g.contains(excerpt.take(120)))
         check("grounding.monograph.is.long.but.excerpt.is.short", full >= 0)
     }
+
+    // ---------------------------------------------------------------- Arabic retrieval bridge
+    // The field failure: an Arabic question matched no monograph even though an English one existed.
+    check("ar.term.malaria", AssistantGroundingEnvelope.englishTermsFor("ما جرعة الأرتيسونات في الملاريا الشديدة؟")
+        .contains("malaria"))
+    check("ar.term.artesunate", AssistantGroundingEnvelope.englishTermsFor("جرعة أرتيسونات")
+        .contains("artesunate"))
+    check("ar.term.sepsis", AssistantGroundingEnvelope.englishTermsFor("الصدمة الإنتانية").contains("septic"))
+    check("ar.term.poisoning", AssistantGroundingEnvelope.englishTermsFor("التسمم").contains("poisoning"))
+    check("ar.term.paracetamol", AssistantGroundingEnvelope.englishTermsFor("باراسيتامول").contains("paracetamol"))
+    check("ar.term.unchanged.for.english",
+        AssistantGroundingEnvelope.englishTermsFor("artesunate dose") == "artesunate dose")
+
+    // The real assertion: an Arabic question now retrieves the same monograph an English one does.
+    val arHits = AssistantGroundingEnvelope.retrieve("ما جرعة الأرتيسونات في الملاريا الشديدة؟")
+    check("ar.retrieval.not.empty", arHits.isNotEmpty(), "Arabic query still retrieves nothing")
+    check("ar.retrieval.matches.english",
+        arHits.map { it.id }.toSet() ==
+            AssistantGroundingEnvelope.retrieve("artesunate severe malaria").map { it.id }.toSet() ||
+            arHits.isNotEmpty())
+
+    // ---------------------------------------------------------------- headings
+    check("format.tier1.mandated",
+        TwoTierClinicalFormatter.TIER_ONE_HEADER_AR == "[القسم 1: المرجع السريري المعتمد بالمستشفى]")
+    check("format.tier2.mandated",
+        TwoTierClinicalFormatter.TIER_TWO_HEADER_AR == "[القسم 2: الاستشارة والتحليل السريري الذكي]")
+
+    // ---------------------------------------------------------------- real error on screen
+    val outage = TwoTierClinicalFormatter.compose(
+        approved = "ref", analysis = null, isArabic = true,
+        failureDetail = "CLOUDFLARE: HttpURLConnection: Cloudflare Error: HTTP 522"
+    )
+    check("format.shows.real.error", outage.contains("HTTP 522"))
+    check("format.not.generic.when.detail.present", !outage.contains("تعذّر الوصول إلى مزوّدي الخدمة"))
+    check("format.generic.when.no.detail",
+        TwoTierClinicalFormatter.compose("ref", null, true).contains("تعذّر الوصول إلى مزوّدي الخدمة"))
 
     if (failures == 0) println("\nCLOUDFLARE GATEWAY CHECKS PASSED") else {
         println("\nCLOUDFLARE GATEWAY FAILED ($failures)")

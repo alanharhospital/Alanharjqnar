@@ -125,12 +125,93 @@ object AssistantGroundingEnvelope {
     }
 
     /**
+     * Arabic and mixed-script clinical terms mapped to the English vocabulary the vault indexes on.
+     *
+     * The vault's monolingual matcher is English-keyed, so "الملاريا" matched nothing and the assistant
+     * told the physician no local monograph applied — while an English monograph for the same disease
+     * sat in the APK. This is a small, explicit bridge, not a translator: it covers the terms the
+     * quick-prompt buttons and common ward questions actually use.
+     *
+     * Keys are matched as substrings after normalising Arabic orthography (see [normalizeArabic]),
+     * so "الملاريا" and "ملاريا" both hit the same entry.
+     */
+    private val ARABIC_TERM_BRIDGE: Map<String, String> = linkedMapOf(
+        "ملاريا" to "malaria",
+        "الملاريا" to "malaria",
+        "برداء" to "malaria",
+        "ارتيسونات" to "artesunate",
+        "أرتيسونات" to "artesunate",
+        "باراسيتامول" to "paracetamol",
+        "اسيتامينوفين" to "acetaminophen",
+        "إنتان" to "sepsis",
+        "التسمم" to "poisoning",
+        "تسمم" to "poisoning",
+        "صدمة" to "shock",
+        "إنتانية" to "septic",
+        "انتانية" to "septic",
+        "التهاب رئوي" to "pneumonia",
+        "التهاب سحايا" to "meningitis",
+        "سحايا" to "meningitis",
+        "سل" to "tuberculosis",
+        "حمى" to "fever",
+        "فانكومايسين" to "vancomycin",
+        "جنتاميسين" to "gentamicin",
+        "سيفترياكسون" to "ceftriaxone",
+        "كليندامايسين" to "clindamycin",
+        "ميروبينيم" to "meropenem",
+        "قصور كلوي" to "renal",
+        "كلى" to "renal",
+        "فشل كلوي" to "renal failure",
+        "حمل" to "pregnancy",
+        "نفاس" to "postpartum",
+        "تسمم حمل" to "preeclampsia",
+        "ربو" to "asthma",
+        "سكري" to "diabetes",
+        "قلب" to "cardiac",
+        "جلطة" to "thrombosis",
+        "فشل تنفسي" to "respiratory failure",
+        "طفال" to "pediatric",
+        "أطفال" to "pediatric"
+    )
+
+    /** Strips Arabic diacritics and unifies alef/yaa/taa-marbuta variants before matching. */
+    private fun normalizeArabic(text: String): String = text
+        .replace('\u064B', ' ').replace('\u064C', ' ').replace('\u064D', ' ')
+        .replace('\u064E', ' ').replace('\u064F', ' ').replace('\u0650', ' ')
+        .replace('\u0651', ' ').replace('\u0652', ' ')
+        .replace('\u0623', 'ا').replace('\u0625', 'ا').replace('\u0622', 'ا')
+        .replace('\u0649', 'ي').replace('\u0629', 'ه')
+        .lowercase()
+
+    /**
+     * Expands an Arabic query into the English terms the vault understands.
+     *
+     * Returns the original query unchanged when no Arabic term is recognised, so English queries and
+     * unknown Arabic terms behave exactly as before.
+     */
+    fun englishTermsFor(question: String): String {
+        val normalized = normalizeArabic(question)
+        val hits = ARABIC_TERM_BRIDGE.entries
+            .filter { (arabic, _) -> normalized.contains(normalizeArabic(arabic)) }
+            .map { it.value }
+            .distinct()
+        if (hits.isEmpty()) return question
+        return (hits + question).joinToString(" ")
+    }
+
+    /**
      * Retrieves candidate monographs for a question.
      *
      * Wrapped because the vault reads shipped JSON and a malformed asset must degrade to "no local
      * evidence" rather than take the consult tab down. `search` already applies the strict zero-noise
      * matcher, so an unrelated query legitimately returns nothing.
      */
-    fun retrieve(question: String): List<ClinicalVaultEntry> =
-        runCatching { LocalClinicalVault.search(question, MAX_MONOGRAPHS) }.getOrElse { emptyList() }
+    fun retrieve(question: String): List<ClinicalVaultEntry> = runCatching {
+        // English first: an English query must not be degraded by the bridge.
+        LocalClinicalVault.search(question, MAX_MONOGRAPHS).ifEmpty {
+            val expanded = englishTermsFor(question)
+            if (expanded == question) emptyList()
+            else LocalClinicalVault.search(expanded, MAX_MONOGRAPHS)
+        }
+    }.getOrElse { emptyList() }
 }

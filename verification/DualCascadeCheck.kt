@@ -148,9 +148,12 @@ fun main() {
     check("cascade.offline.tiered", offlineAnswer.text.contains(TwoTierClinicalFormatter.TIER_ONE_HEADER_AR))
     // Tier two must still state the outage when no provider answered. Asserted on the outage phrase
     // rather than the old "غير متاح" wording, which was replaced by plainer Arabic.
+    // Section 2 must still explain the outage, but it now prefers the real cause when one exists.
     check("cascade.offline.states.outage",
         offlineAnswer.text.contains(TwoTierClinicalFormatter.TIER_TWO_HEADER_AR) &&
-            offlineAnswer.text.contains("تعذّر الوصول إلى مزوّدي الخدمة"))
+            (offlineAnswer.text.contains("تعذّر الوصول إلى مزوّدي الخدمة") ||
+                offlineAnswer.text.contains("السبب:") ||
+                offlineAnswer.text.contains("Reason:")))
 
     // A provider that hangs is abandoned at the ceiling rather than pinning the caller.
     val hanging = HospitalAssistantGateway(

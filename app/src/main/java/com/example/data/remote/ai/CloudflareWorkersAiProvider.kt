@@ -51,6 +51,22 @@ class CloudflareWorkersAiProvider(
      */
     override val providerType: AiProviderType = AiProviderType.CLOUDFLARE
 
+    /**
+     * The last transport failure, in the form the clinician's screen shows.
+     *
+     * `"Cloudflare Error: HTTP 522: <body>"` is actionable; `"no provider reachable"` is not.
+     */
+    @Volatile
+    var lastError: String? = null
+        private set
+
+    private fun describe(e: Throwable): String {
+        val root = generateSequence(e) { it.cause }.last()
+        val message = root.message?.replace('\n', ' ')?.trim().orEmpty()
+        return if (message.isBlank()) root.javaClass.simpleName
+        else "${root.javaClass.simpleName}: ${message.take(180)}"
+    }
+
     /** Human-readable name for logs. */
     val transportName: String = "Cloudflare Workers AI"
 
@@ -70,10 +86,14 @@ class CloudflareWorkersAiProvider(
                     connectTimeout = connectTimeoutMs
                     readTimeout = readTimeoutMs
                     doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
+                    // charset=utf-8 is explicit: the prompt body is Arabic, and a gateway that
+                    // defaults to latin-1 mangles the question before the model ever sees it.
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
                     setRequestProperty("Accept", "application/json")
                 }
                 try {
+                    // UTF-8 on both directions, stated explicitly rather than left to the platform
+                    // default, because an Arabic prompt or answer is the common case here.
                     connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                     val status = connection.responseCode
                     val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
@@ -89,7 +109,10 @@ class CloudflareWorkersAiProvider(
                     connection.disconnect()
                 }
             }.onFailure { e ->
-                logger("Cloudflare tier failed: ${e.javaClass.name}: ${e.message}")
+                // Surfaced, not swallowed. The generic "no provider reachable" line made a field
+                // failure impossible to act on: this string reaches Section 2 of the answer.
+                lastError = "Cloudflare Error: ${describe(e)}"
+                logger("Cloudflare tier failed: ${describe(e)}")
             }
         }
 

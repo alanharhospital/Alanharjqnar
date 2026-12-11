@@ -155,6 +155,16 @@ fun ClinicalIntelligenceScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    // The consult surface is Arabic regardless of the device language preference.
+    //
+    // This screen is the clinical workspace of an Arabic-speaking hospital, and the ward reads Arabic.
+    // `strings.isArabic` follows the *user preference* (`localPrefs.language == "ar"`), which is English
+    // on a fresh install — which is why the assistant's welcome card, quick prompts and fallback lines
+    // were rendering in English in the field while the rest of the tab was Arabic.
+    //
+    // Scoped to this screen's AI surfaces only: the rest of the app keeps following the preference, so
+    // this does not override a deliberate English setting anywhere else.
+    val consultIsArabic = true
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
     var diagnosisQuery by rememberSaveable { mutableStateOf("") }
     var quickQuery by rememberSaveable { mutableStateOf("") }
@@ -468,7 +478,7 @@ fun ClinicalIntelligenceScreen(
                         // composition, and a Context-less one would poison it process-wide.
                         loaderProvider = { vaultLoader },
                         therapeutics = assistantTherapeutics,
-                        isArabic = strings.isArabic,
+                        isArabic = consultIsArabic,
                         onNavigateToRegistration = { showRegistrationGate = true }
                     )
                 }

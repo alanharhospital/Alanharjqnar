@@ -275,6 +275,8 @@ class HospitalAssistantGateway(
         val prompt = AssistantPromptBuilder.build(question, context, isArabic)
         val started = System.currentTimeMillis()
 
+        // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
+        var lastFailure: String? = null
         // Tier 1 -> Tier 2, in the order supplied (Gemini primary, Groq secondary).
         // A rotated key (401), a rate limit (429), an overload (503), a socket timeout and an empty
         // completion all produce the same outcome: advance immediately to the next tier. Nothing
@@ -295,7 +297,9 @@ class HospitalAssistantGateway(
                     latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
                 )
             }
-            logger(describeTierFailure(provider.providerType, tierError))
+            val diagnosis = describeTierFailure(provider.providerType, tierError)
+            logger(diagnosis)
+            lastFailure = shortFailure(provider.providerType, tierError)
         }
 
         // Tier 3 — deterministic, offline, cannot fail. Tier two states the provider outage rather
@@ -304,7 +308,8 @@ class HospitalAssistantGateway(
             text = TwoTierClinicalFormatter.compose(
                 approved = localApprovedSection(question, context, isArabic),
                 analysis = null,
-                isArabic = isArabic
+                isArabic = isArabic,
+                failureDetail = lastFailure
             ),
             source = AnswerSource.OFFLINE_GROUNDED
         )
@@ -313,6 +318,8 @@ class HospitalAssistantGateway(
     override suspend fun answer(question: String, isArabic: Boolean): GroundedAnswer {
         val prompt = AssistantPromptBuilder.buildUnbound(question, isArabic)
         val started = System.currentTimeMillis()
+        // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
+        var lastFailure: String? = null
         for (provider in networkProviders) {
             var tierError: Throwable? = null
             val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
@@ -335,13 +342,16 @@ class HospitalAssistantGateway(
                     latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
                 )
             }
-            logger(describeTierFailure(provider.providerType, tierError) + " (unbound query)")
+            val diagnosis = describeTierFailure(provider.providerType, tierError)
+            logger(diagnosis + " (unbound query)")
+            lastFailure = shortFailure(provider.providerType, tierError)
         }
         return GroundedAnswer(
             text = TwoTierClinicalFormatter.compose(
                 approved = groundedSection(question, isArabic),
                 analysis = null,
-                isArabic = isArabic
+                isArabic = isArabic,
+                failureDetail = lastFailure
             ),
             source = AnswerSource.OFFLINE_GROUNDED
         )
@@ -357,6 +367,20 @@ class HospitalAssistantGateway(
      *
      * Nothing here is a secret — an exception message contains a status and a reason, not a key.
      */
+    /**
+     * One compact line for the clinician's screen.
+     *
+     * Deliberately not a stack trace: the area is small and a trace is noise at the bedside. The
+     * provider, exception class and the head of the message are what distinguish a gateway outage,
+     * a 4xx rejection, a TLS failure and a DNS failure.
+     */
+    private fun shortFailure(providerType: AiProviderType, error: Throwable?): String {
+        if (error == null) return "$providerType: no response within ${perTierCeilingMs}ms"
+        val root = generateSequence(error) { it.cause }.last()
+        val message = root.message?.replace('\n', ' ')?.take(160)?.trim().orEmpty()
+        return "$providerType: ${root.javaClass.simpleName}: ${message.ifBlank { "no message" }}"
+    }
+
     private fun describeTierFailure(providerType: AiProviderType, error: Throwable?): String {
         if (error == null) {
             return "assistant tier $providerType did not answer within ${perTierCeilingMs}ms; " +
@@ -519,10 +543,12 @@ object AssistantPromptBuilder {
  */
 object TwoTierClinicalFormatter {
 
-    const val TIER_ONE_HEADER_AR = "[القسم الأول: المرجع السريري المعتمد بالمستشفى]"
-    const val TIER_TWO_HEADER_AR = "[القسم الثاني: التحليل الأكاديمي والاستشاري للذكاء الاصطناعي]"
+    // Arabic is the primary heading. An English build keeps the English heading, but the Arabic
+    // wording is what the ward reads, so it is never replaced — only supplemented.
+    const val TIER_ONE_HEADER_AR = "[القسم 1: المرجع السريري المعتمد بالمستشفى]"
+    const val TIER_TWO_HEADER_AR = "[القسم 2: الاستشارة والتحليل السريري الذكي]"
     const val TIER_ONE_HEADER_EN = "[Section 1: Hospital-approved clinical reference]"
-    const val TIER_TWO_HEADER_EN = "[Section 2: AI academic and consultative analysis]"
+    const val TIER_TWO_HEADER_EN = "[Section 2: Consultation and clinical intelligence]"
 
     fun headerOne(isArabic: Boolean): String = if (isArabic) TIER_ONE_HEADER_AR else TIER_ONE_HEADER_EN
 
@@ -534,7 +560,19 @@ object TwoTierClinicalFormatter {
      * @param analysis the network tier's answer, or null when both tiers failed.
      * @param isArabic selects the section headings and the failure notice.
      */
-    fun compose(approved: String, analysis: String?, isArabic: Boolean): String = buildString {
+    fun compose(
+        approved: String,
+        analysis: String?,
+        isArabic: Boolean,
+        /**
+         * The real reason every network tier failed, shown verbatim in Section 2.
+         *
+         * Added because the previous generic line ("No AI provider was reachable") made a field
+         * failure undiagnosable: an HTTP 522, a DNS failure and an App Check rejection all produced
+         * the same sentence. A clinician or an engineer reading the screen now sees the code.
+         */
+        failureDetail: String? = null
+    ): String = buildString {
         appendLine(headerOne(isArabic))
         appendLine(approved.ifBlank {
             if (isArabic) {
@@ -547,12 +585,17 @@ object TwoTierClinicalFormatter {
         appendLine(headerTwo(isArabic))
         appendLine(
             analysis?.trim()?.takeIf { it.isNotBlank() }
-                // Only reachable when every network tier failed. States the outage; it is not a
-                // refusal to answer, and Section 1 above is still complete on its own.
-                ?: if (isArabic) {
-                    "تعذّر الوصول إلى مزوّدي الخدمة الآن. المرجع السريري أعلاه هو المتاح."
+                // Only reachable when every network tier failed. States the outage AND the cause;
+                // Section 1 above is still complete on its own.
+                ?: if (failureDetail.isNullOrBlank()) {
+                    if (isArabic) {
+                        "تعذّر الوصول إلى مزوّدي الخدمة الآن. المرجع السريري أعلاه هو المتاح."
+                    } else {
+                        "No AI provider was reachable right now. The clinical reference above is what is available."
+                    }
                 } else {
-                    "No AI provider was reachable right now. The clinical reference above is what is available."
+                    (if (isArabic) "تعذّر الاتصال بمزوّد الذكاء الاصطناعي.\nالسبب: "
+                    else "The AI provider call failed.\nReason: ") + failureDetail.trim()
                 }
         )
     }
