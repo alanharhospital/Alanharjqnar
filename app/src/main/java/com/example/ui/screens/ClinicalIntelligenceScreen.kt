@@ -225,7 +225,45 @@ fun ClinicalIntelligenceScreen(
     // Gemini leads because it needs no key at all, so a fresh install answers immediately; Groq is
     // the secondary and the terminal tier is the deterministic offline composer. The whole chain can
     // fail — a rotated key, 429, timeout, airplane mode — without the tab ever throwing or hanging.
-    val assistantGateway = remember(context) {
+    // ---- Grounding inputs: ingested textbooks + deposited studies ----
+    // The textbook pool is read from assets once per process, off the main thread. A build with no
+    // `assets/clinical_knowledge/` yields an empty pool and the assistant behaves exactly as before —
+    // the feature is additive, and the reader never throws.
+    LaunchedEffect(Unit) {
+        if (!com.example.data.remote.ai.AssistantGroundingEnvelope.dynamicKnowledge().isEmpty) return@LaunchedEffect
+        val pool = withContext(Dispatchers.IO) {
+            com.example.data.remote.ai.DynamicKnowledgeAssetReader.load(context.applicationContext)
+        }
+        com.example.data.remote.ai.AssistantGroundingEnvelope.installDynamicKnowledge(pool)
+    }
+    // Studies the clinician already holds: this case's supporting literature plus the saved library.
+    val depositedStudies = remember(caseSupportingStudies, libraryItems) {
+        com.example.data.remote.ai.ResearchVaultGrounding.depositedStudies(
+            hits = emptyList(),
+            extraStudies = caseSupportingStudies.take(4).map { art ->
+                com.example.data.remote.ai.ResearchVaultGrounding.study(
+                    title = art.title,
+                    journal = art.journal,
+                    date = art.publicationDate,
+                    design = art.publicationType,
+                    finding = art.abstractText,
+                    pmid = art.pmid,
+                    doi = art.doi
+                )
+            }
+        ) + libraryItems.take(2).map { item ->
+            com.example.data.remote.ai.ResearchVaultGrounding.study(
+                title = item.title,
+                journal = item.journal,
+                date = item.publicationDate,
+                design = item.publicationType,
+                finding = item.abstractText.take(300),
+                pmid = item.pmid,
+                doi = item.doi
+            )
+        }
+    }
+    val assistantGateway = remember(context, depositedStudies) {
         // Both production keys are seeded inside AiKeyVault from Kotlin constants, so nothing here
         // asks a clinician for a key and nothing reads .env (which the Secrets plugin folds into
         // generated Java). Order is the spec: Gemini primary, Groq secondary, vaults tertiary.
@@ -239,7 +277,17 @@ fun ClinicalIntelligenceScreen(
             // Without this the gateway falls back to a no-op logger and every AI failure becomes
             // invisible — which is exactly how a 100% Gemini failure rate stayed undiagnosed.
             // Warnings only: provider names and exception messages, never prompts or keys.
-            logger = { message -> android.util.Log.w("AssistantCascade", message) }
+            logger = { message -> android.util.Log.w("AssistantCascade", message) },
+            // The deposited studies for this question. A closure, not a snapshot: the vault is
+            // re-queried per question so a newly deposited paper is citable on the next ask without
+            // rebuilding the gateway.
+            researchVaultProvider = { query ->
+                val filtered = if (query.isBlank()) depositedStudies else depositedStudies.filter { study ->
+                    val hay = (study.title + " " + study.journal + " " + study.finding).lowercase()
+                    query.lowercase().split(' ').filter { it.length > 3 }.any { hay.contains(it) }
+                }
+                filtered.ifEmpty { depositedStudies }
+            }
         )
     }
     // Grounding envelope: the syndrome currently bound to the case narrative, plus its CrCl tier.

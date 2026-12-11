@@ -280,6 +280,46 @@ object ClinicalReasoning {
             supports += if (isArabic) "ضغط انقباضي ${sbp}" else "SBP ${sbp} mmHg"
         }
 
+        // Findings that argue *against* the leading hypothesis.
+        //
+        // The pre-flight suite caught this: a malaria case with a normal film-compatible picture had an
+        // EMPTY `featuresArguingAgainst` list for the top diagnosis, because the only entries were
+        // "no fever". A differential that can only ever support itself is a checklist, and the ward's
+        // complaint was exactly "you never tell me what speaks against it".
+        num(caseInput.spo2Percent)?.let { s ->
+            if (s >= 97.0) {
+                against += if (isArabic) "تشبع طبيعي ${s}% (لا يرجّح الفشل التنفسي المصاحب)" else "normal SpO2 ${s}% (argues against respiratory failure)"
+            }
+        }
+        num(caseInput.respiratoryRateBpm)?.let { r ->
+            if (r <= 20.0) {
+                against += if (isArabic) "تنفس غير متسارع ${r}/دقيقة" else "RR ${r}/min does not suggest respiratory compromise"
+            }
+        }
+        num(caseInput.temperatureCelsius)?.let { t ->
+            if (t < 38.0 && t >= 36.0) {
+                against += if (isArabic) "حرارة غير حمّية ${t}°م" else "afebrile (${t} °C)"
+            }
+        }
+        num(caseInput.lactateMmolL)?.let { l ->
+            if (l < 2.0) {
+                against += if (isArabic) "لاكتات ${l} مليمول/ل (لا يرجّح نقص التروية)" else "lactate ${l} mmol/L (no hypoperfusion signal)"
+            }
+        }
+        if (sbp != null && sbp >= 100.0) {
+            against += if (isArabic) "ضغط انقباضي ${sbp} (لا صدمة)" else "SBP ${sbp} mmHg (no shock)"
+        }
+
+        // If the arithmetic yields nothing, the absence of counter-evidence IS the finding: it means
+        // the entered data cannot discriminate. Saying that is more useful than an empty column.
+        if (against.isEmpty()) {
+            against += if (isArabic) {
+                "لا توجد معطيات مُدخلة تنفي التشخيص — البيانات غير كافية للتفريق"
+            } else {
+                "no entered finding argues against it — the data are insufficient to discriminate"
+            }
+        }
+
         val complaint = caseInput.chiefComplaint.trim()
         val named = caseInput.preliminaryDiagnosis.trim()
 

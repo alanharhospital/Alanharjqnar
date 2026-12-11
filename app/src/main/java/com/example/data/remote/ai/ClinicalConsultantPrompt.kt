@@ -91,6 +91,50 @@ object ClinicalConsultantPrompt {
             "clear what is local policy and what is consultative opinion."
     }
 
+    /**
+     * The quotation-and-negative-constraint contract for the grounded assistant.
+     *
+     * ## What this changes
+     *
+     * The consultant prompt asks for a good answer from good references, which is the right contract
+     * for an open question. It is the wrong contract for a *grounded* answer, because nothing in it
+     * obliges the model to say **where** a claim came from. That is the failure the ward reported: an
+     * answer that reads authoritative, quotes a dose from nowhere, and cites a guideline by a
+     * plausible-sounding title. This block is appended to every prompt that carries local evidence, and
+     * it is deliberately absolute:
+     *
+     *  - Section 1 states what the hospital's own decks actually say, quoted.
+     *  - Section 2 synthesises, and every local or study claim is attributed to the row it came from.
+     *  - No PMID, DOI, guideline title or dose may be invented. Absence is stated as absence.
+     *
+     * The wording is asserted verbatim by the headless suite (`CloudflareGatewayCheck`), because a
+     * prompt contract that is only *described* in a comment is a prompt contract that silently rots.
+     */
+    const val GROUNDING_QUOTE_CONTRACT_AR: String =
+        "\n[عقد الاستشهاد — إلزامي]\n" +
+            "أ. القسم 1: اذكر ما تنص عليه البروتوكولات والمونوغرافات المحلية المرفقة حرفياً، مع اسم الكتاب " +
+            "ورقم الفصل كما وردا في المقتطف. لا تُضف إليه ما ليس فيه.\n" +
+            "ب. القسم 2: التوليف السريري. كل عبارة تستند إلى مرجع محلي أو دراسة مرفقة يجب أن تُنسب إلى " +
+            "مصدرها بالاسم (الكتاب والفصل، أو عنوان الدراسة ونوعها وتاريخها).\n" +
+            "ج. ممنوع منعاً باتاً: اختلاق PMID أو DOI أو عنوان إرشاد أو جرعة غير موجودة في المرفقات أو في " +
+            "المراجع العالمية المسماة. إن لم يتوفر المصدر فاكتب «غير متوفر في المرجع المحلي» صراحة.\n" +
+            "د. الجرعات تُقدَّم كجرعة مرجعية منسوبة، لا كأمر علاجي لهذا المريض."
+
+    const val GROUNDING_QUOTE_CONTRACT_EN: String =
+        "\n[CITATION CONTRACT — MANDATORY]\n" +
+            "a. Section 1: state what the supplied local protocols and monographs actually say, quoted, " +
+            "with the book title and chapter reference exactly as given in the extract. Add nothing to them.\n" +
+            "b. Section 2: the clinical synthesis. Every statement grounded in a local reference or a " +
+            "supplied study must be attributed to it by name (book and chapter, or study title, design " +
+            "and date).\n" +
+            "c. Absolutely forbidden: inventing a PMID, a DOI, a guideline title, or a dose that is not in " +
+            "the supplied material or in the named international references. If a source is missing, say " +
+            "\"not available in the local reference\" explicitly.\n" +
+            "d. Doses are presented as attributed reference doses, never as an order for this patient."
+
+    fun groundingQuoteContract(isArabic: Boolean): String =
+        if (isArabic) GROUNDING_QUOTE_CONTRACT_AR else GROUNDING_QUOTE_CONTRACT_EN
+
     /** The instruction for a question that matches no local monograph. Not a refusal. */
     fun noLocalMonographNote(isArabic: Boolean): String = if (isArabic) {
         "لا يوجد مونوغراف محلي مطابق لهذا الاستفسار. أجب إجابة استشارية شاملة من المراجع العالمية " +
@@ -112,7 +156,13 @@ object ClinicalConsultantPrompt {
         if (isArabic) ConsultLanguage.ARABIC else ConsultLanguage.ENGLISH
     )
 
-    /** The system contract actually sent to every network tier. */
+    /**
+     * The system contract actually sent to every network tier.
+     *
+     * The citation contract is appended here rather than at each call site so no assistant path can
+     * reach a model without it. `UniversalConsultantCheck` asserts the base instruction is unchanged
+     * (consultant scope, doses, routes, caveat) and this block is additive.
+     */
     fun systemContract(isArabic: Boolean): String =
-        if (isArabic) UNIVERSAL_AR else UNIVERSAL_EN
+        (if (isArabic) UNIVERSAL_AR else UNIVERSAL_EN) + "\n" + groundingQuoteContract(isArabic)
 }

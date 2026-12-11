@@ -510,7 +510,9 @@ class GuidelinesRegistryViewModel(
         val societyTags = registryRecords.take(6).map { it.nameEn.ifBlank { it.id } }
 
         return matchedRefGuidelines.take(4).mapIndexed { idx, g ->
-            val encodedTerm = java.net.URLEncoder.encode("(${g.topic}) $STRICT_PUBMED_GUIDELINE_PT_FILTER", "UTF-8")
+            // Built by ClinicalDeepLinks: a guideline + MeSH-restricted query, never a bare topic search
+            // and never a WHO landing page. The audit's §4 finding was exactly this string.
+            val deepLink = com.example.core.search.ClinicalDeepLinks.pubmedGuidelines(g.topic)
             ResearchArticle(
                 articleKey = "cb_guideline_${g.id}_$idx",
                 title = "${g.title} [${g.organization}]",
@@ -524,7 +526,13 @@ class GuidelinesRegistryViewModel(
                 keywords = listOf(g.topic, g.organization, clean),
                 sourceDatabase = "Verified Society Registry (${g.organization})",
                 contributingSources = listOf(g.organization, "Al-Anhar Guideline Registry"),
-                publisherUrl = g.sourceUrl.ifBlank { "https://pubmed.ncbi.nlm.nih.gov/?term=$encodedTerm" },
+                // A source URL is only carried when it is a real guidance page; the WHO homepage and
+                // fact-sheet paths are rejected by the deep-link guard.
+                publisherUrl = g.sourceUrl.takeIf {
+                    it.isNotBlank() && com.example.core.search.ClinicalDeepLinks.forbiddenFragments.none { f ->
+                        it.contains(f, ignoreCase = true)
+                    }
+                } ?: deepLink,
                 openAccess = true,
                 fullTextAvailable = true,
                 specialtyTrack = g.specialtyTrack,
@@ -738,7 +746,9 @@ class GuidelinesRegistryViewModel(
             val societyTags = registryRecords.take(6).map { it.nameEn.ifBlank { it.id } }
 
             return matchedRefGuidelines.take(4).mapIndexed { idx, g ->
-                val encodedTerm = java.net.URLEncoder.encode("(${g.topic}) $STRICT_PUBMED_GUIDELINE_PT_FILTER", "UTF-8")
+                // A guideline + MeSH-restricted PubMed query; never a bare topic search, never a WHO
+                // landing page. The audit's §4 finding was exactly the old string.
+                val deepLink = com.example.core.search.ClinicalDeepLinks.pubmedGuidelines(g.topic)
                 ResearchArticle(
                     articleKey = "cb_guideline_${g.id}_$idx",
                     title = "${g.title} [${g.organization}]",
@@ -752,7 +762,13 @@ class GuidelinesRegistryViewModel(
                     keywords = listOf(g.topic, g.organization, clean),
                     sourceDatabase = "Verified Society Registry (${g.organization})",
                     contributingSources = listOf(g.organization, "Al-Anhar Guideline Registry"),
-                    publisherUrl = g.sourceUrl.ifBlank { "https://pubmed.ncbi.nlm.nih.gov/?term=$encodedTerm" },
+                    // A source URL is only carried when it is a real guidance page; the WHO homepage
+                    // and fact-sheet paths are rejected by the deep-link guard.
+                    publisherUrl = g.sourceUrl.takeIf {
+                    it.isNotBlank() && com.example.core.search.ClinicalDeepLinks.forbiddenFragments.none { f ->
+                        it.contains(f, ignoreCase = true)
+                    }
+                } ?: deepLink,
                     openAccess = true,
                     fullTextAvailable = true,
                     specialtyTrack = g.specialtyTrack,

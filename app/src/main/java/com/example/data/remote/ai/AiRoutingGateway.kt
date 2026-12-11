@@ -293,7 +293,15 @@ class HospitalAssistantGateway(
      * tier starts immediately — the switch itself costs microseconds, not 300 ms of waiting. The hard
      * per-tier ceiling below still bounds a tier that hangs without ever failing.
      */
-    private val perTierCeilingMs: Long = TIER_CEILING_MS
+    private val perTierCeilingMs: Long = TIER_CEILING_MS,
+    /**
+     * Studies deposited in the app's research vault, for the current question.
+     *
+     * A lambda rather than a list: the screen owns the vault and re-queries per question, and the
+     * grounding must reflect what the clinician has actually deposited — not a snapshot taken at
+     * composition time. Returning an empty list is normal and must never fail the tier.
+     */
+    private val researchVaultProvider: ((String) -> List<AssistantGroundingEnvelope.DepositedStudy>)? = null
 ) : AiRoutingGateway {
 
     override val routeDescription: List<String>
@@ -307,7 +315,17 @@ class HospitalAssistantGateway(
         context: BedsideTherapeutics,
         isArabic: Boolean
     ): GroundedAnswer {
-        val prompt = AssistantPromptBuilder.build(question, context, isArabic)
+        // The syndrome context is the envelope; deposited studies are appended to it so a bound case
+        // still cites the hospital's own research when the question is about it.
+        val studies = researchVaultProvider?.invoke(question).orEmpty()
+        val studyBlock = AssistantGroundingEnvelope.studiesBlock(studies, isArabic)
+        val prompt = buildString {
+            append(AssistantPromptBuilder.build(question, context, isArabic))
+            if (studyBlock.isNotBlank()) {
+                appendLine()
+                append(studyBlock)
+            }
+        }
         val started = System.currentTimeMillis()
 
         // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
@@ -356,7 +374,10 @@ class HospitalAssistantGateway(
         // time. See ConsultLanguage.
         val isArabic = if (question.isBlank()) isArabicRequested else ConsultLanguage.detect(question).isArabic
         val (sectionOne, hasLocal) = localEvidence(question, isArabic)
-        val prompt = AssistantPromptBuilder.buildUnbound(question, isArabic)
+        // The prompt the gateway actually receives: contract + shipped monographs + ingested textbooks
+        // + deposited studies + question. Built once, in one object, so the evidence the model is told
+        // to quote and the evidence Section 1 shows cannot diverge.
+        val prompt = groundedPrompt(question, isArabic)
         val started = System.currentTimeMillis()
         // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
         var lastFailure: String? = null
@@ -457,6 +478,22 @@ class HospitalAssistantGateway(
         vaultAnswer = OfflineGroundingComposer.compose(question, context, isArabic).text,
         isArabic = isArabic
     )
+
+    /**
+     * The full grounded prompt for a question, with every evidence source the app holds.
+     *
+     * Failure anywhere in evidence assembly degrades to "no evidence", never to an exception: a
+     * malformed deposited study must not cost the clinician the answer.
+     */
+    private fun groundedPrompt(question: String, isArabic: Boolean): String = runCatching {
+        AssistantGroundingEnvelope.buildGrounded(
+            question = question,
+            isArabic = isArabic,
+            monographs = AssistantGroundingEnvelope.retrieveShipped(question),
+            studies = researchVaultProvider?.invoke(question).orEmpty(),
+            ingested = AssistantGroundingEnvelope.searchDynamicKnowledge(question)
+        )
+    }.getOrElse { AssistantPromptBuilder.buildUnbound(question, isArabic) }
 
     companion object {
         /**

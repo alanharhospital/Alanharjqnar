@@ -73,6 +73,10 @@ rm -rf "$OUT"
   $A/data/remote/ai/ConsultLanguage.kt \
   $A/data/remote/ai/ClinicalReasoning.kt \
   $A/data/remote/ai/CloudflareWorkersAiProvider.kt \
+  $A/core/search/ClinicalDeepLinks.kt \
+  $A/data/repository/AiCaseTierPlan.kt \
+  $A/data/remote/ai/DynamicKnowledgeIngestion.kt \
+  $A/data/remote/ai/ResearchVaultGrounding.kt \
   $A/data/remote/ai/AssistantGroundingEnvelope.kt \
   $A/data/remote/ai/GroqChatProvider.kt \
   $A/data/remote/ai/GeminiRestChatProvider.kt \

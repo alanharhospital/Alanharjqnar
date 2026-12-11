@@ -29,12 +29,46 @@ class AiCaseFailoverOrchestrator(
     private val totalCeilingMs: Long = AI_TOTAL_CEILING_MS
 ) {
 
+    /**
+     * True when this cascade will send the case narrative to an external service.
+     *
+     * ## Why Cloudflare is included
+     *
+     * It was not, and the omission was the PII gap: the previous body listed only the two keyed
+     * providers, so on a default install — Cloudflare keyless and enabled, Groq/OpenRouter off — this
+     * returned false and `ClinicalIntelligenceViewModel` skipped `CasePiiDetector` entirely, then sent
+     * the narrative to the Worker. "No key configured" is not "no external destination".
+     *
+     * The de-identification gate must fire for *any* tier that leaves the device, so the test is the
+     * plan itself rather than a hand-maintained list: if a provider is in the plan, the gate runs.
+     */
     fun hasActiveExternalProvider(): Boolean {
-        return listOf(AiProviderId.GROQ, AiProviderId.OPENROUTER).any { id ->
-            prefsStore.isEnabled(id) &&
-                prefsStore.hasConsent(id) &&
-                !keyVault.getKey(id).isNullOrBlank()
+        val plan = tierPlan()
+        return plan.tiers.isNotEmpty() && plan.tiers.any { tier ->
+            // Cloudflare is the hospital's own Worker: still an external destination, and it is the
+            // default one. Every planned tier counts, keyless or not.
+            prefsStore.isEnabled(tier.id)
         }
+    }
+
+    /**
+     * The providers this instance would actually try, and why the rest were dropped.
+     *
+     * A keyed tier whose provider the composition root forgot to register is reported as
+     * [AiCaseTierPlan.SkipReason.NOT_CONSTRUCTIBLE] rather than skipped in silence — the class of bug
+     * that hid a dead primary tier. Cloudflare is hoisted to the front unconditionally by the planner,
+     * so it no longer matters whether `MainActivity` names it.
+     */
+    internal fun tierPlan(): AiCaseTierPlan.Plan {
+        val now = clockMillis()
+        return AiCaseTierPlan.build(
+            nowMillis = now,
+            isEnabled = { id -> prefsStore.isEnabled(id) },
+            hasKey = { id -> !keyVault.getKey(id).isNullOrBlank() },
+            hasConsent = { id -> prefsStore.hasConsent(id) },
+            cooldownUntilMillis = { id -> prefsStore.getCooldownUntilMillis(id) },
+            constructible = { id -> resolveProvider(id) != null }
+        )
     }
 
     suspend fun analyzeCase(
@@ -43,21 +77,21 @@ class AiCaseFailoverOrchestrator(
         isArabic: Boolean
     ): FailoverAnalysisOutcome {
         val now = clockMillis()
-        val orderedIds = REGISTERED_FAILOVER_ORDER
-
-        val configuredIds = orderedIds.filter { id ->
-            prefsStore.isEnabled(id) &&
-                (!id.requiresKey || !keyVault.getKey(id).isNullOrBlank()) &&
-                (!id.requiresConsent || prefsStore.hasConsent(id))
-        }
+        val plan = tierPlan()
+        val configuredIds = plan.ids
 
         if (configuredIds.isEmpty()) {
-            val msg = if (isArabic) {
+            // Say *why* nothing is eligible. "Enable a provider" is wrong advice when the only problem
+            // is that every configured provider is inside its 429 cool-down, and a clinician reading it
+            // would go changing settings that are already correct.
+            val why = AiCaseTierPlan.describeSkips(plan, isArabic)
+            val base = if (isArabic) {
                 "لا يوجد مزوّد ذكاء اصطناعي مفعّل وجاهز. يرجى تفعيل مزوّد وإكمال الموافقة/المفتاح من الملف الشخصي."
             } else {
                 "No AI provider is enabled and ready. Enable a provider and save its key/consent in Profile settings."
             }
-            return FailoverAnalysisOutcome.Failure(msg, emptyList(), null)
+            val detail = if (why.isBlank()) base else "$base\n" + (if (isArabic) "الحالة: $why" else "State: $why")
+            return FailoverAnalysisOutcome.Failure(detail, emptyList(), null)
         }
 
         val failures = mutableListOf<ProviderAttemptFailure>()
@@ -66,19 +100,6 @@ class AiCaseFailoverOrchestrator(
         val outcomeWithinCeiling = withTimeoutOrNull(totalCeilingMs) {
             for (id in configuredIds) {
                 val provider = resolveProvider(id) ?: continue
-                val cooldownUntil = prefsStore.getCooldownUntilMillis(id)
-                if (cooldownUntil > now) {
-                    val secLeft = ((cooldownUntil - now + 999L) / 1000L).coerceAtLeast(1L)
-                    cooldownEndTimes += cooldownUntil
-                    failures += ProviderAttemptFailure(
-                        providerId = id,
-                        kind = AiFailureKind.RATE_LIMIT_429,
-                        shortReasonEn = "${id.displayNameEn}: cooling down (${secLeft}s remaining).",
-                        shortReasonAr = "${id.displayNameAr}: في فترة تهدئة (متبقي ${secLeft}ث).",
-                        retryAtMillis = cooldownUntil
-                    )
-                    continue
-                }
 
                 val apiKey = if (id.requiresKey) keyVault.getKey(id) else null
                 val resolvedModelId = if (id.requiresKey) {
@@ -142,6 +163,20 @@ class AiCaseFailoverOrchestrator(
 
                 val retryAt = recordFailureAndCheckStop(id, callEx, now, failures, cooldownEndTimes)
 
+                // No route to the network at all: every remaining tier shares it, so trying them buys
+                // four more timeouts and a slower wrong answer. Report what actually happened.
+                if (AiCaseTierPlan.isFatalNetworkFailure(callEx.cause ?: attemptResult.exceptionOrNull())) {
+                    val msg = ClinicalErrorMapper.mapAiError(
+                        attemptResult.exceptionOrNull() ?: callEx,
+                        isArabic
+                    )
+                    return@withTimeoutOrNull FailoverAnalysisOutcome.Failure(
+                        combinedMessage = msg,
+                        failures = failures.toList(),
+                        earliestRetryAtMillis = retryAt
+                    )
+                }
+
                 if (!callEx.kind.shouldFailOver) {
                     return@withTimeoutOrNull FailoverAnalysisOutcome.Failure(
                         combinedMessage = formatSingleDirectError(callEx, isArabic),
@@ -171,7 +206,12 @@ class AiCaseFailoverOrchestrator(
         }
 
         val earliestRetryAt = cooldownEndTimes.filter { it > now }.minOrNull()
-        val combined = formatAllFailedMessage(failures, earliestRetryAt, now)
+        val combined = formatAllFailedMessage(
+            failures = failures,
+            earliestRetryAtMillis = earliestRetryAt,
+            now = now,
+            skippedNote = AiCaseTierPlan.describeSkips(plan, isArabic)
+        )
         return FailoverAnalysisOutcome.Failure(
             combinedMessage = combined,
             failures = failures.toList(),
@@ -314,9 +354,20 @@ class AiCaseFailoverOrchestrator(
 
     internal fun hasProvider(id: AiProviderId): Boolean = resolveProvider(id) != null
 
-    /** The per-attempt ceiling for one provider; see [AI_TIER_TIMEOUT_CLOUDFLARE_MS]. */
-    internal fun tierTimeoutFor(providerId: AiProviderId): Long = when (providerId) {
-        AiProviderId.CLOUDFLARE -> AI_TIER_TIMEOUT_CLOUDFLARE_MS
+    /**
+     * The per-attempt ceiling for one provider.
+     *
+     * Cloudflare keeps its own larger window (Workers AI on Llama needs 20-30 s for a full case); the
+     * keyed tiers use [AiCaseTierPlan.Budget.TIER_TIMEOUT_MS], which is derived from the transport's
+     * own read timeout so the ceiling can never fire before the transport does. The constructor
+     * argument still overrides both, for tests that need a millisecond budget.
+     */
+    internal fun tierTimeoutFor(providerId: AiProviderId): Long = when {
+        providerId == AiProviderId.CLOUDFLARE -> if (tierTimeoutMs == AI_TIER_TIMEOUT_MS) {
+            AI_TIER_TIMEOUT_CLOUDFLARE_MS
+        } else {
+            tierTimeoutMs
+        }
         else -> tierTimeoutMs
     }
 
@@ -362,7 +413,8 @@ class AiCaseFailoverOrchestrator(
     private fun formatAllFailedMessage(
         failures: List<ProviderAttemptFailure>,
         earliestRetryAtMillis: Long?,
-        now: Long
+        now: Long,
+        skippedNote: String? = null
     ): String {
         val retryNoteAr: String
         val retryNoteEn: String
@@ -377,20 +429,33 @@ class AiCaseFailoverOrchestrator(
         }
         val reasonsAr = failures.joinToString(" • ") { it.shortReasonAr }
         val reasonsEn = failures.joinToString(" • ") { it.shortReasonEn }
-        return "تعذّر التحليل عبر جميع مزوّدي الذكاء الاصطناعي المفعّلين: $reasonsAr $retryNoteAr\n" +
-            "Analysis failed across all active AI providers: $reasonsEn $retryNoteEn"
+        // Which tiers were never tried, and why. A clinician seeing "all providers failed" while a
+        // provider sits in settings disabled deserves to read that, not infer it.
+        val skipAr = skippedNote?.takeIf { it.isNotBlank() }?.let { " المزوّدات المستثناة: $it." }.orEmpty()
+        val skipEn = skippedNote?.takeIf { it.isNotBlank() }?.let { " Providers excluded: $it." }.orEmpty()
+        return "تعذّر التحليل عبر جميع مزوّدي الذكاء الاصطناعي المفعّلين: $reasonsAr$skipAr $retryNoteAr\n" +
+            "Analysis failed across all active AI providers: $reasonsEn$skipEn $retryNoteEn"
     }
 
     companion object {
-        const val AI_TIER_TIMEOUT_MS = 15_000L
+        /**
+         * One attempt per keyed provider.
+         *
+         * Derived, not typed: [AiCaseTierPlan.Budget.TIER_TIMEOUT_MS] is the transport's own read
+         * timeout plus headroom. The audit found the two drifting (15 s ceiling wrapping a 20 s
+         * transport), which records a timeout for a call that is still arriving — the exact symptom
+         * that made the analyzer "always answer offline".
+         */
+        const val AI_TIER_TIMEOUT_MS: Long = AiCaseTierPlan.Budget.TIER_TIMEOUT_MS
 
         /**
          * Failover order, declared once.
          *
          * Cloudflare leads because it is the only tier that needs no credential: a fresh install has a
-         * working analyzer before anyone opens settings. It used to be unreachable from here — the
-         * list was a literal of three keyed providers — which meant the engine that carries the
-         * assistant never carried the analyzer.
+         * working analyzer before anyone opens settings. This list is now a *hint*: [AiCaseTierPlan]
+         * hoists Cloudflare to the front regardless, so deleting it from here cannot make the primary
+         * tier unreachable — which is precisely what happened when the order lived only in a
+         * hash-locked composition root.
          */
         val REGISTERED_FAILOVER_ORDER: List<AiProviderId> = listOf(
             AiProviderId.CLOUDFLARE,
@@ -400,28 +465,22 @@ class AiCaseFailoverOrchestrator(
         )
 
         /**
-         * Generation takes longer than a lookup.
+         * The Cloudflare tier's own window.
          *
-         * The 15 s tier ceiling is right for Gemini and for the OpenAI-compatible endpoints, which
-         * answer in a few seconds. Llama on Workers AI routinely needs 20–30 s for a full case JSON,
-         * and the provider's own read timeout is 40 s — so at 15 s this ceiling would have fired first
-         * and reported a timeout for a call that was still making progress. The ceiling has to sit
-         * above the transport it wraps, or it is not a safety net, it is the bug.
-         *
-         * Read from the transport itself, so the ceiling and the read timeout cannot drift apart in a
-         * future edit.
+         * Llama on Workers AI routinely needs 20-30 s for a full case JSON, and the transport's read
+         * timeout is 40 s, so the 25 s keyed-tier ceiling would fire first and report a timeout for a
+         * call that was still making progress. Read from the transport itself so the two cannot drift.
          */
-        val AI_TIER_TIMEOUT_CLOUDFLARE_MS: Long =
-            com.example.data.remote.ai.CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS.toLong()
+        val AI_TIER_TIMEOUT_CLOUDFLARE_MS: Long = AiCaseTierPlan.Budget.CLOUDFLARE_TIER_TIMEOUT_MS
 
         /**
-         * Whole-cascade ceiling: the slowest tier, its single retry, and the keyed tiers after it.
+         * Whole-cascade ceiling: every tier at its own budget, with the single permitted retry counted.
          *
-         * 45 s was sized for four 15 s tiers. With a 40 s Cloudflare tier that ceiling would cut the
-         * cascade mid-generation, so it now covers Cloudflare's attempt + retry (80 s) plus a 15 s
-         * window for each keyed provider that might still be queued behind it.
+         * One number, derived in one place ([AiCaseTierPlan.Budget]). The caller's outer guard sits one
+         * second above this, so the orchestrator's provider-named error is what the clinician reads.
          */
-        val AI_TOTAL_CEILING_MS: Long = (2 * AI_TIER_TIMEOUT_CLOUDFLARE_MS) + (2 * AI_TIER_TIMEOUT_MS)
+        val AI_TOTAL_CEILING_MS: Long = AiCaseTierPlan.Budget.TOTAL_CEILING_MS
+
         const val DEFAULT_COOLDOWN_SECONDS = 60L
 
         fun isRetryableTransientFailure(kind: AiFailureKind): Boolean {

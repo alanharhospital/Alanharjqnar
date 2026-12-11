@@ -17,6 +17,10 @@ Last full run on branch `arena/abe57aee-alanharjqnar` → `ALL VERIFICATION SUIT
   DRUGS          DRUG SYNONYM CHECKS PASSED
   MEMORY         MEMORY CHECKS PASSED
   ASSETS         ASSET INVENTORY PASSED
+  CLOUDFLARE     CLOUDFLARE GATEWAY CHECKS PASSED
+  CLINICAL       CLINICAL REASONING CHECKS PASSED
+  CONSULTANT     UNIVERSAL CONSULTANT CHECKS PASSED
+  PREFLIGHT      CLINICAL PREFLIGHT PASSED     <- malaria simulation, see docs/VERIFICATION.md
 == BATCH 1 (regression) ==
   VAULT          VAULT CHECKS PASSED
   GATE           ALL CHECKS PASSED
@@ -59,6 +63,11 @@ structurally, not compiled** (brace balance + `UiContractCheck` reflection). `Ai
 also cannot compile here (Android Keystore/Base64). One `./gradlew :app:assembleDebug` on a developer
 machine is still required before release.
 
+`PREFLIGHT` therefore asserts the *decisions* around the network — which tier runs first, what each
+timeout is, which investigations are demanded or suppressed, what the prompt is allowed to cite — and
+never claims the Worker answered. The live half is `worker_preflight.sh`, documented in
+`docs/VERIFICATION.md` and run by CI as an advisory step.
+
 ## Helper scripts
 
 | Script | Purpose |
@@ -67,4 +76,6 @@ machine is still required before release.
 | `compile_android_free.sh` | compiles only the Android-free core (fast iteration) |
 | `fetch_toolchain.sh` | rebuilds `.cache/` (JDK + K2 compiler) |
 | `ApiAudit.py` | static check that every `Type.member` referenced by the UI exists |
+| `apk_size_gate.sh <apk>` | the 38.00 MB release ceiling; CI runs it between build and publish |
+| `worker_preflight.sh` | live probe of the hospital's Cloudflare Worker (see `docs/VERIFICATION.md` §1) |
 | `DrugProbe.kt`, `GraphDebug.kt`, `GraphDebug2.kt`, `DebugTopic.kt`, `Dbg2.kt`, `Dbg3.kt` | exploratory probes kept as evidence of how the matchers were tuned |

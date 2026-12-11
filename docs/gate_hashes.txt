@@ -8,7 +8,7 @@ de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/j
 2896d0fc2de397f7128136d66e4c3fd11f2a35a83baa15cd1cffbaede090a803  app/src/main/java/com/example/data/local/PreferencesManager.kt
 977fa0c0420888726d6b60a7cbdb99b895066904804be9ed8acbc0db9192a860  app/src/main/java/com/example/MainActivity.kt
 364dfad2496c4a688abeff00d75efe5522f1fe3fb5dd60fa5fe204e01e84442c  app/src/main/java/com/example/core/firebase/AuthManager.kt
-33c31fed0071dda997fe73afbe7e93a690cceb770b6215af262420453d5a8592  app/src/main/java/com/example/data/repository/GeminiScientificAssistant.kt
+7693be977b92b4b5d629cc0d3485b6a9723db36e974c7f514dddbadf4d26e632  app/src/main/java/com/example/data/repository/GeminiScientificAssistant.kt
 a81cf38bef3ace2dd05840a09f90bd7e2c382e7d62388b8adabb59dc9a944de3  app/src/main/java/com/example/data/remote/AcademicNetworkClients.kt
 4150bfbd023b3a1db774a8afcd68a5b5b9135945330af1765dd650358d02742c  app/src/main/AndroidManifest.xml
 ad44f731085c317f9133bc2332419288f14b6302e580b35279d405207aeb41f5  app/src/main/java/com/example/data/local/JournalDatabase.kt

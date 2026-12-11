@@ -1553,13 +1553,20 @@ class GeminiScientificAssistant(
         private const val GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
         private const val OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-        private fun buildSecondaryHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .writeTimeout(8, TimeUnit.SECONDS)
-            .callTimeout(8, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false)
-            .build()
+        private fun buildSecondaryHttpClient(): OkHttpClient {
+            // 20 s on every axis, from the shared budget, so the transport and the coroutine ceiling
+            // ([SECONDARY_TIMEOUT_MS]) can never disagree again. The audit found the two drifting:
+            // the cascade waited 20 s, the client dropped the socket at 8 s, and every secondary
+            // answer that needed more than 8 s to generate was recorded as a dead tier.
+            val seconds = (com.example.data.repository.AiCaseTierPlan.Budget.TRANSPORT_READ_TIMEOUT_MS / 1000L)
+            return OkHttpClient.Builder()
+                .connectTimeout(seconds, TimeUnit.SECONDS)
+                .readTimeout(seconds, TimeUnit.SECONDS)
+                .writeTimeout(seconds, TimeUnit.SECONDS)
+                .callTimeout(seconds, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .build()
+        }
 
         private fun safeLogWarn(message: String) {
             try {

@@ -36,6 +36,28 @@ fun main() = runBlocking {
         val size = File(dir, name).length()
         check("asset.nonEmpty", size > 200, "$name=$size")
     }
+    // --- dynamically ingested textbooks (assets/clinical_knowledge) ---
+    // These are optional by design: any number of books may be present, including none. What is checked
+    // is that every file present is a valid book that the reader can actually load, and that the reader
+    // reports nothing it had to skip — a silently unreadable textbook is worse than an absent one,
+    // because the ward would assume its content is in the answer.
+    val knowledgeDir = File("app/src/main/assets/clinical_knowledge")
+    val knowledgeFiles = knowledgeDir.listFiles()?.filter { it.extension in setOf("json", "md") } ?: emptyList()
+    println("clinical_knowledge files: ${knowledgeFiles.map { it.name }}")
+    check("knowledge.dir.exists.or.optional", knowledgeDir.exists() || knowledgeFiles.isEmpty())
+    if (knowledgeFiles.isNotEmpty()) {
+        val contents = knowledgeFiles.associate { "clinical_knowledge/${it.name}" to it.readText() }
+        val pool = com.example.data.remote.ai.DynamicKnowledgeIngestion.parse(contents)
+        check("knowledge.all.files.parsed", pool.failedAssets.isEmpty(), pool.failedAssets.toString())
+        check("knowledge.pool.not.empty", pool.entries.isNotEmpty())
+        check("knowledge.every.entry.has.protocol",
+            pool.entries.all { it.protocolEn.isNotBlank() || it.protocolAr.isNotBlank() })
+        check("knowledge.every.entry.cites.a.chapter",
+            pool.entries.all { it.chapterReference.isNotBlank() && it.sourceBook.isNotBlank() })
+        check("knowledge.labelled.as.ingested.not.hospital",
+            pool.entries.none { it.sourceBook.contains("approved", ignoreCase = true) })
+    }
+
     println(if (failures == 0) "ASSET INVENTORY PASSED" else "ASSET INVENTORY FAILED ($failures)")
     if (failures != 0) kotlin.system.exitProcess(1)
 }

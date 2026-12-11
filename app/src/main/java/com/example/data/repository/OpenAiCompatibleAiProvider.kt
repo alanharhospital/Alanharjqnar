@@ -501,7 +501,15 @@ class OpenAiCompatibleAiProvider(
     }
 
     companion object {
-        const val TIMEOUT_SECONDS = 30L
+        /**
+         * The transport ceiling: 20 s.
+         *
+         * Must stay **below** the analyzer's per-tier ceiling
+         * ([com.example.data.repository.AiCaseTierPlan.Budget.TIER_TIMEOUT_MS], 25 s). At 30 s this was
+         * above it, so the coroutine cancelled at 25 s and every slow-but-healthy generation was
+         * recorded as a timeout — audit finding #3, one layer below where it was noticed.
+         */
+        const val TIMEOUT_SECONDS = com.example.data.repository.AiCaseTierPlan.Budget.TRANSPORT_READ_TIMEOUT_MS / 1000L
         const val MAX_RESPONSE_BYTES = 2L * 1024L * 1024L
         // Reasoning models spend tokens before content
         private const val TEST_CONNECTION_MAX_TOKENS = 512

@@ -505,7 +505,22 @@ class ClinicalIntelligenceViewModel(
                         },
                         isCached = false
                     ) ?: buildLocalCaseProtocolFallback(input, querySeed, enrichedStudies, isArabic, failureReason)
-                } ?: buildLocalCaseProtocolFallback(input, querySeed, _caseSupportingStudies.value, isArabic)
+                } ?: buildLocalCaseProtocolFallback(
+                    input = input,
+                    querySeed = querySeed,
+                    studies = _caseSupportingStudies.value,
+                    isArabic = isArabic,
+                    // The outer budget expired. Providers *were* attempted — the search stage and the
+                    // cascade spent this time together — so saying "no provider was attempted" here was
+                    // simply false, and it hid the only actionable fact: the budget, not the network.
+                    failureReason = if (isArabic) {
+                        "انتهت الميزانية الزمنية الكلية للمحلل (${cascadeCeilingMs / 1000} ثانية) قبل أن يُكمل أي مزوّد ردّه. " +
+                            "المزوّدات التي جُرّبت: ${AiCaseFailoverOrchestrator.REGISTERED_FAILOVER_ORDER.joinToString(", ")}."
+                    } else {
+                        "The analyzer's overall time budget (${cascadeCeilingMs / 1000}s) expired before any provider " +
+                            "finished. Providers attempted: ${AiCaseFailoverOrchestrator.REGISTERED_FAILOVER_ORDER.joinToString(", ")}."
+                    }
+                )
 
                 _caseAnalysisState.value = UiState.Success(finalAnalysis)
                 refreshProvidersSnapshot()
@@ -1302,9 +1317,12 @@ class ClinicalIntelligenceViewModel(
             evidenceRefs = enrichedStudies,
             isArabic = isArabic
         )
+        // Only reached when nothing tried to answer at all (e.g. the analyzer is wired without an
+        // orchestrator). Every path that *did* attempt a provider now passes its real reason, so this
+        // sentence can no longer contradict what happened.
         val reason = failureReason?.takeIf { it.isNotBlank() }
-            ?: (if (isArabic) "لم يُستدعَ أي مزوّد ذكاء اصطناعي في هذه المحاولة."
-                else "No AI provider was attempted on this run.")
+            ?: (if (isArabic) "لم يُفعَّل أي مزوّد ذكاء اصطناعي في هذا البناء — هذا هو المرجع المحلي المعتمد."
+                else "No AI provider is wired into this build — this is the approved local reference.")
         return local.copy(
             providerLabel = if (isArabic) {
                 "مرجع المستشفى المحلي (بدون مزوّد سحابي)"

@@ -49,10 +49,25 @@ fun main() {
     check("en.caveat", ClinicalConsultantPrompt.UNIVERSAL_EN.contains(ClinicalConsultantPrompt.DOSING_CAVEAT_EN))
 
     // ---------------------------------------------------------------- language routing
-    check("contract.ar.when.arabic", ClinicalConsultantPrompt.systemContract(true) == ClinicalConsultantPrompt.UNIVERSAL_AR)
-    check("contract.en.when.english", ClinicalConsultantPrompt.systemContract(false) == ClinicalConsultantPrompt.UNIVERSAL_EN)
-    check("gateway.contract.ar", GroundedCaseContext.systemContract(true) == ClinicalConsultantPrompt.UNIVERSAL_AR)
-    check("gateway.contract.en", AssistantPromptBuilder.systemContract(false) == ClinicalConsultantPrompt.UNIVERSAL_EN)
+    // The contract sent to a tier is the universal instruction PLUS the citation contract. Asserted as
+    // a composition rather than equality with the base constant, because the citation block is the
+    // point: an answer that cannot say where a dose came from is not a grounded answer. What must not
+    // change is the base instruction, which the checks above already pin verbatim.
+    check("contract.ar.when.arabic",
+        ClinicalConsultantPrompt.systemContract(true).startsWith(ClinicalConsultantPrompt.UNIVERSAL_AR) &&
+            ClinicalConsultantPrompt.systemContract(true).contains(ClinicalConsultantPrompt.GROUNDING_QUOTE_CONTRACT_AR))
+    check("contract.en.when.english",
+        ClinicalConsultantPrompt.systemContract(false).startsWith(ClinicalConsultantPrompt.UNIVERSAL_EN) &&
+            ClinicalConsultantPrompt.systemContract(false).contains(ClinicalConsultantPrompt.GROUNDING_QUOTE_CONTRACT_EN))
+    check("gateway.contract.ar", GroundedCaseContext.systemContract(true).startsWith(ClinicalConsultantPrompt.UNIVERSAL_AR))
+    check("gateway.contract.en", AssistantPromptBuilder.systemContract(false).startsWith(ClinicalConsultantPrompt.UNIVERSAL_EN))
+    check("contract.ar.no.citation.contract.in.english",
+        !ClinicalConsultantPrompt.systemContract(false).contains("عقد الاستشهاد"))
+    check("contract.ar.forbids.fabrication",
+        ClinicalConsultantPrompt.GROUNDING_QUOTE_CONTRACT_AR.contains("PMID") &&
+            ClinicalConsultantPrompt.GROUNDING_QUOTE_CONTRACT_AR.contains("ممنوع"))
+    check("contract.en.forbids.fabrication",
+        ClinicalConsultantPrompt.GROUNDING_QUOTE_CONTRACT_EN.contains("Absolutely forbidden"))
 
     // ---------------------------------------------------------------- unbound prompt invites an answer
     val unbound = AssistantPromptBuilder.buildUnbound("ما جرعة الأموكسيسيلين في التهاب السحايا؟", true)

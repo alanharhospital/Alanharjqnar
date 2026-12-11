@@ -109,6 +109,12 @@ jobs:
       # Sprint 5 gate: the bedside-scale unit tests. Scoped to the calculators package on purpose —
       # ClinicalAndSearchUnitTest carries a pre-existing red test that predates this sprint and is
       # tracked separately, so a whole-module `test` would not be a signal about this code.
+      # The headless suite: gate hashes, the clinical reasoning checks, the pre-flight malaria
+      # simulation, the Cloudflare request/response contract. Runs before the Gradle build so a
+      # contract regression fails in ~3 minutes instead of after a 12-minute APK compile.
+      - name: Headless verification suite
+        run: bash verification/run_all_checks.sh
+
       - name: Unit tests (clinical calculators)
         run: |
           echo "::remove-matcher owner=java::"
@@ -150,6 +156,13 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
 
+      # Does the hospital's Worker actually answer? Answered here, on a runner with network, before an
+      # APK is built — so the doctor's download is never the first test. Advisory: a Cloudflare outage
+      # must not fail a build that is otherwise sound, but the result is printed and annotated.
+      - name: Live Worker pre-flight (advisory)
+        continue-on-error: true
+        run: bash verification/worker_preflight.sh
+
       - name: Build Debug APK
         run: |
           echo "::remove-matcher owner=java::"
@@ -184,6 +197,14 @@ jobs:
 
       - name: Prepare APK file
         run: cp app/build/outputs/apk/debug/app-debug.apk Al-Anhar-Journal.apk
+
+      # The release budget, enforced by the job that publishes the artifact.
+      #
+      # 38.00 MB (decimal). The previous 35.30 MB ceiling lived only in a directive, so the published
+      # asset passed CI at 35,312,852 bytes — 12,852 over. A budget checked after publication is a
+      # post-mortem, not a gate; this step sits between the build and the upload.
+      - name: Enforce APK size budget (38.00 MB)
+        run: bash verification/apk_size_gate.sh Al-Anhar-Journal.apk
 
       # Restore the committed stub so the injected secret exists only for the duration of this job,
       # and so the workspace never looks modified after the build.

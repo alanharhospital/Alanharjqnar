@@ -936,13 +936,19 @@ class ClinicalAndSearchUnitTest {
 
     @Test
     fun harden1_batch2_timeout15sWithSingleRetryAnd10sLiveSuccess() = kotlinx.coroutines.test.runTest {
-        assertEquals(15_000L, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS)
-        // The total ceiling is derived, not a literal: Cloudflare's attempt plus its retry, plus a
-        // 15 s window for each keyed provider that may still be queued behind it. Asserting the
-        // relationship rather than a number keeps this test meaningful if the tiers are re-sized.
+        // Both constants are now derived from AiCaseTierPlan.Budget, which is the single place the
+        // numbers live. The assertions are therefore about the RELATIONSHIPS that make the cascade
+        // honest: the transport must time out before the tier that guards it, the tier must time out
+        // before the cascade that guards it, and the slow tier must be given more room than the fast
+        // one. Freezing the literal here is what let a 15 s ceiling wrap a 20 s transport unnoticed.
+        val budget = com.example.data.repository.AiCaseTierPlan.Budget
+        assertEquals(budget.TIER_TIMEOUT_MS, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS)
+        assertTrue(budget.TIER_TIMEOUT_MS > budget.TRANSPORT_READ_TIMEOUT_MS)
         val orchestratorCompanion = com.example.data.repository.AiCaseFailoverOrchestrator
+        assertEquals(budget.TOTAL_CEILING_MS, orchestratorCompanion.AI_TOTAL_CEILING_MS)
         assertEquals(
             (2 * orchestratorCompanion.AI_TIER_TIMEOUT_CLOUDFLARE_MS) +
+                (2 * orchestratorCompanion.AI_TIER_TIMEOUT_MS) +
                 (2 * orchestratorCompanion.AI_TIER_TIMEOUT_MS),
             orchestratorCompanion.AI_TOTAL_CEILING_MS
         )

@@ -1,0 +1,90 @@
+{
+  "bookId": "oxford_handbook_acute_medicine",
+  "bookTitle": "Oxford Handbook of Acute Medicine (4th Edition)",
+  "publisher": "Oxford University Press",
+  "edition": "4th",
+  "publicationYear": 2019,
+  "family": "CRITICAL_GENERIC",
+  "_ingestionNote": "Demonstrates the drop-in contract in assets/clinical_knowledge/: adding a book is adding one JSON file. No Kotlin edit, no gate re-baseline, no Room migration. Harrison remains the hospital's approved deck; rows read from this file are labelled as an ingested textbook everywhere they surface.",
+  "entries": [
+    {
+      "id": "oxford_septic_shock_bundle",
+      "titleEn": "Septic shock — first hour bundle",
+      "titleAr": "الصدمة الإنتانية — حزمة الساعة الأولى",
+      "chapterReference": "Ch. 1 — Sepsis and septic shock",
+      "topicKeys": [
+        "septic shock",
+        "sepsis",
+        "الصدمة الإنتانية",
+        "الإنتان",
+        "lactate"
+      ],
+      "protocolEn": "1. Recognise: suspected infection plus a rise in SOFA, or qSOFA >= 2 (RR >= 22, altered mentation, SBP <= 100). 2. Culture before antibiotics when it does not delay them; do not delay beyond 45 minutes. 3. Broad-spectrum antibiotics within 1 hour of recognition in septic shock. 4. 30 mL/kg crystalloid for hypotension or lactate >= 4 mmol/L, reassessed after each 500 mL bolus rather than infused blindly. 5. Norepinephrine first-line when MAP < 65 mmHg despite fluids; add vasopressin rather than escalating norepinephrine indefinitely. 6. Re-measure lactate within 2-4 hours and target clearance, not a single value.",
+      "protocolAr": "1. التشخيص: اشتباه عدوى مع ارتفاع SOFA أو qSOFA ≥ 2 (تنفس ≥ 22، اختلال وعي، ضغط انقباضي ≤ 100). 2. المزارع قبل المضادات ما لم تؤخرها؛ ولا تأخير يتجاوز 45 دقيقة. 3. مضادات حيوية واسعة الطيف خلال ساعة من تشخيص الصدمة الإنتانية. 4. بلورة 30 مل/كغم عند انخفاض الضغط أو لاكتات ≥ 4، مع إعادة تقييم بعد كل 500 مل بدل الضخ الأعمى. 5. نورإبينفرين خط أول عند بقاء MAP < 65 رغم السوائل، ثم فازوبريسين بدل الرفع اللامحدود للنورإبينفرين. 6. إعادة قياس اللاكتات خلال 2–4 ساعات واستهداف التصفية لا رقماً واحداً.",
+      "differentialsEn": [
+        "Cardiogenic shock",
+        "Adrenal crisis",
+        "Anaphylaxis",
+        "Haemorrhagic shock"
+      ],
+      "differentialsAr": [
+        "الصدمة القلبية",
+        "أزمة كظرية",
+        "التأق التأقي",
+        "الصدمة النزفية"
+      ],
+      "investigationsEn": [
+        "Arterial or venous blood gas with lactate",
+        "Blood cultures (two sets) plus site-specific cultures",
+        "CBC, renal and liver panel, coagulation",
+        "Bedside echocardiography when the shock type is unclear"
+      ],
+      "investigationsAr": [
+        "غازات دم شرياني أو وريدي مع اللاكتات",
+        "مزرعتا دم مع مزارع موضعية",
+        "تعداد دم، وظائف كلى وكبد، تخثر",
+        "إيكو قلب بجانب السرير عند عدم وضوح نوع الصدمة"
+      ],
+      "evidenceCertainty": "GRADE A (Surviving Sepsis Campaign 2021; textbook consensus)"
+    },
+    {
+      "id": "oxford_hyperkalaemia_emergency",
+      "titleEn": "Hyperkalaemia — emergency treatment",
+      "titleAr": "فرط البوتاسيوم — العلاج الإسعافي",
+      "chapterReference": "Ch. 7 — Electrolyte emergencies",
+      "topicKeys": [
+        "hyperkalaemia",
+        "hyperkalemia",
+        "فرط البوتاسيوم",
+        "potassium"
+      ],
+      "protocolEn": "Treat by ECG and level, not by number alone. 1. Calcium gluconate 10% 10-30 mL IV for ECG changes (peaked T waves, widened QRS) — protects the myocardium, does not lower potassium. 2. Insulin 10 units in 25 g glucose IV, or salbutamol 10-20 mg nebulised, to shift potassium intracellularly; both are temporising. 3. Remove the cause and the potassium: stop ACE inhibitors, ARBs, potassium-sparing diuretics and potassium-containing fluids; sodium zirconium cyclosilicate 10 g three times daily orally where available. 4. Dialysis for refractory hyperkalaemia with ECG changes. 5. Recheck potassium at 1, 2 and 4 hours — rebound is the rule, not the exception.",
+      "protocolAr": "العلاج حسب تخطيط القلب والمستوى معاً، لا الرقم وحده. 1. غلوكونات الكالسيوم 10% بجرعة 10–30 مل وريدياً عند تغيرات التخطيط (موجات T مدببة، اتساع QRS) — يحمي عضلة القلب ولا يخفض البوتاسيوم. 2. إنسولين 10 وحدات مع 25 غم غلوكوز وريدياً، أو سالبوتامول 10–20 ملغم بالرذاذ، لنقل البوتاسيوم داخل الخلايا؛ وكلاهما مؤقت. 3. إزالة السبب والبوتاسيوم: إيقاف مثبطات ACE وحاصرات مستقبلات الأنجيوتنسين ومدرات البوتاسيوم والسوائل الحاوية له؛ وسيلكات الزيركونيوم الصوديوم 10 غم ثلاث مرات يومياً عند التوفر. 4. الغسيل الكلوي عند فرط البوتاسيوم المقاوم مع تغيرات تخطيط. 5. إعادة فحص البوتاسيوم عند الساعة 1 و2 و4 — الارتداد هو القاعدة لا الاستثناء.",
+      "differentialsEn": [
+        "Haemolysed sample (spurious hyperkalaemia)",
+        "Acute kidney injury",
+        "Tumour lysis syndrome",
+        "Adrenal insufficiency"
+      ],
+      "differentialsAr": [
+        "عينة محللة (ارتفاع كاذب)",
+        "إصابة كلوية حادة",
+        "متلازمة تحلل الورم",
+        "قصور كظري"
+      ],
+      "investigationsEn": [
+        "12-lead ECG immediately",
+        "Repeat potassium on a non-haemolysed sample",
+        "Creatinine, urea, glucose, CK",
+        "Blood gas for acidosis"
+      ],
+      "investigationsAr": [
+        "تخطيط قلب 12 قطباً فوراً",
+        "إعادة البوتاسيوم على عينة غير محللة",
+        "كرياتينين، يوريا، سكر، CK",
+        "غازات دم لتقييم الحماض"
+      ],
+      "evidenceCertainty": "GRADE B (Textbook consensus; UK Renal Association)"
+    }
+  ]
+}

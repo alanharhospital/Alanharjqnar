@@ -467,6 +467,11 @@ class AiFailoverAndVaultTest {
         }
         val groq = FakeProvider(AiProviderId.GROQ) { _, _ -> Result.success(sampleAnalysis("Groq")) }
 
+        // Cloudflare must be explicitly disabled here: it is keyless and on by default, so it *is* an
+        // external destination for this case and the de-identification gate is correct to fire. The
+        // property under test is "a consentless provider is not dispatched to", not "nothing external
+        // exists" — the old assertion conflated the two, which is how the Cloudflare PII gap hid.
+        prefs.setEnabled(AiProviderId.CLOUDFLARE, false)
         val orchestrator = AiCaseFailoverOrchestrator(
             providers = mapOf(AiProviderId.GROQ to groq),
             keyVault = vault,
@@ -476,6 +481,37 @@ class AiFailoverAndVaultTest {
         val outcome = orchestrator.analyzeCase(ClinicalCaseInput(chiefComplaint = "Asthma"), emptyList(), isArabic = false)
         assertTrue(outcome is FailoverAnalysisOutcome.Failure)
         assertEquals(0, groq.callCount)
+    }
+
+    /**
+     * The Cloudflare PII gap, as a test.
+     *
+     * On a default install Cloudflare is the only enabled provider and it needs no key. The previous
+     * `hasActiveExternalProvider()` listed only the two keyed providers, so it answered "false" and the
+     * view model skipped `CasePiiDetector` — then sent the narrative to the Worker. A keyless tier is
+     * still an external destination.
+     */
+    @Test
+    fun keylessCloudflare_countsAsExternalDestination_forPiiGate() = runBlocking {
+        val vault = AiKeyVault(tempVaultDir, FakeSecretCipher())
+        val prefs = InMemoryPrefsStore().apply {
+            setEnabled(AiProviderId.CLOUDFLARE, true)
+            setEnabled(AiProviderId.GEMINI, false)
+            setEnabled(AiProviderId.GROQ, false)
+            setEnabled(AiProviderId.OPENROUTER, false)
+        }
+        val orchestrator = AiCaseFailoverOrchestrator(
+            providers = emptyMap(), // MainActivity registers nothing for Cloudflare; it is resolved by default
+            keyVault = vault,
+            prefsStore = prefs
+        )
+        assertTrue(
+            "a keyless provider still leaves the device, so the PII gate must run",
+            orchestrator.hasActiveExternalProvider()
+        )
+        // And it is planned first, without a key and without a map entry.
+        assertEquals(AiProviderId.CLOUDFLARE, orchestrator.tierPlan().ids.firstOrNull())
+        assertTrue(orchestrator.hasProvider(AiProviderId.CLOUDFLARE))
     }
 
     @Test

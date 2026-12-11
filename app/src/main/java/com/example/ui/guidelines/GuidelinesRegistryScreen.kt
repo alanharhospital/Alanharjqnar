@@ -1295,9 +1295,16 @@ private fun SynthesizedClinicalProtocolCard(
         (tokenMatched + core22).distinctBy { it.id }.take(6)
     }
     val noExactProtocol = vaultEntries.isEmpty() && matchedGuidelines.isEmpty()
+    // One builder for every external clinical link (see ClinicalDeepLinks): MeSH-aware PubMed queries
+    // and WHO's guidance programme, never a newsroom or fact-sheet homepage.
     val pubmedPtUrl = remember(query) {
-        val ptQuery = "($query) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus Development Conference\"[pt] OR \"Systematic Review\"[pt])"
-        "https://pubmed.ncbi.nlm.nih.gov/?term=${java.net.URLEncoder.encode(ptQuery, "UTF-8")}&sort=date"
+        com.example.core.search.ClinicalDeepLinks.pubmedGuidelines(query)
+    }
+    val pubmedMeshUrl = remember(query) {
+        com.example.core.search.ClinicalDeepLinks.pubmedMesh(query)
+    }
+    val whoGuidelinesUrl = remember(query) {
+        com.example.core.search.ClinicalDeepLinks.forOrganization("WHO", query)
     }
 
     Card(
@@ -1477,6 +1484,42 @@ private fun SynthesizedClinicalProtocolCard(
                     else "Open PubMed Guideline Filter [Practice Guideline / Systematic Review]",
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+
+            // Two more destinations, both clinical rather than a newsroom: the MeSH-indexed literature
+            // for this disease, and WHO's normative guidance index.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onOpenSource(pubmedMeshUrl) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_pubmed_mesh_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "PubMed MeSH" else "PubMed MeSH",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onOpenSource(whoGuidelinesUrl) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_who_guidelines_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "إرشادات منظمة الصحة" else "WHO guidelines",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

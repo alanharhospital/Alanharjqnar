@@ -29,6 +29,30 @@ object AssistantGroundingEnvelope {
     /** How many vault rows to supply. Enough to cover a topic, few enough to stay focused. */
     private const val MAX_MONOGRAPHS = 3
 
+    /** How many rows a dynamically ingested book may contribute to one prompt. */
+    private const val MAX_DYNAMIC = 2
+
+    /**
+     * The ingested textbook pool, set once by the composition layer.
+     *
+     * `volatile` because the assistant reads it from a coroutine while the screen may install it from
+     * another; the value is a whole immutable [DynamicKnowledgeIngestion.Pool], so a read either sees
+     * the old pool or the new one, never a half-built list.
+     *
+     * Empty by default: a build with no `assets/clinical_knowledge/` behaves exactly as before this
+     * feature existed, which is the only safe default for a knowledge source that did not ship.
+     */
+    @Volatile
+    private var dynamicPool: DynamicKnowledgeIngestion.Pool = DynamicKnowledgeIngestion.Pool()
+
+    /** Installs the pool. Replaces, never merges, so removing a book removes its rows. */
+    fun installDynamicKnowledge(pool: DynamicKnowledgeIngestion.Pool) {
+        dynamicPool = pool
+    }
+
+    /** The currently installed pool — read by the status line and the tests. */
+    fun dynamicKnowledge(): DynamicKnowledgeIngestion.Pool = dynamicPool
+
     /**
      * Per-row character budget.
      *
@@ -221,6 +245,23 @@ object AssistantGroundingEnvelope {
      * matcher, so an unrelated query legitimately returns nothing.
      */
     fun retrieve(question: String): List<ClinicalVaultEntry> = runCatching {
+        val shipped = retrieveShipped(question)
+        // Then the ingested textbooks. Shipped monographs lead because they are the hospital's own
+        // approved deck; an ingested book supplements them and never displaces them.
+        val dynamic = searchDynamicKnowledge(question, MAX_DYNAMIC)
+        val seen = shipped.map { it.id }.toMutableSet()
+        shipped + dynamic.filter { entry -> seen.add(entry.id) }
+    }.getOrElse { emptyList() }
+
+    /**
+     * Only the monographs that ship inside the APK.
+     *
+     * Separate from [retrieve] because the two sources are labelled differently in the prompt and
+     * rendered differently on screen: a shipped Harrison chapter is the hospital's approved deck, an
+     * ingested Nelson chapter is a supplementary textbook. Merging them before the prompt is built
+     * would erase that distinction exactly where the model is told to attribute claims.
+     */
+    fun retrieveShipped(question: String): List<ClinicalVaultEntry> = runCatching {
         // English first: an English query must not be degraded by the bridge.
         LocalClinicalVault.search(question, MAX_MONOGRAPHS).ifEmpty {
             val expanded = englishTermsFor(question)
@@ -228,4 +269,161 @@ object AssistantGroundingEnvelope {
             else LocalClinicalVault.search(expanded, MAX_MONOGRAPHS)
         }
     }.getOrElse { emptyList() }
+
+    /**
+     * The deposited-studies block on its own, for callers that already have a prompt body (the
+     * syndrome-bound assistant path). Returns "" when there is nothing to cite.
+     */
+    fun studiesBlock(studies: List<DepositedStudy>, isArabic: Boolean): String {
+        val usable = studies.filterNot { it.isBlank }.take(MAX_STUDIES)
+        if (usable.isEmpty()) return ""
+        return buildString {
+            appendLine(
+                if (isArabic) "=== دراسات مودعة في مكتبة المستشفى البحثية (مقتبسة حرفياً) ==="
+                else "=== STUDIES DEPOSITED IN THE HOSPITAL RESEARCH VAULT (quoted) ==="
+            )
+            usable.forEach { study ->
+                appendLine("- ${study.citation()}")
+                if (study.finding.isNotBlank()) {
+                    appendLine("  " + study.finding.replace('\n', ' ').trim().take(MAX_STUDY_CHARS))
+                }
+            }
+            appendLine(if (isArabic) "=== نهاية الدراسات المودعة ===" else "=== END DEPOSITED STUDIES ===")
+            appendLine(
+                if (isArabic) "أي استخدام لهذه الدراسات في القسم 2 يجب أن يذكر عنوانها ونوعها وتاريخها كما وردا أعلاه."
+                else "Any use of these studies in Section 2 must name their title, design and date exactly as given above."
+            )
+        }
+    }
+
+    /**
+     * A study deposited in the app's own research vault, reduced to what a prompt can carry.
+     *
+     * Deliberately not `ResearchArticle`: this must be constructible without the Room/Firestore model,
+     * so the bundle can be assembled on the assistant's coroutine from whatever the caller already
+     * holds, and so the headless suite can assert the quoting rules with three literal objects.
+     */
+    data class DepositedStudy(
+        val title: String,
+        val journal: String = "",
+        val date: String = "",
+        val design: String = "",
+        val finding: String = "",
+        val pmid: String = "",
+        val doi: String = ""
+    ) {
+        /** Citation line the model is told to reproduce when it leans on this study. */
+        fun citation(): String = buildString {
+            append(title.trim())
+            if (journal.isNotBlank()) append(" — ").append(journal.trim())
+            if (date.isNotBlank()) append(", ").append(date.trim())
+            if (design.isNotBlank()) append(" [").append(design.trim()).append(']')
+            if (pmid.isNotBlank()) append(" PMID: ").append(pmid.trim())
+            if (doi.isNotBlank()) append(" DOI: ").append(doi.trim())
+        }
+
+        val isBlank: Boolean get() = title.isBlank() && finding.isBlank()
+    }
+
+    /** How many deposited studies are quoted in one prompt. */
+    private const val MAX_STUDIES = 4
+
+    /** Per-study excerpt budget, mirroring the monograph budget. */
+    private const val MAX_STUDY_CHARS = 400
+
+    /**
+     * The full grounded prompt: contract, local monographs, ingested textbooks, deposited studies,
+     * then the question.
+     *
+     * Order matters and is fixed here: the contract is read first, the hospital's own material comes
+     * before third-party material, and the question comes last so it is the most recent thing in the
+     * context. A model that reads the question first tends to answer from memory and treat the
+     * evidence as an afterthought.
+     */
+    fun buildGrounded(
+        question: String,
+        isArabic: Boolean,
+        monographs: List<ClinicalVaultEntry>,
+        studies: List<DepositedStudy> = emptyList(),
+        ingested: List<ClinicalVaultEntry> = emptyList()
+    ): String = buildString {
+        val language = if (isArabic) ConsultLanguage.ARABIC else ConsultLanguage.detect(question).let {
+            if (isArabic) ConsultLanguage.ARABIC else it
+        }
+        appendLine(LanguageMirror.directive(language))
+        appendLine()
+        appendLine(ClinicalConsultantPrompt.systemContract(isArabic))
+        appendLine(ClinicalConsultantPrompt.groundingQuoteContract(isArabic))
+        appendLine()
+
+        if (monographs.isEmpty() && ingested.isEmpty()) {
+            appendLine(ClinicalConsultantPrompt.noLocalMonographNote(isArabic))
+        } else {
+            appendLine(if (isArabic) EVIDENCE_HEADER_AR else EVIDENCE_HEADER_EN)
+            monographs.take(MAX_MONOGRAPHS).forEach { appendMonograph(it, isArabic) }
+            // Ingested textbooks are labelled as such: the model must not attribute an ingested
+            // chapter to the hospital's approved deck, and the clinician must be able to tell them
+            // apart on screen.
+            ingested.take(MAX_DYNAMIC).forEach { appendMonograph(it, isArabic) }
+            appendLine(if (isArabic) EVIDENCE_END_AR else EVIDENCE_END_EN)
+            appendLine()
+            appendLine(ClinicalConsultantPrompt.localReferenceNote(isArabic))
+        }
+
+        val studyBlock = studiesBlock(studies, isArabic)
+        if (studyBlock.isNotBlank()) {
+            appendLine()
+            append(studyBlock)
+        }
+
+        appendLine()
+        appendLine("=== PHYSICIAN QUESTION ===")
+        appendLine(question)
+        appendLine()
+        appendLine(LanguageMirror.directive(language))
+    }
+
+    private fun StringBuilder.appendMonograph(entry: ClinicalVaultEntry, isArabic: Boolean) {
+        appendLine()
+        appendLine("--- ${entry.title(isArabic)} — ${entry.sourceBook} (${entry.chapterReference}) ---")
+        appendLine(entry.protocol(isArabic).replace('\n', ' ').take(MAX_MONOGRAPH_CHARS))
+        val differentials = if (isArabic) entry.differentialsAr else entry.differentialsEn
+        if (differentials.isNotEmpty()) {
+            appendLine((if (isArabic) "التشخيص التفريقي: " else "Differentials: ") + differentials.joinToString("; "))
+        }
+        val investigations = if (isArabic) entry.investigationsAr else entry.investigationsEn
+        if (investigations.isNotEmpty()) {
+            appendLine((if (isArabic) "التحريات: " else "Investigations: ") + investigations.joinToString("; "))
+        }
+        appendLine("Grade: ${entry.evidenceCertainty}")
+    }
+
+    /**
+     * Ranks the ingested pool with the same deterministic rule the shipped vault uses: a topic key that
+     * the question contains (or that contains the question's head term) is a hit. No scoring model, no
+     * embeddings — a book row either matches the ward's words or it does not.
+     */
+    fun searchDynamicKnowledge(question: String, limit: Int = MAX_DYNAMIC): List<ClinicalVaultEntry> {
+        val pool = dynamicPool
+        if (pool.isEmpty) return emptyList()
+        val haystack = buildString {
+            append(question.lowercase())
+            append(' ')
+            append(englishTermsFor(question).lowercase())
+        }
+        if (haystack.isBlank()) return emptyList()
+        return pool.entries
+            .mapNotNull { entry ->
+                val hit = entry.topicKeys.firstOrNull { key ->
+                    val k = key.lowercase().trim()
+                    k.length >= 3 && haystack.contains(k)
+                } ?: return@mapNotNull null
+                // Longer key == more specific match. "kawasaki" beats "fever".
+                entry to hit.length
+            }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinctBy { it.id }
+            .take(limit)
+    }
 }
