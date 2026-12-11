@@ -935,7 +935,21 @@ class ClinicalAndSearchUnitTest {
     @Test
     fun harden1_batch2_timeout15sWithSingleRetryAnd10sLiveSuccess() = kotlinx.coroutines.test.runTest {
         assertEquals(15_000L, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS)
-        assertEquals(45_000L, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS)
+        // The total ceiling is derived, not a literal: Cloudflare's attempt plus its retry, plus a
+        // 15 s window for each keyed provider that may still be queued behind it. Asserting the
+        // relationship rather than a number keeps this test meaningful if the tiers are re-sized.
+        val orchestratorCompanion = com.example.data.repository.AiCaseFailoverOrchestrator
+        assertEquals(
+            (2 * orchestratorCompanion.AI_TIER_TIMEOUT_CLOUDFLARE_MS) +
+                (2 * orchestratorCompanion.AI_TIER_TIMEOUT_MS),
+            orchestratorCompanion.AI_TOTAL_CEILING_MS
+        )
+        // And the slow tier must still be given more time than the fast one, or the Cloudflare tier
+        // would be cancelled mid-generation by a timeout meant for a lookup.
+        assertTrue(
+            orchestratorCompanion.AI_TIER_TIMEOUT_CLOUDFLARE_MS >
+                orchestratorCompanion.AI_TIER_TIMEOUT_MS
+        )
         assertEquals(
             com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS,
             com.example.ui.guidelines.GuidelinesRegistryViewModel.LIVE_SEARCH_TIMEOUT_MS

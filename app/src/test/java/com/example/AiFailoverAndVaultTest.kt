@@ -106,7 +106,11 @@ class AiFailoverAndVaultTest {
     }
 
     private class InMemoryPrefsStore : AiProviderPreferencesStore {
+        // Explicit, because these tests model a profile that has been configured by hand. Defaults for
+        // new provider ids are not assumed here: enabling one silently would change which provider each
+        // assertion is about.
         private val enabledMap = mutableMapOf(
+            AiProviderId.CLOUDFLARE to false,
             AiProviderId.GEMINI to true,
             AiProviderId.GROQ to false,
             AiProviderId.OPENROUTER to false
