@@ -1,0 +1,30 @@
+# Al-Anhar Clinical Gateway — deploy configuration.
+#
+#   cd cloudflare-worker
+#   npx wrangler login          # once, on the machine that owns the account
+#   npx wrangler deploy         # prints the deployed URL
+#
+# The worker name is what produces the existing hostname
+# (alanhar-ai-gatewaya.ammaralqhwi20.workers.dev), so deploying this file REPLACES the current
+# dashboard-edited script in place: the APK's baked-in endpoint does not change and no app rebuild is
+# needed. Check the printed URL against AIProviderModels.kt:38 before you call it done.
+
+name = "alanhar-ai-gatewaya"
+main = "worker.js"
+compatibility_date = "2025-01-15"
+
+# Workers AI binding — the only backend the gateway needs.
+[ai]
+binding = "AI"
+
+# Model and timeout are variables, not constants, so the latency budget can be tuned without a code
+# change (a deploy is ~10 s). `-fp8-fast` is the same Llama 3.3 70B model served twice as fast; the
+# JSON `model` field stays "llama-3.3-70b-instruct" either way because that is what the app displays.
+[vars]
+MODEL_ID = "@cf/meta/llama-3.3-70b-instruct"
+TIMEOUT_MS = "38000"
+
+# No KV, no D1, no Durable Objects, no secrets. The gateway is stateless and holds no patient data:
+# nothing is logged, nothing is stored, and the only outbound call is the model itself.
+[observability]
+enabled = true

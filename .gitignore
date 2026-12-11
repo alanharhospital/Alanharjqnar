@@ -31,3 +31,9 @@ debug.keystore
 # Python bytecode from verification/ApiAudit.py
 __pycache__/
 *.pyc
+
+# Local Worker harness (npm install miniflare@4) — not part of the app build
+/cloudflare-worker/node_modules
+/cloudflare-worker/.runtime-harness.mjs
+/cloudflare-worker/.serve-harness.mjs
+/cloudflare-worker/.wrangler/

@@ -177,6 +177,28 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
 
+      # The gateway's own gate: the clinical mandate, the three headings, CORS on every response, the
+      # truncation detector and the JSON envelope — executed, not inspected. No npm install here on
+      # purpose: a Worker change must never be able to break the Android build because the registry was
+      # slow. The workerd leg runs only if miniflare happens to be present.
+      - name: Clinical gateway pre-flight
+        run: |
+          set +e
+          bash cloudflare-worker/worker_preflight.sh > gateway.log 2>&1
+          CODE=$?
+          # Log download is unreliable in this environment, so the verdict is republished.
+          grep -E "^  GATEWAY-|^FAIL " gateway.log | head -10 | while IFS= read -r line; do
+            case "$line" in
+              *FAILED*) echo "::error title=CLINICAL GATEWAY::$line" ;;
+              *)        echo "::notice title=CLINICAL GATEWAY::$line" ;;
+            esac
+          done
+          grep -E "CLINICAL GATEWAY PREFLIGHT|round-trip" gateway.log | head -3 | while IFS= read -r line; do
+            echo "::notice title=CLINICAL GATEWAY::$line"
+          done
+          tail -15 gateway.log
+          exit $CODE
+
       # Does the hospital's Worker actually answer? Answered here, on a runner with network, before an
       # APK is built — so the doctor's download is never the first test. Advisory: a Cloudflare outage
       # must not fail a build that is otherwise sound, but the result is printed and annotated.
