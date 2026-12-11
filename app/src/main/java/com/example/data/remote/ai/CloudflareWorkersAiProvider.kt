@@ -29,8 +29,15 @@ import org.json.JSONObject
  */
 class CloudflareWorkersAiProvider(
     private val endpoint: String = DEFAULT_ENDPOINT,
-    private val connectTimeoutMs: Int = 8_000,
-    private val readTimeoutMs: Int = 20_000,
+    /**
+     * Timeouts sized for a generative model, not for a REST lookup.
+     *
+     * The previous 8 s connect / 20 s read cut the connection while Llama was still generating, which
+     * surfaced as a timeout and pushed the assistant to the next tier. A generative call legitimately
+     * spends 10–30 s producing a paragraph; the ceiling must sit above that, not below it.
+     */
+    private val connectTimeoutMs: Int = 30_000,
+    private val readTimeoutMs: Int = 40_000,
     private val logger: (String) -> Unit = {}
 ) : AiCallableProvider {
 

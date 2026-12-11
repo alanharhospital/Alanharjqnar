@@ -426,10 +426,16 @@ class HospitalAssistantGateway(
         }
 
         /**
-         * Hard per-tier ceiling. Generous enough for an 18 s Gemini read plus overhead, tight enough
-         * that a silently hanging socket cannot pin the consult tab.
+         * Hard per-tier ceiling.
+         *
+         * Must stay **above** the slowest legitimate provider call, or it silently becomes the real
+         * timeout and the provider's own read timeout never gets a chance to fire. The Cloudflare tier
+         * allows 40 s for generation, so a 20 s ceiling here would have cancelled it at 20 s and made
+         * the 40 s read timeout unreachable — the same failure being fixed, just relocated one layer
+         * up. Set to 45 s: above the provider ceiling, still short enough that a hung socket cannot
+         * pin the tab indefinitely.
          */
-        const val TIER_CEILING_MS: Long = 20_000L
+        const val TIER_CEILING_MS: Long = 45_000L
     }
 }
 

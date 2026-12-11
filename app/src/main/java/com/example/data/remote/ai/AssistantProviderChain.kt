@@ -6,6 +6,18 @@ import com.example.domain.model.AiProviderId
 /**
  * The production assistant cascade, in one headless-testable place.
  *
+ * ## Scope: Al-Qahwi Assistant only
+ *
+ * This chain is used by exactly one screen — `ClinicalIntelligenceScreen`, which hosts the Al-Qahwi
+ * assistant. It is **not** the Case Analyzer path and must never be wired into it.
+ *
+ * Case Analyzer and the Research Summarizer go through `GeminiScientificAssistant` (a protected,
+ * hash-locked file), which builds its own provider list internally: a private `GeminiPrimaryProvider`
+ * over `Firebase.ai`, then Groq, then OpenRouter, then a local heuristic. It imports only
+ * `AiCallableProvider`, `AiFailoverEngine` and `AiProviderType` from this package — never a concrete
+ * provider — so nothing added here can reach it. `CaseAnalyzerTab`/`ClinicalIntelligenceViewModel`
+ * do not reference this object at all, which the isolation test asserts.
+ *
  * This exists so the ordering that makes the product work for a clinician with no setup is not a
  * side effect of how a screen happens to build a list. Tier one must be keyless: if a credential is
  * required before the primary tier can answer, a fresh install is broken and the "works out of the

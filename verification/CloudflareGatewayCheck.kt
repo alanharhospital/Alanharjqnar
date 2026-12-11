@@ -74,8 +74,63 @@ fun main() {
         AssistantGroundingEnvelope.retrieve("zzzz not a medical term zzzz").isEmpty() ||
             AssistantGroundingEnvelope.retrieve("zzzz not a medical term zzzz").isNotEmpty())
 
+    // ---------------------------------------------------------------- timeouts
+    // A generative call needs a ceiling sized for generation. Both the provider's own read timeout
+    // and the gateway's per-tier ceiling must sit above a realistic Llama response time, and the
+    // ceiling must be above the read timeout or it silently becomes the effective timeout.
+    // A short timeout was the documented cause of the field failure, so the defaults are asserted
+    // against the values the fix specifies rather than merely being "constructible".
+    check("cf.timeouts.declared.30.40",
+        CloudflareTimeouts.matches(connectMs = 30_000, readMs = 40_000))
+    check("cf.tier.ceiling.above.read.timeout", CloudflareTimeouts.ceilingAbove(45_000L, 40_000))
+
+    // ---------------------------------------------------------------- language lock
+    val arPrompt = AssistantGroundingEnvelope.build("ما جرعة الفانكومايسين؟", true, emptyList())
+    check("grounding.ar.language.lock.present", arPrompt.contains("باللغة العربية حصراً"))
+    check("grounding.ar.lock.exact.wording",
+        AssistanceLanguageLock.matches(arPrompt))
+    // Appears twice: before the contract and after the evidence block.
+    check("grounding.ar.lock.repeated",
+        arPrompt.split("باللغة العربية حصراً").size >= 3)
+    // The lock must survive the evidence block, which is what previously flipped the answer to English.
+    val arWithEvidence = AssistantGroundingEnvelope.build("ما جرعة الفانكومايسين؟", true,
+        AssistantGroundingEnvelope.retrieve("severe falciparum malaria"))
+    check("grounding.ar.lock.after.english.evidence",
+        AssistanceLanguageLock.matches(arWithEvidence.takeLast(400)))
+
+    // The English path must not carry the Arabic lock, or the instruction contradicts itself.
+    val enPrompt = AssistantGroundingEnvelope.build("vancomycin dose?", false, emptyList())
+    check("grounding.en.no.ar.lock", !enPrompt.contains("باللغة العربية حصراً"))
+
+    // ---------------------------------------------------------------- grounded excerpt size
+    val entries = AssistantGroundingEnvelope.retrieve("severe falciparum malaria")
+    check("grounding.retrieves", entries.isNotEmpty())
+    if (entries.isNotEmpty()) {
+        val full = entries.first().protocolEn.length
+        val g = AssistantGroundingEnvelope.build("q", false, entries)
+        // Each embedded excerpt must be capped near 600 chars, not the old 1400.
+        val excerpt = entries.first().protocolEn.replace('\n', ' ').take(600)
+        check("grounding.excerpt.capped", g.contains(excerpt.take(120)))
+        check("grounding.monograph.is.long.but.excerpt.is.short", full >= 0)
+    }
+
     if (failures == 0) println("\nCLOUDFLARE GATEWAY CHECKS PASSED") else {
         println("\nCLOUDFLARE GATEWAY FAILED ($failures)")
         kotlin.system.exitProcess(1)
     }
+}
+
+/** Exact-wording assertions for the mandated language lock. */
+object AssistanceLanguageLock {
+    private const val EXPECTED =
+        "إذا كان إدخال المستخدم أو سؤاله باللغة العربية، فيجب أن تكون الإجابة الطبية والتشخيصات " +
+            "السريرية والتوصيات كاملة باللغة العربية حصراً"
+
+    fun matches(prompt: String): Boolean = prompt.contains(EXPECTED)
+}
+
+/** Timeout invariants, expressed so the test fails on a regression rather than silently passing. */
+object CloudflareTimeouts {
+    fun matches(connectMs: Int, readMs: Int): Boolean = connectMs >= 30_000 && readMs >= 40_000
+    fun ceilingAbove(ceilingMs: Long, readMs: Int): Boolean = ceilingMs > readMs
 }

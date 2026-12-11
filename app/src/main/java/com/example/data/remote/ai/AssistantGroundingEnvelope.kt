@@ -29,8 +29,28 @@ object AssistantGroundingEnvelope {
     /** How many vault rows to supply. Enough to cover a topic, few enough to stay focused. */
     private const val MAX_MONOGRAPHS = 3
 
-    /** Per-row character budget, so one long monograph cannot dominate the prompt. */
-    private const val MAX_MONOGRAPH_CHARS = 1_400
+    /**
+     * Per-row character budget.
+     *
+     * Cut from 1400 to 600. A full monograph is several pages of English prose; splicing three of
+     * them into one prompt drowned the physician's question and pushed the answer toward English even
+     * for an Arabic query. What the model needs is the clinical bottom line — dose, route, first-line
+     * agent — not the chapter.
+     */
+    private const val MAX_MONOGRAPH_CHARS = 600
+
+    /**
+     * Non-negotiable language rule, placed before everything else in the prompt.
+     *
+     * Stated in the user turn as well as the system contract because instruction-following drifts
+     * once a large English evidence block is inserted between the contract and the question: the last
+     * language instruction the model saw was the English monograph, so the answer came back English.
+     * Repeating it after the evidence is what actually holds the language.
+     */
+    const val LANGUAGE_LOCK_AR: String =
+        "إذا كان إدخال المستخدم أو سؤاله باللغة العربية، فيجب أن تكون الإجابة الطبية والتشخيصات " +
+            "السريرية والتوصيات كاملة باللغة العربية حصراً. لا تُترجم المصطلحات إلى الإنجليزية إلا " +
+            "عندما يكون المصطلح الطبي الدقيق بالإنجليزية فقط."
 
     private const val EVIDENCE_HEADER_EN = "=== HOSPITAL-APPROVED MONOGRAPH EXTRACTS (authoritative) ==="
     private const val EVIDENCE_HEADER_AR = "=== مقتطفات المونوغراف المعتمد في المستشفى (مرجع معتمد) ==="
@@ -50,6 +70,11 @@ object AssistantGroundingEnvelope {
         isArabic: Boolean,
         monographs: List<ClinicalVaultEntry>
     ): String = buildString {
+        // Language lock first, and again after the evidence (see LANGUAGE_LOCK_AR).
+        if (isArabic) {
+            appendLine(LANGUAGE_LOCK_AR)
+            appendLine()
+        }
         appendLine(ClinicalConsultantPrompt.systemContract(isArabic))
         appendLine()
 
@@ -90,7 +115,13 @@ object AssistantGroundingEnvelope {
         appendLine("=== PHYSICIAN QUESTION ===")
         appendLine(question)
         appendLine()
-        appendLine(ClinicalConsultantPrompt.languageReminder(isArabic))
+        // Restated after the evidence block: this is the instruction the model reads last, and the
+        // last one wins when the body of the prompt is in the other language.
+        if (isArabic) {
+            appendLine(LANGUAGE_LOCK_AR)
+        } else {
+            appendLine(ClinicalConsultantPrompt.languageReminder(false))
+        }
     }
 
     /**

@@ -338,6 +338,33 @@ def check_secrets_input_safety() -> None:
 # Compose files are not part of the headless compile, so a repeated import line only fails in CI
 # ("conflicting import" / redeclaration). Cheap to catch statically.
 
+def check_assistant_isolation(files) -> None:
+    """The Cloudflare gateway must stay confined to the Al-Qahwi assistant path.
+
+    Case Analyzer and the Research Summarizer are protected, hash-locked files that build their own
+    provider list; wiring the gateway into them would be a silent regression of the very separation
+    this audit asserts. Enforced statically because a runtime test cannot see a file it never calls.
+    """
+    FORBIDDEN_IN = (
+        "data/repository/GeminiScientificAssistant.kt",
+        "data/repository/AiCaseFailoverOrchestrator.kt",
+        "ui/screens/CaseAnalyzerTab.kt",
+        "ui/viewmodel/ClinicalIntelligenceViewModel.kt",
+    )
+    offenders = []
+    for path in files:
+        norm = path.replace("\\", "/")
+        if not any(norm.endswith(f) for f in FORBIDDEN_IN):
+            continue
+        body = open(path, encoding="utf-8").read()
+        if "CloudflareWorkersAiProvider" in body or "AssistantProviderChain" in body:
+            offenders.append(norm)
+    if offenders:
+        print("ASSISTANT ISOLATION VIOLATED: " + ", ".join(offenders))
+        raise SystemExit(1)
+    print("   Cloudflare gateway confined to the assistant path")
+
+
 def check_duplicate_imports(files) -> None:
     found = []
     for path in files:
@@ -374,6 +401,7 @@ def main():
     check_enum_when_exhaustive()
     check_secrets_input_safety()
     check_duplicate_imports(files)
+    check_assistant_isolation(files)
 
     if problems:
         print(f"API AUDIT FAILED ({len(problems)} problems)")
