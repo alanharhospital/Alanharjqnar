@@ -70,6 +70,7 @@ rm -rf "$OUT"
   $A/data/remote/ai/CloudflareWorkersAiProvider.kt \
   $A/data/remote/ai/AiRoutingGateway.kt \
   $A/data/remote/ai/ClinicalConsultantPrompt.kt \
+  $A/data/remote/ai/ConsultLanguage.kt \
   $A/data/remote/ai/CloudflareWorkersAiProvider.kt \
   $A/data/remote/ai/AssistantGroundingEnvelope.kt \
   $A/data/remote/ai/GroqChatProvider.kt \

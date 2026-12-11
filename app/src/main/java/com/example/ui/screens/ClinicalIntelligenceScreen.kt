@@ -155,16 +155,21 @@ fun ClinicalIntelligenceScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
-    // The consult surface is Arabic regardless of the device language preference.
+    // The last question the assistant was asked, hoisted here so the surrounding chrome can mirror its
+    // language. Updated only on submit, so the UI does not flip while the physician is still typing.
+    var assistantQuestion by rememberSaveable { mutableStateOf("") }
+
+    // Language mirrors the question, not the device.
     //
-    // This screen is the clinical workspace of an Arabic-speaking hospital, and the ward reads Arabic.
-    // `strings.isArabic` follows the *user preference* (`localPrefs.language == "ar"`), which is English
-    // on a fresh install — which is why the assistant's welcome card, quick prompts and fallback lines
-    // were rendering in English in the field while the rest of the tab was Arabic.
-    //
-    // Scoped to this screen's AI surfaces only: the rest of the app keeps following the preference, so
-    // this does not override a deliberate English setting anywhere else.
-    val consultIsArabic = true
+    // This was briefly pinned to `true` to stop the assistant rendering English on a device whose
+    // preference was not "ar". That fixed the symptom and created the opposite bug: an English question
+    // would still get Arabic chrome. It is now derived from what the physician actually typed, falling
+    // back to the app preference only while the box is empty.
+    val consultIsArabic = if (assistantQuestion.isBlank()) {
+        strings.isArabic
+    } else {
+        com.example.data.remote.ai.ConsultLanguage.detect(assistantQuestion).isArabic
+    }
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
     var diagnosisQuery by rememberSaveable { mutableStateOf("") }
     var quickQuery by rememberSaveable { mutableStateOf("") }
@@ -479,6 +484,7 @@ fun ClinicalIntelligenceScreen(
                         loaderProvider = { vaultLoader },
                         therapeutics = assistantTherapeutics,
                         isArabic = consultIsArabic,
+                        onQuestionSubmitted = { assistantQuestion = it },
                         onNavigateToRegistration = { showRegistrationGate = true }
                     )
                 }

@@ -10,6 +10,7 @@ import com.example.core.security.AiProviderPreferencesStore
 import com.example.data.local.ExportedReportDao
 import com.example.data.local.ExportedReportEntity
 import com.example.data.remote.MultiDatabaseSearchService
+import com.example.data.remote.ai.ConsultLanguage
 import com.example.data.repository.AiCaseFailoverOrchestrator
 import com.example.data.repository.CasePiiDetector
 import com.example.data.repository.ClinicalErrorMapper
@@ -177,6 +178,23 @@ class ClinicalIntelligenceViewModel(
         }
     }
 
+    /**
+     * Turns a provider on or off from the settings switch.
+     *
+     * Persists to the same store the orchestrator reads, so a switch flipped here is in effect on the
+     * next analysis and survives a restart. Consent is deliberately *not* written here: the screen asks
+     * for it first, and a consent record that a switch could grant silently would be worth less than
+     * none. Cloudflare's `requiresConsent` is false, so it needs no dialog at all.
+     */
+    fun setProviderEnabled(providerId: AiProviderId, enabled: Boolean) {
+        val store = providerPrefsStore ?: return
+        store.setEnabled(providerId, enabled)
+        // Re-enabling should give the provider an immediate chance rather than inheriting a stale
+        // cooldown from a previous outage — otherwise "on" looks broken for the remaining seconds.
+        if (enabled) store.setCooldownUntilMillis(providerId, 0L)
+        refreshProvidersSnapshot()
+    }
+
     fun saveProviderKey(providerId: AiProviderId, rawKey: String, isArabic: Boolean) {
         val vault = keyVault ?: return
         val store = providerPrefsStore ?: return
@@ -280,6 +298,44 @@ class ClinicalIntelligenceViewModel(
         _aiProvidersState.value = buildProviderSettingsList()
     }
 
+    /**
+     * The whole-cascade ceiling, sized so it is never the thing that fires first.
+     *
+     * Widening [AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS] to cover Cloudflare's 40 s tier made
+     * this literal dangerous: the caller wrapped the *same* cascade in its own 45 s timeout, so the
+     * outer timer still cut the analyzer at 45 s while the inner one waited 130 s. A timeout that
+     * fires before the layer it guards is not a budget, it is the failure. This sits one second
+     * above the orchestrator's own ceiling, so the orchestrator's error (which names a provider) is
+     * what the clinician reads, and the outer guard only catches a genuinely wedged coroutine.
+     */
+    private val cascadeCeilingMs: Long =
+        AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS + 1_000L
+
+    /**
+     * The Case Analyzer's answer language, taken from what the physician typed.
+     *
+     * The previous behaviour used the device preference, so an Arabic case history on an
+     * English-configured tablet produced an English analysis — and the reverse. The case text itself
+     * is the only reliable signal, and `ConsultLanguage` already decides it by script for the
+     * assistant, so the same detector is used here rather than a second heuristic.
+     *
+     * The caller's flag is kept as the fallback for a case with no free text at all (every field a
+     * dropdown or a number), where there is nothing to detect from and the preference is the better
+     * guess than a hard-coded default.
+     */
+    private fun analyzerIsArabic(input: ClinicalCaseInput, requestedIsArabic: Boolean): Boolean {
+        val typedText = listOf(
+            input.chiefComplaint,
+            input.preliminaryDiagnosis,
+            input.medicalHistory,
+            input.currentMedications,
+            input.demographicsNote,
+            input.physicalExamFindings
+        ).joinToString(" ")
+        return if (typedText.isBlank()) requestedIsArabic
+        else ConsultLanguage.detect(typedText).isArabic
+    }
+
     private fun buildProviderSettingsList(): List<ProviderSettingsItemState> {
         val store = providerPrefsStore ?: return listOf(
             ProviderSettingsItemState(
@@ -304,7 +360,11 @@ class ClinicalIntelligenceViewModel(
                 maskedKey = if (hasKey) keyVault?.maskedKey(id) else null,
                 consentAccepted = store.hasConsent(id),
                 selectedModelId = store.getSelectedModelId(id)
-                    ?: if (id == AiProviderId.GEMINI) GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL else null,
+                    ?: when (id) {
+                        AiProviderId.GEMINI -> GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL
+                        AiProviderId.CLOUDFLARE -> CloudflareWorkersAiCaseProvider.CLOUDFLARE_MODEL_LABEL
+                        else -> null
+                    },
                 availableModels = cached?.models.orEmpty(),
                 modelsLastFetchedMillis = cached?.fetchedAtMillis ?: 0L,
                 modelsLoading = uiStatus.modelsLoading,
@@ -393,9 +453,9 @@ class ClinicalIntelligenceViewModel(
                     _caseSupportingStudies.value = enrichedStudies
 
                     val aiAnalysis: ClinicalCaseAnalysisResult? = if (orchestrator != null) {
-                        withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+                        withTimeoutOrNull(cascadeCeilingMs) {
                             runCatching {
-                                when (val outcome = orchestrator.analyzeCase(input, enrichedStudies, isArabic)) {
+                                when (val outcome = orchestrator.analyzeCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))) {
                                     is FailoverAnalysisOutcome.Success -> outcome.result.copy(isCached = false)
                                     is FailoverAnalysisOutcome.Failure -> null
                                 }
@@ -403,7 +463,7 @@ class ClinicalIntelligenceViewModel(
                         }
                     } else {
                         runWithSingleTransientRetry {
-                            geminiAssistant.analyzeClinicalCase(input, enrichedStudies, isArabic)
+                            geminiAssistant.analyzeClinicalCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))
                         }?.copy(isCached = false)
                     }
 

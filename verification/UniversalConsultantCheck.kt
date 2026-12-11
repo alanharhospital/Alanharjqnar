@@ -58,7 +58,13 @@ fun main() {
     val unbound = AssistantPromptBuilder.buildUnbound("ما جرعة الأموكسيسيلين في التهاب السحايا؟", true)
     check("unbound.no.refusal", !unbound.contains(oldRefusal))
     check("unbound.states.no.monograph", unbound.contains("لا يوجد مونوغراف محلي مطابق"))
-    check("unbound.answers.in.arabic", unbound.contains("أجب بالعربية"))
+    // The closing instruction is now the full mirrored rule rather than the old one-liner, because the
+    // one-liner spoke last and overrode the fuller rule at the top of the prompt.
+    check("unbound.answers.in.arabic",
+        unbound.contains(com.example.data.remote.ai.LanguageMirror.ARABIC_REPLY_RULE_AR))
+    check("unbound.answers.in.english",
+        AssistantPromptBuilder.buildUnbound("amoxicillin dose in meningitis?", false)
+            .contains(com.example.data.remote.ai.LanguageMirror.ENGLISH_REPLY_RULE_EN))
 
     // A question with no bound syndrome must still carry the consultant contract, not a decline.
     val emptyGateway = HospitalAssistantGateway(networkProviders = emptyList())

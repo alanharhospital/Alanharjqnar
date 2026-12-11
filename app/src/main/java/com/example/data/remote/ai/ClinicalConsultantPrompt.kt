@@ -100,9 +100,17 @@ object ClinicalConsultantPrompt {
             "references, following the requirements above."
     }
 
-    /** Alternate language instruction for the fixed Arabic/English templates. */
-    fun languageReminder(isArabic: Boolean): String =
-        if (isArabic) "أجب بالعربية الطبية الفصيحة." else "Answer in English."
+    /**
+     * The language instruction that closes every prompt.
+     *
+     * This used to be a one-liner — "أجب بالعربية الطبية الفصيحة." — and because it was appended last
+     * it silently outranked the fuller rule at the top: whoever speaks last wins, so the model obeyed
+     * the shorter sentence. Delegating to [LanguageMirror] means the mirrored rule and the final
+     * reminder are the same sentence, in both directions, and cannot contradict each other again.
+     */
+    fun languageReminder(isArabic: Boolean): String = LanguageMirror.directive(
+        if (isArabic) ConsultLanguage.ARABIC else ConsultLanguage.ENGLISH
+    )
 
     /** The system contract actually sent to every network tier. */
     fun systemContract(isArabic: Boolean): String =

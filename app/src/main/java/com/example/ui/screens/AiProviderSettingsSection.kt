@@ -193,6 +193,12 @@ fun AiProviderSettingsSection(
                                 fontWeight = FontWeight.SemiBold
                             )
                             val subText = when {
+                                id == AiProviderId.CLOUDFLARE ->
+                                    if (isArabic) {
+                                        "بوابة المستشفى السحابية • بدون مفتاح • ${id.baseUrl}"
+                                    } else {
+                                        "Hospital cloud gateway • no API key • ${id.baseUrl}"
+                                    }
                                 id == AiProviderId.GEMINI ->
                                     if (isArabic) "مدمج عبر Firebase AI • ${item.selectedModelId.orEmpty()}"
                                     else "Built-in Firebase AI • ${item.selectedModelId.orEmpty()}"

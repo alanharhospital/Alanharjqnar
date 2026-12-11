@@ -43,7 +43,7 @@ class AiCaseFailoverOrchestrator(
         isArabic: Boolean
     ): FailoverAnalysisOutcome {
         val now = clockMillis()
-        val orderedIds = listOf(AiProviderId.GEMINI, AiProviderId.GROQ, AiProviderId.OPENROUTER)
+        val orderedIds = REGISTERED_FAILOVER_ORDER
 
         val configuredIds = orderedIds.filter { id ->
             prefsStore.isEnabled(id) &&
@@ -102,7 +102,7 @@ class AiCaseFailoverOrchestrator(
                     null
                 }
 
-                // Attempt 1 with AI_TIER_TIMEOUT_MS (15,000ms)
+                // Attempt 1 with this provider's tier timeout.
                 var attemptResult = executeSingleAttemptWithTimeout(
                     id = id,
                     provider = provider,
@@ -110,7 +110,8 @@ class AiCaseFailoverOrchestrator(
                     evidenceRefs = evidenceRefs,
                     isArabic = isArabic,
                     apiKey = apiKey,
-                    modelId = resolvedModelId
+                    modelId = resolvedModelId,
+                    tierTimeoutMs = tierTimeoutFor(id)
                 )
 
                 if (attemptResult.isSuccess) {
@@ -129,7 +130,8 @@ class AiCaseFailoverOrchestrator(
                         evidenceRefs = evidenceRefs,
                         isArabic = isArabic,
                         apiKey = apiKey,
-                        modelId = resolvedModelId
+                        modelId = resolvedModelId,
+                        tierTimeoutMs = tierTimeoutFor(id)
                     )
                     if (attemptResult.isSuccess) {
                         val data = attemptResult.getOrThrow().copy(isCached = false)
@@ -156,7 +158,10 @@ class AiCaseFailoverOrchestrator(
         }
 
         if (failures.isEmpty()) {
-            val timeoutErr = IllegalStateException("AI analysis timed out after 60 seconds. Please retry.")
+            // Names the real budget instead of the old hard-coded "60 seconds", which stopped being
+            // true the moment the cascade grew a slow tier.
+            val seconds = (totalCeilingMs / 1000L).toString()
+            val timeoutErr = IllegalStateException("AI analysis timed out after $seconds seconds. Please retry.")
             val mappedMsg = ClinicalErrorMapper.mapAiError(timeoutErr, isArabic)
             return FailoverAnalysisOutcome.Failure(
                 combinedMessage = mappedMsg,
@@ -181,10 +186,11 @@ class AiCaseFailoverOrchestrator(
         evidenceRefs: List<ResearchArticle>,
         isArabic: Boolean,
         apiKey: String?,
-        modelId: String?
+        modelId: String?,
+        ceilingMs: Long
     ): Result<ClinicalCaseAnalysisResult> {
         return try {
-            withTimeoutOrNull(tierTimeoutMs) {
+            withTimeoutOrNull(ceilingMs) {
                 provider.analyzeCase(
                     caseInput = caseInput,
                     evidenceRefs = evidenceRefs,
@@ -196,8 +202,8 @@ class AiCaseFailoverOrchestrator(
                 AiProviderCallException(
                     providerId = id,
                     kind = AiFailureKind.TIMEOUT,
-                    shortReasonEn = "${id.displayNameEn}: timed out after ${tierTimeoutMs}ms.",
-                    shortReasonAr = "${id.displayNameAr}: انتهت المهلة (${tierTimeoutMs}ms)."
+                    shortReasonEn = "${id.displayNameEn}: timed out after ${ceilingMs}ms.",
+                    shortReasonAr = "${id.displayNameAr}: انتهت المهلة (${ceilingMs}ms)."
                 )
             )
         } catch (e: CancellationException) {
@@ -279,6 +285,12 @@ class AiCaseFailoverOrchestrator(
         return Result.success(chosen.id)
     }
 
+    /** The per-attempt ceiling for one provider; see [AI_TIER_TIMEOUT_CLOUDFLARE_MS]. */
+    internal fun tierTimeoutFor(providerId: AiProviderId): Long = when (providerId) {
+        AiProviderId.CLOUDFLARE -> AI_TIER_TIMEOUT_CLOUDFLARE_MS
+        else -> tierTimeoutMs
+    }
+
     private fun recordFailureAndCheckStop(
         id: AiProviderId,
         callEx: AiProviderCallException,
@@ -342,7 +354,42 @@ class AiCaseFailoverOrchestrator(
 
     companion object {
         const val AI_TIER_TIMEOUT_MS = 15_000L
-        const val AI_TOTAL_CEILING_MS = 45_000L
+
+        /**
+         * Failover order, declared once.
+         *
+         * Cloudflare leads because it is the only tier that needs no credential: a fresh install has a
+         * working analyzer before anyone opens settings. It used to be unreachable from here — the
+         * list was a literal of three keyed providers — which meant the engine that carries the
+         * assistant never carried the analyzer.
+         */
+        val REGISTERED_FAILOVER_ORDER: List<AiProviderId> = listOf(
+            AiProviderId.CLOUDFLARE,
+            AiProviderId.GEMINI,
+            AiProviderId.GROQ,
+            AiProviderId.OPENROUTER
+        )
+
+        /**
+         * Generation takes longer than a lookup.
+         *
+         * The 15 s tier ceiling is right for Gemini and for the OpenAI-compatible endpoints, which
+         * answer in a few seconds. Llama on Workers AI routinely needs 20–30 s for a full case JSON,
+         * and the provider's own read timeout is 40 s — so at 15 s this ceiling would have fired first
+         * and reported a timeout for a call that was still making progress. The ceiling has to sit
+         * above the transport it wraps, or it is not a safety net, it is the bug.
+         *
+         * Taken from the provider itself so the two numbers cannot drift apart in a future edit.
+         */
+        const val AI_TIER_TIMEOUT_CLOUDFLARE_MS = CloudflareWorkersAiCaseProvider.TIER_TIMEOUT_MS
+        /**
+         * Whole-cascade ceiling: the slowest tier, its single retry, and the keyed tiers after it.
+         *
+         * 45 s was sized for four 15 s tiers. With a 40 s Cloudflare tier that ceiling would cut the
+         * cascade mid-generation, so it now covers Cloudflare's attempt + retry (80 s) plus a 15 s
+         * window for each keyed provider that might still be queued behind it.
+         */
+        const val AI_TOTAL_CEILING_MS = (2 * AI_TIER_TIMEOUT_CLOUDFLARE_MS) + (2 * AI_TIER_TIMEOUT_MS)
         const val DEFAULT_COOLDOWN_SECONDS = 60L
 
         fun isRetryableTransientFailure(kind: AiFailureKind): Boolean {

@@ -36,8 +36,8 @@ class CloudflareWorkersAiProvider(
      * surfaced as a timeout and pushed the assistant to the next tier. A generative call legitimately
      * spends 10–30 s producing a paragraph; the ceiling must sit above that, not below it.
      */
-    private val connectTimeoutMs: Int = 30_000,
-    private val readTimeoutMs: Int = 40_000,
+    private val connectTimeoutMs: Int = DEFAULT_CONNECT_TIMEOUT_MS,
+    private val readTimeoutMs: Int = DEFAULT_READ_TIMEOUT_MS,
     private val logger: (String) -> Unit = {}
 ) : AiCallableProvider {
 
@@ -58,6 +58,19 @@ class CloudflareWorkersAiProvider(
      */
     @Volatile
     var lastError: String? = null
+        private set
+
+    /**
+     * Why the *last* call failed, or null when it succeeded.
+     *
+     * `lastError` alone was a trap for the settings screen: it is never cleared, so a connection test
+     * that failed once kept reporting that failure even after the gateway recovered, and the clinician
+     * saw "down" for a working service. Neither value is state the test can derive for itself — the
+     * failure is swallowed by `Result` and the success carries only the answer text — so the transport
+     * reports them directly.
+     */
+    @Volatile
+    var lastFailure: Throwable? = null
         private set
 
     private fun describe(e: Throwable): String {
@@ -108,10 +121,14 @@ class CloudflareWorkersAiProvider(
                 } finally {
                     connection.disconnect()
                 }
+            }.onSuccess {
+                lastError = null
+                lastFailure = null
             }.onFailure { e ->
                 // Surfaced, not swallowed. The generic "no provider reachable" line made a field
                 // failure impossible to act on: this string reaches Section 2 of the answer.
                 lastError = "Cloudflare Error: ${describe(e)}"
+                lastFailure = e
                 logger("Cloudflare tier failed: ${describe(e)}")
             }
         }
@@ -119,6 +136,18 @@ class CloudflareWorkersAiProvider(
     companion object {
         /** The active, field-tested gateway. */
         const val DEFAULT_ENDPOINT = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/"
+
+        /** Transport budgets, published so callers can size their own ceilings above them. */
+        const val DEFAULT_CONNECT_TIMEOUT_MS: Int = 30_000
+
+        /**
+         * 40 s for a generative completion.
+         *
+         * The assistant's per-tier ceiling and the analyzer's per-attempt ceiling are both derived from
+         * this value. When they were independent literals, one of them was always below the transport,
+         * and the layer with the smaller number is the one that actually reports the failure.
+         */
+        const val DEFAULT_READ_TIMEOUT_MS: Int = 40_000
 
         /**
          * Pulls the model's answer out of whatever envelope the Worker returns.

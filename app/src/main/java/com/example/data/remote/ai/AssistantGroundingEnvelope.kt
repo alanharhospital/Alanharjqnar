@@ -40,17 +40,14 @@ object AssistantGroundingEnvelope {
     private const val MAX_MONOGRAPH_CHARS = 600
 
     /**
-     * Non-negotiable language rule, placed before everything else in the prompt.
+     * The old Arabic-only lock, kept as an alias so the mandated wording cannot drift.
      *
-     * Stated in the user turn as well as the system contract because instruction-following drifts
-     * once a large English evidence block is inserted between the contract and the question: the last
-     * language instruction the model saw was the English monograph, so the answer came back English.
-     * Repeating it after the evidence is what actually holds the language.
+     * It is now a *mirror* rule rather than a lock: the answer language follows the question, in both
+     * directions, and the instruction is placed before the contract and again after the evidence
+     * because a large English monograph block between the two flips the answer back.
      */
-    const val LANGUAGE_LOCK_AR: String =
-        "إذا كان إدخال المستخدم أو سؤاله باللغة العربية، فيجب أن تكون الإجابة الطبية والتشخيصات " +
-            "السريرية والتوصيات كاملة باللغة العربية حصراً. لا تُترجم المصطلحات إلى الإنجليزية إلا " +
-            "عندما يكون المصطلح الطبي الدقيق بالإنجليزية فقط."
+    @Deprecated("Use LanguageMirror.ARABIC_REPLY_RULE_AR", ReplaceWith("LanguageMirror.ARABIC_REPLY_RULE_AR"))
+    const val LANGUAGE_LOCK_AR: String = LanguageMirror.ARABIC_REPLY_RULE_AR
 
     private const val EVIDENCE_HEADER_EN = "=== HOSPITAL-APPROVED MONOGRAPH EXTRACTS (authoritative) ==="
     private const val EVIDENCE_HEADER_AR = "=== مقتطفات المونوغراف المعتمد في المستشفى (مرجع معتمد) ==="
@@ -65,16 +62,37 @@ object AssistantGroundingEnvelope {
      * @param monographs pre-retrieved rows. Empty is normal and not an error — the consultant answers
      *   from its references, and the envelope says so instead of pretending evidence exists.
      */
+    /**
+     * Builds the prompt, mirroring the language of [question].
+     *
+     * The `isArabic` overload is retained for callers that already know the language (tests, and the
+     * two-tier formatter), but production paths should use the detecting overloads below so the answer
+     * follows the physician's question rather than a device setting.
+     */
     fun build(
         question: String,
         isArabic: Boolean,
         monographs: List<ClinicalVaultEntry>
+    ): String = buildWithLanguage(question, ConsultLanguage.detect(question).let {
+        // An explicitly-requested language wins; the detector is only a default.
+        if (isArabic) ConsultLanguage.ARABIC else ConsultLanguage.ENGLISH
+    }, monographs)
+
+    /** Detecting overload: the language follows the question. */
+    fun build(
+        question: String,
+        monographs: List<ClinicalVaultEntry>
+    ): String = buildWithLanguage(question, ConsultLanguage.detect(question), monographs)
+
+    private fun buildWithLanguage(
+        question: String,
+        language: ConsultLanguage,
+        monographs: List<ClinicalVaultEntry>
     ): String = buildString {
-        // Language lock first, and again after the evidence (see LANGUAGE_LOCK_AR).
-        if (isArabic) {
-            appendLine(LANGUAGE_LOCK_AR)
-            appendLine()
-        }
+        val isArabic = language.isArabic
+        // Language rule first, and again after the evidence block: whoever speaks last wins.
+        appendLine(LanguageMirror.directive(language))
+        appendLine()
         appendLine(ClinicalConsultantPrompt.systemContract(isArabic))
         appendLine()
 
@@ -117,11 +135,7 @@ object AssistantGroundingEnvelope {
         appendLine()
         // Restated after the evidence block: this is the instruction the model reads last, and the
         // last one wins when the body of the prompt is in the other language.
-        if (isArabic) {
-            appendLine(LANGUAGE_LOCK_AR)
-        } else {
-            appendLine(ClinicalConsultantPrompt.languageReminder(false))
-        }
+        appendLine(LanguageMirror.directive(language))
     }
 
     /**

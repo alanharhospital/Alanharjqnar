@@ -1,5 +1,8 @@
 package com.example.data.repository
 
+import com.example.data.remote.ai.CloudflareWorkersAiProvider
+import com.example.data.remote.ai.ConsultLanguage
+import com.example.data.remote.ai.LanguageMirror
 import com.example.domain.model.AiFailureKind
 import com.example.domain.model.AiModelOption
 import com.example.domain.model.AiProviderCallException
@@ -36,11 +39,12 @@ interface AiCaseProvider {
 object ClinicalCasePromptAndParser {
 
     fun buildSystemPrompt(isArabic: Boolean): String {
-        val langNote = if (isArabic) {
-            "Write output in professional Arabic medical terminology with English clinical acronyms."
-        } else {
-            "Write output in professional clinical English."
-        }
+        // The same rule the assistant obeys, so one product cannot answer in two languages. The
+        // wording is quoted from LanguageMirror rather than restated: two Arabic sentences that say
+        // the same thing drift apart the first time one is proofread.
+        val langNote = LanguageMirror.directive(
+            if (isArabic) ConsultLanguage.ARABIC else ConsultLanguage.ENGLISH
+        )
         return """
             You are AL-ANHAR CLINICAL INTELLIGENCE, an evidence-based clinical knowledge-support assistant.
             MANDATORY CLINICAL SAFETY & ACCURACY RULES:
@@ -336,5 +340,103 @@ class GeminiCaseProvider(
 
     companion object {
         const val DEFAULT_GEMINI_MODEL_LABEL = "gemini-3.8-flash"
+    }
+}
+
+/**
+ * Cloudflare Workers AI as a first-class, keyless provider for the Case Analyzer and the settings list.
+ *
+ * ## Why it builds its own request
+ *
+ * An earlier version delegated to `GeminiScientificAssistant.analyzeClinicalCase`, which runs the whole
+ * cascade — Gemini first. Selecting "Cloudflare" in settings would then still have tried Gemini first,
+ * so the switch would have been a label rather than a choice. This class therefore talks to the gateway
+ * directly and lets the orchestrator do the failing over: Cloudflare is primary, and Gemini/Groq/
+ * OpenRouter are the providers it fails over *to*. That is the only arrangement in which "activate as
+ * primary" means what it says.
+ *
+ * It reuses [ClinicalCasePromptAndParser] for the prompt and the parse, so the analyzer's schema and
+ * safety contract are the same ones every other provider gets.
+ *
+ * No API key, no consent, no model choice: it is the hospital's own endpoint.
+ */
+class CloudflareWorkersAiCaseProvider(
+    /**
+     * Its own transport instance, so a connection test and a live analysis cannot read each other's
+     * failure state — [CloudflareWorkersAiProvider.lastError] is per-instance and per-call.
+     */
+    private val transport: CloudflareWorkersAiProvider = CloudflareWorkersAiProvider()
+) : AiCaseProvider {
+
+    override val providerId: AiProviderId = AiProviderId.CLOUDFLARE
+
+    override suspend fun analyzeCase(
+        caseInput: ClinicalCaseInput,
+        evidenceRefs: List<ResearchArticle>,
+        isArabic: Boolean,
+        apiKey: String?,
+        modelId: String?
+    ): Result<ClinicalCaseAnalysisResult> {
+        val systemPrompt = ClinicalCasePromptAndParser.buildSystemPrompt(isArabic)
+        val userPrompt = ClinicalCasePromptAndParser.buildUserCasePrompt(caseInput, evidenceRefs, isArabic)
+        return transport.generate(prompt = userPrompt, systemPrompt = systemPrompt).mapCatching { raw ->
+            ClinicalCasePromptAndParser.parseCaseAnalysisJson(
+                rawText = raw,
+                providerId = AiProviderId.CLOUDFLARE,
+                providerLabel = PROVIDER_LABEL
+            ).copy(providerLabel = PROVIDER_LABEL)
+        }
+    }
+
+    override suspend fun fetchAvailableModels(apiKey: String): Result<List<AiModelOption>> =
+        // A Worker exposes one model behind one endpoint; there is nothing to enumerate, and asking
+        // would be a round trip that can only fail. The label is what the settings row shows.
+        Result.success(
+            listOf(AiModelOption(id = CLOUDFLARE_MODEL_LABEL, displayName = CLOUDFLARE_MODEL_LABEL))
+        )
+
+    /**
+     * Presses the same button the assistant presses: one real completion through the gateway.
+     *
+     * A cheaper probe (HTTP 200 on a HEAD, or a fixed string) would go green while the gateway was
+     * returning an error envelope, which is exactly the failure this button exists to catch. The
+     * transport already rejects a 200 whose body yields no usable text and records why in
+     * [CloudflareWorkersAiProvider.lastFailure], so a failure here is the gateway's own words.
+     */
+    override suspend fun testConnection(
+        apiKey: String?,
+        modelId: String?,
+        isArabic: Boolean
+    ): Result<String> =
+        transport.generate(prompt = "Reply with the single word: ready").fold(
+            onSuccess = {
+                Result.success(
+                    if (isArabic) "متصل — البوابة ردّت فعلياً من Llama 3.3 70B"
+                    else "Connected — the gateway returned a live completion from Llama 3.3 70B"
+                )
+            },
+            onFailure = { _ ->
+                // `lastFailure` is the raw cause and is cleared on success, so a recovered gateway
+                // reports recovered instead of replaying an old outage.
+                Result.failure(transport.lastFailure ?: IllegalStateException(transport.lastError))
+            }
+        )
+
+    companion object {
+        /** Shown in the settings row; the Worker serves one model, so there is nothing to choose. */
+        const val CLOUDFLARE_MODEL_LABEL = "Llama 3.3 70B (Workers AI)"
+
+        /** The name that ends up on the analysis card. */
+        const val PROVIDER_LABEL = "Cloudflare Workers AI (Llama 3.3 70B)"
+
+        /**
+         * How long the orchestrator must let one attempt run.
+         *
+         * Equal to the transport's read timeout, not a guess: the orchestrator cancels the coroutine
+         * when its own ceiling expires, so a ceiling below the read timeout reports a timeout for a
+         * request that was still streaming — the exact symptom that made the analyzer look offline
+         * while the gateway was healthy.
+         */
+        val TIER_TIMEOUT_MS: Long = CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS.toLong()
     }
 }

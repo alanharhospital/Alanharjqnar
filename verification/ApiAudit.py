@@ -381,6 +381,46 @@ def check_duplicate_imports(files) -> None:
     print("   no duplicate imports")
 
 
+
+def check_assistant_mandated_copy() -> None:
+    """The Al-Qahwi tab's welcome banner and status line, asserted where they are written.
+
+    These strings are the deliverable the owner specified verbatim, and Compose cannot be rendered
+    headlessly here, so the only way to keep them from drifting in a refactor is to read the source.
+    """
+    path = os.path.join(SRC, "ui/components/AlQahwiAssistantSection.kt")
+    try:
+        src = open(path, encoding="utf-8").read()
+    except OSError:
+        print("MANDATED COPY FAILED")
+        print("   missing " + path)
+        raise SystemExit(1)
+
+    required = {
+        "welcome.header":
+            "\u0623\u0647\u0644\u0627\u064b \u0628\u0643 \u062f\u0643\u062a\u0648\u0631",
+        # The body is one Kotlin string split across two literals, so it is matched in two parts.
+        "welcome.body.fragment":
+            "\u0645\u0633\u062a\u0646\u062f\u0627\u064b \u0625\u0644\u0649 \u0645\u0631\u0627\u062c\u0639",
+        "welcome.body.sources":
+            "\u0627\u0644\u0645\u0633\u062a\u0634\u0641\u0649 \u0627\u0644\u0645\u0639\u062a\u0645\u062f\u0629",
+        "provider.badge.tag": "alqahwi_provider_badge",
+        "provider.badge.copy": "\u0627\u0644\u0645\u0632\u0648\u062f \u0627\u0644\u0646\u0634\u0637: Cloudflare Workers AI",
+        "failure.badge.tag": "alqahwi_answer_failure_badge",
+    }
+    problems = [name for name, needle in required.items() if needle not in src]
+    # An outage must never be presented as the ordinary offline state.
+    if "\u0623\u0648\u0641\u0644\u0627\u064a\u0646" in src and "hasFailure" not in src:
+        problems.append("offline label not separated from a real outage")
+
+    if problems:
+        print("MANDATED COPY FAILED")
+        for problem in problems:
+            print("   " + problem)
+        raise SystemExit(1)
+    print("   Al-Qahwi welcome banner and provider badge present verbatim")
+
+
 def main():
     files = []
     for pat in ("ui/**/*.kt", "core/**/*.kt", "data/**/*.kt", "domain/**/*.kt"):
@@ -395,6 +435,7 @@ def main():
     check_scroll_nesting(files)
     check_try_around_composable(files)
     check_enum_when_exhaustive()
+    check_assistant_mandated_copy()
     check_secrets_input_safety()
     check_duplicate_imports(files)
     check_assistant_isolation(files)

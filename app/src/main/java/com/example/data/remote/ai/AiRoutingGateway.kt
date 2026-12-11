@@ -315,7 +315,12 @@ class HospitalAssistantGateway(
         )
     }
 
-    override suspend fun answer(question: String, isArabic: Boolean): GroundedAnswer {
+    override suspend fun answer(question: String, isArabicRequested: Boolean): GroundedAnswer {
+        // Mirror the question. The caller's flag is now only a tie-breaker for an empty query — the
+        // previous behaviour followed a device preference, which answered the wrong language half the
+        // time. See ConsultLanguage.
+        val isArabic = if (question.isBlank()) isArabicRequested else ConsultLanguage.detect(question).isArabic
+        val (sectionOne, hasLocal) = localEvidence(question, isArabic)
         val prompt = AssistantPromptBuilder.buildUnbound(question, isArabic)
         val started = System.currentTimeMillis()
         // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
@@ -332,10 +337,12 @@ class HospitalAssistantGateway(
                 return GroundedAnswer(
                     text = TwoTierClinicalFormatter.compose(
                         // Section 1 is retrieved, not templated: when a local monograph matches the
-                        // question it is shown as the hospital's approved position.
-                        approved = groundedSection(question, isArabic),
+                        // question it is shown as the hospital's approved position, and only then is
+                        // it labelled as such.
+                        approved = sectionOne,
                         analysis = text,
-                        isArabic = isArabic
+                        isArabic = isArabic,
+                        hasLocalMonograph = hasLocal
                     ),
                     source = AnswerSource.NETWORK_AI,
                     provider = provider.providerType,
@@ -348,10 +355,11 @@ class HospitalAssistantGateway(
         }
         return GroundedAnswer(
             text = TwoTierClinicalFormatter.compose(
-                approved = groundedSection(question, isArabic),
+                approved = sectionOne,
                 analysis = null,
                 isArabic = isArabic,
-                failureDetail = lastFailure
+                failureDetail = lastFailure,
+                hasLocalMonograph = hasLocal
             ),
             source = AnswerSource.OFFLINE_GROUNDED
         )
@@ -415,7 +423,7 @@ class HospitalAssistantGateway(
         isArabic = isArabic
     )
 
-    private companion object {
+    companion object {
         /**
          * Section 1 for a question that matches no local monograph.
          *
@@ -428,26 +436,32 @@ class HospitalAssistantGateway(
             "هذا الاستفسار غير مقيد بمونوغراف محلي صلب؛ يُعتمد التحليل الاستشاري الموسع أدناه."
 
         /**
-         * Section 1 when local evidence *does* exist for the query.
+         * Section 1's content, and whether it is real local evidence.
          *
-         * Assembled from [LocalClinicalVault] only — never from the model. Putting model prose here
-         * would label it as hospital-approved, which is the one mistake the two-tier format exists to
-         * prevent.
+         * Assembled from the local vault only — never from the model. Putting model prose here would
+         * label it as hospital-approved, which is the one mistake the two-tier format exists to
+         * prevent. The boolean exists because the *heading* depends on it: no match means Section 1 is
+         * not an approved reference, and the mandated unbound pairing is used instead.
          */
-        internal fun groundedSection(
+        internal fun localEvidence(
             question: String,
             isArabic: Boolean
-        ): String {
+        ): Pair<String, Boolean> {
             val entries = AssistantGroundingEnvelope.retrieve(question)
-            if (entries.isEmpty()) return if (isArabic) UNBOUND_AR else UNBOUND_EN
+            if (entries.isEmpty()) {
+                return (if (isArabic) UNBOUND_AR else UNBOUND_EN) to false
+            }
             val sb = StringBuilder()
             entries.forEach { entry ->
                 sb.appendLine("• ${entry.title(isArabic)} — ${entry.sourceBook}, ${entry.chapterReference}")
                 sb.appendLine(entry.protocol(isArabic).take(600))
                 sb.appendLine()
             }
-            return sb.toString().trim()
+            return sb.toString().trim() to true
         }
+
+        internal fun groundedSection(question: String, isArabic: Boolean): String =
+            localEvidence(question, isArabic).first
 
         /**
          * Hard per-tier ceiling.
@@ -547,6 +561,29 @@ object TwoTierClinicalFormatter {
     // wording is what the ward reads, so it is never replaced — only supplemented.
     const val TIER_ONE_HEADER_AR = "[القسم 1: المرجع السريري المعتمد بالمستشفى]"
     const val TIER_TWO_HEADER_AR = "[القسم 2: الاستشارة والتحليل السريري الذكي]"
+
+    /**
+     * Section 1 when a local monograph *did* match, and Section 2 when it did not.
+     *
+     * The default headings describe the two tiers. When there is no local monograph, Section 1 is not
+     * an approved reference at all — labelling it as one would attribute hospital approval to text the
+     * hospital never approved. The mandated pairing is used in exactly that case.
+     */
+    const val TIER_ONE_LOCAL_AR = "[القسم 1: المرجع المحلي المعمول به]"
+    const val TIER_TWO_OPEN_AR = "[القسم 2: التحليل والتوصية السريرية]"
+
+    /** Chooses the heading pair for the evidence that is actually present. */
+    fun headingOneFor(isArabic: Boolean, hasLocalMonograph: Boolean): String = when {
+        !hasLocalMonograph && isArabic -> TIER_ONE_LOCAL_AR
+        !isArabic -> TIER_ONE_HEADER_EN
+        else -> TIER_ONE_HEADER_AR
+    }
+
+    fun headingTwoFor(isArabic: Boolean, hasLocalMonograph: Boolean): String = when {
+        !hasLocalMonograph && isArabic -> TIER_TWO_OPEN_AR
+        !isArabic -> TIER_TWO_HEADER_EN
+        else -> TIER_TWO_HEADER_AR
+    }
     const val TIER_ONE_HEADER_EN = "[Section 1: Hospital-approved clinical reference]"
     const val TIER_TWO_HEADER_EN = "[Section 2: Consultation and clinical intelligence]"
 
@@ -571,9 +608,11 @@ object TwoTierClinicalFormatter {
          * failure undiagnosable: an HTTP 522, a DNS failure and an App Check rejection all produced
          * the same sentence. A clinician or an engineer reading the screen now sees the code.
          */
-        failureDetail: String? = null
+        failureDetail: String? = null,
+        /** True when a local monograph matched and Section 1 is therefore hospital-approved. */
+        hasLocalMonograph: Boolean = true
     ): String = buildString {
-        appendLine(headerOne(isArabic))
+        appendLine(headingOneFor(isArabic, hasLocalMonograph))
         appendLine(approved.ifBlank {
             if (isArabic) {
                 "لا يوجد بروتوكول معتمد مطابق لهذا الاستعلام في مخازن المستشفى."
@@ -582,7 +621,7 @@ object TwoTierClinicalFormatter {
             }
         }.trim())
         appendLine()
-        appendLine(headerTwo(isArabic))
+        appendLine(headingTwoFor(isArabic, hasLocalMonograph))
         appendLine(
             analysis?.trim()?.takeIf { it.isNotBlank() }
                 // Only reachable when every network tier failed. States the outage AND the cause;
@@ -638,8 +677,22 @@ object TwoTierClinicalFormatter {
      * because it never labels unreviewed model prose as hospital policy.
      */
     fun split(text: String, isArabic: Boolean): List<Section> {
-        val oneHeader = headerOne(isArabic)
-        val twoHeader = headerTwo(isArabic)
+        // Every heading [compose] can emit for this language, not just the default pair.
+        //
+        // Adding the unbound pair was a real bug fix, not tidying: `compose` started choosing
+        // "[القسم 1: المرجع المحلي المعمول به]" when no monograph matched, this function still only
+        // knew the old headings, so an unbound answer failed to split and was rendered as a single
+        // block — labelled as the hospital-approved section, with Section 2's analysis folded into it.
+        // The whole point of the unbound path is that its analysis is *not* locally approved.
+        val oneCandidates = if (isArabic) listOf(TIER_ONE_HEADER_AR, TIER_ONE_LOCAL_AR)
+        else listOf(TIER_ONE_HEADER_EN)
+        val twoCandidates = if (isArabic) listOf(TIER_TWO_HEADER_AR, TIER_TWO_OPEN_AR)
+        else listOf(TIER_TWO_HEADER_EN)
+
+        // The heading actually present, so the rendered card shows what the answer really says
+        // rather than what the default pair would have said.
+        val oneHeader = oneCandidates.firstOrNull { text.contains(it) } ?: oneCandidates.first()
+        val twoHeader = twoCandidates.firstOrNull { text.contains(it) } ?: twoCandidates.first()
         val oneIndex = text.indexOf(oneHeader)
         val twoIndex = text.indexOf(twoHeader)
         if (oneIndex < 0 || twoIndex < 0 || twoIndex < oneIndex) {

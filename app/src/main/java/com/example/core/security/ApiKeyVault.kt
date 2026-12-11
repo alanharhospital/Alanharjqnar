@@ -352,7 +352,9 @@ class SharedPreferencesAiProviderStore(
     )
 
     override fun isEnabled(providerId: AiProviderId): Boolean {
-        val defaultEnabled = providerId == AiProviderId.GEMINI
+        // The two keyless providers are on out of the box: a clinician should never have to visit
+        // settings to make the assistant work. Keyed providers stay opt-in.
+        val defaultEnabled = providerId == AiProviderId.GEMINI || providerId == AiProviderId.CLOUDFLARE
         return prefs.getBoolean("enabled_${providerId.name}", defaultEnabled)
     }
 

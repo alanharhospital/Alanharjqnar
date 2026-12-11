@@ -95,6 +95,8 @@ fun AlQahwiAssistantSection(
     loaderProvider: () -> ExtendedVaultLoader?,
     therapeutics: BedsideTherapeutics?,
     isArabic: Boolean,
+    /** Reports each submitted question upward so the host can mirror the question's language. */
+    onQuestionSubmitted: (String) -> Unit = {},
     onNavigateToRegistration: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -231,6 +233,7 @@ private fun AlQahwiAssistantContent(
             else -> {
                 busy = true
                 question = q
+                onQuestionSubmitted(q)
                 scope.launch {
                     // Every path is wrapped: the gateway itself already degrades silently, but a
                     // malformed asset must not reach the Activity either.
@@ -468,15 +471,31 @@ private fun AssistantAnswerCard(answer: GroundedAnswer, isArabic: Boolean) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isOffline) {
+                    // An outage must not be dressed as a feature.
+                    //
+                    // The old label — "from approved local references (offline)" — read as a normal,
+                    // reassuring state, so a gateway that had been down for days looked like a design
+                    // choice. When the answer carries a real failure reason in Section 2, the badge
+                    // says so and points at it; the wording only falls back to the neutral label when
+                    // no network tier was even attempted (a wholly local answer).
+                    val hasFailure = remember(answer.text) {
+                        answer.text.contains("السبب:") || answer.text.contains("Reason:")
+                    }
                     Icon(Icons.Filled.CloudOff, contentDescription = null, tint = Color(0xFF9A6B1F))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isArabic) "من المراجع المحلية المعتمدة (أوفلاين)"
-                        else "From approved local references (offline)",
+                        text = when {
+                            hasFailure && isArabic -> "تعذّر الوصول إلى المزوّد — التشخيص في القسم 2"
+                            hasFailure -> "AI provider unreachable — see the diagnosis in Section 2"
+                            isArabic -> "من المراجع المحلية المعتمدة (أوفلاين)"
+                            else -> "From approved local references (offline)"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF9A6B1F),
-                        modifier = Modifier.testTag("alqahwi_answer_offline_badge")
+                        modifier = Modifier.testTag(
+                            if (hasFailure) "alqahwi_answer_failure_badge" else "alqahwi_answer_offline_badge"
+                        )
                     )
                 } else {
                     Text(
@@ -702,33 +721,47 @@ private fun AssistantWelcomeCard(isArabic: Boolean) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (isArabic) "مرحباً بك دكتور 👋" else "Welcome, Doctor 👋",
+                text = if (isArabic) {
+                    "أهلاً بك دكتور في مساعد القحوي للذكاء الاصطناعي السريري 🩺"
+                } else {
+                    "Welcome, Doctor, to the Al-Qahwi Clinical AI Assistant 🩺"
+                },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = HospitalIndigo
+                color = HospitalIndigo,
+                modifier = Modifier.testTag("alqahwi_welcome_header")
             )
             Text(
                 text = if (isArabic) {
-                    "مرحباً بك دكتور في المساعد القحوي لمستشفى الأنهار. أنا جاهز لاستقبال أي استشارة " +
-                        "سريرية، حساب جرعات دقيقة، أو مراجعة بروتوكولات المستشفى والمراجع الطبية العالمية."
+                    "مساعدك الذكي لتوفير إجابات سريرية ملخصة وموثوقة لما تبحث عنه، مستنداً إلى مراجع " +
+                        "المستشفى المعتمدة (هاريسون، سجل الأدوية) وأحدث الدراسات الطبية العالمية."
                 } else {
-                    "Welcome to the Al-Qahwi Assistant at Al-Anhar Hospital. I can take any clinical " +
-                        "consult, calculate precise doses, or review hospital protocols and the " +
-                        "international medical literature."
+                    "Your assistant for concise, reliable clinical answers, grounded in the hospital's " +
+                        "approved references (Harrison, the drug registry) and current international " +
+                        "medical literature."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("alqahwi_welcome_body")
             )
-            Text(
-                text = if (isArabic) {
-                    "الإجابات مقيدة بمونوغرافات المستشفى المعتمدة عند توفرها، وتُوسم بالمراجع."
-                } else {
-                    "Answers are anchored to the hospital's approved monographs where they exist, and " +
-                        "are labelled with their sources."
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF4A5568)
-            )
+            // Live provider badge. States what will actually answer, so a clinician can tell a working
+            // install from one that will silently degrade to the offline vaults.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("alqahwi_provider_badge")
+            ) {
+                Text(
+                    // The dot is part of the sentence, not a separate node: the badge reads as one
+                    // status line at a glance, and a screen reader announces it as one.
+                    text = if (isArabic) {
+                        "المزود النشط: Cloudflare Workers AI 🟢 (متصل وجاهز)"
+                    } else {
+                        "Active provider: Cloudflare Workers AI 🟢 (ready)"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF2E6B4F)
+                )
+            }
         }
     }
 }

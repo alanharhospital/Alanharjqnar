@@ -1,6 +1,9 @@
 package com.example.verification
 
 import com.example.data.remote.ai.AssistantGroundingEnvelope
+import com.example.data.remote.ai.ConsultLanguage
+import com.example.data.remote.ai.HospitalAssistantGateway
+import com.example.data.remote.ai.LanguageMirror
 import com.example.data.remote.ai.CloudflareWorkersAiProvider
 import com.example.data.remote.ai.TwoTierClinicalFormatter
 
@@ -82,8 +85,18 @@ fun main() {
     // A short timeout was the documented cause of the field failure, so the defaults are asserted
     // against the values the fix specifies rather than merely being "constructible".
     check("cf.timeouts.declared.30.40",
-        CloudflareTimeouts.matches(connectMs = 30_000, readMs = 40_000))
-    check("cf.tier.ceiling.above.read.timeout", CloudflareTimeouts.ceilingAbove(45_000L, 40_000))
+        CloudflareTimeouts.matches(
+            connectMs = CloudflareWorkersAiProvider.DEFAULT_CONNECT_TIMEOUT_MS,
+            readMs = CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS
+        ))
+    // The ceiling must sit above the transport it wraps. Earlier this passed with 45 s while the
+    // analyzer's own budget was still 15 s, so the assertion was true and the product still timed out;
+    // it now reads the value the code actually uses.
+    check("cf.tier.ceiling.above.read.timeout",
+        CloudflareTimeouts.ceilingAbove(
+            HospitalAssistantGateway.Companion.TIER_CEILING_MS,
+            CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS
+        ))
 
     // ---------------------------------------------------------------- language lock
     val arPrompt = AssistantGroundingEnvelope.build("ما جرعة الفانكومايسين؟", true, emptyList())
@@ -150,6 +163,64 @@ fun main() {
     check("format.not.generic.when.detail.present", !outage.contains("تعذّر الوصول إلى مزوّدي الخدمة"))
     check("format.generic.when.no.detail",
         TwoTierClinicalFormatter.compose("ref", null, true).contains("تعذّر الوصول إلى مزوّدي الخدمة"))
+
+    // ---------------------------------------------------------------- language mirroring
+    // The rule the owner stated: the answer follows the *question*, never the device locale.
+    check("lang.arabic.question", ConsultLanguage.detect("ما جرعة الأرتيسونات في الملاريا الشديدة؟").isArabic)
+    check("lang.english.question", !ConsultLanguage.detect("artesunate dose in severe malaria").isArabic)
+    // Arabic clinical questions carry Latin drug names; the question is still Arabic.
+    check("lang.ar.with.latin.drug", ConsultLanguage.detect("جرعة الفانكومايسين Vancomycin").isArabic)
+    // A lab-number-heavy English question must not read as Arabic.
+    check("lang.numbers.not.arabic", !ConsultLanguage.detect("K+ 5.8, pH 7.21, Hb 7.2 - interpret").isArabic)
+    check("lang.blank.defaults", !ConsultLanguage.detect("   ").isArabic)
+    // Arabic-Indic digits are not letters and must not flip the verdict.
+    check("lang.arabic.indic.digits", ConsultLanguage.detect("درجة الحرارة ٣٩").isArabic)
+
+    // The directive must be the mandated Arabic wording, verbatim, and it must reach the prompt —
+    // the instruction has to survive being concatenated at both ends of the envelope.
+    // Verbatim, both mandated sentences: the answer is Arabic, and a precise English term stays English.
+    check("lang.directive.mandated", LanguageMirror.directive(ConsultLanguage.ARABIC) ==
+        "إذا كان إدخال المستخدم أو سؤاله باللغة العربية، فيجب أن تكون الإجابة الطبية والتشخيصات " +
+            "السريرية والتوصيات كاملة باللغة العربية حصراً. لا تُترجم المصطلحات إلى الإنجليزية إلا " +
+            "عندما يكون المصطلح الطبي الدقيق بالإنجليزية فقط.")
+    check("lang.directive.english.mirrors",
+        LanguageMirror.directive(ConsultLanguage.ENGLISH).contains("English"))
+
+    // Through the public detecting overload, so this asserts the path production actually calls.
+    val arMirrorPrompt = AssistantGroundingEnvelope.build("ما جرعة الأرتيسونات؟", emptyList())
+    val enMirrorPrompt = AssistantGroundingEnvelope.build("what is the artesunate dose?", emptyList())
+    check("lang.prompt.ar.has.rule", arMirrorPrompt.contains(LanguageMirror.ARABIC_REPLY_RULE_AR))
+    check("lang.prompt.en.has.rule", enMirrorPrompt.contains(LanguageMirror.ENGLISH_REPLY_RULE_EN))
+    check("lang.prompt.en.no.arabic.lock", !enMirrorPrompt.contains(LanguageMirror.ARABIC_REPLY_RULE_AR))
+
+    // ---------------------------------------------------------------- unbound output shape
+    // No local monograph: Section 1 must stop claiming hospital approval, and the model's analysis
+    // must still land in Section 2 — the answer is never refused and never silently offline.
+    val unbound = TwoTierClinicalFormatter.compose(
+        approved = "هذا الاستفسار غير مقيد بمونوغراف محلي صلب؛ يُعتمد التحليل الاستشاري الموسع أدناه.",
+        analysis = "تحليل استشاري موسع",
+        isArabic = true,
+        hasLocalMonograph = false
+    )
+    check("format.unbound.section1", unbound.contains(TwoTierClinicalFormatter.TIER_ONE_LOCAL_AR))
+    check("format.unbound.section2", unbound.contains(TwoTierClinicalFormatter.TIER_TWO_OPEN_AR))
+    check("format.unbound.no.false.approval",
+        !unbound.contains(TwoTierClinicalFormatter.TIER_ONE_HEADER_AR))
+
+    // The rendered split must follow the headings that are actually present. This is the assertion
+    // that would have caught the unbound answer being rendered as one approved block.
+    val unboundSections = TwoTierClinicalFormatter.split(unbound, true)
+    check("format.unbound.splits.two", unboundSections.size == 2)
+    check("format.unbound.heading.kept",
+        unboundSections.getOrNull(0)?.heading == TwoTierClinicalFormatter.TIER_ONE_LOCAL_AR)
+    check("format.unbound.analysis.in.section2",
+        unboundSections.getOrNull(1)?.body?.contains("تحليل استشاري موسع") == true)
+    check("format.unbound.section2.not.approved",
+        unboundSections.getOrNull(1)?.isApprovedSection == false)
+    // Bound answers keep the approved heading.
+    val bound = TwoTierClinicalFormatter.compose("مرجع", "تحليل", true, hasLocalMonograph = true)
+    check("format.bound.section1", bound.contains(TwoTierClinicalFormatter.TIER_ONE_HEADER_AR))
+    check("format.bound.splits.two", TwoTierClinicalFormatter.split(bound, true).size == 2)
 
     if (failures == 0) println("\nCLOUDFLARE GATEWAY CHECKS PASSED") else {
         println("\nCLOUDFLARE GATEWAY FAILED ($failures)")
