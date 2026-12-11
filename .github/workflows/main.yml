@@ -120,7 +120,17 @@ jobs:
         run: bash verification/fetch_toolchain.sh
 
       - name: Headless verification suite
-        run: bash verification/run_all_checks.sh
+        run: |
+          echo "::remove-matcher owner=java::"
+          set +e
+          bash verification/run_all_checks.sh > suite.log 2>&1
+          CODE=$?
+          # Log download is unreliable here, so the diagnosis is republished as annotations.
+          grep -E "error:|FAIL |COMPILE FAILED|broken continuations" suite.log | head -30 | while IFS= read -r line; do
+            echo "::error title=SUITE::$line"
+          done
+          tail -40 suite.log
+          exit $CODE
 
       - name: Unit tests (clinical calculators)
         run: |
