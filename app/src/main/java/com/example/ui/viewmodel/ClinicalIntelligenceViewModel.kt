@@ -15,6 +15,7 @@ import com.example.data.repository.AiCaseFailoverOrchestrator
 import com.example.data.repository.CasePiiDetector
 import com.example.data.repository.ClinicalErrorMapper
 import com.example.data.repository.ClinicalReportPdfExporter
+import com.example.data.repository.CloudflareWorkersAiCaseProvider
 import com.example.data.repository.ClinicalSafetyScreener
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiCaseProvider
