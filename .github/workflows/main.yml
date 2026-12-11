@@ -112,6 +112,13 @@ jobs:
       # The headless suite: gate hashes, the clinical reasoning checks, the pre-flight malaria
       # simulation, the Cloudflare request/response contract. Runs before the Gradle build so a
       # contract regression fails in ~3 minutes instead of after a 12-minute APK compile.
+      #
+      # Its own toolchain (~170 MB of JDK + compiler) is fetched here, into the gitignored .cache/,
+      # exactly as a developer does. It is deliberately NOT a Gradle dependency: the app build stays
+      # untouched, and a failure in this step can only be a clinical/contract regression.
+      - name: Fetch headless verification toolchain
+        run: bash verification/fetch_toolchain.sh
+
       - name: Headless verification suite
         run: bash verification/run_all_checks.sh
 
