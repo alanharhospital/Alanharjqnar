@@ -32,6 +32,14 @@ print("extracted", wheel)
 PY
 fi
 
+# 3) The suite reads the compiler from .cache/tools/kj/... while the wheel extracts into
+#    .cache/tools/run_kotlin_kernel. Locally that was papered over with an ad-hoc symlink that was never
+#    committed, so a clean runner — i.e. CI — had the jar and still reported "Toolchain missing".
+#    The alias is created here, which is the only place that knows where the wheel landed.
+if [ -d .cache/tools/run_kotlin_kernel ] && [ ! -e .cache/tools/kj ]; then
+  ln -s . .cache/tools/kj
+fi
+
 echo "toolchain ready:"
 .cache/jdk/java-runtime/bin/java -version 2>&1 | head -1
 echo "next: ./verification/run_all_checks.sh"

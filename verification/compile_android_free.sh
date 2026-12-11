@@ -10,6 +10,10 @@ cd "$ROOT"
 
 JAVA=${JAVA:-.cache/jdk/java-runtime/bin/java}
 KJ=${KJ:-.cache/tools/kj/run_kotlin_kernel/jars}
+# Tolerate a toolchain fetched without the `kj` alias (see fetch_toolchain.sh step 3).
+if [ ! -d "$KJ" ] && [ -d .cache/tools/run_kotlin_kernel/jars ]; then
+  KJ=.cache/tools/run_kotlin_kernel/jars
+fi
 CPX="$KJ/kotlin-stdlib-2.3.10-RC.jar:$KJ/kotlin-jupyter-kernel-0.19.0-944-all.jar"
 A=app/src/main/java/com/example
 OUT=${1:-.cache/out/core}
