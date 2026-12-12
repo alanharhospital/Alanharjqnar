@@ -1,0 +1,189 @@
+# Deploy the Al-Anhar clinical gateway to Cloudflare.
+#
+# Runs on every push to main, and can be started by hand. Order is deliberate and non-negotiable:
+#
+#   npm ci  →  verify  →  deploy  →  probe the live URL
+#
+# The deploy step cannot execute if verification failed, because a clinical gateway that ships a broken
+# dose or a lost CORS header is worse than one that ships nothing. The probe afterwards is what turns
+# "the upload succeeded" into "the gateway answers", which is the only claim worth making.
+
+name: Deploy Clinical Gateway
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/deploy-worker.yml"
+  workflow_dispatch:
+
+# A second push while a deploy is running must not race it: cancel the older one.
+concurrency:
+  group: deploy-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  WORKER_DIR: cloudflare-worker
+
+jobs:
+  deploy:
+    name: Verify and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ${{ env.WORKER_DIR }}/package-lock.json
+
+      - name: Install dependencies (npm ci)
+        working-directory: ${{ env.WORKER_DIR }}
+        run: npm ci --no-audit --no-fund
+
+      # The full local gate: 47 checks through the handler, then 11 through src/worker.js inside real
+      # workerd. No Cloudflare credentials are involved, so a clinical regression is caught here rather
+      # than in front of a patient.
+      - name: Verify gateway
+        working-directory: ${{ env.WORKER_DIR }}
+        run: |
+          set +e
+          npm run verify > verify.log 2>&1
+          CODE=$?
+          # Run logs are not downloadable in this environment, so the verdict is republished as
+          # annotations on the run page.
+          grep -E "^FAIL " verify.log | head -20 | while IFS= read -r line; do
+            echo "::error title=GATEWAY::$line"
+          done
+          grep -E "GATEWAY VERIFY|RUNTIME VERIFY|chars," verify.log | head -8 | while IFS= read -r line; do
+            echo "::notice title=GATEWAY::$line"
+          done
+          tail -15 verify.log
+          exit $CODE
+
+      # Wrangler reports a bad token with a bare "Authentication error" and no hint. This turns the two
+      # most likely mistakes into a sentence a human can act on before the deploy step is attempted.
+      - name: Check the Cloudflare credential is present
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "::error title=DEPLOY BLOCKED::CLOUDFLARE_API_TOKEN is empty or not visible to this workflow."
+            echo "Add it in Settings → Secrets and variables → Actions. It needs two permissions:"
+            echo "  • Account → Workers Scripts → Edit"
+            echo "  • Account → Workers AI → Read   (or Edit)"
+            echo "and it must be scoped to the account that owns worker 'alanhar-ai-gatewaya'."
+            exit 1
+          fi
+          echo "::notice title=DEPLOY::token present (${#CLOUDFLARE_API_TOKEN} chars, value never printed)"
+
+      - name: Deploy to Cloudflare
+        id: deploy
+        working-directory: ${{ env.WORKER_DIR }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          npx wrangler deploy 2>&1 | tee deploy.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error title=DEPLOY FAILED::wrangler exited $CODE"
+            grep -iE "authentication|unauthorized|not authorized|permission|10000|account" deploy.log | head -10 | while IFS= read -r line; do
+              echo "::error title=CLOUDFLARE::$line"
+            done
+            exit $CODE
+          fi
+          # Publish the deployed URL so it is visible on the run page, not buried in the log.
+          URL=$(grep -oE "https://[A-Za-z0-9._-]+\.workers\.dev" deploy.log | tail -1)
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "::notice title=DEPLOYED::$URL"
+          grep -E "Uploaded|Deployed|Current Version|Version ID" deploy.log | head -6 | while IFS= read -r line; do
+            echo "::notice title=DEPLOY::$line"
+          done
+
+      # "Uploaded" is not "answering". These three calls are what the APK and a browser actually do:
+      # the health endpoint, the page, and a real consultation with the four headings.
+      - name: Smoke-test the live gateway
+        if: steps.deploy.outputs.url != ''
+        env:
+          BASE: ${{ steps.deploy.outputs.url }}
+        run: |
+          set +e
+          FAIL=0
+
+          echo "== GET /health =="
+          HEALTH=$(curl -sS --max-time 20 -w '\n%{http_code}' "$BASE/health")
+          CODE=$(echo "$HEALTH" | tail -1)
+          BODY=$(echo "$HEALTH" | sed '$d')
+          echo "$BODY" | head -c 400; echo
+          if [ "$CODE" = "200" ] && echo "$BODY" | grep -q '"status":"ok"'; then
+            echo "::notice title=LIVE::/health 200 ($(echo "$BODY" | grep -o '"conditions":[0-9]*'))"
+          else
+            echo "::error title=LIVE::/health returned HTTP $CODE"; FAIL=1
+          fi
+
+          echo "== GET / =="
+          PAGE_CODE=$(curl -sS -o page.html -w '%{http_code}' --max-time 20 "$BASE/")
+          if [ "$PAGE_CODE" = "200" ] && grep -q "الاستشاري السريري في إجابتك الطبية" page.html; then
+            echo "::notice title=LIVE::simulator page 200, $(wc -c < page.html) bytes, branding present"
+          else
+            echo "::error title=LIVE::simulator page HTTP $PAGE_CODE"; FAIL=1
+          fi
+
+          echo "== POST / (clinical consultation) =="
+          POST_CODE=$(curl -sS -o answer.json -w '%{http_code}' --max-time 60 -X POST "$BASE/" \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            -d '{"prompt":"مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، لا ضيق نفس. ملاريا منجلية شديدة. ما الخط الأول وجرعته؟"}')
+          echo "HTTP $POST_CODE, $(wc -c < answer.json) bytes"
+          if [ "$POST_CODE" = "200" ] \
+             && grep -q "القسم الأول" answer.json \
+             && grep -q "القسم الرابع" answer.json \
+             && grep -q "2.4" answer.json \
+             && grep -q "workers.dev\|who.int" answer.json; then
+            echo "::notice title=LIVE::POST 200 — four sections, artesunate dose and live references present"
+            python3 - <<'PY'
+import json
+d = json.load(open("answer.json"))
+print("status   :", d.get("status"))
+print("model    :", d.get("model"))
+print("specialty:", d.get("specialty_label"))
+print("truncated:", d.get("truncated"))
+print("chars    :", len(d.get("response", "")))
+print("refs     :", len(d.get("references", [])))
+open("answer.txt", "w", encoding="utf-8").write(d.get("response", ""))
+PY
+            head -c 700 answer.txt; echo
+          else
+            echo "::error title=LIVE::POST returned HTTP $POST_CODE without the expected clinical content"
+            head -c 500 answer.json; echo
+            FAIL=1
+          fi
+
+          exit $FAIL
+
+      - name: Write the deployed URL to the run summary
+        if: steps.deploy.outputs.url != ''
+        run: |
+          {
+            echo "## بوابة الأنهار السريرية — deployed"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Simulator | ${{ steps.deploy.outputs.url }}/ |"
+            echo "| Health | ${{ steps.deploy.outputs.url }}/health |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Worker | \`alanhar-ai-gatewaya\` |"
+            echo
+            echo "Smoke test: \`/health\` 200, page serves the mandated Arabic branding, and a severe-malaria"
+            echo "consultation returned the four sections with the artesunate dose and live references."
+          } >> "$GITHUB_STEP_SUMMARY"

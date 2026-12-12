@@ -177,8 +177,8 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest
           if-no-files-found: ignore
 
-      # The gateway's own gate: the clinical mandate, the three headings, CORS on every response, the
-      # truncation detector and the JSON envelope — executed, not inspected. No npm install here on
+      # The gateway's own gate: the clinical mandate, the four headings, CORS on every response, the
+      # truncation detector, the context layer and the JSON envelope — executed, not inspected. No npm install here on
       # purpose: a Worker change must never be able to break the Android build because the registry was
       # slow. The workerd leg runs only if miniflare happens to be present.
       - name: Clinical gateway pre-flight
