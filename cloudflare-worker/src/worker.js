@@ -3,7 +3,7 @@
  *
  * Everything with a decision in it lives in `gateway.js`; this file only binds the runtime to it. That
  * split exists so the clinical mandate and the response contract can be executed and asserted on any
- * machine (`node verify-local.mjs`) without a Cloudflare account, a token, or a network call.
+ * machine (`node verify-gateway.mjs`) without a Cloudflare account, a token, or a network call.
  *
  * Bindings expected (see wrangler.toml):
  *   env.AI            — Workers AI, `[ai] binding = "AI"`
@@ -12,12 +12,7 @@
  */
 
 import { SIMULATOR_HTML } from "./simulator.js";
-import {
-  DEFAULT_TIMEOUT_MS,
-  INFERENCE,
-  MODEL_ID,
-  handleRequest,
-} from "./gateway.js";
+import { DEFAULT_TIMEOUT_MS, INFERENCE, MODEL_ID, handleRequest } from "./gateway.js";
 
 export default {
   async fetch(request, env) {

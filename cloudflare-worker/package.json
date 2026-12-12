@@ -4,9 +4,9 @@
   "private": true,
   "description": "Al-Anhar Clinical Gateway — Cloudflare Worker + interactive clinical simulator",
   "type": "module",
-  "main": "worker.js",
+  "main": "src/worker.js",
   "scripts": {
-    "verify": "node verify-local.mjs",
+    "verify": "node verify-gateway.mjs",
     "runtime": "node verify-runtime.mjs",
     "serve": "node serve-local.mjs 8787",
     "deploy": "wrangler deploy"

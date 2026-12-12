@@ -13,7 +13,7 @@ cd "$(dirname "$0")"
 FAIL=0
 
 echo "== GATEWAY (pure) =="
-PURE_OUT=$(node verify-local.mjs 2>&1)
+PURE_OUT=$(node verify-gateway.mjs 2>&1)
 echo "$PURE_OUT" | grep -E "^FAIL" | sed 's/^/     /'
 echo "$PURE_OUT" | tail -1 | sed 's/^/     /'
 echo "$PURE_OUT" | grep -q "GATEWAY VERIFY PASSED" && echo "  GATEWAY-PURE  PASSED" || { echo "  GATEWAY-PURE  FAILED"; FAIL=1; }

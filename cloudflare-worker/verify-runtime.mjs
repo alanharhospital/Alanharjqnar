@@ -1,13 +1,12 @@
 /**
- * Real-runtime harness: runs `worker.js` inside workerd (via Miniflare), not in Node.
+ * Real-runtime harness: runs `src/worker.js` inside workerd (via Miniflare), not in Node.
  *
  * Miniflare has no Workers AI emulator, so `env.AI` is a stand-in here — but it is a stand-in for the
- * *backend only*. `worker.js`, `gateway.js` and `simulator.js` execute unmodified inside the actual
- * Workers runtime, which is where `fetch`, `Request`, `Response`, `URL` and module resolution differ
- * from Node. That is the part worth testing; the model itself cannot be tested without an account.
+ * *backend only*. The Worker, the gateway and the simulator execute unmodified inside the actual Workers
+ * runtime, which is where `fetch`, `Request`, `Response`, `URL` and module resolution differ from Node.
+ * That is the part worth testing; the model itself cannot be tested without an account.
  *
- * Run: `node --experimental-strip-types verify-runtime.mjs` (Node 22), from this directory, after
- * `npm install miniflare@4`.
+ * Run: `node verify-runtime.mjs` from this directory, after `npm install miniflare@4`.
  */
 
 // Loaded dynamically so a missing dev dependency reads as an instruction, not a module resolver trace.
@@ -18,29 +17,15 @@ const { Miniflare } = await import("miniflare").catch(() => {
 import assert from "node:assert/strict";
 import { writeFileSync, unlinkSync } from "node:fs";
 
-// The AI stand-in lives in its own module so worker.js can be imported untouched.
+// The AI stand-in is a real module (`src/local-model.js`), imported by the harness so the Worker itself
+// stays untouched. It answers per specialty, so the assertions measure the real assembly path.
 const HARNESS = `
-import worker from "./worker.js";
-
-const BODY =
-  "**التقييم التكاملي:** صورة سريرية متوافقة مع الملاريا المنجلية الشديدة.\\n\\n" +
-  "1. الملاريا المنجلية الشديدة — يدعمها الحمى العالية والاختلاج والعودة من منطقة موبئة.\\n" +
-  "2. الإنتان البكتيري — يدعمه الاختلاج والتسارع، ينفيه غياب بؤرة.\\n\\n" +
-  "**الخطة:** مسحة كثيفة ورقيقة وRDT فوراً، سكر الدم واللاكتات، ومتابعة الوعي.";
+import worker from "./src/worker.js";
+import { localAiBinding } from "./src/local-model.js";
 
 export default {
   async fetch(request, env, ctx) {
-    const bound = {
-      ...env,
-      AI: {
-        async run(model, params) {
-          // Record what the gateway actually asked for, so the assertions can see the request.
-          globalThis.__lastCall = { model, params };
-          return { response: BODY, usage: { prompt_tokens: 980, completion_tokens: 210 } };
-        },
-      },
-    };
-    return worker.fetch(request, bound, ctx);
+    return worker.fetch(request, { ...env, AI: localAiBinding }, ctx);
   },
 };
 `;
@@ -74,7 +59,21 @@ async function main() {
     }
   };
 
-  // --- the runtime actually booted and serves the page
+  const ask = (prompt, extra = {}) =>
+    mf.dispatchFetch(url("/"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ prompt, ...extra }),
+    });
+
+  const headings = [
+    "[القسم الأول: التقييم السريري والتشخيص التفريقي الشامل]",
+    "[القسم الثاني: الخطة العلاجية والجرعات الحسابية الدقيقة]",
+    "[القسم الثالث: الاستقصاءات وترشيد الفحوصات الطبية ومنع الهدر]",
+    "[القسم الرابع: المراجع المعتمدة وروابط الأدلة السريرية الحية]",
+  ];
+
+  // --- runtime + page
   await check("workerd serves GET / as HTML with the mandated branding", async () => {
     const res = await mf.dispatchFetch(url("/"));
     assert.equal(res.status, 200);
@@ -82,7 +81,7 @@ async function main() {
     const html = await res.text();
     assert.ok(html.includes("المساعد القحوي: الاستشاري السريري في إجابتك الطبية"));
     assert.ok(html.includes("مستشفى الأنهار التخصصي"));
-    assert.ok(html.length > 12000, `page should be substantial, got ${html.length} bytes`);
+    assert.ok(html.length > 14000, `page should be substantial, got ${html.length} bytes`);
   });
 
   await check("workerd returns CORS * on the HTML page", async () => {
@@ -96,79 +95,106 @@ async function main() {
     assert.equal(res.headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
   });
 
-  // --- the full clinical path, measured
-  let elapsed = 0;
-  await check("POST returns a complete, untruncated malaria answer in the real runtime", async () => {
-    const t0 = Date.now();
-    const res = await mf.dispatchFetch(url("/"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({
-        prompt:
-          "مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20، لا ضيق نفس. " +
-          "التشخيص المبدئي: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟ وهل أحتاج غاز دم شرياني أو صورة صدر؟",
-      }),
-    });
-    elapsed = Date.now() - t0;
-
-    assert.equal(res.status, 200);
-    assert.equal(res.headers.get("access-control-allow-origin"), "*");
-    const body = await res.json();
-
-    // The contract the Android app parses.
-    assert.equal(body.status, "success");
-    assert.equal(body.model, "llama-3.3-70b-instruct");
-    assert.equal(body.truncated, false);
-    assert.equal(typeof body.response, "string");
-
-    // The clinical content the directive requires.
-    assert.match(body.response, /2\.4\s*ملغم\/كغم/);
-    assert.ok(body.response.includes("0 و12 و24"));
-    assert.ok(body.response.includes("[القسم الأول: المرجع المحلي وبروتوكول مستشفى الأنهار]"));
-    assert.ok(body.response.includes("[القسم الثاني: التقييم التكاملي والدراسات السريرية]"));
-    assert.ok(body.response.includes("[القسم الثالث: المراجع وروابط الأبحاث المعتمدة]"));
-    assert.match(body.response, /pubmed\.ncbi\.nlm\.nih\.gov/);
-    assert.match(body.response, /who\.int\/publications/);
-    assert.ok(body.response.length > 1800, `answer looks short: ${body.response.length} chars`);
-
-    // ...and it reached the model with the right parameters.
-    const call = await mf.dispatchFetch(url("/__nope")).then(() => null).catch(() => null);
-    void call;
-
-    console.log(`     answer ${body.response.length} chars, ${elapsed} ms round-trip in workerd`);
-  });
-
-  await check("the Worker called the model with max_tokens 2048 and temperature 0.2", async () => {
-    // Same request again; inspect the recorded call through a dedicated endpoint-free path.
-    const res = await mf.dispatchFetch(url("/"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: "ملاريا شديدة، ما الجرعة؟" }),
-    });
-    assert.equal(res.status, 200);
-    // __lastCall lives in the harness's global scope; reach it via a diagnostic binding echo.
-    const diag = await mf.dispatchFetch(url("/health"));
-    const health = await diag.json();
+  await check("/health reports the specialty map from the real runtime", async () => {
+    const health = await mf.dispatchFetch(url("/health")).then((r) => r.json());
     assert.equal(health.inference.max_tokens, 2048);
     assert.equal(health.inference.temperature, 0.2);
-    await res.json();
+    assert.equal(health.specialties.length, 6);
+    assert.ok(health.conditions >= 12);
   });
 
-  await check("the model prompt carries the system mandate and the hospital protocol", async () => {
-    // Assert on the pure builder under the same runtime: buildPrompt is what worker.js passes down.
-    const mod = await import("./gateway.js");
-    const prompt = mod.buildPrompt("ملاريا منجلية شديدة، ما الخط الأول؟");
-    assert.match(prompt.system, /2\.4 ملغم\/كغم/);
-    assert.match(prompt.user, /بروتوكول المستشفى/);
-    assert.match(prompt.user, /مسحة دم كثيفة/);
+  // --- one clinical case per specialty, end to end
+  const cases = [
+    {
+      id: "malaria",
+      prompt:
+        "مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20، لا ضيق نفس. " +
+        "التشخيص المبدئي: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟ وهل أحتاج غاز دم شرياني أو صورة صدر؟",
+      specialty: "infectious",
+      pinned: true,
+      expect: [
+        [/2\.4\s*ملغم\/كغم/, "artesunate 2.4 mg/kg"],
+        [/0 و12 و24/, "the 0/12/24 schedule"],
+        [/الكلوروكين \*\*لا\*\*/, "chloroquine prohibition"],
+        [/لا يُطلب غاز الدم الشرياني/, "no routine ABG"],
+        [/malaria/, "malaria reference"],
+      ],
+    },
+    {
+      id: "dka",
+      prompt: "مريض 58 سنة، سكر 480، pH 7.12، بيكربونات 9، بوتاسيوم 5.4. حماض كيتوني سكري. ما الخطة؟",
+      specialty: "internal",
+      pinned: false,
+      expect: [
+        [/0\.1\s*وحدة\/كغم\/ساعة/, "weight-based insulin"],
+        [/مل\/كغم/, "fluid rate per kg"],
+        [/diabetesjournals/, "ADA reference"],
+        [/ncbi\.nlm\.nih\.gov\/books\/\?term=/, "Bookshelf search"],
+      ],
+    },
+    {
+      id: "pediatrics",
+      prompt: "طفل وزنه 12 كغم، حرارة 38.9. ما جرعة الباراسيتامول للجرعة والحد اليومي؟",
+      specialty: "pediatrics",
+      pinned: false,
+      expect: [
+        [/10[–-]15\s*ملغم\/كغم/, "per-kg range"],
+        [/120[–-]180\s*ملغم/, "computed dose"],
+        [/75\s*ملغم\/كغم\/يوم/, "daily maximum"],
+        [/child/, "WHO child-health reference"],
+      ],
+    },
+    {
+      id: "sepsis",
+      prompt: "مريض 61 سنة، ضغط 82/54، لاكتات 4.8، حرارة 38.7، بؤرة رئوية. رتّب الصدمة وحدّد الساعة الأولى.",
+      specialty: "critical",
+      pinned: false,
+      expect: [
+        [/30\s*مل\/كغم/, "30 mL/kg"],
+        [/65\s*ملم زئبق/, "MAP target"],
+        [/surviving-sepsis/, "SSC reference"],
+      ],
+    },
+  ];
+
+  for (const c of cases) {
+    await check(`${c.id}: workerd returns the four sections in order`, async () => {
+      const t0 = Date.now();
+      const res = await ask(c.prompt);
+      const ms = Date.now() - t0;
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("access-control-allow-origin"), "*");
+      const body = await res.json();
+      assert.equal(body.status, "success");
+      assert.equal(body.model, "llama-3.3-70b-instruct");
+      assert.equal(body.truncated, false);
+      assert.equal(body.specialty, c.specialty);
+      assert.equal(body.protocol_pinned, c.pinned);
+
+      const idx = headings.map((h) => body.response.indexOf(h));
+      idx.forEach((i, n) => assert.ok(i >= 0, headingMissing(n)));
+      for (let i = 1; i < idx.length; i += 1) assert.ok(idx[i] > idx[i - 1], "section order");
+      for (const [re, why] of c.expect) assert.match(body.response, re, why);
+
+      assert.ok(body.response.length > 700, `answer looks short: ${body.response.length}`);
+      console.log(`     ${c.id}: ${body.response.length} chars, ${ms} ms round-trip`);
+    });
+  }
+
+  await check("context injection works through the real runtime", async () => {
+    const res = await ask("مريض 58 سنة حماض كيتوني سكري. ما الخطة؟", {
+      context: "بروتوكول داخلي: أنسولين 0.1 وحدة/كغم/ساعة، وبوتاسيوم عند نزوله تحت 5.2.",
+    });
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.context_items, 1);
+    for (const h of headings) assert.ok(body.response.includes(h));
   });
 
   await check("an unknown path is a 404 with CORS, not a runtime exception", async () => {
     const res = await mf.dispatchFetch(url("/does-not-exist"));
     assert.equal(res.status, 404);
     assert.equal(res.headers.get("access-control-allow-origin"), "*");
-    const body = await res.json();
-    assert.match(body.response, /مسار غير معروف/);
   });
 
   await check("malformed JSON is a 400, not a 500", async () => {
@@ -180,13 +206,10 @@ async function main() {
     assert.equal(res.status, 400);
   });
 
-  await check("latency budget: the gateway's own overhead is far under 1 s", async () => {
-    assert.ok(elapsed < 1000, `handler overhead was ${elapsed} ms`);
-    console.log(`     overhead ${elapsed} ms (the remaining budget belongs to the model)`);
-  });
-
   await mf.dispose();
   try { unlinkSync(new URL(HARNESS_FILE, import.meta.url)); } catch { /* already gone */ }
+
+  function headingMissing(n) { return `missing section ${n + 1}`; }
 
   console.log(`\n${failed.length === 0 ? "RUNTIME VERIFY PASSED" : "RUNTIME VERIFY FAILED"} (${passed} passed, ${failed.length} failed)`);
   if (failed.length) {

@@ -10,7 +10,7 @@
 # needed. Check the printed URL against AIProviderModels.kt:38 before you call it done.
 
 name = "alanhar-ai-gatewaya"
-main = "worker.js"
+main = "src/worker.js"
 compatibility_date = "2025-01-15"
 
 # Workers AI binding — the only backend the gateway needs.

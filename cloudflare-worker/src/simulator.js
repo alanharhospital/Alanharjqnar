@@ -5,20 +5,18 @@
  *
  * A Worker has no file server, and the simulator must not depend on a CDN: hospital networks block them,
  * and a page that renders blank is worse than no page. So the HTML, CSS and JS are one self-contained
- * document with no external requests at all — no fonts to fetch, no markdown library, no icon kit. The
- * Arabic comes out in the system's own UI font (Segoe UI, Noto Naskh, SF Arabic, Tahoma), which is what
- * the ward's machine already renders well.
+ * document with no external requests at all — no fonts to fetch, no markdown library, no icon kit.
  *
  * ## Why it renders markdown itself
  *
- * The server returns markdown (headings, bold, lists, links). A ~40-line renderer handles exactly the
- * subset that is emitted — and, critically, escapes HTML first, so a model that is asked about
- * "<script>" cannot inject one. Pulling in a library would mean trusting its sanitiser for no gain.
+ * The server returns markdown (headings, bold, lists, links, dose badges). A ~50-line renderer handles
+ * exactly that subset — and escapes HTML first, so a model asked about "<script>" cannot inject one.
  *
- * ## What it is not
+ * ## Why the specialty chips exist
  *
- * It is not the Android app, and it says so in the footer. It talks to the same gateway with the same
- * `{"prompt": ...}` contract, which is the point: what a clinician sees here is what the APK receives.
+ * The gateway is a consultant for six specialties, and a doctor deciding whether the thing works will
+ * not type a case. Each chip loads a real, complete case from that specialty and asks it, so the tool
+ * proves its range in one click instead of one lecture.
  */
 
 export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
@@ -30,9 +28,9 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
 <style>
   :root{
     --teal:#0f766e; --teal-2:#0d9488; --teal-ink:#ecfdf5;
-    --navy:#0b1f3a; --navy-2:#122c4f; --navy-3:#1c3c66;
+    --navy:#0b1f3a; --navy-2:#122c4f;
     --ink:#0f172a; --muted:#5b6b7f; --line:#dbe4ee;
-    --paper:#f5f8fb; --card:#ffffff; --amber:#9a6b1f; --red:#b3261e; --green:#1f7a52;
+    --paper:#f5f8fb; --card:#ffffff; --amber:#9a6b1f; --red:#b3261e;
     --badge:#e6f4f1; --badge-ink:#0b5d55;
     --shadow:0 1px 2px rgba(11,31,58,.06), 0 8px 24px rgba(11,31,58,.08);
   }
@@ -60,7 +58,7 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
     content:"";position:absolute;inset:auto -60px -90px auto;width:260px;height:260px;
     background:radial-gradient(circle,rgba(45,212,191,.35),transparent 65%);pointer-events:none;
   }
-  .brandline{display:flex;align-items:center;gap:10px;color:#a7f3e6;font-size:.8rem;letter-spacing:.02em}
+  .brandline{display:flex;align-items:center;gap:10px;color:#a7f3e6;font-size:.8rem}
   .pulse{width:9px;height:9px;border-radius:50%;background:#2dd4bf;box-shadow:0 0 0 0 rgba(45,212,191,.7);animation:pulse 2.2s infinite}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(45,212,191,.55)}70%{box-shadow:0 0 0 12px rgba(45,212,191,0)}100%{box-shadow:0 0 0 0 rgba(45,212,191,0)}}
   h1{font-size:1.5rem;line-height:1.45;margin:10px 0 6px;font-weight:700}
@@ -78,20 +76,22 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
 
   /* ---------- cards ---------- */
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px;margin-top:16px}
-  .card h2{font-size:.95rem;margin:0 0 12px;color:var(--navy);display:flex;align-items:center;gap:8px}
+  .card h2{font-size:.95rem;margin:0 0 12px;color:var(--navy);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .card h2 .chip{background:var(--teal-ink);color:var(--badge-ink);font-size:.7rem;padding:2px 8px;border-radius:999px;font-weight:600}
+  .card h2 .hintline{font-weight:400;color:var(--muted);font-size:.76rem}
 
-  .presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+  .presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
   button.preset{
     text-align:right;background:#f8fbfd;border:1px solid var(--line);border-radius:12px;
     padding:12px 14px;cursor:pointer;font:inherit;font-size:.9rem;color:var(--ink);
     transition:transform .12s ease,border-color .12s ease,background .12s ease;
-    display:flex;flex-direction:column;gap:4px;
+    display:flex;flex-direction:column;gap:3px;
   }
   button.preset:hover{border-color:var(--teal-2);background:#f0fbf9;transform:translateY(-1px)}
   button.preset:active{transform:translateY(0)}
   button.preset:disabled{opacity:.55;cursor:not-allowed;transform:none}
-  button.preset small{color:var(--muted);font-size:.76rem}
+  button.preset small{color:var(--muted);font-size:.75rem}
+  button.preset .sp{font-size:.68rem;color:var(--badge-ink);background:var(--teal-ink);border-radius:6px;padding:1px 7px;align-self:flex-start;margin-bottom:2px}
 
   .askbox{display:flex;gap:10px;align-items:flex-start;margin-top:4px}
   textarea{
@@ -100,53 +100,52 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
     transition:border-color .15s ease,box-shadow .15s ease;
   }
   textarea:focus{outline:none;border-color:var(--teal-2);box-shadow:0 0 0 3px rgba(13,148,136,.14)}
+  textarea#ctx{min-height:56px;font-size:.85rem;background:#fbfdfe}
   .send{
     border:0;border-radius:12px;padding:0 20px;height:48px;min-width:112px;
     background:linear-gradient(135deg,var(--teal-2),var(--teal));color:#fff;font:inherit;font-weight:700;
-    cursor:pointer;transition:filter .15s ease,transform .1s ease;display:inline-flex;align-items:center;justify-content:center;gap:8px;
-    align-self:flex-end;
+    cursor:pointer;transition:filter .15s ease,transform .1s ease;align-self:flex-end;
   }
   .send:hover{filter:brightness(1.06)}
   .send:active{transform:translateY(1px)}
   .send:disabled{filter:grayscale(.35);cursor:not-allowed}
   .hint{color:var(--muted);font-size:.78rem;margin:8px 2px 0}
+  details.ctxbox{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+  details.ctxbox summary{cursor:pointer;font-size:.82rem;color:var(--teal);font-weight:600;list-style:none}
+  details.ctxbox summary::-webkit-details-marker{display:none}
+  details.ctxbox summary::before{content:"＋ ";font-weight:700}
+  details.ctxbox[open] summary::before{content:"− "}
+  details.ctxbox p{font-size:.76rem;color:var(--muted);margin:6px 0 8px}
 
   /* ---------- output ---------- */
   #out{margin-top:16px;display:none}
-  .answer{
-    background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);
-    padding:20px 22px;
-  }
+  .answer{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:20px 22px}
   .answer .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;color:var(--muted);font-size:.78rem}
   .answer .meta .tag{background:#eef4fa;color:var(--navy-2);border-radius:999px;padding:3px 10px;font-variant-numeric:tabular-nums}
   .answer .meta .tag.warn{background:#fdf3e3;color:var(--amber)}
   .answer .meta .tag.ok{background:var(--teal-ink);color:var(--badge-ink)}
+  .answer .meta .tag.pin{background:#e8eefb;color:#1e3a8a}
 
-  .md h3{font-size:1.02rem;color:var(--navy);margin:20px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  .md h3{font-size:1.02rem;color:var(--navy);margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line);scroll-margin-top:12px}
   .md h3:first-child{margin-top:0}
   .md p{margin:0 0 10px}
   .md ul{margin:0 0 12px;padding-inline-start:22px}
   .md li{margin:4px 0}
   .md strong{color:var(--navy)}
-  .md blockquote{
-    margin:14px 0;padding:10px 14px;background:#f6f9fc;border-inline-start:3px solid var(--teal-2);
-    border-radius:8px;color:var(--muted);font-size:.88rem;
-  }
+  .md blockquote{margin:14px 0;padding:10px 14px;background:#f6f9fc;border-inline-start:3px solid var(--teal-2);border-radius:8px;color:var(--muted);font-size:.88rem}
   .md a{color:var(--teal);text-decoration:none;border-bottom:1px dashed rgba(15,118,110,.45);word-break:break-word}
   .md a:hover{border-bottom-style:solid}
-  /* Drug doses as clinical badges: the one thing the eye must find instantly. */
   .dose{
     display:inline-block;background:var(--badge);color:var(--badge-ink);border:1px solid #bfe6df;
-    border-radius:8px;padding:1px 8px;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;
+    border-radius:8px;padding:1px 8px;font-weight:700;font-variant-numeric:tabular-nums;
+    direction:ltr;unicode-bidi:isolate;
   }
 
-  /* ---------- loading ---------- */
   .loading{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.9rem}
   .spinner{width:18px;height:18px;border-radius:50%;border:2px solid #d7e3ee;border-top-color:var(--teal-2);animation:spin .9s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
   .skeleton{height:10px;border-radius:6px;background:linear-gradient(90deg,#eef3f8 25%,#e2ebf4 50%,#eef3f8 75%);background-size:200% 100%;animation:sweep 1.4s ease-in-out infinite;margin:10px 0}
   @keyframes sweep{0%{background-position:200% 0}100%{background-position:-200% 0}}
-
   .err{border:1px solid #f3c9c4;background:#fdf1ef;color:#7a1c15;border-radius:14px;padding:14px 16px;font-size:.9rem}
 
   footer{color:var(--muted);font-size:.76rem;text-align:center;margin-top:26px;line-height:1.9}
@@ -159,9 +158,7 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
     .askbox{flex-direction:column}
     .send{width:100%;align-self:stretch}
   }
-  @media (prefers-reduced-motion:reduce){
-    *{animation:none!important;transition:none!important}
-  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -178,32 +175,30 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
   </header>
 
   <section class="card">
-    <h2>أسئلة جاهزة للتجربة <span class="chip">اضغط للاختبار</span></h2>
-    <div class="presets">
-      <button class="preset" data-preset="malaria">
-        <span>تجربة: علاج الملاريا الشديدة وجرعة الأرتيسونات</span>
-        <small>الخط الأول، الجرعة الوريدية، وما لا يُستخدم</small>
-      </button>
-      <button class="preset" data-preset="paracetamol">
-        <span>تجربة: جرعة الباراسيتامول للأطفال (حساب وزني)</span>
-        <small>10–15 ملغم/كغم للجرعة، والحد اليومي</small>
-      </button>
-      <button class="preset" data-preset="emergency">
-        <span>تجربة: تقييم حالة طوارئ حادة (فحص موجّه)</span>
-        <small>صدمة إنتانية: ترتيب التشخيص والتحريات</small>
-      </button>
+    <h2>حالات جاهزة — كل التخصصات <span class="chip">اضغط للاختبار</span></h2>
+    <div class="presets" id="presets">
+      <button class="preset" data-preset="internal"><span class="sp">الباطنة</span><span>حماض كيتوني سكري (DKA)</span><small>Harrison · إعادة سوائل وصولة أنسولين وبوتاسيوم</small></button>
+      <button class="preset" data-preset="pediatrics"><span class="sp">الأطفال</span><span>جرعة الباراسيتامول بالوزن</span><small>Nelson · 10–15 ملغم/كغم والحد اليومي</small></button>
+      <button class="preset" data-preset="emergency"><span class="sp">الطوارئ</span><span>صدمة إنتانية — حزمة الساعة الأولى</span><small>Surviving Sepsis · السوائل والمضاد واللاكتات</small></button>
+      <button class="preset" data-preset="malaria"><span class="sp">معدية</span><span>ملاريا منجلية شديدة — بروتوكول الأنهار</span><small>أرتيسونات 2.4 ملغم/كغم عند 0/12/24</small></button>
+      <button class="preset" data-preset="surgery"><span class="sp">الجراحة</span><span>ألم بطن حاد — زائدة أم انسداد؟</span><small>Oxford Handbook · ترتيب الاحتمالات والتصوير</small></button>
+      <button class="preset" data-preset="critical"><span class="sp">عناية مركزة</span><span>ARDS — تهوية واقية</span><small>حجم مدّي 6 مل/كغم وPEEP ومتى نُرقّد</small></button>
     </div>
   </section>
 
   <section class="card">
-    <h2>سؤال حرّ</h2>
+    <h2>سؤال حرّ <span class="hintline">أي تخصص · بالعربية أو الإنجليزية</span></h2>
     <div class="askbox">
-      <textarea id="q" placeholder="اكتب الاستفسار السريري… مثال: مريض 34 سنة عاد من غرب أفريقيا بحمى ورجفة واختلاج، SpO2 97%، لا ضيق نفس. ما الخط الأول والجرعة؟" aria-label="نص السؤال"></textarea>
-      <button class="send" id="send" type="button">
-        <span id="sendLabel">إرسال</span>
-      </button>
+      <textarea id="q" placeholder="اكتب الاستفسار السريري… مثال: مريض 58 سنة، سكر 480، pH 7.12، بيكربونات 9، كيتونات ++، ضغط 96/60. ما خطة السوائل والأنسولين والبوتاسيوم؟" aria-label="نص السؤال"></textarea>
+      <button class="send" id="send" type="button"><span id="sendLabel">إرسال</span></button>
     </div>
-    <p class="hint">Enter للإرسال • Shift+Enter لسطر جديد • تُرسل الحالات دون أي بيانات تعريف شخصية.</p>
+    <p class="hint">Enter للإرسال • Shift+Enter لسطر جديد • لا تُدخل بيانات تعريف شخصية.</p>
+
+    <details class="ctxbox">
+      <summary>إرفاق سياق أو ملف (اختياري)</summary>
+      <p>ألصق نص بروتوكول أو مقتطف إرشاد أو صفحة من كتاب. يُرسل في الحقل <code dir="ltr">context</code> ويُدمج في الإجابة لحظياً، دون تجاوز بروتوكول المستشفى.</p>
+      <textarea id="ctx" placeholder="مثال: مقتطف من إرشاد داخلي أو ملخص مقال… يُرسل كسياق للمراجعة." aria-label="سياق إضافي"></textarea>
+    </details>
   </section>
 
   <div id="out" aria-live="polite"></div>
@@ -211,7 +206,7 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
   <footer>
     المساعد القحوي — بوابة مستشفى الأنهار التخصصي
     <span class="sep">•</span> استشارة تعليمية داعمة؛ القرار النهائي للطبيب المعالج
-    <span class="sep">•</span> هذه المحاكاة تستخدم نفس عقد التطبيق: POST {"prompt": "…"}
+    <span class="sep">•</span> نفس عقد التطبيق: POST {"prompt": "…", "context": "…"}
   </footer>
 </div>
 
@@ -220,12 +215,22 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
   "use strict";
 
   var PRESETS = {
-    malaria: "مريض 34 سنة عاد من غرب أفريقيا منذ أسبوع، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20/دقيقة، لا ضيق نفس، لا ألم صدري. التشخيص المبدئي: ملاريا منجلية شديدة. ما الخط الأول بالتفصيل وجرعته؟ وهل أحتاج غاز دم شرياني أو صورة صدر؟",
-    paracetamol: "طفل وزنه 12 كغم، حرارة 38.9، وزن طبيعي، لا قصور كبدي ولا أدوية أخرى. ما جرعة الباراسيتامول الفموية للجرعة الواحدة والحد اليومي، وكيف أحسبها؟",
-    emergency: "مريض 61 سنة، ضغط 82/54، نبض 128، تنفس 26، حرارة 38.7، SpO2 93%، لاكتات 4.8، GCS 14، مصدر عدوى اشتباه رئوي. رتّب احتمالات الصدمة وحدّد حزمة الساعة الأولى والتحريات، مع ذكر ما ينفي كل احتمال."
+    internal:
+      "مريض 58 سنة، سكري نوع 1، وصول إلى الطوارئ بغثيان وتنفس عميق. سكر الدم 480 ملغم/دل، pH 7.12، بيكربونات 9 ملي مول/ل، كيتونات ++ في البول، صوديوم 132، بوتاسيوم 5.4، كرياتينين 1.6، ضغط 96/60، نبض 118. التشخيص: حماض كيتوني سكري. ما خطة السوائل والأنسولين والبوتاسيوم بالتفصيل، ومتى أنقل إلى العناية؟",
+    pediatrics:
+      "طفل وزنه 12 كغم، حرارة 38.9، وزن طبيعي، لا قصور كبدي ولا أدوية أخرى. ما جرعة الباراسيتامول الفموية للجرعة الواحدة والحد اليومي، وكيف أحسبها، وما علامات الخطر التي تستوجب تقييماً فورياً؟",
+    emergency:
+      "مريض 61 سنة، ضغط 82/54، نبض 128، تنفس 26، حرارة 38.7، SpO2 93%، لاكتات 4.8، GCS 14، مصدر عدوى اشتباه رئوي. رتّب احتمالات الصدمة وحدّد حزمة الساعة الأولى والتحريات، مع ذكر ما ينفي كل احتمال.",
+    malaria:
+      "مريض 34 سنة عاد من غرب أفريقيا منذ أسبوع، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20/دقيقة، لا ضيق نفس. التشخيص المبدئي: ملاريا منجلية شديدة. ما الخط الأول بالتفصيل وجرعته؟ وهل أحتاج غاز دم شرياني أو صورة صدر؟",
+    surgery:
+      "مريض 27 سنة، ألم بطن يبدأ حول السرة ثم استقر في الربع السفلي الأيمن، حرارة 38.1، نبض 102، ضغط 118/72، ألم بالضغط والإفلات في نقطة ماكبيرني، لا انتفاخ ولا قيء صفراوي. كيف أفرّق بين التهاب الزائدة والانسداد المعوي والتهاب الرتج، وما التصوير الذي يغيّر القرار فعلاً؟",
+    critical:
+      "مريض 44 سنة في العناية، التهاب رئوي مع ARDS: PaO2/FiO2 = 140 على PEEP 10، وزن مثالي 70 كغم، ضغط 104/62 على نورإبينفرين 0.08. ما إعدادات التهوية الواقية والهدف، ومتى أُرقّد المريض، وما الفحوصات التي لا تُغيّر التدبير؟"
   };
 
   var q = document.getElementById("q");
+  var ctx = document.getElementById("ctx");
   var send = document.getElementById("send");
   var sendLabel = document.getElementById("sendLabel");
   var out = document.getElementById("out");
@@ -241,11 +246,9 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
-  // Dose badge: a number followed by a unit a clinician reads as a dose.
-  var DOSE_RE = /((?:\d+(?:[.,]\d+)?\s*(?:–|-|to)?\s*\d*(?:[.,]\d+)?)\s*(?:ملغم\/كغم|مغم\/كغم|mg\/kg|ملغم|مغم|mg|غرام|g|مل|mL|ml|ملي مول\/ل|mmol\/L|وحدة|IU|%))/g;
+  var DOSE_RE = /((?:\d+(?:[.,]\d+)?\s*(?:–|-|to)?\s*\d*(?:[.,]\d+)?)\s*(?:ملغم\/كغم\/يوم|ملغم\/كغم|مغم\/كغم|mg\/kg|ملغم\/دل|ملغم|مغم|mg|غرام|g|مل\/كغم|mL\/kg|مل|mL|ml|ملي مول\/ل|mmol\/L|ملم زئبق|mmHg|وحدة|IU|%))/g;
 
   function badgeDoses(html) {
-    // Only inside text nodes: the segments between tags.
     return html.split(/(<[^>]+>)/g).map(function (seg) {
       if (seg.charAt(0) === "<") return seg;
       return seg.replace(DOSE_RE, '<span class="dose">$1</span>');
@@ -264,58 +267,43 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
   function renderMarkdown(src) {
     var lines = String(src || "").replace(/\r\n/g, "\n").split("\n");
     var html = [], list = [], para = [];
-
-    function flushPara() {
-      if (para.length) { html.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; }
-    }
+    function flushPara() { if (para.length) { html.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; } }
     function flushList() {
-      if (list.length) { html.push("<ul>" + list.map(function (li) { return "<li>" + inline(li) + "</li>"; }).join("") + "</ul>"); list = []; }
+      if (list.length) {
+        html.push("<ul>" + list.map(function (li) { return "<li>" + inline(li) + "</li>"; }).join("") + "</ul>");
+        list = [];
+      }
     }
-
     for (var i = 0; i < lines.length; i++) {
-      var line = lines[i];
-      var t = line.trim();
+      var t = lines[i].trim();
       if (!t) { flushPara(); flushList(); continue; }
       var section = t.match(/^\[(.+)\]$/);
-      if (section && t.indexOf("](") === -1) {
-        flushPara(); flushList();
-        html.push("<h3>" + escapeHtml(section[1]) + "</h3>");
-        continue;
-      }
+      if (section) { flushPara(); flushList(); html.push("<h3>" + escapeHtml(section[1]) + "</h3>"); continue; }
       if (/^#{1,6}\s/.test(t)) {
         flushPara(); flushList();
         html.push("<h3>" + inline(t.replace(/^#{1,6}\s+/, "")) + "</h3>");
         continue;
       }
-      if (/^>\s?/.test(t)) {
-        flushPara(); flushList();
-        html.push("<blockquote>" + inline(t.replace(/^>\s?/, "")) + "</blockquote>");
-        continue;
-      }
+      if (/^>\s?/.test(t)) { flushPara(); flushList(); html.push("<blockquote>" + inline(t.replace(/^>\s?/, "")) + "</blockquote>"); continue; }
       var bullet = t.match(/^[-•*]\s+(.*)$/);
       if (bullet) { flushPara(); list.push(bullet[1]); continue; }
       if (/^\d+[.)]\s+/.test(t)) { flushPara(); list.push(t.replace(/^\d+[.)]\s+/, "")); continue; }
-      flushList();
-      para.push(t);
+      flushList(); para.push(t);
     }
     flushPara(); flushList();
     return html.join("\n");
   }
 
   // ---------- network ----------
-  function setBusy(state) {
-    busy = state;
-    send.disabled = state;
-    sendLabel.textContent = state ? "جارٍ التحليل…" : "إرسال";
-  }
+  function setBusy(state) { busy = state; send.disabled = state; sendLabel.textContent = state ? "جارٍ التحليل…" : "إرسال"; }
 
   function showSkeleton() {
     out.style.display = "block";
     out.innerHTML =
       '<div class="answer"><div class="loading"><span class="spinner" aria-hidden="true"></span>' +
-      '<span>جارٍ بناء الاستشارة من بروتوكول المستشفى والمراجع المعتمدة…</span></div>' +
+      '<span>جارٍ بناء الاستشارة من المراجع المعتمدة…</span></div>' +
       '<div class="skeleton" style="width:92%"></div><div class="skeleton" style="width:78%"></div>' +
-      '<div class="skeleton" style="width:86%"></div></div>';
+      '<div class="skeleton" style="width:86%"></div><div class="skeleton" style="width:64%"></div></div>';
   }
 
   function showError(message) {
@@ -323,48 +311,43 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
     out.innerHTML = '<div class="err"><strong>تعذّر إكمال الطلب.</strong><br>' + escapeHtml(message) + "</div>";
   }
 
-  // The gateway detects the topic from the words in the question. A doctor who types "حرارة طفل"
-  // without saying "باراسيتامول" would otherwise get the generic block, so the paediatric safety net is
-  // stated here once, plainly, and left in the editable text so it can be removed deliberately.
-  var PAEDIATRIC_NOTE =
-    " (طفل، الوزن حسب العمر، والجرعة تحسب بالوزن: باراسيتامول 10–15 ملغم/كغم للجرعة).";
-
   function ask(question) {
     if (busy) return;
     var text = String(question || "").trim();
     if (!text) { q.focus(); return; }
-    if (/طفل|رضيع|حديث الولادة|pediatric|paediatric|infant/i.test(text) &&
-        !/باراسيتامول|paracetamol|acetaminophen/i.test(text)) {
-      text += PAEDIATRIC_NOTE;
+
+    // A paediatric question that never names a weight cannot be dosed by weight. State the safety net
+    // plainly, in the editable text, rather than inventing a weight.
+    if (/طفل|رضيع|pediatric|paediatric|infant/i.test(text) && !/\d+\s*(كغم|kg)/i.test(text)) {
+      text += " (وزن الطفل غير محدد — اذكر أن الجرعة تتطلب الوزن، وأعطِ نطاقاً بالملغم/كغم.)";
     }
+
     setBusy(true);
     showSkeleton();
 
-    // Always POST to the gateway root, wherever this page was opened from (/, /simulator, or a
-    // saved local copy). The path is never derived from location, so no double slash is possible.
+    var payload = { prompt: text };
+    var extra = String(ctx.value || "").trim();
+    if (extra) payload.context = extra;
+
     fetch("./", {
       method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8", "Accept": "application/json" },
-      body: JSON.stringify({ prompt: text })
+      body: JSON.stringify(payload)
     }).then(function (res) {
       return res.text().then(function (raw) {
         var data = null;
         try { data = JSON.parse(raw); } catch (e) { /* handled below */ }
-        if (!res.ok) {
-          throw new Error((data && data.response) || ("HTTP " + res.status));
-        }
-        if (!data || typeof data.response !== "string" || !data.response.trim()) {
-          throw new Error("أعاد الخادم رداً فارغاً.");
-        }
+        if (!res.ok) throw new Error((data && data.response) || ("HTTP " + res.status));
+        if (!data || typeof data.response !== "string" || !data.response.trim()) throw new Error("أعاد الخادم رداً فارغاً.");
         return data;
       });
     }).then(function (data) {
       var tags = [];
-      if (typeof data.latency_ms === "number") {
-        tags.push('<span class="tag">' + Math.round(data.latency_ms / 100) / 10 + " ث</span>");
-      }
+      if (typeof data.latency_ms === "number") tags.push('<span class="tag">' + (Math.round(data.latency_ms / 100) / 10) + " ث</span>");
       tags.push('<span class="tag ok">' + escapeHtml(data.model || "llama-3.3-70b-instruct") + "</span>");
-      if (data.condition) tags.push('<span class="tag">بروتوكول: ' + escapeHtml(data.condition) + "</span>");
+      if (data.specialty_label) tags.push('<span class="tag">' + escapeHtml(data.specialty_label) + "</span>");
+      if (data.protocol_pinned) tags.push('<span class="tag pin">بروتوكول الأنهار مُثبَّت</span>');
+      if (data.context_items) tags.push('<span class="tag">سياق: ' + data.context_items + "</span>");
       if (data.truncated) tags.push('<span class="tag warn">التوليد اكتمل قبل نهاية النص — أعد السؤال بجزء أضيق</span>');
 
       out.style.display = "block";
@@ -397,15 +380,13 @@ export const SIMULATOR_HTML = String.raw`<!DOCTYPE html>
     .then(function (r) { return r.json(); })
     .then(function (d) {
       statusDot.className = "dot-ok";
-      // The mandated wording stays untouched; the live detail is appended beside it.
+      var spec = d.specialties ? d.specialties.length : 6;
       tokenInfo.textContent = (d.inference ? d.inference.max_tokens : 2048) + " tokens · " +
-        (d.inference ? d.inference.temperature : 0.2) + " temp";
+        spec + " تخصصات · " + (d.conditions || 14) + " حالة";
     })
     .catch(function () {
       statusDot.className = "dot-bad";
-      tokenInfo.textContent = location.protocol === "file:"
-        ? "نسخة محلية — بلا اتصال بالبوابة"
-        : "تعذّر التحقق من الحالة";
+      tokenInfo.textContent = location.protocol === "file:" ? "نسخة محلية — بلا اتصال بالبوابة" : "تعذّر التحقق من الحالة";
     });
 })();
 </script>

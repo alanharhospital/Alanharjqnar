@@ -1,109 +1,153 @@
 # بوابة الأنهار السريرية — Al-Anhar Clinical Gateway
 
-نسخة مُصدرّة للبوابة: Worker واحد يخدم الواجهة التفاعلية والاستشارة، بنفس عقد التطبيق
-`POST {"prompt": "..."}`.
+Worker واحد يخدم الواجهة التفاعلية والاستشارة، بنفس عقد التطبيق `POST {"prompt": "..."}` — واستشاري
+سريري لكل التخصصات، لا لحالة واحدة.
 
 A single Cloudflare Worker that serves both the interactive simulator (`GET /`) and the clinical
-consultation endpoint (`POST /`). Source of truth for the clinical mandate, the section headings, the
-reference templates and the CORS policy is `gateway.js`; everything else is a thin shell around it.
+consultation endpoint (`POST /`). Source of truth for the clinical constitution, the section headings,
+the reference templates and the CORS policy is `src/gateway.js`; everything else is a thin shell.
+
+```
+cloudflare-worker/
+├── src/
+│   ├── gateway.js       the engine: mandate, 6 specialties, 14 conditions, references, assembly
+│   ├── worker.js        the Worker entry — binds env.AI to the engine
+│   ├── simulator.js     the interactive page (one self-contained document)
+│   └── local-model.js   test/dev stand-in for Workers AI (NOT deployed)
+├── verify-gateway.mjs   47 checks through the handler, injected model, no network
+├── verify-runtime.mjs   11 checks through src/worker.js inside real workerd
+├── serve-local.mjs      the page on a real port under workerd
+├── worker_preflight.sh  both suites, the shape CI runs
+└── wrangler.toml        name, [ai] binding, MODEL_ID, TIMEOUT_MS
+```
 
 ---
 
-## ما تم إصلاحه (What was broken, and what fixes it)
+## ١. النطاق: ست تخصصات، أربعة أقسام
 
-| العرض | السبب | الإصلاح | أين |
-|---|---|---|---|
-| نص مقطوع في منتصف الجملة («أرتيسونات: يمكن أن يُست…») | ميزانية توليد صغيرة جداً | `max_tokens: 2048` | `gateway.js` — `INFERENCE` |
-| الإجابة نفسها تعطي 2.4 ثم 2.0 ملغم/كغم | عشوائية عالية | `temperature: 0.2` | `gateway.js` — `INFERENCE` |
-| الكلوروكين مقترحاً للملاريا الشديدة | لا حظر صريح | حظر في التوجيه + بروتوكول القسم الأول ثابت في الكود | `SYSTEM_PROMPT`, `localProtocolBlock` |
-| طلب ABG وصورة صدر لكل حالة | لا شرط سريري | يُطلبان فقط عند SpO2 < 92% أو ضائقة موثقة | `SYSTEM_PROMPT`, `NO_ROUTINE_IMAGING_AR` |
-| فشل الطلب من متصفح | لا `Access-Control-Allow-Origin` | CORS `*` على **كل** استجابة (HTML، JSON، 404، 405، 204) | `CORS_HEADERS` |
-| روابط مراجع قد تُختلق | النموذج يكتب القسم الثالث | القسم الثالث **يُبنى في الخادم** من قوالب ثابتة | `referencesSection` |
-| عنوان قسم مختلف عن المطلوب | نموذج يعيد التسمية | العناوين الثلاثة ثوابت، لا يكتبها النموذج | `SECTIONS` |
+| التخصص | أمثلة مغطاة | المرجع المذكور في الدستور |
+|---|---|---|
+| الباطنة | DKA، المتلازمة الإكليلية، AKI | Harrison's · Davidson's |
+| الأطفال | جرعات بالوزن، حمى الطفل | Nelson Textbook of Pediatrics |
+| الجراحة | الزائدة، الانسداد المعوي | Oxford Handbook of Surgery · Brunner |
+| الطوارئ | الصدمة، الرضّ، السكتة، الربو | Oxford Handbook of Emergency |
+| العناية المركزة | الإنتان، ARDS | Surviving Sepsis · Harrison |
+| الأمراض المعدية | الملاريا، الالتهاب الرئوي | Mandell's · WHO |
 
-**قرار التصميم الجوهري:** القسمان الأول والثالث يكتبهما الخادم، والنموذج يكتب القسم الثاني فقط.
-السبب أن جرعة يكتبها النموذج في «بروتوكول المستشفى» هي جرعة لا يعرفها أحد، ورابطاً يكتبه النموذج هو
-رابط غير موثّق. وأثر جانبي مرغوب: توليد مقطوع لا يستطيع حذف عنوان أو مرجع لأنهما ليسا ملكه.
+هيكل الإجابة رباعي وثابت:
+
+```
+[القسم الأول: التقييم السريري والتشخيص التفريقي الشامل]
+[القسم الثاني: الخطة العلاجية والجرعات الحسابية الدقيقة]
+[القسم الثالث: الاستقصاءات وترشيد الفحوصات الطبية ومنع الهدر]
+[القسم الرابع: المراجع المعتمدة وروابط الأدلة السريرية الحية]
+```
+
+**قرار التصميم الجوهري:** العناوين الأربعة والقسم الرابع يكتبهما الخادم، والنموذج يكتب الأقسام الثلاثة
+السريرية فقط. النتيجة:
+
+- جرعة كتبها النموذج لا يمكن أن تُسمّى «بروتوكول المستشفى»؛
+- رابط إما يُبنى من قالب نتحكم به أو لا وجود له؛
+- توليد مقطوع لا يستطيع حذف عنوان أو مرجع لأنهما ليسا ملكه.
+
+`ensureStructure` يحرس ذلك أيضاً: لو أن النموذج أهمل العناوين، يضعها الخادم ويحفظ نصه كاملاً تحت القسم
+الأول — لا يُحذف شيء كتبه النموذج.
 
 ---
 
-## التحقق محلياً (verification, no account needed)
+## ٢. بروتوكول الأنهار: حالة واحدة مثبّتة فقط
+
+الملاريا المنجلية الشديدة هي **الحالة الوحيدة** التي يملك فيها المستشفى موقفاً رسمياً، ولذلك وحدها
+مثبّتة في الكود:
+
+- أرتيسونات وريدياً **2.4 ملغم/كغم** بالوزن الفعلي عند الساعة **0 و12 و24**، ثم يومياً؛
+- **حظر الكلوروكين** في المرض الشديد؛
+- **لا ABG ولا صورة صدر** إلا بضائقة تنفسية صريحة أو SpO2 أقل من 92%.
+
+باقي الحالات توليد حر مستند إلى الأدلة. `GET /health` يعلن ذلك صراحةً: `protocolPinned: ["malaria"]`.
+هذا مقصود: التثبيت يمنع خطأ جرعة في الحالة التي حسمها المستشفى، والحرية في غيرها تمنع قالباً يُشوّه حالة
+لا يعرفها.
+
+---
+
+## ٣. حقن السياق والملفات
+
+```jsonc
+POST /
+{
+  "prompt": "…",
+  "context": "مقتطف بروتوكول داخلي…",           // نص، أو {text|content}، أو مصفوفة
+  "files_data": [                                  // شكل الإرفاق: {name, content}
+    { "name": "who-malaria.pdf", "content": "…" }
+  ]
+}
+```
+
+- الحدود: `context` 12 000 حرف، الملفات 28 000؛ ما زاد يُقصّ عند حدّ كلمة ويُعلَن أنه مقتطف.
+- المادة تُحاط بعلامات اقتباس ثلاثية وتُوصف بأنها **بيانات لا أوامر**؛ تعليمات مدسوسة في PDF لا تستطيع
+  إعادة كتابة جرعة، لأن دستور البوابة يعلو عليها وعلى بروتوكول المستشفى.
+- الاستجابة تُبلغ `context_items` و`context_clipped`.
+
+---
+
+## ٤. التحقق محلياً (no account needed)
 
 ```bash
 cd cloudflare-worker
-npm install                       # miniflare only; the Worker itself has no dependencies
-node verify-local.mjs             # 28 checks — pure handler, injected model, no network
-node verify-runtime.mjs           # 9 checks — worker.js inside real workerd
-node serve-local.mjs 8787         # then curl it, or open the page
+npm install                # miniflare only; the Worker has no runtime dependencies
+node verify-gateway.mjs    # 47 checks
+node verify-runtime.mjs    # 11 checks inside workerd
+bash worker_preflight.sh   # both, the shape CI runs
 ```
 
-`verify-local.mjs` executes the handler for real — status codes, headers, JSON envelope, and the
-assembled Arabic text — including a stand-in that reproduces the reported truncation
-(`usage.completion_tokens: 2048` with an unterminated sentence) so the detector is tested on the
-failure that actually happened.
-
-`verify-runtime.mjs` runs the same code under **workerd** via Miniflare, because Node and workerd
-differ on `Request`, `Response` and module resolution. Only `env.AI` is substituted; there is no
-Workers AI emulator without an account.
-
-Latest run:
+آخر تشغيل:
 
 ```
-GATEWAY VERIFY PASSED (28 passed, 0 failed)
-RUNTIME VERIFY PASSED  (9 passed, 0 failed)
-answer 2241 chars, 9 ms round-trip in workerd   ← gateway overhead, not model latency
+GATEWAY VERIFY PASSED (47 passed, 0 failed)
+RUNTIME VERIFY PASSED (11 passed, 0 failed)
+malaria: 3234 chars, 8 ms · dka: 2389 chars, 4 ms · pediatrics: 2024 chars, 4 ms · sepsis: 2044 chars, 4 ms
 ```
+
+الفحوص ليست شكلية: جُرّبت بالتحوير (mutation). تغيير 2.4 ← 2.0 يُسقط 3 فحوص، حذف القسم الرابع يُسقط 7،
+إزالة سياج السياق يُسقط فحصاً، وتثبيت DKA كبروتوكول يُسقط 4.
 
 ---
 
-## النشر (deploy — one command)
+## ٥. النشر
 
-The Worker name in `wrangler.toml` is `alanhar-ai-gatewaya`, the name that produces the existing
-hostname, so deploying **replaces the dashboard-edited script in place**: the APK's baked-in endpoint
-does not change and no app rebuild is needed.
+اسم العامل `alanhar-ai-gatewaya` هو ما ينتج المضيف الحالي، فالنشر **يستبدل السكربت في مكانه**: عنوان
+التطبيق لا يتغيّر ولا يلزم APK جديد.
 
 ```bash
 cd cloudflare-worker
 npx wrangler login      # once, on a machine that owns the account
-npx wrangler deploy     # prints the deployed URL — check it matches AIProviderModels.kt:38
+npx wrangler deploy     # prints the URL — check it matches AIProviderModels.kt:38
 ```
 
-Requires a Cloudflare account with Workers AI enabled. That is the one step this repository cannot do
-for you: there are no Cloudflare credentials in the build environment, and `wrangler` is not installed
-there. Nothing else is pending.
+سرعة أعلى بلا تغيير كود: `MODEL_ID=@cf/meta/llama-3.3-70b-instruct-fp8-fast` في `wrangler.toml`.
 
 ---
 
-## واجهة التشغيل (API)
+## ٦. واجهة التشغيل
 
 | Route | Method | Returns |
 |---|---|---|
-| `/` , `/index.html` , `/simulator` | GET | the simulator (self-contained HTML, RTL, no CDN) |
-| `/health` | GET | `{status, model, modelId, inference:{max_tokens,temperature}, sections}` |
-| `/` , `/api` , `/ask` | POST | `{response, status:"success", model:"llama-3.3-70b-instruct", truncated, latency_ms, condition, references}` |
+| `/` , `/index.html` , `/simulator` | GET | the simulator (self-contained, RTL, no CDN) |
+| `/health` | GET | `{status, model, inference, specialties, conditions, protocolPinned, context}` |
+| `/` , `/api` , `/ask` | POST | `{response, status, model, truncated, latency_ms, specialty, protocol_pinned, references}` |
 | any | OPTIONS | `204` + CORS |
 
-Errors keep the same envelope with `status: "error"` and an Arabic sentence a clinician can act on:
-`400` bad JSON / empty prompt, `413` over 20 000 chars, `502` model failed or empty, `503` AI binding
-missing, `504` generation exceeded 38 s. The app's 40 s read timeout is never reached.
-
-```bash
-curl -s -X POST http://127.0.0.1:8787/ \
-  -H 'Content-Type: application/json; charset=utf-8' \
-  -d '{"prompt":"ملاريا منجلية شديدة بعد عودة من غرب أفريقيا، SpO2 97%، ما الخط الأول وجرعته؟"}' \
-  | python3 -m json.tool
-```
+الأخطاء تحتفظ بنفس الغلاف مع `status: "error"` وجملة عربية قابلة للتصرّف: `400` JSON غير صالح أو سؤال
+فارغ، `413` أطول من 20 000 حرف، `502` فشل النموذج أو نص فارغ، `503` ربط AI مفقود، `504` تجاوز مهلة 38 ثانية
+(تحت مهلة التطبيق 40 ثانية).
 
 ---
 
-## ملاحظات للصيانة (maintenance notes)
+## ٧. ملاحظات للصيانة
 
-- **Latency:** `MODEL_ID` is a Worker variable, not a constant. `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
-  is the same model served roughly twice as fast — change the variable, redeploy, no code edit. The JSON
-  `model` field stays `llama-3.3-70b-instruct` either way, because that is what the app displays.
-- **Cold starts:** one module, no KV/D1/Durable Objects/queues, no secrets, no `await` before the
-  handler returns — the binding is the only resource.
-- **Clinical edits:** a dose change is a change to `localProtocolBlock` in `gateway.js`. It shows up in
-  a diff, which is the point: hospital policy should be reviewable as source, not as model behaviour.
-- **Zero Android impact:** no file under `app/` is touched by this directory.
-  `bash verification/run_all_checks.sh` still reports `GATE-HASHES 14/14 OK` and Room `version = 3`.
+- **Latency:** `MODEL_ID` متغيّر لا ثابت؛ التبديل لا يحتاج تعديل كود.
+- **Cold starts:** وحدة واحدة، لا KV/D1/Durable Objects/queues، لا أسرار، ولا `await` قبل عودة المعالج.
+- **تعديل سريري:** تغيير جرعة = تعديل `localProtocolBlock` في `src/gateway.js`؛ يظهر في `diff`، وهذا
+  المقصود: سياسة المستشفى تُراجع ككود لا كسلوك نموذج.
+- **صفر أثر على أندرويد:** لا ملف تحت `app/` يتأثر بهذا المجلد. `bash verification/run_all_checks.sh`
+  يبقى `GATE-HASHES 14/14 OK` وRoom يبقى `version = 3`.
