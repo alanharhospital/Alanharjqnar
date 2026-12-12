@@ -187,24 +187,29 @@ jobs:
         run: |
           set +e
           ACCT="${CLOUDFLARE_ACCOUNT_ID:-67d94bc91b446d173163511fff7964b1}"
-          VER=$(curl -sS --max-time 20 https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer $T")
-          SVC=$(curl -sS --max-time 20 -o /tmp/svc.json -w '%{http_code}' \
-                "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/services" -H "Authorization: Bearer $T")
-          AI=$(curl -sS --max-time 20 -o /tmp/ai.json -w '%{http_code}' \
-               "https://api.cloudflare.com/client/v4/accounts/$ACCT/ai/models/search?per_page=1" -H "Authorization: Bearer $T")
-          VERIFY_OK=$(printf '%s' "$VER" | grep -c '"success":true')
-          echo "token verify success=$VERIFY_OK | workers/services HTTP $SVC | workers-ai HTTP $AI"
-          if [ "$SVC" != "200" ]; then
-            echo "::error title=TOKEN PERMISSIONS::Workers Scripts is not permitted (HTTP $SVC). Edit the token and add Account → Workers Scripts → Edit."
-          else
-            echo "::notice title=TOKEN PERMISSIONS::Workers Scripts reachable"
+          probe() { curl -sS --max-time 20 -o /tmp/p.json -w '%{http_code}' -H "Authorization: Bearer $T" "$1"; }
+
+          VOK=no
+          [ "$(probe https://api.cloudflare.com/client/v4/user/tokens/verify)" = "200" ] && VOK=yes
+          ACC=$(probe https://api.cloudflare.com/client/v4/accounts)
+          MEM=$(probe https://api.cloudflare.com/client/v4/memberships)
+          ZON=$(probe https://api.cloudflare.com/client/v4/zones)
+          SVC=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/services")
+          SCR=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/scripts")
+          SUB=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/subdomain")
+          AI=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/ai/models/search?per_page=1")
+
+          SUMMARY="verify=$VOK accounts=$ACC memberships=$MEM zones=$ZON | workers: services=$SVC scripts=$SCR subdomain=$SUB | ai=$AI"
+          echo "permission matrix: $SUMMARY"
+          echo "::error title=TOKEN MATRIX::$SUMMARY"
+
+          if [ "$ACC" != "200" ] && [ "$ZON" = "200" ]; then
+            echo "::error title=DIAGNOSIS::This token is ZONE-scoped (zones=200 but accounts=$ACC). A zone-scoped token can never deploy a Worker: recreate the token with ALL ACCOUNTS (or your account) as the resource, then permissions Account → Workers Scripts → Edit and Account → Workers AI → Read."
+          elif [ "$ACC" = "200" ] && [ "$SVC" != "200" ]; then
+            echo "::error title=DIAGNOSIS::The token can read accounts but not Workers Scripts. Add Account → Workers Scripts → Edit, and make sure the token's resource is the whole account, not a single zone."
+          elif [ "$SVC" = "200" ]; then
+            echo "::notice title=DIAGNOSIS::Workers Scripts is reachable with this token; re-read the deploy log above."
           fi
-          if [ "$AI" != "200" ]; then
-            echo "::error title=TOKEN PERMISSIONS::Workers AI is not permitted (HTTP $AI). Add Account → Workers AI → Read."
-          else
-            echo "::notice title=TOKEN PERMISSIONS::Workers AI reachable"
-          fi
-          printf '%s' "$VER" | head -c 300
 
       # "Uploaded" is not "answering". This is the same suite the doctor can run by hand against the
       # live URL; keeping it in a file (not inline YAML) is what makes that possible.
