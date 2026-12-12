@@ -1,0 +1,159 @@
+{
+  "bookId": "williams_obgyn_capsules",
+  "bookTitle": "Williams Obstetrics & Gynecology — Clinical Capsules",
+  "publisher": "McGraw Hill",
+  "edition": "26e Obstetrics / 3e Gynecology",
+  "publicationYear": 2022,
+  "family": "HEMATOLOGIC",
+  "_ingestionNote": "Distilled from the hospital's Williams capsules (@bookalqahwi2028 channel, Al-Anhar Specialized Hospital, Hodeidah). Every dose is parsed from the uploaded JSON, not retyped. Family is HEMATOLOGIC because ClinicalTopicFamily has no obstetric member and haemorrhage/thrombosis is the closest clinical domain for the scope guard; the deck's true specialty is carried in specialtySection.",
+  "entries": [
+    {
+      "id": "williams_eclampsia_magnesium",
+      "titleEn": "Eclampsia and severe preeclampsia — magnesium sulfate protocol",
+      "titleAr": "تسمم الحمل وما قبل التسمم الشديد — بروتوكول كبريتات المغنيسيوم",
+      "chapterReference": "Williams Obstetrics — Hypertension in Pregnancy (Ch. 40)",
+      "topicKeys": [
+        "eclampsia",
+        "preeclampsia",
+        "magnesium sulfate",
+        "MgSO4",
+        "تسمم الحمل",
+        "ما قبل التسمم",
+        "مغنيسيوم",
+        "calcium gluconate",
+        "HELLP"
+      ],
+      "protocolEn": "Magnesium Sulfate (MgSO4): loading 4g IV in 100mL IV fluid over 15-20 min (+ optional 10g IM, 5g in each buttock); maintenance 1 to 2 g/hr continuous IV infusion; Continue for 24 hours post-delivery or post-last convulsion. Bedside triad every hour: Patellar deep tendon reflex: MUST be present / Respiratory rate: MUST be >= 16 breaths/min / Urine output: MUST be >= 30 mL/hr. Antidote: Calcium Gluconate 10% (1g IV push over 3-5 minutes for toxicity/respiratory depression). Antihypertensives — Labetalol 20mg IV bolus over 2 min; repeat 40-80mg q10-15 min (max 300mg total); alternatively Hydralazine 5-10mg IV slow bolus; repeat 5-10mg q20 min (max 20mg); orally Nifedipine immediate-release 10mg orally (swallowed, NOT sublingual); repeat in 30 min if needed. Target BP 140-150 / 90-100 mmHg (avoid precipitous drop causing placental hypoperfusion). Definitive management: Expedited maternal stabilization followed by delivery regardless of gestational age.",
+      "protocolAr": "الأدوية: Magnesium Sulfate (MgSO4). الجرعة التحميلية: 4g IV in 100mL IV fluid over 15-20 min (+ optional 10g IM, 5g in each buttock). الجرعة الوقائية: 1 to 2 g/hr continuous IV infusion. المدة: Continue for 24 hours post-delivery or post-last convulsion. التثلث السريري الإلزامي: Patellar deep tendon reflex: MUST be present / Respiratory rate: MUST be >= 16 breaths/min / Urine output: MUST be >= 30 mL/hr. الترياق: Calcium Gluconate 10% (1g IV push over 3-5 minutes for toxicity/respiratory depression). الهدف: 140-150 / 90-100 mmHg (avoid precipitous drop causing placental hypoperfusion). الخط الأول وريدياً: Labetalol 20mg IV bolus over 2 min; repeat 40-80mg q10-15 min (max 300mg total). البديل وريدياً: Hydralazine 5-10mg IV slow bolus; repeat 5-10mg q20 min (max 20mg). الفموي سريع المفعول: Nifedipine immediate-release 10mg orally (swallowed, NOT sublingual); repeat in 30 min if needed. التدبير النهائي: Expedited maternal stabilization followed by delivery regardless of gestational age.",
+      "investigationsEn": [
+        "New-onset tonic-clonic convulsions in pregnancy/postpartum",
+        "Severe HTN: SBP >= 160 or DBP >= 110 mmHg",
+        "Severe persistent headache / Visual disturbances (scotomata)",
+        "Persistent epigastric / Right upper quadrant pain",
+        "Oliguria (< 30 mL/hr) or Serum Creatinine > 1.1 mg/dL",
+        "HELLP criteria: Platelets < 100k, AST/ALT > 2x normal, LDH > 600 U/L"
+      ],
+      "investigationsAr": [
+        "علامات الخطر: تشنجات حديثة، ضغط ≥ 160/110، صداع شديد أو اضطراب بصري، ألم شرسوفي/ربع علوي، قلة بول < 30 مل/ساعة، كرياتينين > 1.1، ومعايير HELLP (صفيحات < 100 ألف، إنزيمات كبد ×2، LDH > 600)."
+      ],
+      "evidenceCertainty": "Williams Obstetrics (textbook protocol)",
+      "specialtySection": "OBGYN"
+    },
+    {
+      "id": "williams_preeclampsia_antihypertensives",
+      "titleEn": "Acute severe hypertension in pregnancy — antihypertensive regimens",
+      "titleAr": "ارتفاع الضغط الحاد الشديد في الحمل — نظم خافضات الضغط",
+      "chapterReference": "Williams Obstetrics — Hypertension in Pregnancy (Ch. 40)",
+      "topicKeys": [
+        "labetalol",
+        "hydralazine",
+        "nifedipine",
+        "لابيتالول",
+        "هيدرالازين",
+        "نيفيديبين",
+        "severe hypertension pregnancy",
+        "ارتفاع الضغط في الحمل"
+      ],
+      "protocolEn": "الهدف: 140-150 / 90-100 mmHg (avoid precipitous drop causing placental hypoperfusion). الخط الأول وريدياً: Labetalol 20mg IV bolus over 2 min; repeat 40-80mg q10-15 min (max 300mg total). البديل وريدياً: Hydralazine 5-10mg IV slow bolus; repeat 5-10mg q20 min (max 20mg). الفموي سريع المفعول: Nifedipine immediate-release 10mg orally (swallowed, NOT sublingual); repeat in 30 min if needed.",
+      "protocolAr": "الهدف: 140-150 / 90-100 mmHg (avoid precipitous drop causing placental hypoperfusion). الخط الأول وريدياً: Labetalol 20mg IV bolus over 2 min; repeat 40-80mg q10-15 min (max 300mg total). البديل وريدياً: Hydralazine 5-10mg IV slow bolus; repeat 5-10mg q20 min (max 20mg). الفموي سريع المفعول: Nifedipine immediate-release 10mg orally (swallowed, NOT sublingual); repeat in 30 min if needed.",
+      "differentialsEn": [
+        "Do NOT use sublingual nifedipine",
+        "Avoid precipitous BP drop — placental hypoperfusion"
+      ],
+      "differentialsAr": [
+        "لا يُستخدم النيفيديبين تحت اللسان",
+        "تجنّب الهبوط السريع للضغط — نقص تروية المشيمة"
+      ],
+      "evidenceCertainty": "Williams Obstetrics (textbook protocol)",
+      "specialtySection": "OBGYN"
+    },
+    {
+      "id": "williams_pph_uterotonics",
+      "titleEn": "Postpartum haemorrhage — stepwise uterotonics and tranexamic acid",
+      "titleAr": "النزف التالي للولادة — التسلسل الدوائي وحمض الترانيكساميك",
+      "chapterReference": "Williams Obstetrics — Postpartum Hemorrhage (Ch. 43)",
+      "topicKeys": [
+        "postpartum hemorrhage",
+        "PPH",
+        "oxytocin",
+        "methylergonovine",
+        "carboprost",
+        "misoprostol",
+        "tranexamic acid",
+        "نزف بعد الولادة",
+        "النزف التالي للولادة",
+        "أوكسيتوسين",
+        "ميثيل إرغونوفين",
+        "كاربوبروست",
+        "ميسوبروستول",
+        "حمض الترانيكساميك"
+      ],
+      "protocolEn": "Oxytocin: 10-40 IU IV in 1000mL crystalloid at 250-500 mL/hr or 10 IU IM (Do not give undiluted IV bolus (causes severe hypotension)). Methylergonovine (Methergine): 0.2 mg IM q2-4h (ABSOLUTELY CONTRAINDICATED IN HYPERTENSION / PREECLAMPSIA). Carboprost Tromethamine (Hemabate/PGF2a): 250 mcg IM q15-90 min (max 8 doses) (ABSOLUTELY CONTRAINDICATED IN ASTHMA). Misoprostol (PGE1): 800-1000 mcg sublingually or rectally (Shivering/pyrexia side effects). Tranexamic Acid (TXA) 1g IV in 100mL over 10 min (WOMAN Trial protocol: administer within 3h of bleeding onset, repeat 1g after 30 min if bleeding persists)",
+      "protocolAr": "الأوكسيتوسين ثم ميثيل إرغونوفين ثم كاربوبروست ثم ميسوبروستول حسب التسلسل، مع حمض الترانيكساميك مبكراً. Oxytocin: 10-40 IU IV in 1000mL crystalloid at 250-500 mL/hr or 10 IU IM — تحذير: Do not give undiluted IV bolus (causes severe hypotension). Methylergonovine (Methergine): 0.2 mg IM q2-4h — تحذير: ABSOLUTELY CONTRAINDICATED IN HYPERTENSION / PREECLAMPSIA. Carboprost Tromethamine (Hemabate/PGF2a): 250 mcg IM q15-90 min (max 8 doses) — تحذير: ABSOLUTELY CONTRAINDICATED IN ASTHMA. Misoprostol (PGE1): 800-1000 mcg sublingually or rectally — تحذير: Shivering/pyrexia side effects. حمض الترانيكساميك: Tranexamic Acid (TXA) 1g IV in 100mL over 10 min (WOMAN Trial protocol: administer within 3h of bleeding onset, repeat 1g after 30 min if bleeding persists).",
+      "differentialsEn": [
+        "Methylergonovine is contraindicated in hypertension/preeclampsia",
+        "Carboprost is contraindicated in asthma"
+      ],
+      "differentialsAr": [
+        "ميثيل إرغونوفين ممنوع في ارتفاع الضغط وما قبل التسمم",
+        "كاربوبروست ممنوع في الربو"
+      ],
+      "evidenceCertainty": "Williams Obstetrics + WOMAN trial (textbook protocol)",
+      "specialtySection": "OBGYN"
+    },
+    {
+      "id": "williams_pph_definition",
+      "titleEn": "Postpartum haemorrhage — definition and thresholds",
+      "titleAr": "النزف التالي للولادة — التعريف والحدود",
+      "chapterReference": "Williams Obstetrics — Postpartum Hemorrhage (Ch. 43)",
+      "topicKeys": [
+        "PPH definition",
+        "postpartum bleeding",
+        "نزف الولادة",
+        "تعريف النزف"
+      ],
+      "protocolEn": "Blood loss >= 1000 mL or blood loss accompanied by signs of hypovolemia within 24h",
+      "protocolAr": "التعريف: Blood loss >= 1000 mL or blood loss accompanied by signs of hypovolemia within 24h؛ والأسباب الأربعة: انخماص الرحم، بقايا مشيمة، تمزق، اعتلال تخثر.",
+      "evidenceCertainty": "Williams Obstetrics (textbook)",
+      "specialtySection": "OBGYN"
+    },
+    {
+      "id": "williams_gyn_ectopic",
+      "titleEn": "Ectopic pregnancy — diagnosis and methotrexate",
+      "titleAr": "الحمل المنتبذ / خارج الرحم (Ectopic Pregnancy)",
+      "chapterReference": "Williams Gynecology — Early Pregnancy Loss and Ectopic Pregnancy (Ch. 19)",
+      "topicKeys": [
+        "ectopic pregnancy",
+        "methotrexate",
+        "حمل خارج الرحم",
+        "خارج الرحم",
+        "ميثوتريكسات",
+        "βhCG",
+        "salpingectomy"
+      ],
+      "protocolEn": "diagnostic criteria: ألم حوضي مع نزيف مهبلي غير طبيعي، واختبار حمل إيجابي، مع عدم وجود كيس حملي داخل الرحم عبر الإيكو المهبلي (TVS) عند تجاوز العتبة التمييزية لـ β-hCG (عادة > 1500-2000 mIU/mL). medical management criteria: استقرار ديناميكي للدم، كتلة منتبذة < 3.5 cm، عدم وجود نبض قلب للجنين، ومستوى β-hCG < 5000 mIU/mL، مع سلامة وظائف الكبد والكلى. methotrexate regimen: Methotrexate جرعة أحادية: 50 mg/m² عضلياً. قياس β-hCG في اليوم 4 واليوم 7؛ يجب أن يهبط بنسبة ≥ 15% بين اليومين 4 و 7 لمتابعة النجاح. surgical emergency: تنظير البطن أو شق البطن الإسعافي (Salpingectomy) الفوري في حال وجود علامات تمزق، عدم استقرار الدوران، أو سوائل حرة غزيرة في رتج دوغلاس.",
+      "protocolAr": "diagnostic_criteria: ألم حوضي مع نزيف مهبلي غير طبيعي، واختبار حمل إيجابي، مع عدم وجود كيس حملي داخل الرحم عبر الإيكو المهبلي (TVS) عند تجاوز العتبة التمييزية لـ β-hCG (عادة > 1500-2000 mIU/mL). medical_management_criteria: استقرار ديناميكي للدم، كتلة منتبذة < 3.5 cm، عدم وجود نبض قلب للجنين، ومستوى β-hCG < 5000 mIU/mL، مع سلامة وظائف الكبد والكلى. methotrexate_regimen: Methotrexate جرعة أحادية: 50 mg/m² عضلياً. قياس β-hCG في اليوم 4 واليوم 7؛ يجب أن يهبط بنسبة ≥ 15% بين اليومين 4 و 7 لمتابعة النجاح. surgical_emergency: تنظير البطن أو شق البطن الإسعافي (Salpingectomy) الفوري في حال وجود علامات تمزق، عدم استقرار الدوران، أو سوائل حرة غزيرة في رتج دوغلاس.",
+      "evidenceCertainty": "Williams Gynecology 3e (textbook)",
+      "specialtySection": "OBGYN"
+    },
+    {
+      "id": "williams_gyn_pid",
+      "titleEn": "Acute pelvic inflammatory disease — inpatient and outpatient regimens",
+      "titleAr": "مرض التهاب الحوض الحاد (Acute Pelvic Inflammatory Disease - PID)",
+      "chapterReference": "Williams Gynecology — Pelvic Inflammatory Disease (Ch. 25)",
+      "topicKeys": [
+        "PID",
+        "pelvic inflammatory disease",
+        "doxycycline",
+        "ceftriaxone",
+        "التهاب الحوض",
+        "مرض التهاب الحوض",
+        "دوكسيسيكلين"
+      ],
+      "protocolEn": "diagnostic criteria: ألم حوضي أو بطني سفلي مع ألم عند تحريك عنق الرحم (Cervical Motion Tenderness) وألم بالملحقات بالفحص الثنائي، مع إفرازات قيحية وحرارة. inpatient regimen: Cefotetan 2g IV كل 12 ساعة (أو Cefoxitin 2g IV كل 6 ساعات) + Doxycycline 100mg فموياً أو وريدياً كل 12 ساعة. alternative inpatient: Ampicillin/Sulbactam 3g IV كل 6 ساعات + Doxycycline 100mg كل 12 ساعة. outpatient regimen: Ceftriaxone 500 mg عضلياً (جرعة واحدة) + Doxycycline 100 mg فموياً مرتين يومياً لمدة 14 يوماً + Metronidazole 500 mg مرتين يومياً لمدة 14 يوماً لتغطية اللاهوائيات.",
+      "protocolAr": "diagnostic_criteria: ألم حوضي أو بطني سفلي مع ألم عند تحريك عنق الرحم (Cervical Motion Tenderness) وألم بالملحقات بالفحص الثنائي، مع إفرازات قيحية وحرارة. inpatient_regimen: Cefotetan 2g IV كل 12 ساعة (أو Cefoxitin 2g IV كل 6 ساعات) + Doxycycline 100mg فموياً أو وريدياً كل 12 ساعة. alternative_inpatient: Ampicillin/Sulbactam 3g IV كل 6 ساعات + Doxycycline 100mg كل 12 ساعة. outpatient_regimen: Ceftriaxone 500 mg عضلياً (جرعة واحدة) + Doxycycline 100 mg فموياً مرتين يومياً لمدة 14 يوماً + Metronidazole 500 mg مرتين يومياً لمدة 14 يوماً لتغطية اللاهوائيات.",
+      "evidenceCertainty": "Williams Gynecology 3e (textbook)",
+      "specialtySection": "OBGYN"
+    }
+  ]
+}

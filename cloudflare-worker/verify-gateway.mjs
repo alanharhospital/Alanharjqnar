@@ -22,15 +22,22 @@
 import assert from "node:assert/strict";
 import {
   BRAND,
+  CALCULATORS,
   CONDITIONS,
   CONTEXT_LIMIT,
   INFERENCE,
   MODEL_LABEL,
   SECTION_ORDER,
+  OBGYN_KNOWLEDGE,
+  PHARMACOLOGY_KNOWLEDGE,
   SECTIONS,
+  SECTIONS_CALC,
   SPECIALTIES,
   SYSTEM_PROMPT,
+  VENTILATION_KNOWLEDGE,
   assembleAnswer,
+  calculatorBlock,
+  calculatorById,
   buildPrompt,
   contextBlock,
   detectCondition,
@@ -223,10 +230,10 @@ await check("GET / serves the interactive simulator as HTML", async () => {
 
 await check("the simulator offers a preset for every specialty", async () => {
   const html = await handleRequest(new Request("https://x.dev/", { method: "GET" }), opts()).then((r) => r.text());
-  for (const id of ["internal", "pediatrics", "emergency", "malaria", "surgery", "critical"]) {
+  for (const id of ["internal", "pediatrics", "emergency", "malaria", "surgery", "critical", "rsbi", "preeclampsia", "fouda"]) {
     assert.ok(html.includes(`data-preset="${id}"`), `preset ${id}`);
   }
-  for (const label of ["الباطنة", "الأطفال", "الطوارئ", "الجراحة", "عناية مركزة"]) {
+  for (const label of ["الباطنة", "الأطفال", "الطوارئ", "الجراحة", "عناية مركزة", "نساء وتوليد", "علم الأدوية", "حاسبة"]) {
     assert.ok(html.includes(label), `specialty label ${label} shown to the user`);
   }
 });
@@ -259,7 +266,7 @@ await check("/health reports specialties, conditions and the inference settings"
   assert.equal(body.status, "ok");
   assert.equal(body.inference.max_tokens, 2048);
   assert.equal(body.inference.temperature, 0.2);
-  assert.equal(body.specialties.length, 6);
+  assert.equal(body.specialties.length, 8, "six clinical + obstetrics + pharmacology");
   assert.ok(body.conditions >= 12, `expected a broad condition set, got ${body.conditions}`);
   assert.deepEqual(body.protocolPinned, ["malaria"], "only malaria is protocol-pinned");
 });
@@ -566,7 +573,12 @@ await check("the clinical constitution names the reference canon", () => {
 });
 
 await check("the mandate encodes the four headings and the malaria pin", () => {
-  for (const h of SECTION_ORDER.slice(0, 3)) assert.ok(SYSTEM_PROMPT.includes(h), `mandate names ${h}`);
+  // The model is no longer handed fixed headings: the server tells it which family applies, so the
+  // mandate must describe *both* renderings rather than printing one of them.
+  assert.match(SYSTEM_PROMPT, /التعريف السريري ودواعي الاستخدام والهدف الفسيولوجي/);
+  assert.match(SYSTEM_PROMPT, /المعادلة الرياضية الدقيقة/);
+  assert.match(SYSTEM_PROMPT, /أرقام القطع/);
+  assert.ok(SYSTEM_PROMPT.includes(SECTIONS.four) || /القسم الرابع/.test(SYSTEM_PROMPT));
   assert.ok(SYSTEM_PROMPT.includes("2.4 ملغم/كغم"));
   assert.ok(SYSTEM_PROMPT.includes("0 و12 و24"));
   assert.match(SYSTEM_PROMPT, /يُحظر الكلوروكين/);
@@ -582,7 +594,11 @@ await check("the mandate says the scope is every specialty, not one", () => {
   for (const s of ["الباطنة", "الأطفال", "الجراحة", "الطوارئ", "العناية المركزة", "الأمراض المعدية"]) {
     assert.ok(SYSTEM_PROMPT.includes(s), `${s} must be in the scope line`);
   }
-  assert.match(SYSTEM_PROMPT, /لا ترفض سؤالاً سريرياً/);
+  // Hardened for directive #3: naming the specialties is not enough — the prompt must forbid the exact
+  // refusal that was observed in production ("this is outside the treatment plan") for score questions.
+  assert.match(SYSTEM_PROMPT, /النساء والتوليد/);
+  assert.match(SYSTEM_PROMPT, /خارج الخطة العلاجية/);
+  assert.match(SYSTEM_PROMPT, /ممنوع/);
 });
 
 await check("inference parameters are exactly what the directive requires", () => {
@@ -590,7 +606,7 @@ await check("inference parameters are exactly what the directive requires", () =
   assert.equal(INFERENCE.temperature, 0.2);
 });
 
-await check("condition detection covers six specialties", () => {
+await check("condition detection covers every specialty, including obstetrics and pharmacology", () => {
   const cases = [
     ["حماض كيتوني سكري", "dka", "internal"],
     ["طفل 12 كغم حرارة", "pediatric_fever", "pediatrics"],
@@ -598,14 +614,17 @@ await check("condition detection covers six specialties", () => {
     ["رض متعدد حادث", "trauma", "emergency"],
     ["ARDS تهوية", "ards", "critical"],
     ["ملاريا منجلية", "malaria", "infectious"],
+    ["تسمم حمل", "preeclampsia", "obgyn"],
+    ["نزف بعد الولادة", "pph", "obgyn"],
+    ["تعديل الجرعة في القصور الكلوي", "renal_dosing", "pharmacology"],
   ];
   for (const [q, id, spec] of cases) {
     const c = detectCondition(q);
     assert.equal(c && c.id, id, `${q} -> ${c && c.id}`);
     assert.equal(detectSpecialty(q), spec, `${q} specialty`);
   }
-  assert.ok(CONDITIONS.length >= 12);
-  assert.equal(SPECIALTIES.length, 6);
+  assert.ok(CONDITIONS.length >= 20, `expected the obstetrics and pharmacology conditions too, got ${CONDITIONS.length}`);
+  assert.equal(SPECIALTIES.length, 8);
 });
 
 await check("only malaria is marked protocol-pinned in the public catalogue", () => {
@@ -635,6 +654,176 @@ await check("HTML in a model body is escaped by the page, not mangled by the ser
   assert.ok(body.response.includes("<img src=x"), "clinical text is returned verbatim");
   const html = await handleRequest(new Request("https://x.dev/", { method: "GET" }), opts()).then((r) => r.text());
   assert.ok(html.includes("escapeHtml"), "the page escapes before rendering");
+});
+
+// ================================================================ 14. directive #3 — calculators, ventilation, Williams, Fouda
+//
+// These are the cases the directive names explicitly. They are written as *end-to-end* assertions on the
+// assembled answer, not on the registry: the failure that prompted the directive happened in the assembled
+// text ("this is outside the treatment plan"), so that is the layer the test has to police.
+
+const RSBI_Q = "ما هو مؤشر RSBI لمريض معدل تنفسه 28 نفساً في الدقيقة وحجمه المدّي 350 مل؟ وهل يُنزع الأنبوب؟";
+const PREECLAMPSIA_Q = "حامل في الأسبوع 34، ضغط 168/112، صداع شديد وبروتين في البول. ما التدبير والجرعة؟";
+const VENT_Q = "مريض على جهاز التنفس الصناعي، ضغط الذروة 38 وضغط الهضبة 32 سم ماء. ما السبب وكيف أفرّق؟";
+
+await check("RSBI is computed, not deflected: f/Vt and the 105 cut-off both appear", async () => {
+  const res = await handleRequest(post({ prompt: RSBI_Q }), opts({ runModel: modelFor("نص النموذج.") }));
+  const { response } = await res.json();
+  assert.ok(response.includes("f/Vt"), "the formula f/Vt must appear literally");
+  assert.ok(response.includes("105"), "the 105 cut-off must appear");
+  assert.ok(/نجاح نزع الأنبوب|فشل الفطام/.test(response), "both sides of the cut-off must be interpreted");
+  // The exact failure the directive was written against:
+  assert.ok(!/خارج الخطة العلاجية|خارج نطاق|لا يمكن حساب/.test(response), "a score may never be dismissed");
+  // The arithmetic the user described must be reproducible from the answer.
+  assert.ok(response.includes("RSBI = f / Vt"), "the formula line is rendered by the server");
+});
+
+await check("a score question uses the calculator headings, all four present and in order", async () => {
+  const res = await handleRequest(post({ prompt: RSBI_Q }), opts({ runModel: modelFor("نص.") }));
+  const { response } = await res.json();
+  const order = [SECTIONS_CALC.one, SECTIONS_CALC.two, SECTIONS_CALC.three, SECTIONS_CALC.four];
+  const idx = order.map((h) => response.indexOf(h));
+  idx.forEach((i, n) => assert.ok(i >= 0, `missing calculator section ${n + 1}`));
+  for (let i = 1; i < idx.length; i += 1) assert.ok(idx[i] > idx[i - 1], "calculator sections must be in order");
+  assert.ok(!response.includes(SECTIONS.two), "the plan-and-dosing heading must not appear for a score");
+});
+
+await check("preeclampsia surfaces magnesium sulfate 4 g then 1 g/h, with the calcium antidote", async () => {
+  const res = await handleRequest(post({ prompt: PREECLAMPSIA_Q }), opts({ runModel: modelFor("نص.") }));
+  const { response } = await res.json();
+  assert.match(response, /كبريتات المغنيسيوم|مغنيسيوم/);
+  assert.ok(response.includes("4 غم"), "the 4 g loading dose must be stated");
+  assert.ok(response.includes("1 غم/ساعة"), "the 1 g/h maintenance rate must be stated");
+  assert.match(response, /غلوكونات الكالسيوم/, "the antidote must never be omitted");
+  assert.match(response, /140–150|140-150/, "the blood-pressure target must be stated");
+  assert.match(response, /لابيتالول|هيدرالازين/, "at least one antihypertensive must be named");
+});
+
+await check("a case vignette that mentions GCS stays a case, and still gets the score table", async () => {
+  // The regression this guards: SEPSIS_Q says "GCS 14", and an earlier build answered the whole septic
+  // shock with a Glasgow table. A score inside a vignette is data, not the subject of the question.
+  const res = await handleRequest(post({ prompt: SEPSIS_Q }), opts({ runModel: modelFor("تقييم إنتاني.") }));
+  const { response } = await res.json();
+  assert.ok(response.includes(SECTIONS.one), "the clinical headings must be used for a vignette");
+  assert.ok(!response.includes(SECTIONS_CALC.two), "a vignette must not be rendered as a calculator");
+  assert.match(response, /تقييم إنتاني/, "the model's clinical prose must survive");
+});
+
+await check("mechanical ventilation: modes, weaning and peak-vs-plateau are all present", async () => {
+  const res = await handleRequest(post({ prompt: VENT_Q }), opts({ runModel: modelFor("نص.") }));
+  const { response } = await res.json();
+  assert.match(response, /ضغط الهضبة|Plateau/);
+  assert.match(response, /ضغط الذروة|Peak/);
+  assert.match(response, /AC\/VC/);
+  assert.match(response, /PSV/);
+  assert.match(response, /اختبار التنفس التلقائي|SBT/);
+  assert.match(response, /Driving pressure|الضغط المتحوّل/);
+});
+
+await check("PPH names the contraindications: methylergonovine in hypertension, carboprost in asthma", async () => {
+  const pph = "نزف شديد بعد الولادة عند مريضة تعاني ارتفاع ضغط. ما الأدوية الممنوعة والبديل؟";
+  const res = await handleRequest(post({ prompt: pph }), opts({ runModel: modelFor("نص.") }));
+  const { response } = await res.json();
+  assert.match(response, /أوكسيتوسين/);
+  assert.match(response, /حمض الترانيكساميك/);
+  assert.match(response, /ميثيل إرغونوفين/);
+  assert.match(response, /ممنوع في ارتفاع الضغط/);
+  assert.match(response, /كاربوبروست/);
+  assert.match(response, /الربو/, "the asthma contraindication must be stated with carboprost");
+});
+
+await check("Fouda layer: renal dosing bands and a safe alternative for a named drug", async () => {
+  const q = "ما جرعة فانكوميسين لمريض قصور كلوي تصفية الكرياتينين 35 مل/دقيقة؟";
+  const res = await handleRequest(post({ prompt: q }), opts({ runModel: modelFor("نص.") }));
+  const { response } = await res.json();
+  assert.match(response, /Vancomycin|فانكوميسين/);
+  assert.match(response, /CrCl|تصفية الكرياتينين/);
+  assert.match(response, /البديل الآمن/);
+  assert.match(response, /30–49|30-49/, "the 30–49 band must be present");
+});
+
+await check("a calculator answer puts the formula in Section 2 and the cut-offs in Section 3", async () => {
+  const res = await handleRequest(post({ prompt: RSBI_Q }), opts({ runModel: modelFor("نص.") }));
+  const { response } = await res.json();
+  const s2 = response.slice(response.indexOf(SECTIONS_CALC.two), response.indexOf(SECTIONS_CALC.three));
+  const s3 = response.slice(response.indexOf(SECTIONS_CALC.three), response.indexOf(SECTIONS.four));
+  assert.ok(s2.includes("RSBI = f / Vt"), "the formula belongs to the formula section");
+  assert.ok(s2.includes("وحدة القياس"), "units belong to the formula section");
+  assert.ok(!s2.includes("| النطاق"), "the cut-off table must not be duplicated into Section 2");
+  assert.ok(s3.includes("| النطاق"), "the cut-off table belongs to the interpretation section");
+  assert.ok(s3.includes("105"), "the cut-off numbers must be in Section 3");
+  assert.ok(s3.includes("حدود الصلاحية"), "the limits of validity belong with the interpretation");
+});
+
+await check("a calculator question never claims 'no cut-offs' while showing cut-offs", async () => {
+  for (const c of CALCULATORS) {
+    const out = assembleAnswer("", c.query);
+    assert.ok(!/لم تُذكر أرقام قطع/.test(out), `${c.id}: contradictory fallback after a rendered table`);
+    assert.ok(out.includes(c.cutoffs[0].range), `${c.id}: first band must be present in the empty-body case`);
+  }
+});
+
+await check("every calculator renders its formula, units, and at least two decision bands", () => {
+  for (const c of CALCULATORS) {
+    const body = calculatorBlock(c.query);
+    assert.ok(body, `${c.id} must render from its own query`);
+    assert.ok(body.includes(c.formula), `${c.id} formula must be rendered verbatim`);
+    assert.ok(body.includes(c.units), `${c.id} units must be rendered`);
+    assert.ok(c.cutoffs.length >= 2, `${c.id} needs at least two bands`);
+    for (const band of c.cutoffs) assert.ok(body.includes(band.range), `${c.id} band ${band.range} must render`);
+  }
+});
+
+await check("the obstetrics and pharmacology knowledge are constants, not model output", () => {
+  assert.equal(CALCULATORS.length, 9, "nine directive calculators");
+  for (const id of ["rsbi", "gcs", "curb65", "wells_dvt", "wells_pe", "apgar", "child_pugh", "meld", "chads"]) {
+    assert.ok(calculatorById(id), `${id} must exist`);
+  }
+  assert.equal(VENTILATION_KNOWLEDGE.modes.length, 5);
+  assert.ok(VENTILATION_KNOWLEDGE.weaning.steps.some((s) => s.includes("RSBI")));
+  assert.equal(OBGYN_KNOWLEDGE.preeclampsia.magnesium.loading.includes("4 غم"), true);
+  assert.equal(OBGYN_KNOWLEDGE.teratogens.list.length >= 8, true, "the teratogen ban is a list, not a sentence");
+  assert.equal(PHARMACOLOGY_KNOWLEDGE.drugs.length, 10);
+  for (const d of PHARMACOLOGY_KNOWLEDGE.drugs) {
+    for (const k of ["crcl50", "crcl30", "crcl10", "crcl10below"]) {
+      assert.ok(d.renal[k], `${d.generic} missing renal band ${k}`);
+    }
+    assert.ok(d.alternative, `${d.generic} must name a safe alternative`);
+    assert.ok(d.contraindication, `${d.generic} must name a contraindication`);
+  }
+});
+
+await check("the capsule assets exist, parse, and match the Android ingestion schema", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const dir = path.resolve("..", "app/src/main/assets/clinical_knowledge");
+  const wanted = [
+    "obgyn_williams_capsules.json",
+    "fouda_clinical_pharmacology_capsules.json",
+    "icu_mechanical_ventilation_and_scores.json",
+  ];
+  const families = new Set([
+    "CARDIAC", "RESPIRATORY", "INFECTIOUS", "HEPATIC_GI", "RENAL",
+    "ENDOCRINE_METABOLIC", "NEUROLOGICAL", "HEMATOLOGIC", "CRITICAL_GENERIC", "NURSING",
+  ]);
+  let total = 0;
+  for (const name of wanted) {
+    const file = path.join(dir, name);
+    assert.ok(fs.existsSync(file), `${name} must exist`);
+    const raw = fs.readFileSync(file, "utf8");
+    total += Buffer.byteLength(raw, "utf8");
+    const book = JSON.parse(raw);
+    assert.ok(book.bookTitle, `${name} needs a bookTitle (DynamicKnowledgeIngestion drops files without one)`);
+    assert.ok(families.has(book.family), `${name} family "${book.family}" is not in ClinicalTopicFamily`);
+    assert.ok(Array.isArray(book.entries) && book.entries.length > 0, `${name} needs entries`);
+    assert.ok(book.entries.length <= 40, `${name} exceeds MAX_ENTRIES_PER_BOOK (40)`);
+    for (const e of book.entries) {
+      assert.ok(e.id && e.titleEn && e.titleAr, `${name}: entry needs id/titleEn/titleAr`);
+      assert.ok(e.protocolEn || e.protocolAr, `${name}: ${e.id} has no protocol and would be dropped`);
+      assert.ok(Array.isArray(e.topicKeys) && e.topicKeys.length > 0, `${name}: ${e.id} needs topicKeys`);
+    }
+  }
+  assert.ok(total <= 250 * 1024, `the three capsules total ${total} bytes, over the 250 KB budget`);
 });
 
 console.log(`\n${failures.length === 0 ? "GATEWAY VERIFY PASSED" : "GATEWAY VERIFY FAILED"} (${passed} passed, ${failures.length} failed)`);

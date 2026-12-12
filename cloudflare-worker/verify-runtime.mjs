@@ -99,8 +99,8 @@ async function main() {
     const health = await mf.dispatchFetch(url("/health")).then((r) => r.json());
     assert.equal(health.inference.max_tokens, 2048);
     assert.equal(health.inference.temperature, 0.2);
-    assert.equal(health.specialties.length, 6);
-    assert.ok(health.conditions >= 12);
+    assert.equal(health.specialties.length, 8, "six clinical + obstetrics + pharmacology");
+    assert.ok(health.conditions >= 20, `expected the obstetrics/pharmacology conditions too, got ${health.conditions}`);
   });
 
   // --- one clinical case per specialty, end to end

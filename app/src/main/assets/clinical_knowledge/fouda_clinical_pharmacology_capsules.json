@@ -1,0 +1,295 @@
+{
+  "bookId": "fouda_clinical_pharmacology_capsules",
+  "bookTitle": "علم الأدوية السريري — د. عبد المتعال فودة (Clinical Pharmacology Capsules)",
+  "publisher": "Al-Anhar Specialized Hospital — Emergency Pharmacopeia",
+  "edition": "1",
+  "publicationYear": 2024,
+  "family": "CRITICAL_GENERIC",
+  "_ingestionNote": "Generated from unified_emergency_pharmacopeia.json (10 drugs, each with the four CrCl bands and a dialysis line). CrCl is Cockcroft-Gault: [(140−Age)×Weight]/[72×SCr], ×0.85 if female.",
+  "entries": [
+    {
+      "id": "fouda_norepinephrine",
+      "titleEn": "Norepinephrine — dosing, renal adjustment and toxicity",
+      "titleAr": "نورإبينفرين (ليفوفيد) — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مقبض وعائي",
+      "topicKeys": [
+        "norepinephrine",
+        "نورإبينفرين (ليفوفيد)",
+        "vasopressor",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "norepinephrine"
+      ],
+      "protocolEn": "Standard adult dose: 0.05 - 0.4 mcg/kg/min تسريب وريدي مستمر عبر وريد مركزي يستهدف MAP >= 65 | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: لا يحتاج تعديل جرعة; CrCl 10–29: لا يحتاج تعديل جرعة; CrCl < 10: لا يحتاج تعديل جرعة | HD: لا يزال بالغسيل، يستمر التسريب لمعايرة الضغط | Critical toxicity: نقص تروية الأطراف واللانظميات؛ يحظر إعطاؤه عبر أوردة محيطية طرفية لفترات طويلة | Monitor: MAP continuous, Arterial Line, Peripheral perfusion",
+      "protocolAr": "الجرعة القياسية للبالغ: 0.05 - 0.4 mcg/kg/min تسريب وريدي مستمر عبر وريد مركزي يستهدف MAP >= 65. تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: لا يحتاج تعديل جرعة؛ CrCl 10–29: لا يحتاج تعديل جرعة؛ CrCl < 10: لا يحتاج تعديل جرعة. غسيل الكلى: لا يزال بالغسيل، يستمر التسريب لمعايرة الضغط. تحذير السمية: نقص تروية الأطراف واللانظميات؛ يحظر إعطاؤه عبر أوردة محيطية طرفية لفترات طويلة. المراقبة: MAP continuous، Arterial Line، Peripheral perfusion.",
+      "investigationsEn": [
+        "MAP continuous",
+        "Arterial Line",
+        "Peripheral perfusion"
+      ],
+      "investigationsAr": [
+        "راقب: MAP continuous",
+        "راقب: Arterial Line",
+        "راقب: Peripheral perfusion"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_dobutamine",
+      "titleEn": "Dobutamine — dosing, renal adjustment and toxicity",
+      "titleAr": "دوبوتامين — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مقوٍّ قلبي",
+      "topicKeys": [
+        "dobutamine",
+        "دوبوتامين",
+        "inotrope",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "dobutamine"
+      ],
+      "protocolEn": "Standard adult dose: 2.5 - 10 mcg/kg/min تسريب وريدي مستمر لدعم التقلص القلبي في الصدمة القلبية | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: لا يحتاج تعديل جرعة; CrCl 10–29: لا يحتاج تعديل جرعة; CrCl < 10: لا يحتاج تعديل جرعة | HD: لا يتأثر بالغسيل الكلوي، المعايرة سريرية | Critical toxicity: تسرع بطيني ونقص تروية عضلة القلب؛ يحظر استخدامه بمفرده إذا كان SBP < 80 | Monitor: Continuous ECG, Blood Pressure, Cardiac Output",
+      "protocolAr": "الجرعة القياسية للبالغ: 2.5 - 10 mcg/kg/min تسريب وريدي مستمر لدعم التقلص القلبي في الصدمة القلبية. تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: لا يحتاج تعديل جرعة؛ CrCl 10–29: لا يحتاج تعديل جرعة؛ CrCl < 10: لا يحتاج تعديل جرعة. غسيل الكلى: لا يتأثر بالغسيل الكلوي، المعايرة سريرية. تحذير السمية: تسرع بطيني ونقص تروية عضلة القلب؛ يحظر استخدامه بمفرده إذا كان SBP < 80. المراقبة: Continuous ECG، Blood Pressure، Cardiac Output.",
+      "investigationsEn": [
+        "Continuous ECG",
+        "Blood Pressure",
+        "Cardiac Output"
+      ],
+      "investigationsAr": [
+        "راقب: Continuous ECG",
+        "راقب: Blood Pressure",
+        "راقب: Cardiac Output"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_vancomycin",
+      "titleEn": "Vancomycin — dosing, renal adjustment and toxicity",
+      "titleAr": "فانكومايسين — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مضاد حيوي",
+      "topicKeys": [
+        "vancomycin",
+        "فانكومايسين",
+        "antibiotic",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "vancomycin"
+      ],
+      "protocolEn": "Standard adult dose: جرعة تحميل: 25-30 mg/kg وريدياً، ثم 15-20 mg/kg كل 8-12 ساعة | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: 15-20 mg/kg كل 12 ساعة; CrCl 10–29: 15 mg/kg كل 24 ساعة; CrCl < 10: 15 mg/kg كل 48-72 ساعة (وفق المستوى القاعي) | HD: جرعة تحميل 15-20 mg/kg بعد الغسيل، ويُقاس المستوى القاعي قبل الجلسة القادمة | Critical toxicity: سمية كلوية وسمية سمعية حادة ومتلازمة الرجل الأحمر (Red Man) عند التسريب السريع | Monitor: Trough Level target 15-20 mcg/mL, Daily Serum Creatinine",
+      "protocolAr": "الجرعة القياسية للبالغ: جرعة تحميل: 25-30 mg/kg وريدياً، ثم 15-20 mg/kg كل 8-12 ساعة. تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: 15-20 mg/kg كل 12 ساعة؛ CrCl 10–29: 15 mg/kg كل 24 ساعة؛ CrCl < 10: 15 mg/kg كل 48-72 ساعة (وفق المستوى القاعي). غسيل الكلى: جرعة تحميل 15-20 mg/kg بعد الغسيل، ويُقاس المستوى القاعي قبل الجلسة القادمة. تحذير السمية: سمية كلوية وسمية سمعية حادة ومتلازمة الرجل الأحمر (Red Man) عند التسريب السريع. المراقبة: Trough Level target 15-20 mcg/mL، Daily Serum Creatinine.",
+      "investigationsEn": [
+        "Trough Level target 15-20 mcg/mL",
+        "Daily Serum Creatinine"
+      ],
+      "investigationsAr": [
+        "راقب: Trough Level target 15-20 mcg/mL",
+        "راقب: Daily Serum Creatinine"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_piperacillin_tazobactam",
+      "titleEn": "Piperacillin/Tazobactam — dosing, renal adjustment and toxicity",
+      "titleAr": "بيبراسيللين/تازوباكتام (تازوسين) — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مضاد حيوي",
+      "topicKeys": [
+        "piperacillin/tazobactam",
+        "بيبراسيللين/تازوباكتام (تازوسين)",
+        "antibiotic",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "piperacillin"
+      ],
+      "protocolEn": "Standard adult dose: 4.5 g وريدياً كل 6 ساعات (تسريب ممتد على 3-4 ساعات) | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: 3.375 g كل 6 ساعات; CrCl 10–29: 2.25 g كل 6 ساعات; CrCl < 10: 2.25 g كل 8 ساعات | HD: 2.25 g كل 8 ساعات + جرعة تعويضية 0.75 g بعد كل جلسة غسيل كلوي HD | Critical toxicity: قصور كلوي حاد تضاعفي عند دمجه مع الفانكومايسين، وتثبيط نقي العظم | Monitor: Serum Creatinine, CBC Platelets, Electrolytes Na+",
+      "protocolAr": "الجرعة القياسية للبالغ: 4.5 g وريدياً كل 6 ساعات (تسريب ممتد على 3-4 ساعات). تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: 3.375 g كل 6 ساعات؛ CrCl 10–29: 2.25 g كل 6 ساعات؛ CrCl < 10: 2.25 g كل 8 ساعات. غسيل الكلى: 2.25 g كل 8 ساعات + جرعة تعويضية 0.75 g بعد كل جلسة غسيل كلوي HD. تحذير السمية: قصور كلوي حاد تضاعفي عند دمجه مع الفانكومايسين، وتثبيط نقي العظم. المراقبة: Serum Creatinine، CBC Platelets، Electrolytes Na+.",
+      "investigationsEn": [
+        "Serum Creatinine",
+        "CBC Platelets",
+        "Electrolytes Na+"
+      ],
+      "investigationsAr": [
+        "راقب: Serum Creatinine",
+        "راقب: CBC Platelets",
+        "راقب: Electrolytes Na+"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_meropenem",
+      "titleEn": "Meropenem — dosing, renal adjustment and toxicity",
+      "titleAr": "ميروبينيم (ميرونيم) — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مضاد حيوي",
+      "topicKeys": [
+        "meropenem",
+        "ميروبينيم (ميرونيم)",
+        "antibiotic",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "meropenem"
+      ],
+      "protocolEn": "Standard adult dose: 1 g إلى 2 g وريدياً كل 8 ساعات (تسريب على 3 ساعات في الإنتان الشديد) | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: 1 g كل 8 ساعات; CrCl 10–29: 500 mg إلى 1 g كل 12 ساعة; CrCl < 10: 500 mg كل 24 ساعة | HD: 500 mg كل 24 ساعة، مع إعطاء الجرعة بعد انتهاء جلسة الغسيل الكلوي | Critical toxicity: اختلاجات وتشنجات عصبية عند عدم تخفيض الجرعة في الفشل الكلوي | Monitor: Neurological status, Renal function tests, CBC",
+      "protocolAr": "الجرعة القياسية للبالغ: 1 g إلى 2 g وريدياً كل 8 ساعات (تسريب على 3 ساعات في الإنتان الشديد). تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: 1 g كل 8 ساعات؛ CrCl 10–29: 500 mg إلى 1 g كل 12 ساعة؛ CrCl < 10: 500 mg كل 24 ساعة. غسيل الكلى: 500 mg كل 24 ساعة، مع إعطاء الجرعة بعد انتهاء جلسة الغسيل الكلوي. تحذير السمية: اختلاجات وتشنجات عصبية عند عدم تخفيض الجرعة في الفشل الكلوي. المراقبة: Neurological status، Renal function tests، CBC.",
+      "investigationsEn": [
+        "Neurological status",
+        "Renal function tests",
+        "CBC"
+      ],
+      "investigationsAr": [
+        "راقب: Neurological status",
+        "راقب: Renal function tests",
+        "راقب: CBC"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_colistin_cms",
+      "titleEn": "Colistin (CMS) — dosing, renal adjustment and toxicity",
+      "titleAr": "كوليستين (بوليميكسين E) — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مضاد حيوي",
+      "topicKeys": [
+        "colistin (cms)",
+        "كوليستين (بوليميكسين E)",
+        "antibiotic",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "colistin (cms)"
+      ],
+      "protocolEn": "Standard adult dose: جرعة تحميل: 9 ملايين وحدة دولية (MIU)، ثم 4.5 MIU كل 12 ساعة | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: 2.5-3.5 MIU كل 12 ساعة; CrCl 10–29: 1.5-2 MIU كل 12 ساعة; CrCl < 10: 1 MIU كل 24-48 ساعة | HD: 1.5 MIU بعد كل جلسة غسيل كلوي في أيام الغسيل، أو 2 MIU يومياً في غير أيام الغسيل | Critical toxicity: سمية كلوية حادة شديدة بنسبة > 40% وحصار عضلي عصبي وتوقف تنفس | Monitor: Strict daily Creatinine, Urine output, Respiratory monitoring",
+      "protocolAr": "الجرعة القياسية للبالغ: جرعة تحميل: 9 ملايين وحدة دولية (MIU)، ثم 4.5 MIU كل 12 ساعة. تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: 2.5-3.5 MIU كل 12 ساعة؛ CrCl 10–29: 1.5-2 MIU كل 12 ساعة؛ CrCl < 10: 1 MIU كل 24-48 ساعة. غسيل الكلى: 1.5 MIU بعد كل جلسة غسيل كلوي في أيام الغسيل، أو 2 MIU يومياً في غير أيام الغسيل. تحذير السمية: سمية كلوية حادة شديدة بنسبة > 40% وحصار عضلي عصبي وتوقف تنفس. المراقبة: Strict daily Creatinine، Urine output، Respiratory monitoring.",
+      "investigationsEn": [
+        "Strict daily Creatinine",
+        "Urine output",
+        "Respiratory monitoring"
+      ],
+      "investigationsAr": [
+        "راقب: Strict daily Creatinine",
+        "راقب: Urine output",
+        "راقب: Respiratory monitoring"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_enoxaparin",
+      "titleEn": "Enoxaparin — dosing, renal adjustment and toxicity",
+      "titleAr": "إينوكسابارين (كليكسان) — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مضاد تخثر",
+      "topicKeys": [
+        "enoxaparin",
+        "إينوكسابارين (كليكسان)",
+        "anticoagulant",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "enoxaparin"
+      ],
+      "protocolEn": "Standard adult dose: العلاج: 1 mg/kg كل 12 ساعة تحت الجلد (أو 1.5 mg/kg يومياً) | الوقاية: 40 mg يومياً | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: العلاج: 1 mg/kg كل 12 ساعة; CrCl 10–29: العلاج: 1 mg/kg كل 24 ساعة فقط | الوقاية: 20 mg يومياً; CrCl < 10: يحظر استخدامه؛ يستبدل بـ UFH | HD: يحظر في الغسيل الكلوي التكراري؛ يجب التحويل إلى الهيبارين غير المجزأ (UFH) | Critical toxicity: تراكم الدواء وحدوث نزف داخلي ودماغي مميت في القصور الكلوي الشديد | Monitor: Anti-Xa level if available, Hemoglobin, Platelets for HIT",
+      "protocolAr": "الجرعة القياسية للبالغ: العلاج: 1 mg/kg كل 12 ساعة تحت الجلد (أو 1.5 mg/kg يومياً) | الوقاية: 40 mg يومياً. تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: العلاج: 1 mg/kg كل 12 ساعة؛ CrCl 10–29: العلاج: 1 mg/kg كل 24 ساعة فقط | الوقاية: 20 mg يومياً؛ CrCl < 10: يحظر استخدامه؛ يستبدل بـ UFH. غسيل الكلى: يحظر في الغسيل الكلوي التكراري؛ يجب التحويل إلى الهيبارين غير المجزأ (UFH). تحذير السمية: تراكم الدواء وحدوث نزف داخلي ودماغي مميت في القصور الكلوي الشديد. المراقبة: Anti-Xa level if available، Hemoglobin، Platelets for HIT.",
+      "investigationsEn": [
+        "Anti-Xa level if available",
+        "Hemoglobin",
+        "Platelets for HIT"
+      ],
+      "investigationsAr": [
+        "راقب: Anti-Xa level if available",
+        "راقب: Hemoglobin",
+        "راقب: Platelets for HIT"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_heparin_ufh",
+      "titleEn": "Heparin (UFH) — dosing, renal adjustment and toxicity",
+      "titleAr": "هيبارين غير مجزأ — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مضاد تخثر",
+      "topicKeys": [
+        "heparin (ufh)",
+        "هيبارين غير مجزأ",
+        "anticoagulant",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "heparin (ufh)"
+      ],
+      "protocolEn": "Standard adult dose: التحميل: 60-80 units/kg وريدياً، ثم تسريب 18 units/kg/h بمعايرة aPTT | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: لا يحتاج تعديل جرعة; CrCl 10–29: لا يحتاج تعديل جرعة; CrCl < 10: لا يحتاج تعديل جرعة (الخيار الآمن في الفشل الكلوي) | HD: آمن تماماً في الغسيل الكلوي ويستخدم داخل دارة الغسيل | Critical toxicity: نقص الصفائح المحدث بالهيبارين (HIT) ونزف مفرط؛ الترياق: بروتامين سلفات | Monitor: Serial aPTT target 1.5-2.5x control, Daily Platelet count",
+      "protocolAr": "الجرعة القياسية للبالغ: التحميل: 60-80 units/kg وريدياً، ثم تسريب 18 units/kg/h بمعايرة aPTT. تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: لا يحتاج تعديل جرعة؛ CrCl 10–29: لا يحتاج تعديل جرعة؛ CrCl < 10: لا يحتاج تعديل جرعة (الخيار الآمن في الفشل الكلوي). غسيل الكلى: آمن تماماً في الغسيل الكلوي ويستخدم داخل دارة الغسيل. تحذير السمية: نقص الصفائح المحدث بالهيبارين (HIT) ونزف مفرط؛ الترياق: بروتامين سلفات. المراقبة: Serial aPTT target 1.5-2.5x control، Daily Platelet count.",
+      "investigationsEn": [
+        "Serial aPTT target 1.5-2.5x control",
+        "Daily Platelet count"
+      ],
+      "investigationsAr": [
+        "راقب: Serial aPTT target 1.5-2.5x control",
+        "راقب: Daily Platelet count"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_furosemide",
+      "titleEn": "Furosemide — dosing, renal adjustment and toxicity",
+      "titleAr": "فوروسيميد (لازيكس) — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — مدر بول",
+      "topicKeys": [
+        "furosemide",
+        "فوروسيميد (لازيكس)",
+        "diuretic",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "furosemide"
+      ],
+      "protocolEn": "Standard adult dose: 20 - 80 mg وريدياً جرعة أولية (قد ترفع إلى 200-500 mg في القصور الكلوي المتقدم) | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: 20-40 mg وريدياً; CrCl 10–29: 40-80 mg وريدياً; CrCl < 10: 100-250 mg وريدياً (مقاومة المدرات) | HD: غير فعال للإدرار في الغسيل الكلوي الكامل؛ يستخدم فقط لتخفيف السوائل إذا تبقت وظيفة بولية | Critical toxicity: سمية سمعية صمم حاد عند التسريب الوريدي السريع لجرعات عالية (> 4 mg/min) | Monitor: Electrolytes K+/Na+, Daily weights, Blood Pressure",
+      "protocolAr": "الجرعة القياسية للبالغ: 20 - 80 mg وريدياً جرعة أولية (قد ترفع إلى 200-500 mg في القصور الكلوي المتقدم). تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: 20-40 mg وريدياً؛ CrCl 10–29: 40-80 mg وريدياً؛ CrCl < 10: 100-250 mg وريدياً (مقاومة المدرات). غسيل الكلى: غير فعال للإدرار في الغسيل الكلوي الكامل؛ يستخدم فقط لتخفيف السوائل إذا تبقت وظيفة بولية. تحذير السمية: سمية سمعية صمم حاد عند التسريب الوريدي السريع لجرعات عالية (> 4 mg/min). المراقبة: Electrolytes K+/Na+، Daily weights، Blood Pressure.",
+      "investigationsEn": [
+        "Electrolytes K+/Na+",
+        "Daily weights",
+        "Blood Pressure"
+      ],
+      "investigationsAr": [
+        "راقب: Electrolytes K+/Na+",
+        "راقب: Daily weights",
+        "راقب: Blood Pressure"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    },
+    {
+      "id": "fouda_regular_insulin",
+      "titleEn": "Regular Insulin — dosing, renal adjustment and toxicity",
+      "titleAr": "إنسولين منتظم (أكتريبيد) — الجرعة وتعديل الكلى والسمية",
+      "chapterReference": "Fouda Clinical Pharmacology — غدد صماء",
+      "topicKeys": [
+        "regular insulin",
+        "إنسولين منتظم (أكتريبيد)",
+        "endocrine",
+        "renal dose",
+        "جرعة",
+        "تعديل كلوي",
+        "قصور كلوي",
+        "regular insulin"
+      ],
+      "protocolEn": "Standard adult dose: DKA: 0.1 units/kg/h تسريب وريدي | فرط البوتاسيوم: 10 units في 50 mL جلوكوز 50% | Renal: CrCl ≥ 50: جرعة كاملة 100% دون تعديل; CrCl 30–49: جرعة كاملة 100%; CrCl 10–29: تخفيض الجرعة إلى 75%; CrCl < 10: تخفيض الجرعة إلى 50% | HD: تخفيض الجرعة الكلية بنسبة 50% مع مراقبة صارمة للسكر | Critical toxicity: تراكم الإنسولين وهبوط السكر الصاعق؛ لأن الكلى مسؤولة عن 30-40% من تصفية الإنسولين | Monitor: Hourly Blood Glucose, Serum Potassium prior to insulin",
+      "protocolAr": "الجرعة القياسية للبالغ: DKA: 0.1 units/kg/h تسريب وريدي | فرط البوتاسيوم: 10 units في 50 mL جلوكوز 50%. تعديل كلوي — CrCl ≥ 50: جرعة كاملة 100% دون تعديل؛ CrCl 30–49: جرعة كاملة 100%؛ CrCl 10–29: تخفيض الجرعة إلى 75%؛ CrCl < 10: تخفيض الجرعة إلى 50%. غسيل الكلى: تخفيض الجرعة الكلية بنسبة 50% مع مراقبة صارمة للسكر. تحذير السمية: تراكم الإنسولين وهبوط السكر الصاعق؛ لأن الكلى مسؤولة عن 30-40% من تصفية الإنسولين. المراقبة: Hourly Blood Glucose، Serum Potassium prior to insulin.",
+      "investigationsEn": [
+        "Hourly Blood Glucose",
+        "Serum Potassium prior to insulin"
+      ],
+      "investigationsAr": [
+        "راقب: Hourly Blood Glucose",
+        "راقب: Serum Potassium prior to insulin"
+      ],
+      "evidenceCertainty": "Fouda Clinical Pharmacology / hospital pharmacopeia"
+    }
+  ]
+}
