@@ -98,7 +98,11 @@ jobs:
           CODE=${PIPESTATUS[0]}
           if [ "$CODE" -ne 0 ]; then
             echo "::error title=DEPLOY FAILED::wrangler exited $CODE"
-            grep -iE "authentication|unauthorized|not authorized|permission|10000|account" deploy.log | head -10 | while IFS= read -r line; do
+            # Run logs cannot be downloaded in this environment, so the *whole* reason is republished:
+            # patterned greps guessed wrong once already, and guessing again costs another run.
+            FLAT=$(tail -30 deploy.log | tr '\n' '|')
+            echo "::error title=WRANGLER OUTPUT::${FLAT}"
+            grep -iE "error|denied|invalid|failed|token|account|zone|subdomain" deploy.log | head -12 | while IFS= read -r line; do
               echo "::error title=CLOUDFLARE::$line"
             done
             exit $CODE
