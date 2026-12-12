@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.tasks.await
 import com.example.core.firebase.attemptAutoSignIn
 import com.example.core.firebase.onGoogleSignInClicked
 import com.example.core.i18n.LocalAppStrings
@@ -88,6 +93,11 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    // The bypass has its own flag: a Google sign-in can sit for seconds on the network, while the
+    // clinical entry is a local call, and showing one spinner for both would make a failed network
+    // sign-in look like a broken bypass.
+    var isClinicalEntryLoading by remember { mutableStateOf(false) }
+    var clinicalEntryError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -97,6 +107,55 @@ fun AuthScreen(
             onUnauthenticated = {},
             scope = scope
         )
+    }
+
+    /**
+     * Emergency clinical access — one tap, no Google account.
+     *
+     * ## Why this is an anonymous Firebase session and not a local "logged-in" boolean
+     *
+     * The app's gate is `Firebase.auth.currentUser == null` in `MainActivity`, and every downstream screen
+     * keys itself off `user.uid` (Room database factory, `JournalViewModel.currentUserId`, Firestore
+     * `users/{uid}`). A UI-only flag would therefore either be ignored by the gate or open the shell with a
+     * null uid — the first is a dead button, the second is a crash waiting for the first read.
+     *
+     * An anonymous session gives a *real* uid, a real auth token, and a session that survives process death
+     * and reboots, with no edit to any of the 14 hash-sealed files (`MainActivity`, `AuthManager`, ...).
+     * The Firestore rules already accept it: identity is `request.auth.uid`, and `email` is optional in
+     * `isValidUserProfile`, so an account without an email address writes under `isOwner(userId)` like any
+     * other. Local Room data is not scoped by uid, so nothing a guest saves is stranded if they later sign
+     * in with Google.
+     *
+     * ## What it does not do
+     *
+     * It does not grant admin. `isAdmin()` in `firestore.rules` checks the bootstrapped verified email or
+     * the `admins/{uid}` document, and an anonymous uid has neither — so publishing and moderation stay
+     * closed. The bypass opens the clinical tools, which is exactly what was asked for.
+     *
+     * ## Honest failure
+     *
+     * Anonymous auth is a Firebase Console switch ("Anonymous" sign-in provider). If it is off, or the
+     * device is offline with no cached credential, the call fails — and the failure is reported to the
+     * clinician in words that name the fix, instead of a silent no-op.
+     */
+    fun enterClinicalAccess() {
+        if (isClinicalEntryLoading) return
+        isClinicalEntryLoading = true
+        clinicalEntryError = null
+        scope.launch {
+            try {
+                Firebase.auth.signInAnonymously().await()
+                onAuthSuccess()
+            } catch (_: Exception) {
+                clinicalEntryError = if (isArabic) {
+                    "تعذّر الدخول السريري المباشر: تأكد من تفعيل «Anonymous» في Firebase Console ← Authentication ← Sign-in method، أو من توفر اتصال بالإنترنت."
+                } else {
+                    "Clinical access could not start: enable the Anonymous provider in Firebase Console → Authentication → Sign-in method, or check the connection."
+                }
+            } finally {
+                isClinicalEntryLoading = false
+            }
+        }
     }
 
     Box(
@@ -268,6 +327,66 @@ fun AuthScreen(
                             Spacer(Modifier.width(10.dp))
                             Text(strings.signInButton, style = MaterialTheme.typography.titleSmall)
                         }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Emergency clinical access: a clinician with no Google account, or on a ward with no
+                    // usable network, must reach the assistant, the case analyzer and the calculators.
+                    // Deliberately an outlined (secondary) button: full access, visibly the fallback path.
+                    OutlinedButton(
+                        onClick = { enterClinicalAccess() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("clinical_access_button"),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.secondary
+                        )
+                    ) {
+                        if (isClinicalEntryLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.secondary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Filled.LocalHospital, contentDescription = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = if (isArabic) "تخطٍّ — دخول سريري مباشر"
+                                else "Skip — Emergency Clinical Access",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (isArabic)
+                            "وصول كامل للمساعد القحوي ومحلل الحالات والمقاييس السريرية بلا حساب Google. لا يمنح لوحة النشر أو الإدارة."
+                        else
+                            "Full access to the assistant, case analyzer and clinical calculators without a Google account. Does not grant publishing or admin.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    clinicalEntryError?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("clinical_access_error")
+                        )
                     }
 
                     Text(
