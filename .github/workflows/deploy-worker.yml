@@ -214,6 +214,25 @@ jobs:
           echo "permission matrix: $SUMMARY"
           echo "::error title=TOKEN MATRIX::$SUMMARY"
 
+          # GET passing only proves Read. The deploy fails on POST …/versions, which needs Edit, so the
+          # difference is probed with a write that changes nothing: re-setting this account's own
+          # workers.dev subdomain to the value it already has.
+          SUB_JSON=$(curl -sS --max-time 20 -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/subdomain")
+          SUB_VAL=$(printf '%s' "$SUB_JSON" | grep -oE '"subdomain"[[:space:]]*:[[:space:]]*"[^"]+"' | cut -d'"' -f4)
+          if [ -n "$SUB_VAL" ]; then
+            WCODE=$(curl -sS --max-time 20 -o /tmp/w.json -w '%{http_code}' -X PUT \
+              -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+              --data "{\"subdomain\":\"$SUB_VAL\"}" \
+              "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/subdomain")
+            echo "write probe (idempotent subdomain PUT) -> HTTP $WCODE"
+            echo "::error title=TOKEN MATRIX::write-probe=$WCODE (Read passes GETs; Edit is what POST /versions needs)"
+            if [ "$WCODE" = "403" ]; then
+              echo "::error title=DIAGNOSIS::The token has Workers Scripts = READ. Deploying needs EDIT. In the token editor change 'Workers Scripts' from Read to Edit, press Continue to summary → Update token, and re-save the secret with the current value."
+            else
+              echo "::notice title=DIAGNOSIS::Write access is present (HTTP $WCODE); the deploy failure is not a Read/Edit problem."
+            fi
+          fi
+
           if [ "$ACC" != "200" ] && [ "$ZON" = "200" ]; then
             echo "::error title=DIAGNOSIS::This token is ZONE-scoped (zones=200 but accounts=$ACC). A zone-scoped token can never deploy a Worker: recreate the token with ALL ACCOUNTS (or your account) as the resource, then permissions Account → Workers Scripts → Edit and Account → Workers AI → Read."
           elif [ "$ACC" = "200" ] && [ "$SVC" != "200" ]; then
