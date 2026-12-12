@@ -16,7 +16,8 @@
 | حقن السياق/الملفات | ✅ `context` و`files_data` مع حدود وسياج بيانات |
 | التحقق (منطق البوابة) | ✅ ٤٧/٤٧ |
 | التحقق (workerd الفعلي) | ✅ ١١/١١ |
-| النشر على Cloudflare | ⏳ **بانتظار أمر واحد** — لا توجد بيانات اعتماد Cloudflare في بيئة البناء |
+| النموذج الحقيقي | ✅ `llama-3.3-70b-instruct-fp8-fast` — استجابة حيّة ٣٣٥٦ حرفاً في ٨٫٢ ثانية |
+| النشر على Cloudflare | ✅ **منشور آلياً** — <https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/> |
 | سلامة أندرويد | ✅ صفر تغيير في Kotlin، `GATE-HASHES 14/14` |
 
 ---
@@ -52,13 +53,14 @@ bash worker_preflight.sh   # الاثنان معاً، بصيغة CI
 
 ---
 
-## ٤. النشر — الأمر الواحد المتبقّي
+## ٤. النشر — آليّ الآن
 
 ```bash
-cd cloudflare-worker
-npx wrangler login      # مرة واحدة، على جهاز يملك الحساب
-npx wrangler deploy     # يطبع العنوان — تأكّد أنه يطابق AIProviderModels.kt:38
+gh workflow run deploy-worker.yml --ref main     # أو أي push على main
 ```
+
+`.github/workflows/deploy-worker.yml` ينفّذ: `npm ci` ← التحقق (٤٧+١١) ← `wrangler deploy` ← فحص الموقع
+الحيّ ← حفظ الإجابة الحيّة في ملخّص التشغيل. التفاصيل في `cloudflare-worker/DEPLOY.md`.
 
 اسم العامل `alanhar-ai-gatewaya` لم يتغيّر، فالنشر يستبدل السكربت في مكانه: عنوان التطبيق المدمج ثابت
 ولا يلزم APK جديد.
