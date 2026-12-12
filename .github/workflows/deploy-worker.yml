@@ -257,14 +257,19 @@ jobs:
           tail -30 live.log
           exit $CODE
 
-      # Temporary: the correct model id, as a fact rather than a guess.
-      - name: List Workers AI models (temporary)
-        if: always()
-        continue-on-error: true
+      # The doctor cannot curl workers.dev from every network, and this build environment cannot reach it
+      # at all, so the evidence is captured on the runner and written to the run summary — readable
+      # without downloading a log.
+      - name: Capture live evidence
+        if: success()
         working-directory: ${{ env.WORKER_DIR }}
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node list-models.mjs "${{ env.CLOUDFLARE_ACCOUNT_ID }}"
+        run: |
+          set +e
+          node capture-evidence.mjs "${{ steps.deploy.outputs.url }}" evidence.md > evidence.out 2>&1
+          CODE=$?
+          cat evidence.out
+          [ -f evidence.md ] && cat evidence.md >> "$GITHUB_STEP_SUMMARY"
+          exit $CODE
 
       - name: Write the deployed URL to the run summary
         if: steps.deploy.outputs.url != ''
