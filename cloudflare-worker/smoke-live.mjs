@@ -73,9 +73,13 @@ try {
   bad(`/health unreachable: ${err.message}`);
 }
 
-// ---------------------------------------------------------------- GET /
+// ---------------------------------------------------------------- GET / (browser)
+// The Accept header is not decoration here: `GET /` now negotiates, and a browser says text/html.
+// Fetching without it asks for JSON and correctly gets the status document — the failure this check
+// reported ("missing the hospital line") was the check modelling curl, not a browser.
 try {
-  const { value: res, ms } = await timed(() => fetch(`${base}/`));
+  const { value: res, ms } = await timed(() =>
+    fetch(`${base}/`, { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } }));
   const html = await res.text();
   if (res.status !== 200) bad(`GET / returned HTTP ${res.status}`);
   else if (!html.includes("المساعد القحوي: الاستشاري السريري في إجابتك الطبية")) bad("GET / is missing the mandated title");
@@ -88,6 +92,40 @@ try {
   else ok("the page is self-contained (no external assets)");
 } catch (err) {
   bad(`GET / unreachable: ${err.message}`);
+}
+
+// ---------------------------------------------------------------- GET / (client)
+// The same URL must serve a machine a machine-readable document, or the Android badge cannot turn green.
+try {
+  const res = await fetch(`${base}/?json=true`);
+  const ct = res.headers.get("content-type") || "";
+  const doc = await res.json();
+  if (res.status !== 200) bad(`GET /?json=true returned HTTP ${res.status}`);
+  else if (!/application\/json/.test(ct)) bad(`GET /?json=true content-type is ${ct}`);
+  else if (doc.status !== "ok") bad(`GET /?json=true status is ${doc.status}`);
+  else if (doc.available === false) bad("GET /?json=true reports unavailable");
+  else if (!/-fp8-fast$/.test(doc.modelId || "")) bad(`GET /?json=true modelId is ${doc.modelId}`);
+  else ok(`GET /?json=true 200 — status=${doc.status} available=${doc.available} model=${doc.modelId}`);
+} catch (err) {
+  bad(`GET /?json=true is not JSON: ${err.message}`);
+}
+
+// ---------------------------------------------------------------- POST with OpenAI messages
+// The Android client speaks chat-completions. If this shape is rejected the app reports a dead gateway.
+try {
+  const res = await fetch(`${base}/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "ما جرعة الباراسيتامول لطفل 12 كغم؟" }] }),
+  });
+  const d = await res.json();
+  const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+  if (res.status !== 200) bad(`POST messages returned HTTP ${res.status}`);
+  else if (!text || !text.length) bad("POST messages returned no choices[0].message.content");
+  else if (text !== d.response) bad("POST messages: choices[0] and .response disagree");
+  else ok(`POST messages 200 — ${text.length} chars, dual envelope consistent`);
+} catch (err) {
+  bad(`POST messages failed: ${err.message}`);
 }
 
 // ---------------------------------------------------------------- OPTIONS
