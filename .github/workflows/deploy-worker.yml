@@ -257,6 +257,15 @@ jobs:
           tail -30 live.log
           exit $CODE
 
+      # Temporary: the correct model id, as a fact rather than a guess.
+      - name: List Workers AI models (temporary)
+        if: always()
+        continue-on-error: true
+        working-directory: ${{ env.WORKER_DIR }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node list-models.mjs "${{ env.CLOUDFLARE_ACCOUNT_ID }}"
+
       - name: Write the deployed URL to the run summary
         if: steps.deploy.outputs.url != ''
         run: |
