@@ -96,14 +96,19 @@ jobs:
       # fails for an account-scoped token ("Failed to automatically retrieve account IDs"). Resolve it
       # here once, so the deploy step receives a value it can use, and so the failure mode is a sentence
       # naming the missing secret rather than a red curl of ANSI escapes.
+      # A token that can see several accounts is not the same as a token pointed at the right one. Picking
+      # "the first account the API returns" once deployed to the wrong place and failed with "No access to
+      # the specified resource", so the account is chosen by evidence instead: the one whose workers.dev
+      # subdomain is the hostname the app already calls, else the one that already owns the worker.
       - name: Resolve the Cloudflare account
         id: account
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DECLARED_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          EXPECTED_SUBDOMAIN: ammaralqhwi20
+          WORKER_NAME: alanhar-ai-gatewaya
         run: |
-          # GitHub runs steps with `bash -e`; a grep that finds nothing would abort the script before the
-          # error branch speaks. That is exactly what happened once, so the flags are set explicitly.
+          # GitHub runs steps with `bash -e`; a grep that finds nothing would abort before the explanation.
           set +e
 
           if [ -n "${DECLARED_ACCOUNT_ID:-}" ]; then
@@ -113,39 +118,45 @@ jobs:
             exit 0
           fi
 
-          # Four routes return an account id, and an account-scoped token usually has exactly one of them
-          # readable. Trying them in order saves asking for a secret that may not be needed.
-          probe() {
-            url="$1"
-            : > /tmp/cf.json
-            code=$(curl -sS --max-time 20 -o /tmp/cf.json -w '%{http_code}' \
-                   -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$url" 2>/dev/null)
-            echo "  $(basename "$url") -> HTTP $code ($(wc -c < /tmp/cf.json) bytes)"
-          }
-          extract_account() {
-            grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' /tmp/cf.json | head -1 | grep -oE '[0-9a-f]{32}'
-          }
-          extract_nested_account() {
-            grep -oE '"account"[[:space:]]*:[[:space:]]*\{[^}]*"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' /tmp/cf.json \
-              | grep -oE '[0-9a-f]{32}' | head -1
-          }
+          api() { curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$1"; }
+          code() { curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$1"; }
 
-          ID=""
-          echo "probing the Cloudflare API for an account id:"
-          probe https://api.cloudflare.com/client/v4/accounts
-          ID=$(extract_account)
-          [ -z "$ID" ] && probe https://api.cloudflare.com/client/v4/memberships && ID=$(extract_account)
-          [ -z "$ID" ] && probe https://api.cloudflare.com/client/v4/zones && ID=$(extract_nested_account)
-          [ -z "$ID" ] && probe https://api.cloudflare.com/client/v4/user && ID=$(extract_nested_account)
+          ACCOUNTS=$(api https://api.cloudflare.com/client/v4/accounts \
+            | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | grep -oE '[0-9a-f]{32}' | sort -u)
+          COUNT=$(printf '%s\n' "$ACCOUNTS" | grep -c .)
+          echo "token sees $COUNT account(s)"
+          [ "$COUNT" -eq 0 ] && ACCOUNTS=$(api https://api.cloudflare.com/client/v4/memberships \
+            | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | grep -oE '[0-9a-f]{32}' | sort -u)
+          [ "$COUNT" -eq 0 ] && COUNT=$(printf '%s\n' "$ACCOUNTS" | grep -c .)
 
-          if [ -n "$ID" ]; then
-            echo "CLOUDFLARE_ACCOUNT_ID=${ID}" >> "$GITHUB_ENV"
-            echo "account_id=${ID}" >> "$GITHUB_OUTPUT"
-            echo "::notice title=ACCOUNT::discovered account ${ID} from the token"
+          CHOSEN=""
+          MAP=""
+          for A in $ACCOUNTS; do
+            SUB=$(api "https://api.cloudflare.com/client/v4/accounts/$A/workers/subdomain" \
+                  | grep -oE '"subdomain"[[:space:]]*:[[:space:]]*"[^"]+"' | cut -d'"' -f4)
+            SVC=$(code "https://api.cloudflare.com/client/v4/accounts/$A/workers/services/$WORKER_NAME")
+            MAP="${MAP} ${A:0:8}(sub=${SUB:-none},worker=$SVC)"
+            if [ -z "$CHOSEN" ] && [ "$SUB" = "$EXPECTED_SUBDOMAIN" ]; then CHOSEN="$A"; WHY="workers.dev subdomain matches $EXPECTED_SUBDOMAIN"; fi
+          done
+          # No subdomain match (different account setup): fall back to whichever account already owns the worker.
+          if [ -z "$CHOSEN" ]; then
+            for A in $ACCOUNTS; do
+              if [ "$(code "https://api.cloudflare.com/client/v4/accounts/$A/workers/services/$WORKER_NAME")" = "200" ]; then
+                CHOSEN="$A"; WHY="already owns $WORKER_NAME"; break
+              fi
+            done
+          fi
+          # A single account is unambiguous even if it has never deployed the worker.
+          if [ -z "$CHOSEN" ] && [ "$COUNT" -eq 1 ]; then CHOSEN=$(printf '%s' "$ACCOUNTS" | head -1); WHY="the only account the token can see"; fi
+
+          echo "accounts:${MAP}"
+          if [ -n "$CHOSEN" ]; then
+            echo "CLOUDFLARE_ACCOUNT_ID=${CHOSEN}" >> "$GITHUB_ENV"
+            echo "account_id=${CHOSEN}" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ACCOUNT::using ${CHOSEN} — ${WHY}. candidates:${MAP}"
             exit 0
           fi
-
-          echo "::error title=ACCOUNT ID NEEDED::Add repository secret CLOUDFLARE_ACCOUNT_ID (32 hex chars) — this token can deploy but cannot read the account list, which is normal for an account-scoped token. Find it at dash.cloudflare.com/<account-id> or with 'npx wrangler whoami' locally."
+          echo "::error title=ACCOUNT ID NEEDED::The token sees ${COUNT} account(s) and none owns $WORKER_NAME or uses the $EXPECTED_SUBDOMAIN subdomain. Add repository secret CLOUDFLARE_ACCOUNT_ID (32 hex chars). candidates:${MAP}"
           exit 1
 
       - name: Deploy to Cloudflare
