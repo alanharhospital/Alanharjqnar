@@ -540,20 +540,40 @@ private fun AssistantAnswerCard(answer: GroundedAnswer, isArabic: Boolean) {
                     )
                 }
             }
-            // Two-Tier Clinical Format. The first section is always the hospital's approved
-            // reference; the second is the model's commentary, or an explicit statement that no
-            // provider was reachable. A clinician must be able to see which is which at a glance, so
-            // the split is rendered as two labelled blocks rather than one merged paragraph.
+            // Section rendering, and the reason the box used to look "constrained".
+            //
+            // `split` now tries the **gateway's** four-heading contract first and falls back to the
+            // app's own two-section format. That distinction is the whole defect: the server answers
+            // with four headings ("[القسم الأول: ...]"), `split` previously only knew the two-section
+            // headings, so every live answer failed to split and was drawn as a single unstructured
+            // text node inside one coloured card. Wiring the server contract through here is what
+            // turns one wall of text into four labelled blocks.
+            //
+            // Each block is separated by a divider and the heading carries its own ordinal, so four
+            // sections stay visually distinct without a second colour system to maintain.
             val sections = remember(answer.text) {
                 com.example.data.remote.ai.TwoTierClinicalFormatter.split(answer.text, isArabic)
             }
-            sections.forEach { section ->
+            sections.forEachIndexed { index, section ->
+                if (index > 0) {
+                    androidx.compose.material3.HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = Color(0xFFBFC9D4)
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = section.heading,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (section.isApprovedSection) Color(0xFF2E6B4F) else Color(0xFF5A6470),
+                        // Section 1 is the hospital's own assessment; 2 and 3 are the model's plan and
+                        // workup; 4 is the evidence list. Colouring only "approved vs not" would paint
+                        // the reference list as if it were analysis.
+                        color = when {
+                            section.isApprovedSection -> Color(0xFF2E6B4F)
+                            section.heading.contains("الرابع") -> Color(0xFF3A506B)
+                            else -> Color(0xFF5A6470)
+                        },
                         modifier = Modifier.testTag(
                             if (section.isApprovedSection) "alqahwi_tier_one" else "alqahwi_tier_two"
                         )

@@ -115,8 +115,26 @@ class CloudflareWorkersAiProvider(
                     if (status !in 200..299) {
                         error("Cloudflare HTTP $status: ${body.take(200)}")
                     }
+                    // A 200 that is not an answer is the subtlest failure in this layer, and its old
+                    // message ("returned no usable text") sent the reader to the network.
+                    //
+                    // The real cause is almost always a *content-type* mismatch: `GET /` on the
+                    // gateway content-negotiates, and a caller that omits `Accept` gets the status
+                    // JSON or — if it explicitly asks for HTML — the simulator page. Either way the
+                    // transport succeeded and the body is simply not a completion. Naming that
+                    // distinction here is what turns "check the connection" into an actionable line.
                     val text = extractText(body).trim()
-                    if (text.isBlank()) error("Cloudflare returned no usable text: ${body.take(200)}")
+                    if (text.isBlank()) {
+                        val looksLikeHtml = body.trimStart().startsWith("<")
+                        val cause = if (looksLikeHtml) {
+                            "the endpoint answered with HTML (the simulator page), not a completion — " +
+                                "check that the URL points at POST / with Accept: application/json"
+                        } else {
+                            "the endpoint answered but no completion field (response/choices/result) " +
+                                "was present — the envelope is not one this client understands"
+                        }
+                        error("Cloudflare returned no usable text: $cause. Body: ${body.take(200)}")
+                    }
                     text
                 } finally {
                     connection.disconnect()
