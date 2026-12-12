@@ -206,7 +206,7 @@ jobs:
           if [ "$ACC" != "200" ] && [ "$ZON" = "200" ]; then
             echo "::error title=DIAGNOSIS::This token is ZONE-scoped (zones=200 but accounts=$ACC). A zone-scoped token can never deploy a Worker: recreate the token with ALL ACCOUNTS (or your account) as the resource, then permissions Account → Workers Scripts → Edit and Account → Workers AI → Read."
           elif [ "$ACC" = "200" ] && [ "$SVC" != "200" ]; then
-            echo "::error title=DIAGNOSIS::The token can read accounts but not Workers Scripts. Add Account → Workers Scripts → Edit, and make sure the token's resource is the whole account, not a single zone."
+            echo "::error title=DIAGNOSIS::The token is valid and account-scoped, but carries no Workers permission (services/scripts/subdomain all 403). Ticking a permission is not enough: the Cloudflare editor needs 'Continue to summary' → 'Update token', and the secret must then be re-saved with the CURRENT token value. An edit that was not committed leaves this exact matrix unchanged."
           elif [ "$SVC" = "200" ]; then
             echo "::notice title=DIAGNOSIS::Workers Scripts is reachable with this token; re-read the deploy log above."
           fi
