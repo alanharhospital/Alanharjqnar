@@ -201,6 +201,20 @@ fun main() {
     val localSections = TwoTierClinicalFormatter.split(localAnswer, isArabic = true)
     check("format.local.still.two", localSections.size == 2, "got ${localSections.size}")
 
+    // ---------------------------------------------------------------- badge cause attribution
+    // The badge names Cloudflare. Quoting a Groq error under that heading sends the reader to the
+    // wrong subsystem, which is exactly what the audit found. Only a CLOUDFLARE line may be shown.
+    check("badge.cause.cloudflare.kept",
+        com.example.data.remote.ai.gatewayFailureCause(
+            "CLOUDFLARE: HttpURLConnection: Cloudflare HTTP 522")?.startsWith("CLOUDFLARE") == true)
+    check("badge.cause.groq.dropped",
+        com.example.data.remote.ai.gatewayFailureCause(
+            "GROQ: HttpURLConnection: HTTP 401") == null)
+    check("badge.cause.absent.is.null",
+        com.example.data.remote.ai.gatewayFailureCause(null) == null)
+    check("badge.cause.blank.is.null",
+        com.example.data.remote.ai.gatewayFailureCause("   ") == null)
+
     // ---------------------------------------------------------------- language mirroring
     // The rule the owner stated: the answer follows the *question*, never the device locale.
     check("lang.arabic.question", ConsultLanguage.detect("ما جرعة الأرتيسونات في الملاريا الشديدة؟").isArabic)

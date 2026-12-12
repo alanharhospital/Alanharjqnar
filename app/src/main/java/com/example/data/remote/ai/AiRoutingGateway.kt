@@ -196,6 +196,24 @@ suspend fun probePrimaryGateway(
     }
 }
 
+/**
+ * Narrows a cascade's final failure line down to what the **badge** is entitled to quote.
+ *
+ * The badge names Cloudflare, so it must not print a Groq error under a Cloudflare heading. That is not
+ * pedantry: during the audit the red badge was read as "the gateway is down" while the quoted cause could
+ * be a Groq 401 — the clinician would debug the wrong service.
+ *
+ * The cascade records the *last* failure, because the last tier is the one that leaves the screen empty.
+ * This function instead returns the first failure belonging to the Cloudflare tier, if any, so the cause
+ * under "Cloudflare unreachable" is a Cloudflare cause. When the gateway never failed (it answered, and a
+ * later tier was not needed) there is no Cloudflare line to quote and null is returned.
+ */
+fun gatewayFailureCause(lastFailure: String?): String? {
+    val line = lastFailure?.trim().orEmpty()
+    if (line.isEmpty()) return null
+    return if (line.startsWith(AiProviderType.CLOUDFLARE.name, ignoreCase = true)) line else null
+}
+
 data class GroundedAnswer(
     val text: String,
     val source: AnswerSource,

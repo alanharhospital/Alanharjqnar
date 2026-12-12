@@ -229,7 +229,12 @@ private fun AlQahwiAssistantContent(
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?.take(160)
-        AssistantEngineState(status = status, detail = detail)
+        // The badge names Cloudflare, so its cause must be a Cloudflare cause — never a Groq error
+        // quoted under a gateway heading, which sends the reader to the wrong subsystem.
+        AssistantEngineState(
+            status = status,
+            detail = com.example.data.remote.ai.gatewayFailureCause(detail)
+        )
     }
     var busy by remember { mutableStateOf(false) }
     var showLockDialog by remember { mutableStateOf(false) }
