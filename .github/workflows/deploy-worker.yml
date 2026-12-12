@@ -92,14 +92,47 @@ jobs:
           fi
           echo "::notice title=DEPLOY::token present (${#CLOUDFLARE_API_TOKEN} chars, value never printed)"
 
+      # wrangler refuses to run non-interactively without an account id, and its own lookup silently
+      # fails for an account-scoped token ("Failed to automatically retrieve account IDs"). Resolve it
+      # here once, so the deploy step receives a value it can use, and so the failure mode is a sentence
+      # naming the missing secret rather than a red curl of ANSI escapes.
+      - name: Resolve the Cloudflare account
+        id: account
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DECLARED_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -u
+          if [ -n "${DECLARED_ACCOUNT_ID:-}" ]; then
+            echo "CLOUDFLARE_ACCOUNT_ID=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_ENV"
+            echo "account_id=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ACCOUNT::using CLOUDFLARE_ACCOUNT_ID from repository secrets"
+            exit 0
+          fi
+          RESP=$(curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+                 https://api.cloudflare.com/client/v4/accounts || echo '{}')
+          ID=$(printf '%s' "$RESP" | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | head -1 | grep -oE '[0-9a-f]{32}')
+          if [ -n "${ID:-}" ]; then
+            echo "CLOUDFLARE_ACCOUNT_ID=${ID}" >> "$GITHUB_ENV"
+            echo "account_id=${ID}" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ACCOUNT::discovered account ${ID} from the token"
+            exit 0
+          fi
+          echo "::error title=ACCOUNT ID NEEDED::The token cannot list accounts (this is normal for an account-scoped token)."
+          echo "::error title=ACCOUNT ID NEEDED::Add repository secret CLOUDFLARE_ACCOUNT_ID — 32 hex characters."
+          echo "::error title=ACCOUNT ID NEEDED::Find it in the Cloudflare dashboard URL (dash.cloudflare.com/<account-id>) or run 'npx wrangler whoami' locally."
+          printf '%s\n' "$RESP" | head -c 300
+          exit 1
+
       - name: Deploy to Cloudflare
         id: deploy
         working-directory: ${{ env.WORKER_DIR }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set +e
+          # CLOUDFLARE_ACCOUNT_ID was exported by the previous step into the job environment.
+          echo "::notice title=DEPLOY::account ${CLOUDFLARE_ACCOUNT_ID:-<unset>}"
           npx wrangler deploy 2>&1 | tee deploy.log
           CODE=${PIPESTATUS[0]}
           if [ "$CODE" -ne 0 ]; then
