@@ -39,16 +39,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node 20
+      # wrangler 4.x refuses to run below Node 22.19.0 and says so only after the deploy starts, so the
+      # version is pinned above that floor and echoed into the annotations.
+      - name: Set up Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22.19.0"
           cache: npm
           cache-dependency-path: ${{ env.WORKER_DIR }}/package-lock.json
 
       - name: Install dependencies (npm ci)
         working-directory: ${{ env.WORKER_DIR }}
-        run: npm ci --no-audit --no-fund
+        run: |
+          node -v
+          npm -v
+          echo "::notice title=ENV::node $(node -v), npm $(npm -v)"
+          npm ci --no-audit --no-fund
 
       # The full local gate: 47 checks through the handler, then 11 through src/worker.js inside real
       # workerd. No Cloudflare credentials are involved, so a clinical regression is caught here rather

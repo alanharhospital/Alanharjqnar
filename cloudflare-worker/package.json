@@ -17,5 +17,8 @@
     "miniflare": "^4.20250612.0",
     "wrangler": "^4.42.0"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.19.0"
+  }
 }
