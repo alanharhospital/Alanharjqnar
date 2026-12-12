@@ -18,10 +18,14 @@ compatibility_date = "2025-01-15"
 binding = "AI"
 
 # Model and timeout are variables, not constants, so the latency budget can be tuned without a code
-# change (a deploy is ~10 s). `-fp8-fast` is the same Llama 3.3 70B model served twice as fast; the
-# JSON `model` field stays "llama-3.3-70b-instruct" either way because that is what the app displays.
+# change (a deploy is ~10 s).
+#
+# The `-fp8-fast` suffix is not an optimisation here, it is the only published id: the un-suffixed
+# "@cf/meta/llama-3.3-70b-instruct" returns 5007 "No such model" (verified against the account's own
+# catalogue — `node list-models.mjs <account-id>`). The JSON `model` field stays
+# "llama-3.3-70b-instruct" because that is what the app displays.
 [vars]
-MODEL_ID = "@cf/meta/llama-3.3-70b-instruct"
+MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 TIMEOUT_MS = "38000"
 
 # No KV, no D1, no Durable Objects, no secrets. The gateway is stateless and holds no patient data:

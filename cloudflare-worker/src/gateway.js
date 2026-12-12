@@ -33,12 +33,15 @@ export const BRAND = {
 /**
  * The Workers AI model id.
  *
- * The `-fp8-fast` variant of the same model is roughly twice as fast for a full 2048-token answer and is
- * a drop-in replacement; it is a Worker variable (`MODEL_ID`) rather than a constant so the latency
- * budget can be tuned without a code change. The JSON `model` field stays `llama-3.3-70b-instruct`
- * either way, because that is what the app displays.
+ * `@cf/meta/llama-3.3-70b-instruct-fp8-fast` is the Llama 3.3 70B the directive names, in the
+ * quantisation Workers AI actually publishes. The un-suffixed id is **not** in the catalogue: a real
+ * deployment answered `5007: No such model @cf/meta/llama-3.3-70b-instruct or task`, which is exactly the
+ * class of error that local tests cannot produce. The id therefore comes from the account's own catalogue
+ * (`node list-models.mjs <account-id>`) and stays overridable via the `MODEL_ID` variable.
+ *
+ * The JSON `model` field is `llama-3.3-70b-instruct` regardless, because that is what the app displays.
  */
-export const MODEL_ID = "@cf/meta/llama-3.3-70b-instruct";
+export const MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 export const MODEL_LABEL = "llama-3.3-70b-instruct";
 
 /**
