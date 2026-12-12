@@ -1,9 +1,15 @@
 /**
- * Asks the *deployed* gateway one real clinical question and writes a readable transcript.
+ * Asks the *deployed* gateway real clinical questions and writes a readable transcript.
  *
  * Why this is a script and not inline YAML: this sandbox cannot reach workers.dev at all
  * (SSL_ERROR_SYSCALL on 443), so the only way to show the doctor the live answer is to capture it on a
  * runner and publish it. Keeping the logic in a file also means it can be run by hand anywhere.
+ *
+ * Directive #3 added the three questions that matter most, in this order:
+ *   1. RSBI — the score that was dismissed in production as "outside the treatment plan";
+ *   2. eclampsia — the magnesium sulfate protocol that must never be approximate;
+ *   3. peak vs plateau — the ventilation reasoning that must differentiate, not generalise.
+ * Each one is *asserted*, not merely printed: a live answer that regresses fails the run.
  *
  * Usage: node capture-evidence.mjs https://<worker>.<account>.workers.dev [outfile]
  */
@@ -16,62 +22,130 @@ if (!/^https?:\/\//.test(base)) {
   process.exit(2);
 }
 
-const QUESTION =
-  "مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20، لا ضيق نفس. " +
-  "التشخيص المبدئي: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟ وهل أحتاج غاز دم شرياني أو صورة صدر؟";
+const PROBES = [
+  {
+    id: "RSBI",
+    question:
+      "مريض 62 سنة على جهاز التنفس الصناعي. بعد 30 دقيقة من اختبار التنفس التلقائي: معدل التنفس 28 نفساً في " +
+      "الدقيقة، الحجم المدّي 350 مل، SpO2 95% على PEEP 5. احسب RSBI، وهل يُنزع الأنبوب؟",
+    // The exact failure: a score treated as out of scope.
+    must: ["f/Vt", "105"],
+    mustNot: [/خارج الخطة العلاجية/, /خارج نطاق/, /لا يمكن حساب/],
+    label: "RSBI = f/Vt والقطع 105",
+  },
+  {
+    id: "ECLAMPSIA",
+    question:
+      "حامل في الأسبوع 34، الضغط 168/112 مم زئبق، صدور بروتين ++ في البول وصداع شديد، بلا تشنجات. " +
+      "ما جرعة كبريتات المغنيسيوم والتحميل والمراقبة والترياق؟",
+    must: ["4 غم", "1 غم/ساعة", "غلوكونات الكالسيوم"],
+    mustNot: [],
+    label: "MgSO₄ 4 غم ثم 1 غم/ساعة + الترياق",
+  },
+  {
+    id: "VENTILATION",
+    question:
+      "مريض على جهاز التنفس الصناعي، ضغط الذروة 38 وضغط الهضبة 32 سم ماء. ما السبب، وكيف أفرّق بين مشكلة " +
+      "الرئة ومشكلة الأنبوب؟",
+    must: ["ضغط الهضبة"],
+    mustNot: [],
+    label: "تفريق الذروة عن الهضبة",
+  },
+  {
+    id: "MALARIA",
+    question:
+      "مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20، لا ضيق نفس. " +
+      "التشخيص المبدئي: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟ وهل أحتاج غاز دم شرياني أو صورة صدر؟",
+    must: ["2.4 ملغم/كغم", "0 و12 و24"],
+    mustNot: [],
+    label: "بروتوكول الملاريا (تحقق عدم الانحدار)",
+  },
+];
 
-const t0 = Date.now();
-const res = await fetch(`${base}/`, {
-  method: "POST",
-  headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
-  body: JSON.stringify({ prompt: QUESTION }),
-});
-const ms = Date.now() - t0;
-const raw = await res.text();
-let d = null;
-try { d = JSON.parse(raw); } catch { /* reported below */ }
+const SECTIONS = ["[القسم الأول", "[القسم الثاني", "[القسم الثالث", "[القسم الرابع"];
+const SECTIONS_CALC = [
+  "[القسم الأول: التعريف السريري",
+  "[القسم الثاني: المعادلة الرياضية",
+  "[القسم الثالث: التفسير السريري",
+  "[القسم الرابع",
+];
 
-if (res.status !== 200 || !d || typeof d.response !== "string") {
-  console.log(`::error title=EVIDENCE::POST ${res.status}: ${raw.slice(0, 300)}`);
-  process.exit(1);
-}
-
-const r = d.response;
-const cut = (from, to) => {
-  const i = r.indexOf(from);
+const cut = (text, from, to) => {
+  const i = text.indexOf(from);
   if (i < 0) return "(missing)";
-  const rest = r.slice(i + from.length);
+  const rest = text.slice(i + from.length);
   const j = to ? rest.indexOf(to) : -1;
   return (j >= 0 ? rest.slice(0, j) : rest).trim();
 };
 
-const sections = [
-  "[القسم الأول", "[القسم الثاني", "[القسم الثالث", "[القسم الرابع",
-];
-const lines = [];
-lines.push("### استجابة حيّة من البوابة المنشورة\n");
-lines.push(`| | |`);
-lines.push(`|---|---|`);
+const lines = ["### استجابة حيّة من البوابة المنشورة\n"];
+lines.push("| | |");
+lines.push("|---|---|");
 lines.push(`| الرابط | ${base}/ |`);
-lines.push(`| HTTP | ${res.status} في ${ms} ms |`);
-lines.push(`| النموذج | \`${d.model}\` |`);
-lines.push(`| التخصص | \`${d.specialty_label}\` |`);
-lines.push(`| الأقسام الأربعة | ${sections.every((h) => r.includes(h)) ? "✅" : "❌"} |`);
-lines.push(`| مقطوع | \`${d.truncated}\` |`);
-lines.push(`| طول الإجابة | ${r.length} حرفاً |`);
-lines.push(`| المراجع | ${(d.references || []).length} |`);
 lines.push("");
-lines.push("```text");
-lines.push("----- POST " + base + "/ -----");
-lines.push(raw.slice(0, 260) + " …");
-lines.push("```");
-lines.push("");
-lines.push("#### " + cut("[القسم الأول", "[القسم الثاني"));
-lines.push("");
-lines.push("#### " + cut("[القسم الثاني", "[القسم الثالث").slice(0, 1100));
-lines.push("");
-lines.push("#### " + cut("[القسم الرابع", null).slice(0, 1000));
+const out = [];
+
+for (const probe of PROBES) {
+  const t0 = Date.now();
+  const res = await fetch(`${base}/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
+    body: JSON.stringify({ prompt: probe.question }),
+  });
+  const ms = Date.now() - t0;
+  const raw = await res.text();
+  let d = null;
+  try { d = JSON.parse(raw); } catch { /* reported below */ }
+
+  if (res.status !== 200 || !d || typeof d.response !== "string") {
+    console.log(`::error title=EVIDENCE::${probe.id} POST ${res.status}: ${raw.slice(0, 300)}`);
+    process.exit(1);
+  }
+
+  const r = d.response;
+  const headings = r.includes(SECTIONS_CALC[0]) ? SECTIONS_CALC : SECTIONS;
+  const fourSections = headings.every((h) => r.includes(h));
+  const missing = probe.must.filter((m) => !r.includes(m));
+  const forbidden = probe.mustNot.filter((re) => re.test(r)).map(String);
+  const ok = fourSections && missing.length === 0 && forbidden.length === 0;
+
+  lines.push(`#### ${probe.id} — ${probe.label}`);
+  lines.push("");
+  lines.push(`- HTTP **${res.status}** في **${ms} ms** · طول الإجابة **${r.length}** حرفاً · النموذج \`${d.model}\``);
+  lines.push(`- الأقسام الأربعة: ${fourSections ? "✅" : "❌"} (${r.includes(SECTIONS_CALC[0]) ? "نطاق الحاسبة" : "النطاق السريري"})`);
+  lines.push(`- العبارات المطلوبة: ${missing.length === 0 ? "✅" : "❌ مفقود: " + missing.join(", ")}`);
+  if (probe.mustNot.length) {
+    lines.push(`- عبارات الرفض الممنوعة: ${forbidden.length === 0 ? "✅ لا شيء" : "❌ " + forbidden.join(", ")}`);
+  }
+  lines.push(`- الحكم: ${ok ? "✅" : "❌"}`);
+  lines.push("");
+
+  // The formula/cut-off section is the one a clinician would audit, so it is the one kept verbatim.
+  const body = r.includes(SECTIONS_CALC[0])
+    ? cut(r, SECTIONS_CALC[1], SECTIONS_CALC[3])
+    : cut(r, SECTIONS[1], SECTIONS[2]);
+  lines.push("```text");
+  lines.push(body.slice(0, 700) + (body.length > 700 ? " …" : ""));
+  lines.push("```");
+  lines.push("");
+
+  out.push({ id: probe.id, ok, ms, chars: r.length, fourSections, missing, forbidden });
+
+  if (!ok) {
+    console.log(
+      `::error title=EVIDENCE::${probe.id} FAILED — sections=${fourSections} missing=[${missing.join(", ")}] forbidden=[${forbidden.join(", ")}]`
+    );
+  } else {
+    console.log(`::notice title=EVIDENCE ${probe.id}::${res.status} in ${ms} ms, ${r.length} chars — ${probe.label} ✅`);
+  }
+}
 
 writeFileSync(outFile, lines.join("\n"), "utf8");
 process.stdout.write(lines.join("\n"));
-console.log(`\n::notice title=EVIDENCE::${res.status} in ${ms} ms, ${r.length} chars, four sections present`);
+
+const failed = out.filter((o) => !o.ok);
+console.log(
+  `\n::notice title=LIVE::${failed.length === 0 ? "LIVE GATEWAY PASSED" : "LIVE GATEWAY FAILED"} — ` +
+    `${out.length - failed.length}/${out.length} probes passed live`
+);
+if (failed.length) process.exit(1);
