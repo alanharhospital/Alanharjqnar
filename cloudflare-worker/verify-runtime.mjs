@@ -75,7 +75,7 @@ async function main() {
 
   // --- runtime + page
   await check("workerd serves GET / as HTML with the mandated branding", async () => {
-    const res = await mf.dispatchFetch(url("/"));
+    const res = await mf.dispatchFetch(url("/"), { headers: { accept: "text/html" } });
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type") || "", /text\/html/);
     const html = await res.text();
@@ -85,7 +85,7 @@ async function main() {
   });
 
   await check("workerd returns CORS * on the HTML page", async () => {
-    const res = await mf.dispatchFetch(url("/"));
+    const res = await mf.dispatchFetch(url("/"), { headers: { accept: "text/html" } });
     assert.equal(res.headers.get("access-control-allow-origin"), "*");
   });
 

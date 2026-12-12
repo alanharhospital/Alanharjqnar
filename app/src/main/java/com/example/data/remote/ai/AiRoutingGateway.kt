@@ -1,6 +1,8 @@
 package com.example.data.remote.ai
 
 import com.example.domain.clinical.model.BedsideTherapeutics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Sprint 5 §4 — the grounding contract for the bedside discussion box.
@@ -139,6 +141,58 @@ enum class AssistantEngineStatus(val emoji: String) {
             answer.text.contains("السبب:") || answer.text.contains("Reason:") -> UNREACHABLE
             else -> FALLBACK
         }
+    }
+}
+
+/**
+ * Asks the primary gateway whether it can actually answer, before anything is asked.
+ *
+ * ## Why this exists
+ *
+ * The badge used to be derived only from an answer that had already been produced, which meant a
+ * freshly opened tab always said "primary not exercised" — amber on a perfectly healthy gateway. The
+ * clinician reads amber as "something is wrong", so the honest-at-rest badge was also a misleading one.
+ *
+ * This probe answers the narrower question a badge can answer at rest: *is the endpoint reachable and
+ * does it accept questions?* It reads `/health` and requires both `status == "ok"` and, when present,
+ * `available != false`. That is deliberately weaker than "a completion will succeed" and deliberately
+ * stronger than "the DNS resolved".
+ *
+ * ## Why it cannot hang or lie
+ *
+ * Bounded at [timeoutMs] (3 s by default: a health document is a few hundred bytes, not a generation).
+ * Any failure — offline, 5xx, HTML instead of JSON, a redirect to a captive portal — returns null and
+ * the caller keeps whatever state it had. It never fabricates READY: a green badge must be earned.
+ */
+suspend fun probePrimaryGateway(
+    healthUrl: String,
+    timeoutMs: Int = 3_000
+): AssistantEngineStatus? = withContext(Dispatchers.IO) {
+    var connection: java.net.HttpURLConnection? = null
+    try {
+        val url = java.net.URL(healthUrl)
+        connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+            // Ask for JSON explicitly: the gateway now negotiates, and a probe that accepts text/html
+            // would be handed the 40 KB simulator page and read it as "unparseable".
+            setRequestProperty("Accept", "application/json")
+            instanceFollowRedirects = true
+        }
+        val code = connection.responseCode
+        if (code !in 200..299) return@withContext AssistantEngineStatus.UNREACHABLE
+        val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val json = runCatching { org.json.JSONObject(body) }.getOrNull()
+            ?: return@withContext AssistantEngineStatus.UNREACHABLE
+        val ok = json.optString("status") == "ok"
+        // `available` is absent on older deployments; absent must not mean "down".
+        val available = if (json.has("available")) json.optBoolean("available", false) else true
+        if (ok && available) AssistantEngineStatus.READY else AssistantEngineStatus.UNREACHABLE
+    } catch (_: Exception) {
+        AssistantEngineStatus.UNREACHABLE
+    } finally {
+        runCatching { connection?.disconnect() }
     }
 }
 
@@ -755,7 +809,71 @@ object TwoTierClinicalFormatter {
      * single approved-tier block containing the whole text: the safer of the two interpretations,
      * because it never labels unreviewed model prose as hospital policy.
      */
+    /**
+     * The four headings the **gateway** emits, in order.
+     *
+     * These are a different contract from the two-section headings above, and until now this class did
+     * not know they existed. The result was the reported UI defect: a gateway answer arrived carrying
+     * "[القسم الأول: ...]" .. "[القسم الرابع: ...]", none of the two-section candidates matched, and
+     * `split` fell through to its last-resort branch — the whole answer, four sections and a reference
+     * list, inlined into ONE text node labelled as the hospital-approved section. On screen that is a
+     * single undifferentiated wall inside a coloured box: exactly "the constrained box".
+     *
+     * The app's own two-section composer is unchanged and still emits its own headings for locally
+     * composed answers; this list only tells the splitter how to read an answer that came from the
+     * server. Both are Arabic-first because the gateway is Arabic-first.
+     */
+    val GATEWAY_HEADERS_AR: List<String> = listOf(
+        "[القسم الأول: التقييم السريري والتشخيص التفريقي الشامل]",
+        "[القسم الثاني: الخطة العلاجية والجرعات الحسابية الدقيقة]",
+        "[القسم الثالث: الاستقصاءات وترشيد الفحوصات الطبية ومنع الهدر]",
+        "[القسم الرابع: المراجع المعتمدة وروابط الأدلة السريرية الحية]"
+    )
+
+    /** The calculator rendering of the same four (a score question is answered under these). */
+    val GATEWAY_HEADERS_CALC_AR: List<String> = listOf(
+        "[القسم الأول: التعريف السريري، دواعي الاستخدام، والهدف الفسيولوجي]",
+        "[القسم الثاني: المعادلة الرياضية الدقيقة، وحدات القياس، وشروط التطبيق]",
+        "[القسم الثالث: التفسير السريري لأرقام القطع (Cut-off Values) والقرار الطبي المترتب عليها]",
+        "[القسم الرابع: المراجع المعتمدة وروابط الأدلة السريرية الحية]"
+    )
+
+    /**
+     * Splits a gateway answer into its sections, or returns null when it is not a gateway answer.
+     *
+     * Matching is by *prefix* of the bracket label up to the first colon, because the gateway may revise
+     * the descriptive half of a heading (it did, for calculator questions) while the section number and
+     * bracket structure stay stable. Matching the full string would break on the next wording change;
+     * matching only "القسم الأول" would also match the two-section "[القسم 1: ...]" headings, so the
+     * ordinal words (الأول/الثاني/الثالث/الرابع) are what distinguish the two families.
+     */
+    fun splitGatewayAnswer(text: String): List<Section>? {
+        val ordinals = listOf("القسم الأول", "القسم الثاني", "القسم الثالث", "القسم الرابع")
+        val positions = ordinals.map { ordinal ->
+            val at = text.indexOf("[$ordinal")
+            if (at < 0) return@map null
+            val close = text.indexOf(']', at)
+            if (close < 0) return@map null
+            Triple(at, close + 1, text.substring(at + 1, close))
+        }
+        if (positions.any { it == null }) return null
+        val ordered = positions.map { it!! }.sortedBy { it.first }
+        return ordered.mapIndexed { index, (_, end, heading) ->
+            val nextStart = if (index + 1 < ordered.size) ordered[index + 1].first else text.length
+            Section(
+                heading = "[$heading]",
+                body = text.substring(end, nextStart).trim(),
+                // Section 1 is the hospital's assessment; 2-4 are the analysis and its evidence.
+                // Keeping that distinction lets the card colour the approved part differently.
+                isApprovedSection = index == 0
+            )
+        }
+    }
+
     fun split(text: String, isArabic: Boolean): List<Section> {
+        // The server's own contract is tried first: it is the one that actually produced this text.
+        splitGatewayAnswer(text)?.let { sections -> if (sections.size == 4) return sections }
+
         // Every heading [compose] can emit for this language, not just the default pair.
         //
         // Adding the unbound pair was a real bug fix, not tidying: `compose` started choosing

@@ -1700,6 +1700,44 @@ export function jsonBody(response, extra = {}) {
   });
 }
 
+/**
+ * True when the caller asked for JSON rather than the page.
+ *
+ * Explicit `?json=true` wins. Otherwise the `Accept` header decides, and only an `Accept` that clearly
+ * prefers HTML suppresses JSON: a missing `Accept` (every scripted client) or `*​/*` (curl, OkHttp
+ * default) must get JSON, because handing HTML to a machine is the failure we are fixing. A browser
+ * always sends `text/html` in its Accept list, so it still gets the simulator.
+ */
+export function wantsJsonResponse(request, url) {
+  const explicit = url && url.searchParams ? url.searchParams.get("json") : null;
+  if (explicit !== null) return !/^(0|false|no)$/i.test(explicit.trim());
+  const accept = (request.headers.get("accept") || "").toLowerCase();
+  if (!accept.trim()) return true;
+  if (accept.includes("application/json")) return true;
+  return !accept.includes("text/html");
+}
+
+/** The machine-readable status document, shared by `/health` and by `GET /` when JSON is requested. */
+export function healthDocument(opts = {}) {
+  return {
+    status: "ok",
+    available: typeof opts.runModel === "function" || opts.available === true,
+    model: MODEL_LABEL,
+    modelId: opts.modelId || MODEL_ID,
+    brand: BRAND.title,
+    inference: INFERENCE,
+    sections: SECTIONS,
+    sectionsCalc: SECTIONS_CALC,
+    specialties: SPECIALTIES,
+    conditions: CONDITIONS.length,
+    calculators: CALCULATORS.map((c) => c.id),
+    protocolPinned: CONDITIONS.filter((c) => c.protocol).map((c) => c.id),
+    accepts: { prompt: true, messages: true },
+    context: { maxChars: CONTEXT_LIMIT, filesMaxChars: FILES_LIMIT, fields: ["context", "files_data"] },
+    time: new Date().toISOString(),
+  };
+}
+
 export function jsonResponse(payload, status = 200, extraHeaders = {}) {
   return new Response(typeof payload === "string" ? payload : JSON.stringify(payload), {
     status,
@@ -1755,9 +1793,13 @@ export async function handleRequest(request, options) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
+  // `available` is the field clients poll: `status: "ok"` says this Worker is running, `available`
+  // says an inference binding is actually attached — a distinction that matters when the binding is
+  // missing and /health would otherwise look healthy while every POST returns 503.
   if (method === "GET" && path === "/health") {
     return jsonResponse({
       status: "ok",
+      available: typeof opts.runModel === "function",
       model: MODEL_LABEL,
       modelId: opts.modelId || MODEL_ID,
       brand: BRAND.title,
@@ -1771,7 +1813,18 @@ export async function handleRequest(request, options) {
     });
   }
 
+  // One URL, two answers, chosen by what the caller says it can read.
+  //
+  // A browser sends `Accept: text/html` and must get the simulator — that is the page the hospital
+  // shares as a link. A client (curl, a monitor, the Android badge probe) that asks for JSON, or that
+  // says nothing and sends `?json=true`, must not be handed 40 KB of HTML to parse: it gets the health
+  // document instead. Doing this by negotiation rather than by a second path means the URL the doctor
+  // already has in the README keeps working for both.
+  //
+  // `/health` stays the canonical machine endpoint; this is compatibility, not a replacement.
   if (method === "GET" && (path === "/" || path === "/index.html" || path === "/simulator")) {
+    const wantsJson = wantsJsonResponse(request, url);
+    if (wantsJson) return jsonResponse(healthDocument(opts));
     return htmlResponse(opts.simulatorHtml || "");
   }
 
@@ -1792,6 +1845,76 @@ export async function handleRequest(request, options) {
   return errorResponse(405, `الطريقة ${method} غير مدعومة على ${path}. استخدم GET للواجهة أو POST للاستشارة.`);
 }
 
+/**
+ * Pulls the clinical question out of whatever envelope the caller used.
+ *
+ * Three shapes must work, because three clients exist and none of them should have to change:
+ *   - `{"prompt": "..."}`                      — this gateway's original contract, used by the simulator
+ *   - `{"messages": [{role:"user",...}]}`      — OpenAI chat-completions, what the Android client speaks
+ *   - `{"question": "..."}` / a bare string    — tolerated aliases, free to support
+ *
+ * For `messages` only the **last user turn** becomes the question: earlier turns are conversation
+ * history the clinician already saw, and replaying them as part of the question would make the model
+ * re-answer what it has already answered. System messages are ignored outright — the server owns the
+ * clinical constitution, and accepting a client-supplied system prompt would let a caller overwrite the
+ * hospital's protocol.
+ */
+export function extractQuestion(payload) {
+  if (typeof payload === "string") return payload;
+
+  if (payload && Array.isArray(payload.messages)) {
+    for (let i = payload.messages.length - 1; i >= 0; i -= 1) {
+      const m = payload.messages[i];
+      if (!m || typeof m !== "object") continue;
+      const role = String(m.role || "").toLowerCase();
+      if (role && role !== "user") continue;
+      const content = typeof m.content === "string" ? m.content : contentToText(m.content);
+      if (typeof content === "string" && content.trim()) return content;
+    }
+    return "";
+  }
+
+  if (payload && typeof payload === "object") {
+    const direct = payload.prompt ?? payload.question;
+    if (typeof direct === "string") return direct;
+  }
+  return "";
+}
+
+/** OpenAI allows `content` to be an array of parts; flatten text parts and ignore the rest. */
+function contentToText(content) {
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => (typeof part === "string" ? part : part && typeof part.text === "string" ? part.text : ""))
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * The response envelope, readable by both kinds of client.
+ *
+ * `response` is the raw answer the web simulator and this gateway's own tests read. `choices[0].message
+ * .content` is the OpenAI shape the Android client's parser expects first. Both carry **the same string**
+ * — this is one answer exposed twice, not two answers, so a client can never disagree with the page about
+ * what the model said.
+ */
+export function dualEnvelope(answer, extra = {}) {
+  return {
+    response: answer,
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: answer },
+        finish_reason: extra.truncated ? "length" : "stop",
+      },
+    ],
+    status: "success",
+    model: MODEL_LABEL,
+    gateway: "al-anhar",
+    ...extra,
+  };
+}
+
 async function handleAsk(request, opts) {
   const started = Date.now();
 
@@ -1802,9 +1925,9 @@ async function handleAsk(request, opts) {
     return errorResponse(400, 'النص المُرسل ليس JSON صالحاً. الصيغة المطلوبة: {"prompt": "..."}');
   }
 
-  const question = typeof payload === "string" ? payload : payload && (payload.prompt ?? payload.question);
+  const question = extractQuestion(payload);
   if (typeof question !== "string" || !question.trim()) {
-    return errorResponse(400, "الحقل prompt مطلوب وغير فارغ.");
+    return errorResponse(400, "الحقل prompt أو messages مطلوب وغير فارغ.");
   }
   if (question.length > 20_000) {
     return errorResponse(413, "السؤال أطول من الحد المسموح (20000 حرف).");
@@ -1851,7 +1974,7 @@ async function handleAsk(request, opts) {
 
   return jsonResponse(
     JSON.parse(
-      jsonBody(answer, {
+      JSON.stringify(dualEnvelope(answer, {
         truncated,
         latency_ms: Date.now() - started,
         condition: condition ? condition.id : null,
@@ -1863,7 +1986,7 @@ async function handleAsk(request, opts) {
           contextItems.reduce((sum, i) => sum + i.text.length, 0) > CONTEXT_LIMIT + FILES_LIMIT,
         references: referencesFor(question),
       })
-    )
+    ))
   );
 }
 

@@ -137,8 +137,16 @@ class CloudflareWorkersAiProvider(
         /** The active, field-tested gateway. */
         const val DEFAULT_ENDPOINT = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/"
 
-        /** Transport budgets, published so callers can size their own ceilings above them. */
-        const val DEFAULT_CONNECT_TIMEOUT_MS: Int = 30_000
+        /**
+         * Transport budgets, published so callers can size their own ceilings above them.
+         *
+         * Connect is 10 s, lowered from 30 s. The connect phase is DNS + TLS to Cloudflare's edge, which
+         * completes in well under a second when the network works at all; 30 s only extended the time a
+         * black-holed connection (captive portal, dead Wi-Fi) spent *before* the assistant could report
+         * the failure. This is the budget that made a dead gateway feel like a frozen app, and lowering
+         * it does not shorten the generation budget below, which is the one that must stay generous.
+         */
+        const val DEFAULT_CONNECT_TIMEOUT_MS: Int = 10_000
 
         /**
          * 40 s for a generative completion.

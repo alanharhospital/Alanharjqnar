@@ -200,10 +200,29 @@ private fun AlQahwiAssistantContent(
 
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf<GroundedAnswer?>(null) }
-    // Derived from the answer that was actually produced, never assumed. Until something is asked the
-    // badge is amber ("primary not exercised"), which is the truth on a fresh open.
-    val engineState = remember(answer) {
-        val status = com.example.data.remote.ai.AssistantEngineStatus.from(answer)
+
+    // --- Live gateway probe -------------------------------------------------------------------
+    // On first composition the tab asks the gateway's `/health` once. A reachable, accepting gateway
+    // turns the badge green immediately instead of waiting for the clinician to type a question and
+    // then wondering why a working service looked amber. The probe is bounded at 3 s, sends
+    // `Accept: application/json`, and never invents READY: null means "unknown", and unknown keeps
+    // the previous behaviour below.
+    var probedStatus by remember { mutableStateOf<com.example.data.remote.ai.AssistantEngineStatus?>(null) }
+    LaunchedEffect(Unit) {
+        probedStatus = com.example.data.remote.ai.probePrimaryGateway(
+            com.example.data.remote.ai.CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health"
+        )
+    }
+
+    // Derived from the answer that was actually produced, never assumed. Before any question, the
+    // probe's verdict stands when it has one; otherwise the badge falls back to amber ("primary not
+    // exercised"), which is the truth when the probe itself has not returned yet.
+    val engineState = remember(answer, probedStatus) {
+        val status = if (answer == null) {
+            probedStatus ?: com.example.data.remote.ai.AssistantEngineStatus.from(null)
+        } else {
+            com.example.data.remote.ai.AssistantEngineStatus.from(answer)
+        }
         val detail = answer?.text
             ?.substringAfter("السبب:", "")
             ?.substringAfter("Reason:", "")

@@ -172,6 +172,35 @@ fun main() {
     check("format.generic.when.no.detail",
         TwoTierClinicalFormatter.compose("ref", null, true).contains("تعذّر الوصول إلى مزوّدي الخدمة"))
 
+    // ---------------------------------------------------------------- gateway 4-section display
+    // The reported UI defect: a live gateway answer (four headings) was not recognised by the splitter,
+    // and rendered as one wall of text in one coloured box. These checks pin the fix from both ends —
+    // the gateway text splits into four, and the app's own two-section answers still split into two.
+    val gatewayAnswer = listOf(
+        TwoTierClinicalFormatter.GATEWAY_HEADERS_AR[0] + "\nالتقييم.",
+        TwoTierClinicalFormatter.GATEWAY_HEADERS_AR[1] + "\nالخطة.",
+        TwoTierClinicalFormatter.GATEWAY_HEADERS_AR[2] + "\nالفحوصات.",
+        TwoTierClinicalFormatter.GATEWAY_HEADERS_AR[3] + "\nالمراجع."
+    ).joinToString("\n\n")
+    val gatewaySections = TwoTierClinicalFormatter.split(gatewayAnswer, isArabic = true)
+    check("format.gateway.splits.four", gatewaySections.size == 4, "got ${gatewaySections.size}")
+    check("format.gateway.section1.approved", gatewaySections.firstOrNull()?.isApprovedSection == true)
+    check("format.gateway.section2.not.approved", gatewaySections.getOrNull(1)?.isApprovedSection == false)
+    check("format.gateway.heading.kept", gatewaySections.getOrNull(1)?.heading == TwoTierClinicalFormatter.GATEWAY_HEADERS_AR[1])
+    check("format.gateway.body.not.merging", gatewaySections.getOrNull(1)?.body?.contains("الفحوصات") == false)
+
+    // The calculator rendering must split too — it is the same answer shape with different wording.
+    val calcAnswer = TwoTierClinicalFormatter.GATEWAY_HEADERS_CALC_AR
+        .mapIndexed { i, h -> "$h\nنص $i" }
+        .joinToString("\n\n")
+    check("format.calc.splits.four",
+        TwoTierClinicalFormatter.split(calcAnswer, isArabic = true).size == 4)
+
+    // And the app's own composer is untouched: still two sections, still its own headings.
+    val localAnswer = TwoTierClinicalFormatter.compose("ref", "analysis", isArabic = true)
+    val localSections = TwoTierClinicalFormatter.split(localAnswer, isArabic = true)
+    check("format.local.still.two", localSections.size == 2, "got ${localSections.size}")
+
     // ---------------------------------------------------------------- language mirroring
     // The rule the owner stated: the answer follows the *question*, never the device locale.
     check("lang.arabic.question", ConsultLanguage.detect("ما جرعة الأرتيسونات في الملاريا الشديدة؟").isArabic)
@@ -247,6 +276,13 @@ object AssistanceLanguageLock {
 
 /** Timeout invariants, expressed so the test fails on a regression rather than silently passing. */
 object CloudflareTimeouts {
-    fun matches(connectMs: Int, readMs: Int): Boolean = connectMs >= 30_000 && readMs >= 40_000
+    /**
+     * Connect was relaxed from 30 s to 10 s on purpose: the connect phase is DNS + TLS, not generation,
+     * and a 30 s connect budget is what turned a black-holed network into an apparently frozen screen.
+     * Read stays at 40 s — that is the *generation* budget, and lowering it is the documented historical
+     * failure (an 8 s/20 s pair cut Llama off mid-answer and produced the "always answers offline"
+     * symptom). The two bounds therefore guard different things and are asserted separately.
+     */
+    fun matches(connectMs: Int, readMs: Int): Boolean = connectMs in 5_000..30_000 && readMs >= 40_000
     fun ceilingAbove(ceilingMs: Long, readMs: Int): Boolean = ceilingMs > readMs
 }
