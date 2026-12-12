@@ -176,6 +176,36 @@ jobs:
           echo "::notice title=DEPLOYED::$URL"
           echo "version: $(grep -hoE 'Version ID:[^|]*' deploy.log | head -1)"
 
+      # When the deploy fails on a permission error, the useful question is "what IS this token allowed to
+      # do?" — wrangler only says "Authentication error [code: 10000]". This asks Cloudflare directly and
+      # republishes the answer as one annotation, so the fix is a specific permission, not a guess.
+      - name: Diagnose token permissions (only on failure)
+        if: failure()
+        continue-on-error: true
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +e
+          ACCT="${CLOUDFLARE_ACCOUNT_ID:-67d94bc91b446d173163511fff7964b1}"
+          VER=$(curl -sS --max-time 20 https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer $T")
+          SVC=$(curl -sS --max-time 20 -o /tmp/svc.json -w '%{http_code}' \
+                "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/services" -H "Authorization: Bearer $T")
+          AI=$(curl -sS --max-time 20 -o /tmp/ai.json -w '%{http_code}' \
+               "https://api.cloudflare.com/client/v4/accounts/$ACCT/ai/models/search?per_page=1" -H "Authorization: Bearer $T")
+          VERIFY_OK=$(printf '%s' "$VER" | grep -c '"success":true')
+          echo "token verify success=$VERIFY_OK | workers/services HTTP $SVC | workers-ai HTTP $AI"
+          if [ "$SVC" != "200" ]; then
+            echo "::error title=TOKEN PERMISSIONS::Workers Scripts is not permitted (HTTP $SVC). Edit the token and add Account → Workers Scripts → Edit."
+          else
+            echo "::notice title=TOKEN PERMISSIONS::Workers Scripts reachable"
+          fi
+          if [ "$AI" != "200" ]; then
+            echo "::error title=TOKEN PERMISSIONS::Workers AI is not permitted (HTTP $AI). Add Account → Workers AI → Read."
+          else
+            echo "::notice title=TOKEN PERMISSIONS::Workers AI reachable"
+          fi
+          printf '%s' "$VER" | head -c 300
+
       # "Uploaded" is not "answering". This is the same suite the doctor can run by hand against the
       # live URL; keeping it in a file (not inline YAML) is what makes that possible.
       - name: Smoke-test the live gateway
