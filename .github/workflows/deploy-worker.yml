@@ -70,9 +70,9 @@ jobs:
           grep -E "^FAIL " verify.log | head -20 | while IFS= read -r line; do
             echo "::error title=GATEWAY::$line"
           done
-          grep -E "GATEWAY VERIFY|RUNTIME VERIFY|chars," verify.log | head -8 | while IFS= read -r line; do
-            echo "::notice title=GATEWAY::$line"
-          done
+          # One line, not one per case: GitHub caps annotations, and a capped job hides the error that
+          # actually matters (this cost two runs to learn).
+          echo "::notice title=GATEWAY::$(grep -hE 'GATEWAY VERIFY' verify.log | tail -1) / $(grep -hE 'RUNTIME VERIFY' verify.log | tail -1)"
           tail -15 verify.log
           exit $CODE
 
@@ -118,10 +118,8 @@ jobs:
             echo "::notice title=ACCOUNT::discovered account ${ID} from the token"
             exit 0
           fi
-          echo "::error title=ACCOUNT ID NEEDED::The token cannot list accounts (this is normal for an account-scoped token)."
-          echo "::error title=ACCOUNT ID NEEDED::Add repository secret CLOUDFLARE_ACCOUNT_ID — 32 hex characters."
-          echo "::error title=ACCOUNT ID NEEDED::Find it in the Cloudflare dashboard URL (dash.cloudflare.com/<account-id>) or run 'npx wrangler whoami' locally."
-          printf '%s\n' "$RESP" | head -c 300
+          echo "::error title=ACCOUNT ID NEEDED::Add repository secret CLOUDFLARE_ACCOUNT_ID (32 hex chars) — the token cannot list accounts, which is normal for an account-scoped token. Find it at dash.cloudflare.com/<account-id> or with 'npx wrangler whoami' locally."
+          echo "token response: $(printf '%s' "$RESP" | head -c 240)"
           exit 1
 
       - name: Deploy to Cloudflare
@@ -150,16 +148,23 @@ jobs:
           URL=$(grep -oE "https://[A-Za-z0-9._-]+\.workers\.dev" deploy.log | tail -1)
           echo "url=${URL}" >> "$GITHUB_OUTPUT"
           echo "::notice title=DEPLOYED::$URL"
-          grep -E "Uploaded|Deployed|Current Version|Version ID" deploy.log | head -6 | while IFS= read -r line; do
-            echo "::notice title=DEPLOY::$line"
-          done
+          echo "version: $(grep -hoE 'Version ID:[^|]*' deploy.log | head -1)"
 
       # "Uploaded" is not "answering". This is the same suite the doctor can run by hand against the
       # live URL; keeping it in a file (not inline YAML) is what makes that possible.
       - name: Smoke-test the live gateway
         if: steps.deploy.outputs.url != ''
         working-directory: ${{ env.WORKER_DIR }}
-        run: node smoke-live.mjs "${{ steps.deploy.outputs.url }}"
+        run: |
+          set +e
+          node smoke-live.mjs "${{ steps.deploy.outputs.url }}" > live.log 2>&1
+          CODE=$?
+          grep -E "^FAIL " live.log | head -6 | while IFS= read -r line; do
+            echo "::error title=LIVE::$line"
+          done
+          echo "::notice title=LIVE::$(grep -hE 'LIVE GATEWAY' live.log | tail -1)"
+          tail -30 live.log
+          exit $CODE
 
       - name: Write the deployed URL to the run summary
         if: steps.deploy.outputs.url != ''
