@@ -111,65 +111,12 @@ jobs:
             echo "::notice title=DEPLOY::$line"
           done
 
-      # "Uploaded" is not "answering". These three calls are what the APK and a browser actually do:
-      # the health endpoint, the page, and a real consultation with the four headings.
+      # "Uploaded" is not "answering". This is the same suite the doctor can run by hand against the
+      # live URL; keeping it in a file (not inline YAML) is what makes that possible.
       - name: Smoke-test the live gateway
         if: steps.deploy.outputs.url != ''
-        env:
-          BASE: ${{ steps.deploy.outputs.url }}
-        run: |
-          set +e
-          FAIL=0
-
-          echo "== GET /health =="
-          HEALTH=$(curl -sS --max-time 20 -w '\n%{http_code}' "$BASE/health")
-          CODE=$(echo "$HEALTH" | tail -1)
-          BODY=$(echo "$HEALTH" | sed '$d')
-          echo "$BODY" | head -c 400; echo
-          if [ "$CODE" = "200" ] && echo "$BODY" | grep -q '"status":"ok"'; then
-            echo "::notice title=LIVE::/health 200 ($(echo "$BODY" | grep -o '"conditions":[0-9]*'))"
-          else
-            echo "::error title=LIVE::/health returned HTTP $CODE"; FAIL=1
-          fi
-
-          echo "== GET / =="
-          PAGE_CODE=$(curl -sS -o page.html -w '%{http_code}' --max-time 20 "$BASE/")
-          if [ "$PAGE_CODE" = "200" ] && grep -q "الاستشاري السريري في إجابتك الطبية" page.html; then
-            echo "::notice title=LIVE::simulator page 200, $(wc -c < page.html) bytes, branding present"
-          else
-            echo "::error title=LIVE::simulator page HTTP $PAGE_CODE"; FAIL=1
-          fi
-
-          echo "== POST / (clinical consultation) =="
-          POST_CODE=$(curl -sS -o answer.json -w '%{http_code}' --max-time 60 -X POST "$BASE/" \
-            -H 'Content-Type: application/json; charset=utf-8' \
-            -d '{"prompt":"مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، لا ضيق نفس. ملاريا منجلية شديدة. ما الخط الأول وجرعته؟"}')
-          echo "HTTP $POST_CODE, $(wc -c < answer.json) bytes"
-          if [ "$POST_CODE" = "200" ] \
-             && grep -q "القسم الأول" answer.json \
-             && grep -q "القسم الرابع" answer.json \
-             && grep -q "2.4" answer.json \
-             && grep -q "workers.dev\|who.int" answer.json; then
-            echo "::notice title=LIVE::POST 200 — four sections, artesunate dose and live references present"
-            python3 - <<'PY'
-import json
-d = json.load(open("answer.json"))
-print("status   :", d.get("status"))
-print("model    :", d.get("model"))
-print("specialty:", d.get("specialty_label"))
-print("truncated:", d.get("truncated"))
-print("chars    :", len(d.get("response", "")))
-print("refs     :", len(d.get("references", [])))
-open("answer.txt", "w", encoding="utf-8").write(d.get("response", ""))
-PY
-            head -c 700 answer.txt; echo
-          else
-            echo "::error title=LIVE::POST returned HTTP $POST_CODE without the expected clinical content"
-            head -c 500 answer.json; echo
-            FAIL=1
-          fi
-
-          exit $FAIL
+        working-directory: ${{ env.WORKER_DIR }}
+        run: node smoke-live.mjs "${{ steps.deploy.outputs.url }}"
 
       - name: Write the deployed URL to the run summary
         if: steps.deploy.outputs.url != ''

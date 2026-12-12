@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/**
+ * Smoke-tests a *deployed* gateway over the real network.
+ *
+ * Distinct from `verify-gateway.mjs` and `verify-runtime.mjs`: those execute the code locally with an
+ * injected model, which proves the logic. This one proves the thing a patient's app will hit — that the
+ * deployed Worker answers, with the real model, within the contract:
+ *
+ *   GET  /health  → 200 and status:"ok"
+ *   GET  /        → 200, mandated Arabic branding, self-contained page
+ *   POST /        → 200, four sections, the pinned artesunate dose, live references
+ *   OPTIONS /     → 204 with CORS
+ *
+ * Usage:  node smoke-live.mjs https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev
+ *
+ * Exit 0 = the gateway is live and contract-compliant, 1 = it is not, 2 = bad invocation.
+ */
+
+const base = (process.argv[2] || "").replace(/\/+$/, "");
+if (!/^https?:\/\//.test(base)) {
+  console.error("usage: node smoke-live.mjs https://<worker>.<account>.workers.dev");
+  process.exit(2);
+}
+
+const MALARIA_Q =
+  "مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20، لا ضيق نفس. " +
+  "التشخيص المبدئي: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟ وهل أحتاج غاز دم شرياني أو صورة صدر؟";
+
+const SECTIONS = [
+  "[القسم الأول: التقييم السريري والتشخيص التفريقي الشامل]",
+  "[القسم الثاني: الخطة العلاجية والجرعات الحسابية الدقيقة]",
+  "[القسم الثالث: الاستقصاءات وترشيد الفحوصات الطبية ومنع الهدر]",
+  "[القسم الرابع: المراجع المعتمدة وروابط الأدلة السريرية الحية]",
+];
+
+let failures = 0;
+const ok = (msg) => console.log(`PASS ${msg}`);
+const bad = (msg) => {
+  failures += 1;
+  console.log(`FAIL ${msg}`);
+  // Republished as an annotation by the workflow, because run logs are not downloadable.
+  console.log(`::error title=LIVE::${msg}`);
+};
+
+async function timed(fn) {
+  const t0 = Date.now();
+  const value = await fn();
+  return { value, ms: Date.now() - t0 };
+}
+
+console.log(`Smoke-testing ${base}\n`);
+
+// ---------------------------------------------------------------- /health
+try {
+  const { value: res, ms } = await timed(() => fetch(`${base}/health`, { headers: { Accept: "application/json" } }));
+  const body = await res.json().catch(() => null);
+  if (res.status !== 200 || !body || body.status !== "ok") {
+    bad(`/health returned HTTP ${res.status}`);
+  } else {
+    ok(
+      `/health 200 in ${ms} ms — ${body.conditions} conditions, ${body.specialties.length} specialties, ` +
+        `max_tokens ${body.inference.max_tokens}, pinned ${JSON.stringify(body.protocolPinned)}`
+    );
+    if (res.headers.get("access-control-allow-origin") !== "*") bad("/health is missing CORS *");
+    else ok("/health carries Access-Control-Allow-Origin: *");
+    if (body.inference.max_tokens !== 2048 || body.inference.temperature !== 0.2) {
+      bad(`inference parameters drifted: ${JSON.stringify(body.inference)}`);
+    } else {
+      ok("inference parameters are 2048 / 0.2");
+    }
+  }
+} catch (err) {
+  bad(`/health unreachable: ${err.message}`);
+}
+
+// ---------------------------------------------------------------- GET /
+try {
+  const { value: res, ms } = await timed(() => fetch(`${base}/`));
+  const html = await res.text();
+  if (res.status !== 200) bad(`GET / returned HTTP ${res.status}`);
+  else if (!html.includes("المساعد القحوي: الاستشاري السريري في إجابتك الطبية")) bad("GET / is missing the mandated title");
+  else if (!html.includes("مستشفى الأنهار التخصصي")) bad("GET / is missing the hospital line");
+  else if (!/Grounded &amp; Active|Grounded & Active/.test(html)) bad("GET / is missing the status badge");
+  else ok(`GET / 200 in ${ms} ms — ${html.length} bytes, branding and badge present`);
+
+  const external = (html.match(/https?:\/\/(?!pubmed|www\.ncbi|www\.who|www\.sccm|diabetesjournals|kdigo)[^\s"']+/g) || []);
+  if (external.length) bad(`the page pulls external assets: ${external.slice(0, 3).join(", ")}`);
+  else ok("the page is self-contained (no external assets)");
+} catch (err) {
+  bad(`GET / unreachable: ${err.message}`);
+}
+
+// ---------------------------------------------------------------- OPTIONS
+try {
+  const res = await fetch(`${base}/`, { method: "OPTIONS" });
+  const methods = res.headers.get("access-control-allow-methods") || "";
+  if (res.status !== 204 || !methods.includes("POST")) bad(`OPTIONS returned ${res.status} / ${methods}`);
+  else ok("OPTIONS 204 with POST allowed");
+} catch (err) {
+  bad(`OPTIONS failed: ${err.message}`);
+}
+
+// ---------------------------------------------------------------- POST — the real consultation
+try {
+  const { value: res, ms } = await timed(() =>
+    fetch(`${base}/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
+      body: JSON.stringify({ prompt: MALARIA_Q }),
+    })
+  );
+  const raw = await res.text();
+  let body = null;
+  try { body = JSON.parse(raw); } catch { /* reported below */ }
+
+  if (res.status !== 200 || !body) {
+    bad(`POST / returned HTTP ${res.status}: ${raw.slice(0, 200)}`);
+  } else if (body.status !== "success" || typeof body.response !== "string") {
+    bad(`POST / envelope is wrong: ${raw.slice(0, 200)}`);
+  } else {
+    ok(`POST / 200 in ${ms} ms — ${body.response.length} chars, model ${body.model}, truncated=${body.truncated}`);
+    console.log(`     latency_ms (worker-reported): ${body.latency_ms}`);
+
+    const missing = SECTIONS.filter((h) => !body.response.includes(h));
+    if (missing.length) bad(`missing sections: ${missing.join(" | ")}`);
+    else ok("all four mandated sections present");
+
+    if (!/2\.4\s*ملغم\/كغم/.test(body.response)) bad("artesunate 2.4 mg/kg is not in the answer");
+    else ok("artesunate 2.4 mg/kg present");
+
+    if (!body.response.includes("0 و12 و24")) bad("the 0/12/24 schedule is missing");
+    else ok("0/12/24 schedule present");
+
+    const refs = body.references || [];
+    const goodHosts = refs.every((r) => /^https:\/\/(pubmed\.ncbi\.nlm\.nih\.gov|www\.ncbi\.nlm\.nih\.gov|www\.who\.int|www\.sccm\.org|diabetesjournals\.org|kdigo\.org)\//.test(r.url));
+    if (!refs.length || !goodHosts) bad(`reference hosts are wrong: ${JSON.stringify(refs.mjs || refs)}`);
+    else ok(`${refs.length} reference links, all on verified hosts`);
+
+    if (res.headers.get("access-control-allow-origin") !== "*") bad("POST is missing CORS *");
+    else ok("POST carries Access-Control-Allow-Origin: *");
+
+    if (ms > 40_000) bad(`POST took ${ms} ms — past the app's 40 s read timeout`);
+    else ok(`round-trip ${ms} ms — inside the app's 40 s timeout`);
+
+    console.log("\n----- answer (first 900 chars) -----");
+    console.log(body.response.slice(0, 900));
+    console.log("------------------------------------\n");
+  }
+} catch (err) {
+  bad(`POST failed: ${err.message}`);
+}
+
+console.log(failures === 0 ? "LIVE GATEWAY PASSED" : `LIVE GATEWAY FAILED (${failures})`);
+process.exit(failures === 0 ? 0 : 1);
