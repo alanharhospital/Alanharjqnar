@@ -380,6 +380,29 @@ def check_duplicate_imports(files) -> None:
         raise SystemExit(1)
     print("   no duplicate imports")
 
+    # 3. COROUTINE LAUNCH - `scope.launch { }` on a rememberCoroutineScope() needs the
+    #    `kotlinx.coroutines.launch` extension import. It is not a member of CoroutineScope, so the
+    #    compiler reports "Unresolved reference 'launch' on receiver of type 'CoroutineScope'".
+    #    This bit the emergency-clinical-access button in AuthScreen.kt: the file had always delegated
+    #    launching to imported helper functions, so the import had never been needed before. The
+    #    headless Kotlin suites cannot see Compose files, so this is the only local net for it.
+    missing_launch = []
+    for path in sorted(glob.glob(os.path.join(SRC, "**", "*.kt"), recursive=True)):
+        with io.open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        if not re.search(r"\.launch\s*\{", text):
+            continue
+        if re.search(r"^import kotlinx\.coroutines\.launch$", text, re.M):
+            continue
+        # `runBlocking`/`CoroutineScope(...).launch` at file scope still needs the same extension.
+        missing_launch.append(os.path.relpath(path, ROOT))
+    if missing_launch:
+        print("COROUTINE-LAUNCH FAILED")
+        for item in missing_launch[:20]:
+            print(f"   {item}: uses .launch {{ }} without `import kotlinx.coroutines.launch`")
+        raise SystemExit(1)
+    print("   every .launch call site imports kotlinx.coroutines.launch")
+
 
 
 def check_assistant_mandated_copy() -> None:
