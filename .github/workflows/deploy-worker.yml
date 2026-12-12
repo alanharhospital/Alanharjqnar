@@ -102,7 +102,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DECLARED_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          set -u
+          # GitHub runs steps with `bash -e`; a grep that finds nothing would abort the script before the
+          # error branch speaks. That is exactly what happened here, so the flags are set explicitly.
+          set +e
           if [ -n "${DECLARED_ACCOUNT_ID:-}" ]; then
             echo "CLOUDFLARE_ACCOUNT_ID=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_ENV"
             echo "account_id=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
@@ -111,7 +113,7 @@ jobs:
           fi
           RESP=$(curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
                  https://api.cloudflare.com/client/v4/accounts || echo '{}')
-          ID=$(printf '%s' "$RESP" | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | head -1 | grep -oE '[0-9a-f]{32}')
+          ID=$(printf '%s' "$RESP" | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | head -1 | grep -oE '[0-9a-f]{32}' || true)
           if [ -n "${ID:-}" ]; then
             echo "CLOUDFLARE_ACCOUNT_ID=${ID}" >> "$GITHUB_ENV"
             echo "account_id=${ID}" >> "$GITHUB_OUTPUT"
