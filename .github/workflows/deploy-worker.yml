@@ -100,28 +100,52 @@ jobs:
         id: account
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          DECLARED_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DECLARED_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           # GitHub runs steps with `bash -e`; a grep that finds nothing would abort the script before the
-          # error branch speaks. That is exactly what happened here, so the flags are set explicitly.
+          # error branch speaks. That is exactly what happened once, so the flags are set explicitly.
           set +e
+
           if [ -n "${DECLARED_ACCOUNT_ID:-}" ]; then
             echo "CLOUDFLARE_ACCOUNT_ID=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_ENV"
             echo "account_id=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
-            echo "::notice title=ACCOUNT::using CLOUDFLARE_ACCOUNT_ID from repository secrets"
+            echo "::notice title=ACCOUNT::using CLOUDFLARE_ACCOUNT_ID from repository configuration"
             exit 0
           fi
-          RESP=$(curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-                 https://api.cloudflare.com/client/v4/accounts || echo '{}')
-          ID=$(printf '%s' "$RESP" | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | head -1 | grep -oE '[0-9a-f]{32}' || true)
-          if [ -n "${ID:-}" ]; then
+
+          # Four routes return an account id, and an account-scoped token usually has exactly one of them
+          # readable. Trying them in order saves asking for a secret that may not be needed.
+          probe() {
+            url="$1"
+            : > /tmp/cf.json
+            code=$(curl -sS --max-time 20 -o /tmp/cf.json -w '%{http_code}' \
+                   -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$url" 2>/dev/null)
+            echo "  $(basename "$url") -> HTTP $code ($(wc -c < /tmp/cf.json) bytes)"
+          }
+          extract_account() {
+            grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' /tmp/cf.json | head -1 | grep -oE '[0-9a-f]{32}'
+          }
+          extract_nested_account() {
+            grep -oE '"account"[[:space:]]*:[[:space:]]*\{[^}]*"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' /tmp/cf.json \
+              | grep -oE '[0-9a-f]{32}' | head -1
+          }
+
+          ID=""
+          echo "probing the Cloudflare API for an account id:"
+          probe https://api.cloudflare.com/client/v4/accounts
+          ID=$(extract_account)
+          [ -z "$ID" ] && probe https://api.cloudflare.com/client/v4/memberships && ID=$(extract_account)
+          [ -z "$ID" ] && probe https://api.cloudflare.com/client/v4/zones && ID=$(extract_nested_account)
+          [ -z "$ID" ] && probe https://api.cloudflare.com/client/v4/user && ID=$(extract_nested_account)
+
+          if [ -n "$ID" ]; then
             echo "CLOUDFLARE_ACCOUNT_ID=${ID}" >> "$GITHUB_ENV"
             echo "account_id=${ID}" >> "$GITHUB_OUTPUT"
             echo "::notice title=ACCOUNT::discovered account ${ID} from the token"
             exit 0
           fi
-          echo "::error title=ACCOUNT ID NEEDED::Add repository secret CLOUDFLARE_ACCOUNT_ID (32 hex chars) — the token cannot list accounts, which is normal for an account-scoped token. Find it at dash.cloudflare.com/<account-id> or with 'npx wrangler whoami' locally."
-          echo "token response: $(printf '%s' "$RESP" | head -c 240)"
+
+          echo "::error title=ACCOUNT ID NEEDED::Add repository secret CLOUDFLARE_ACCOUNT_ID (32 hex chars) — this token can deploy but cannot read the account list, which is normal for an account-scoped token. Find it at dash.cloudflare.com/<account-id> or with 'npx wrangler whoami' locally."
           exit 1
 
       - name: Deploy to Cloudflare
