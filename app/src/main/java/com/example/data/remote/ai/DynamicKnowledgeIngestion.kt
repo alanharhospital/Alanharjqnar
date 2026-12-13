@@ -195,9 +195,17 @@ object DynamicKnowledgeIngestion {
             .ifBlank { path.substringAfterLast('/').substringBeforeLast('.') }
         val year = lines.firstOrNull { it.contains("publicationYear", true) }
             ?.substringAfter(':')?.trim()?.toLongOrNull()
-        val family = lines.firstOrNull { it.contains("family", true) }
-            ?.substringAfter(':')?.trim()?.let { familyOf(it) }
-            ?: ClinicalTopicFamily.INFECTIOUS
+        // A `family:` line that names something the enum does not know drops the file, exactly as the
+        // JSON reader does and exactly as the class doc claims. The old fallback to INFECTIOUS made a
+        // typo ("family: CARDIOLOGY" for CARDIAC) import silently into the wrong family, where the
+        // scope guard then refuses to answer from it — a book that is present, parsed, and invisible.
+        // A file with no `family:` line at all keeps the documented default.
+        val familyLine = lines.firstOrNull { it.contains("family", true) }
+        val declaredFamily = familyLine?.substringAfter(':')?.trim()
+        val family = when {
+            familyLine == null -> ClinicalTopicFamily.INFECTIOUS
+            else -> familyOf(declaredFamily.orEmpty()) ?: return null
+        }
 
         val entries = mutableListOf<ClinicalVaultEntry>()
         var currentTitle: String? = null
@@ -236,12 +244,19 @@ object DynamicKnowledgeIngestion {
             val trimmed = line.trim()
             when {
                 trimmed.startsWith("## ") -> subheads += trimmed.removePrefix("## ").trim()
-                trimmed.startsWith("# ") && trimmed != "# $bookTitle" -> {
-                    flush()
-                    currentTitle = trimmed.removePrefix("# ").trim()
+                // A heading always ends the previous entry. The *book title* heading ends nothing —
+                // and it must not become body text either: it used to fall through to the `else`
+                // branch and arrive as the first line of the first protocol, so the model could
+                // quote a book's title back to the physician as if it were clinical evidence.
+                trimmed.startsWith("# ") -> {
+                    val heading = trimmed.removePrefix("# ").trim()
+                    if (heading != bookTitle) {
+                        flush()
+                        currentTitle = heading
+                    }
                 }
                 else -> if (trimmed.isNotBlank() && !trimmed.contains("publicationYear", true) &&
-                    !trimmed.startsWith("family:", true)
+                    !trimmed.startsWith("family:", true) && !trimmed.startsWith("publisher:", true)
                 ) {
                     body.appendLine(trimmed)
                 }
