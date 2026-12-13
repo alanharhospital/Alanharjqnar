@@ -484,6 +484,10 @@ class GuidelinesRegistryViewModel(
     ): List<ResearchArticle> {
         val clean = trimmedQuery.trim()
         if (clean.isBlank()) return emptyList()
+        val english = com.example.data.remote.MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(clean)
+        val tokens = "$clean $english".lowercase()
+            .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
+            .filter { it.length >= 2 }
         val matchedRefGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
             g.topic.contains(clean, ignoreCase = true) ||
                 g.title.contains(clean, ignoreCase = true) ||

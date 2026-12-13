@@ -358,7 +358,8 @@ fun ClinicalIntelligenceScreen(
             graphMatches = matches
             graphBridge = matches.firstOrNull()?.let { match -> graphEngine.bridgeForNode("D_" + match.syndromeId) }
         }
-    }    var loadedNursingPlans by remember { mutableStateOf<List<NursingCarePlan>>(emptyList()) }
+    }
+    var loadedNursingPlans by remember { mutableStateOf<List<NursingCarePlan>>(emptyList()) }
     var autoDifferential by remember { mutableStateOf(CaseDifferentialAnalysis()) }
     var localDualTrack by remember { mutableStateOf<DualTrackClinicalResult?>(null) }
     var localSelectedCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
