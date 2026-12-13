@@ -37,3 +37,6 @@ __pycache__/
 /cloudflare-worker/.runtime-harness.mjs
 /cloudflare-worker/.serve-harness.mjs
 /cloudflare-worker/.wrangler/
+
+# Dry-run payloads from scripts/autonomous_capsules_sync.py (they are CI artifacts)
+/out/

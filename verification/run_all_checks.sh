@@ -107,6 +107,9 @@ PY
 
 echo "== KNOWLEDGE PIPELINE (Colab notebook + family parity) =="
 python3 verification/knowledge_pipeline_check.py || FAIL=1
+
+echo "== AUTONOMOUS WHO SYNC (workflow + script + evidence gate) =="
+python3 verification/autonomous_sync_check.py || FAIL=1
 echo
 [ $FAIL -eq 0 ] && echo "ALL VERIFICATION SUITES PASSED" || echo "SOME SUITES FAILED"
 exit $FAIL
