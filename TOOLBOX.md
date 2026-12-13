@@ -4,6 +4,7 @@
 | المشروع | الرابط | الوظيفة التقنية |
 |---|---|---|
 | **MarkItDown** | [https://github.com/microsoft/markitdown](https://github.com/microsoft/markitdown) | تحويل كتب نيلسون وMSF وجداولها إلى نصوص Markdown دقيقة |
+| ↳ **مُنفَّذ (PR-004)** | `toolbox/markitdown/markitdown_ingest.py` + `notebooks/alanhar_markitdown_ingest.ipynb` | يحوّل الكتاب إلى `.md`/`.json` بصيغة `DynamicKnowledgeIngestion`، ببوّابة جودة وحزمة `MD-INGEST` |
 | **Crawl4AI** | [https://github.com/unclecode/crawl4ai](https://github.com/unclecode/crawl4ai) | استخراج تحديثات الأوبئة والبروتوكولات الطبية من الويب |
 | **RAGFlow** | [https://github.com/infiniflow/ragflow](https://github.com/infiniflow/ragflow) | محرك استرجاع وفهرسة دلالية متقدم للوثائق الطبية |
 | **MiniCPM-OCR** | [https://github.com/OpenBMB/MiniCPM-OCR](https://github.com/OpenBMB/MiniCPM-OCR) | استخراج النصوص من الوصفات والمخططات المصورة |
