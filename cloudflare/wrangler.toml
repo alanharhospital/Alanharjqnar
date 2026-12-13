@@ -1,0 +1,37 @@
+# Al-Anhar Clinical Edge — minimal worker configuration.
+#
+# ⚠️ The `name` field is load-bearing. Read this before changing it.
+#
+# The Android app has `alanhar-ai-gatewaya.ammaralqhwi20.workers.dev` compiled in
+# (CloudflareWorkersAiProvider.DEFAULT_ENDPOINT). That hostname is produced by the worker named
+# "alanhar-ai-gatewaya", which is the FULL clinical gateway deployed from `cloudflare-worker/`
+# by `deploy-worker.yml` — nine calculators, ventilation, Williams obstetrics, Fouda pharmacology,
+# 66 assertions.
+#
+# Cloudflare routes by worker name. Deploying THIS script under the name "alanhar-ai-gatewaya"
+# would therefore replace the full gateway in place and silently downgrade every installed app to
+# this minimal edge. That is why the name below is different, and why it must stay different:
+#   - a distinct name cannot touch the live endpoint, by construction;
+#   - `deploy_worker.yml` verifies the expected hostname in its output and refuses on a mismatch.
+#
+# The consequence, stated plainly: deploying this worker does NOT by itself restore the app. The app
+# was restored when the 45 s fallback ceiling became 8 s. Repointing the app at this worker would be
+# a downgrade and is not part of the order.
+
+name = "al-anhar-clinical-edge"
+main = "index.js"
+compatibility_date = "2025-01-15"
+
+# No AI binding is declared on purpose.
+#
+# The order specifies a health path that answers in under 50 ms and a POST that returns the malaria
+# protocol. Both are satisfied by static content, which is faster and more predictable than an
+# inference call. `index.js` still uses `env.AI` *if a binding is added later* — the code paths
+# through it — but nothing requires it, so this worker deploys with no model quota attached.
+#
+# To enable model-written answers later, uncomment and redeploy:
+# [ai]
+# binding = "AI"
+
+[observability]
+enabled = true

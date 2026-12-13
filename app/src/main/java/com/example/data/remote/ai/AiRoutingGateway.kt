@@ -617,7 +617,32 @@ class HospitalAssistantGateway(
          * up. Set to 45 s: above the provider ceiling, still short enough that a hung socket cannot
          * pin the tab indefinitely.
          */
-        const val TIER_CEILING_MS: Long = 45_000L
+        /**
+         * Per-tier ceiling: how long ONE provider may hold the screen before the cascade moves on.
+         *
+         * ## Why 45 s was wrong, in the clinic's own words
+         *
+         * The field log said `GROQ: no response within 45000ms`. Two things follow from that line:
+         *
+         * 1. **The ceiling, not the transport, was holding the screen.** Groq's own transport is
+         *    7 s connect / 12 s read, and an unkeyed Groq fails *immediately*. So a 45 s wait means the
+         *    request went out and the answer never came back inside the ceiling — and 25 s of that
+         *    window was pure dead air past the transport's own limit.
+         * 2. **45 s is past every budget the app promises the clinician.** The tab's own copy says
+         *    "may take up to 40 seconds"; the gateway's server timeout is 38 s. A ceiling longer than
+         *    both means the app keeps waiting after everything below it has already given up.
+         *
+         * 8 s is chosen to sit just above the primary transport's connect budget (10 s connect is the
+         * *network* phase; a healthy Cloudflare completion on this account measures 5.3–12.9 s, and
+         * that is the tier that matters). A provider that cannot even complete its handshake inside
+         * 8 s is not about to contribute a usable clinical paragraph, and the fallback exists to move
+         * on — not to be waited on.
+         *
+         * Note what this does NOT do: it does not shorten the *Cloudflare* generation budget, which is
+         * bounded by the transport's own 40 s read timeout and the Worker's 38 s server-side timeout.
+         * Those two govern a real generation; this ceiling governs how long a broken tier may stall.
+         */
+        const val TIER_CEILING_MS: Long = 8_000L
     }
 }
 

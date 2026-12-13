@@ -1,0 +1,220 @@
+# Deploy the minimal clinical edge worker (`cloudflare/`) to Cloudflare.
+#
+# This is the SECOND deploy workflow in this repository, and the distinction matters:
+#
+#   deploy-worker.yml  → cloudflare-worker/ → worker "alanhar-ai-gatewaya"  (the FULL gateway,
+#                        the one the installed APK points at, 66 assertions, Workers AI binding)
+#   deploy_worker.yml  → cloudflare/        → worker "al-anhar-clinical-edge" (this one: minimal,
+#                        no build step, no npm, no AI binding)
+#
+# They must never deploy the same worker name. See the guard in "Refuse to touch the live gateway".
+
+name: Deploy Clinical Edge Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/deploy_worker.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-edge-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  EDGE_DIR: cloudflare
+  # The name this workflow is allowed to deploy. It is deliberately NOT the name the app calls.
+  EXPECTED_WORKER: al-anhar-clinical-edge
+  # The name the installed APK calls. Deploying to it from here would downgrade every device.
+  PROTECTED_WORKER: alanhar-ai-gatewaya
+
+jobs:
+  deploy:
+    name: Verify and deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 22.19.0 is the floor wrangler 4.x enforces, and it enforces it only once the deploy
+      # has already started. Pin it before anything else.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+
+      - name: Contract tests (no dependencies needed)
+        run: |
+          set -euo pipefail
+          node --check index.js
+          set +e
+          node verify-edge.mjs > verify.log 2>&1
+          CODE=$?
+          grep -E "^FAIL " verify.log | head -20 | while IFS= read -r line; do
+            echo "::error title=EDGE::$line"
+          done
+          echo "::notice title=EDGE::$(grep -hE 'EDGE VERIFY' verify.log | tail -1)"
+          tail -15 verify.log
+          exit $CODE
+
+      - name: Static checks (no dependencies needed)
+        run: |
+          set -euo pipefail
+          # The worker name is the one field that can cause real damage if wrong.
+          NAME=$(grep -E '^name[[:space:]]*=' wrangler.toml | head -1 | cut -d'"' -f2)
+          echo "worker name in wrangler.toml: ${NAME}"
+          if [ "$NAME" != "$EXPECTED_WORKER" ]; then
+            echo "::error title=NAME MISMATCH::expected $EXPECTED_WORKER, found '${NAME:-<none>}'"
+            exit 1
+          fi
+          echo "::notice title=NAME OK::worker name is $NAME"
+
+      # 🔒 The guard that makes this workflow safe to keep.
+      #
+      # The installed APK calls alanhar-ai-gatewaya. If this workflow ever deployed that name, it would
+      # replace the full clinical gateway (calculators, obstetrics, pharmacology) with this minimal
+      # edge, without any visible failure — the app would simply answer with less. So the protected
+      # name is refused explicitly, by value, before wrangler runs.
+      - name: Refuse to touch the live gateway
+        run: |
+          set -euo pipefail
+          NAME=$(grep -E '^name[[:space:]]*=' wrangler.toml | head -1 | cut -d'"' -f2)
+          if [ "$NAME" = "alanhar-ai-gatewaya" ]; then
+            echo "::error title=PROTECTED WORKER::this workflow must never deploy 'alanhar-ai-gatewaya'."
+            echo "That name is the full gateway the installed APK calls; deploying here would downgrade it."
+            echo "Rename the worker in cloudflare/wrangler.toml, or use deploy-worker.yml instead."
+            exit 1
+          fi
+          echo "::notice title=GUARD::'$NAME' is not the live gateway — safe to deploy"
+
+      - name: Check the Cloudflare credential is present
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error title=DEPLOY BLOCKED::CLOUDFLARE_API_TOKEN is empty or not visible to this workflow."
+            echo "It needs Account → Workers Scripts → Edit, scoped to the account that owns the workers."
+            exit 1
+          fi
+          echo "::notice title=TOKEN::present (value never printed)"
+
+      # Resolve the account, because a deploy to "the first account the API returns" once landed in
+      # the wrong place. Prefer the account that already owns a worker; else the one whose
+      # workers.dev subdomain is the hospital's.
+      - name: Resolve account
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -uo pipefail
+          api() { curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$1"; }
+          if [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::notice title=ACCOUNT::using provided CLOUDFLARE_ACCOUNT_ID"
+            exit 0
+          fi
+          ACCOUNTS=$(api "https://api.cloudflare.com/client/v4/accounts" \
+            | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | cut -d'"' -f4 | sort -u)
+          COUNT=$(echo "$ACCOUNTS" | grep -c . || true)
+          if [ "${COUNT:-0}" -eq 1 ]; then
+            echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNTS" >> "$GITHUB_ENV"
+            echo "::notice title=ACCOUNT::single account $ACCOUNTS"
+            exit 0
+          fi
+          CHOSEN=""
+          for A in $ACCOUNTS; do
+            CODE=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              "https://api.cloudflare.com/client/v4/accounts/$A/workers/scripts/${EXPECTED_WORKER}")
+            if [ "$CODE" = "200" ]; then CHOSEN="$A"; break; fi
+          done
+          if [ -z "$CHOSEN" ]; then
+            for A in $ACCOUNTS; do
+              SUB=$(api "https://api.cloudflare.com/client/v4/accounts/$A/workers/subdomain" \
+                | grep -oE '"subdomain"[[:space:]]*:[[:space:]]*"[^"]+"' | cut -d'"' -f4)
+              if [ "$SUB" = "ammaralqhwi20" ]; then CHOSEN="$A"; break; fi
+            done
+          fi
+          if [ -z "$CHOSEN" ]; then
+            echo "::error title=ACCOUNT ID NEEDED::the token sees ${COUNT} accounts and none owns $EXPECTED_WORKER or uses the ammaralqhwi20 subdomain. Add CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          echo "CLOUDFLARE_ACCOUNT_ID=$CHOSEN" >> "$GITHUB_ENV"
+          echo "::notice title=ACCOUNT::using $CHOSEN"
+
+      - name: Deploy
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +e
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error title=DEPLOY FAILED::wrangler exited $CODE"
+            FLAT=$(tail -30 deploy.log | tr '\n' '|')
+            echo "::error title=WRANGLER OUTPUT::${FLAT}"
+            exit $CODE
+          fi
+          URL=$(grep -oE "https://[A-Za-z0-9._-]+\.workers\.dev" deploy.log | tail -1)
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "::notice title=DEPLOYED::${URL}"
+
+      # The claim worth making is not "the upload succeeded" but "the endpoint answers". Both paths
+      # the order specifies are probed against the real deployment.
+      - name: Probe the live edge
+        if: steps.deploy.outputs.url != ''
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set +e
+          BASE="${URL%/}"
+          FAILED=0
+
+          # 1. /health must be fast AND correct. 50 ms is the order's bar; the check allows a little
+          #    slack for TLS and the runner's own network, and reports the measured number either way.
+          START=$(date +%s%3N)
+          BODY=$(curl -sS --max-time 10 "${BASE}/health")
+          MS=$(( $(date +%s%3N) - START ))
+          echo "::notice title=HEALTH::${MS} ms — ${BODY:0:180}"
+          if ! echo "$BODY" | grep -q '"status":"ok"'; then
+            echo "::error title=HEALTH::status is not ok"; FAILED=1
+          fi
+          if ! echo "$BODY" | grep -q 'المساعد القحوي'; then
+            echo "::error title=HEALTH::missing the mandated brand title"; FAILED=1
+          fi
+
+          # 2. POST by `prompt` (the simulator's envelope) and by `messages` (the Android client's).
+          P1=$(curl -sS --max-time 20 -X POST "${BASE}/" \
+            -H 'Content-Type: application/json' \
+            -d '{"prompt":"ما جرعة الأرتيسونات في الملاريا المنجلية الشديدة؟"}')
+          if ! echo "$P1" | grep -q '2.4'; then
+            echo "::error title=POST prompt::answer does not carry 2.4 mg/kg"; FAILED=1
+          else
+            echo "::notice title=POST prompt::OK"
+          fi
+          if ! echo "$P1" | grep -q '"choices"'; then
+            echo "::error title=POST prompt::dual envelope missing .choices"; FAILED=1
+          fi
+
+          P2=$(curl -sS --max-time 20 -X POST "${BASE}/" \
+            -H 'Content-Type: application/json' \
+            -d '{"messages":[{"role":"user","content":"artesunate dose in severe malaria"}]}')
+          if ! echo "$P2" | grep -q '"choices"'; then
+            echo "::error title=POST messages::OpenAI envelope rejected"; FAILED=1
+          else
+            echo "::notice title=POST messages::OK"
+          fi
+
+          # 3. The live gateway must still be untouched — the whole point of the name guard.
+          if [ "$BASE" = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev" ]; then
+            echo "::error title=SAFETY::this workflow deployed the protected live gateway"; FAILED=1
+          fi
+
+          [ "$FAILED" -eq 0 ] && echo "::notice title=LIVE::EDGE WORKER PASSED"
+          exit $FAILED

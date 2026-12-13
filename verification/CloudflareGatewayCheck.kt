@@ -89,14 +89,18 @@ fun main() {
             connectMs = CloudflareWorkersAiProvider.DEFAULT_CONNECT_TIMEOUT_MS,
             readMs = CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS
         ))
-    // The ceiling must sit above the transport it wraps. Earlier this passed with 45 s while the
-    // analyzer's own budget was still 15 s, so the assertion was true and the product still timed out;
-    // it now reads the value the code actually uses.
-    check("cf.tier.ceiling.above.read.timeout",
-        CloudflareTimeouts.ceilingAbove(
-            HospitalAssistantGateway.Companion.TIER_CEILING_MS,
-            CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS
-        ))
+    // INVERTED on purpose, and the inversion is the fix.
+    //
+    // This check used to require the tier ceiling to sit ABOVE the transport's read timeout, on the
+    // theory that a ceiling below the transport would "silently become the effective timeout". The
+    // field then produced `GROQ: no response within 45000ms`: the ceiling WAS the effective timeout,
+    // it was 45 s, it sat above the read budget AND above the 40 s the tab promises, and the screen
+    // waited through all of it. The old assertion was true and the product was still unusable — the
+    // same shape of mistake the comment above it recorded, made a second time in the other direction.
+    //
+    // The correct invariant is the opposite: a fallback tier may never hold the screen longer than the
+    // app's own stated budget. That is asserted by `cf.ceiling.within.screen.promise` and
+    // `cf.ceiling.is.8s` below.
 
     // ---------------------------------------------------------------- language lock
     val arPrompt = AssistantGroundingEnvelope.build("ما جرعة الفانكومايسين؟", true, emptyList())
@@ -201,6 +205,15 @@ fun main() {
     val localSections = TwoTierClinicalFormatter.split(localAnswer, isArabic = true)
     check("format.local.still.two", localSections.size == 2, "got ${localSections.size}")
 
+    // ---------------------------------------------------------------- fallback ceiling
+    check("cf.ceiling.within.screen.promise",
+        CloudflareTimeouts.ceilingWithinScreenPromise(
+            HospitalAssistantGateway.Companion.TIER_CEILING_MS,
+            CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS))
+    check("cf.ceiling.is.8s",
+        HospitalAssistantGateway.Companion.TIER_CEILING_MS == 8_000L,
+        "field failure was a 45 s stall; the ceiling is pinned at 8 s")
+
     // ---------------------------------------------------------------- badge cause attribution
     // The badge names Cloudflare. Quoting a Groq error under that heading sends the reader to the
     // wrong subsystem, which is exactly what the audit found. Only a CLOUDFLARE line may be shown.
@@ -299,4 +312,15 @@ object CloudflareTimeouts {
      */
     fun matches(connectMs: Int, readMs: Int): Boolean = connectMs in 5_000..30_000 && readMs >= 40_000
     fun ceilingAbove(ceilingMs: Long, readMs: Int): Boolean = ceilingMs > readMs
+
+    /**
+     * A fallback tier may not hold the screen longer than the app's own promise.
+     *
+     * The field failure was `GROQ: no response within 45000ms` — 45 s sat above both the 40 s read
+     * budget and the 38 s Worker timeout, so the screen kept waiting after everything below had given
+     * up. The ceiling must stay under the read budget and under the 40 s the tab tells the clinician
+     * to expect.
+     */
+    fun ceilingWithinScreenPromise(ceilingMs: Long, readMs: Int): Boolean =
+        ceilingMs in 5_000..20_000 && ceilingMs < readMs
 }
