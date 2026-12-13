@@ -100,6 +100,37 @@ private val IcuNightColorScheme = darkColorScheme(
     onErrorContainer = androidx.compose.ui.graphics.Color(0xFFFFB4B4)
 )
 
+/**
+ * Gateway Dark — the official web gateway's palette, as a Material colour scheme (PR-003).
+ *
+ * The Al-Qahwi assistant tab is painted with this regardless of the app-wide theme choice, because the
+ * owner's requirement is that the phone screen matches the page: the gateway is `#0B132B` with a
+ * `#2DD4BF` accent, and an assistant tab that switches to a light card when the phone is in light mode
+ * is not the same product. It is applied to that one section rather than app-wide — repainting the
+ * whole clinical journal would restyle screens nobody asked to change.
+ */
+val GatewayDarkColorScheme = darkColorScheme(
+    primary = GatewayTeal,
+    onPrimary = GatewayNavy,
+    primaryContainer = androidx.compose.ui.graphics.Color(0xFF13315C),
+    onPrimaryContainer = LightInk,
+    secondary = GatewayTeal,
+    onSecondary = GatewayNavy,
+    tertiary = ClinicalSky,
+    onTertiary = GatewayNavy,
+    background = GatewayNavy,
+    onBackground = LightInk,
+    surface = androidx.compose.ui.graphics.Color(0xFF13203D),
+    onSurface = LightInk,
+    surfaceVariant = androidx.compose.ui.graphics.Color(0xFF1C2A47),
+    onSurfaceVariant = MutedLightInk,
+    outline = androidx.compose.ui.graphics.Color(0xFF3A506B),
+    error = androidx.compose.ui.graphics.Color(0xFFFF8A80),
+    onError = GatewayNavy,
+    errorContainer = androidx.compose.ui.graphics.Color(0xFF4A1518),
+    onErrorContainer = androidx.compose.ui.graphics.Color(0xFFFFB4B4)
+)
+
 /** Triage accents — red = resuscitation, amber = first-hour, green = stable ward. */
 object IcuTriageColors {
     val Critical = androidx.compose.ui.graphics.Color(0xFFFF5C5C)

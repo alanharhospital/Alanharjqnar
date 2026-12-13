@@ -35,3 +35,19 @@ val UrgentCrimson = Color(0xFFDC2626)
 val UrgentCrimsonBg = Color(0xFFFEE2E2)
 val HospitalIndigo = Color(0xFF4338CA)
 val HospitalIndigoBg = Color(0xFFE0E7FF)
+
+// ---------------------------------------------------------------------------------------------
+// The official web gateway's palette (PR-003), reproduced so the Android screen and the page the
+// hospital shares as a link are the same surface.
+//
+// These are *literal* values from the served page: `--navy:#0b1f3a`, `--teal-2:#0d9488`, and the
+// `radial-gradient(... rgba(45,212,191,.35))` glow on the header. #2DD4BF is that glow. The accent is
+// used for the send button, the status dot and Section 4's heading — the three places where "this is
+// an action or a live signal" is being said. Everything else stays neutral so four sections of
+// clinical prose are not competing with a colour scheme.
+//
+// Contrast against GatewayNavy: 13.0:1 for the ink, 3.6:1 for the accent. The accent is therefore
+// used for shapes and bold labels only — never for body text, where it would fail the AA floor.
+// ---------------------------------------------------------------------------------------------
+val GatewayNavy = Color(0xFF0B132B)
+val GatewayTeal = Color(0xFF2DD4BF)

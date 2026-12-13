@@ -419,14 +419,28 @@ def check_assistant_mandated_copy() -> None:
         print("   missing " + path)
         raise SystemExit(1)
 
+    # PR-003 replaced the tab's own header with the gateway page's three lines. The old header
+    # ("أهلاً بك دكتور…") is gone from the source, so asserting it here would fail every build for a
+    # string the owner deliberately removed. The *pinned* copy is now what the owner ordered, and it is
+    # pinned verbatim because Compose cannot be rendered headlessly.
     required = {
-        "welcome.header":
-            "\u0623\u0647\u0644\u0627\u064b \u0628\u0643 \u062f\u0643\u062a\u0648\u0631",
-        # The body is one Kotlin string split across two literals, so it is matched in two parts.
-        "welcome.body.fragment":
-            "\u0645\u0633\u062a\u0646\u062f\u0627\u064b \u0625\u0644\u0649 \u0645\u0631\u0627\u062c\u0639",
-        "welcome.body.sources":
-            "\u0627\u0644\u0645\u0633\u062a\u0634\u0641\u0649 \u0627\u0644\u0645\u0639\u062a\u0645\u062f\u0629",
+        "header.badge":
+            "\u0628\u0648\u0627\u0628\u0629 \u0627\u0644\u0627\u0633\u062a\u0634\u0627\u0631\u0627\u062a "
+            "\u0627\u0644\u0633\u0631\u064a\u0631\u064a\u0629 \u0627\u0644\u0645\u062a\u0642\u062f\u0645\u0629",
+        "header.title":
+            "\u0627\u0644\u0645\u0633\u0627\u0639\u062f \u0627\u0644\u0642\u062d\u0648\u064a: "
+            "\u0627\u0644\u0627\u0633\u062a\u0634\u0627\u0631\u064a \u0627\u0644\u0633\u0631\u064a\u0631\u064a "
+            "\u0641\u064a \u0625\u062c\u0627\u0628\u062a\u0643 \u0627\u0644\u0637\u0628\u064a\u0629",
+        "header.subtitle":
+            "\u0645\u0633\u062a\u0634\u0641\u0649 \u0627\u0644\u0623\u0646\u0647\u0627\u0631 "
+            "\u0627\u0644\u062a\u062e\u0635\u0635\u064a \u2014 \u0628\u0648\u0627\u0628\u0629 "
+            "\u0627\u0644\u0627\u0633\u062a\u0634\u0627\u0631\u0627\u062a \u0627\u0644\u0633\u0631\u064a\u0631\u064a\u0629 "
+            "\u0627\u0644\u0645\u062a\u0642\u062f\u0645\u0629",
+        "send.button":
+            "\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0627\u0633\u062a\u0634\u0627\u0631\u0629",
+        "disclaimer.footer":
+            "\u0627\u0644\u0642\u0631\u0627\u0631 \u0627\u0644\u0646\u0647\u0627\u0626\u064a "
+            "\u0644\u0644\u0637\u0628\u064a\u0628 \u0627\u0644\u0645\u0639\u0627\u0644\u062c",
         "provider.badge.tag": "alqahwi_provider_badge",
         # The badge text is now chosen from the observed engine state, so the literal is split; the
         # assertions below check both halves and the state plumbing that selects between them.
@@ -441,12 +455,25 @@ def check_assistant_mandated_copy() -> None:
     if "\u0623\u0648\u0641\u0644\u0627\u064a\u0646" in src and "hasFailure" not in src:
         problems.append("offline label not separated from a real outage")
 
+    # ---- The three removals PR-003 ordered, asserted as absences ------------------------------
+    # An absence cannot be proven by a grep that finds nothing (that is also what a typo looks like),
+    # so each one names the exact symbol that must be gone. A merge that restores the old screen will
+    # fail here rather than silently shipping the key fields again.
+    forbidden = {
+        "keys.gemini.field": "Gemini API Key",
+        "keys.groq.field": "Groq API Key",
+        "keys.dialog": "AssistantKeyDialog",
+        "keys.settings.gear": "alqahwi_settings_button",
+        "suggested.cases": "suggestedPrompts(",
+    }
+    problems += [name for name, needle in forbidden.items() if needle in src]
+
     if problems:
         print("MANDATED COPY FAILED")
         for problem in problems:
             print("   " + problem)
         raise SystemExit(1)
-    print("   Al-Qahwi welcome banner and provider badge present verbatim")
+    print("   Al-Qahwi header copy present verbatim; key fields and suggested cases gone")
 
 
 def main():

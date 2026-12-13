@@ -152,8 +152,33 @@ class CloudflareWorkersAiProvider(
         }
 
     companion object {
-        /** The active, field-tested gateway. */
-        const val DEFAULT_ENDPOINT = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/"
+        /**
+         * The hospital's official gateway domain — the production endpoint.
+         *
+         * Replaced the `*.workers.dev` hostname on the owner's order (PR-003). Nothing was lost by
+         * moving away from `workers.dev`: it is the same Cloudflare script, reachable under the
+         * hospital's own name, which is what an official clinical service has to be.
+         *
+         * ## Why this is the *complete* path and not a base URL with a suffix
+         *
+         * An OpenAI-shaped path (`/v1/chat/completions`) cannot be assembled from a base URL plus
+         * `"health"` — probing `<base>/health` would ask for `/v1/chat/completions/health` and get a
+         * 404 that reads as "gateway down". Both full URLs are therefore published as constants, and
+         * [HEALTH_CHECK_URL] is what the badge probe reads.
+         */
+        const val DEFAULT_ENDPOINT = "https://ai.alanharhospital.com/v1/chat/completions"
+
+        /** The badge probe's endpoint. Separate constant, because the POST path is not a directory. */
+        const val HEALTH_CHECK_URL = "https://ai.alanharhospital.com/health"
+
+        /**
+         * The Worker's original `*.workers.dev` hostname.
+         *
+         * Kept only so the fallback can be named in a log line; it is **not** called. The two hostnames
+         * front the same Cloudflare script, so there is nothing to fail over *to*: retrying there would
+         * double the wait for the same answer, and the 8 s tier ceiling leaves no room for that.
+         */
+        const val LEGACY_WORKERS_DEV_HOST = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev"
 
         /**
          * Transport budgets, published so callers can size their own ceilings above them.

@@ -21,10 +21,34 @@ fun main() {
     }
 
     // ---------------------------------------------------------------- endpoint contract
-    check("cf.endpoint.url",
+    //
+    // PR-003 moved both URLs to the hospital's official domain. The old assertion pinned the
+    // `*.workers.dev` hostname, which is why it had to be edited rather than left alone: it was a
+    // *correct* guard for a deployment that no longer exists.
+    check("cf.endpoint.official.domain",
         CloudflareWorkersAiProvider.DEFAULT_ENDPOINT ==
-            "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/")
+            "https://ai.alanharhospital.com/v1/chat/completions")
     check("cf.endpoint.https", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.startsWith("https://"))
+    check("cf.health.official.domain",
+        CloudflareWorkersAiProvider.HEALTH_CHECK_URL == "https://ai.alanharhospital.com/health")
+    // The health URL must NOT be derived from the POST URL: `/v1/chat/completions` is a leaf, so
+    // `POST_URL + "health"` would probe a path that cannot exist. This is the bug the split prevents.
+    check("cf.health.not.derived.from.post.path",
+        CloudflareWorkersAiProvider.HEALTH_CHECK_URL !=
+            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health")
+    // No provider call may still be aimed at the retired hostname; it is kept only as a log label.
+    check("cf.endpoint.no.workers.dev.in.post",
+        !CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.contains("workers.dev"))
+    check("cf.legacy.host.retained.for.logs",
+        CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST.contains("workers.dev"))
+    // The cascade restates the same pair; if the two ever disagree the app probes one service and
+    // posts to another, which reads on screen as "gateway down" while it is actually up.
+    check("cf.cascade.primary.matches.transport",
+        HospitalAssistantGateway.Companion.PRIMARY_GATEWAY_URL ==
+            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
+    check("cf.cascade.health.matches.transport",
+        HospitalAssistantGateway.Companion.HEALTH_CHECK_URL ==
+            CloudflareWorkersAiProvider.HEALTH_CHECK_URL)
 
     // ---------------------------------------------------------------- response envelopes
     // Workers AI native shape.
