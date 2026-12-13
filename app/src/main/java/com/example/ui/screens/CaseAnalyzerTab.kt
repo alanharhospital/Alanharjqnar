@@ -72,7 +72,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import android.net.Uri
 import com.example.core.i18n.AppStrings
+import com.example.domain.labs.LabPanel
+import com.example.domain.labs.LabScanBinding
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.fractionalAgeYears
@@ -87,9 +90,11 @@ import com.example.domain.model.SafetyScreenResult
 import com.example.domain.model.TriStateFinding
 import com.example.domain.model.UiState
 import com.example.ui.components.BedsideTherapeuticsCard
+import com.example.ui.components.LabScanReaderCard
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.shareArticleText
+import com.example.ui.labs.LabScanController
 import com.example.ui.theme.ClinicalMonoFamily
 import com.example.ui.theme.HospitalIndigo
 import com.example.ui.theme.HospitalIndigoBg
@@ -251,6 +256,13 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     onOpenCaseGuidelines: (String) -> Unit = {},
     /** BATCH 3: bedside drug cards already resolved + CrCl-banded by the host composable. */
     bedsideTherapeutics: com.example.domain.clinical.model.BedsideTherapeutics? = null,
+    /**
+     * PR-004: the camera reader. Hoisted in the hosting screen (the launchers must survive while the
+     * system camera is open), passed down so the card can sit at the top of the laboratory section.
+     * `null` keeps the tab usable from previews and tests that do not host activity results.
+     */
+    labScanController: LabScanController? = null,
+    onOpenLabPhoto: (Uri) -> Unit = {},
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
 ) {
@@ -755,6 +767,30 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                 expanded = formState.expandD,
                 onToggle = { formState.expandD = !formState.expandD }
             ) {
+                // PR-004 — the camera reader, at the head of the laboratory section: photograph the
+                // report, review the proposals, then apply. It never writes without a tick.
+                labScanController?.let { controller ->
+                    LabScanReaderCard(
+                        controller = controller,
+                        caseInput = caseInput,
+                        isArabic = strings.isArabic,
+                        onApply = { result, accepted ->
+                            onUpdateCaseInput { current ->
+                                LabScanBinding.apply(current, result, accepted)
+                            }
+                            // Open the groups that just received a value, so the clinician sees where
+                            // each number landed instead of hunting through nine collapsed accordions.
+                            formState.expandD = true
+                            result.proposals.forEach { proposal ->
+                                proposal.field.panel.labGroupKey()?.let { group ->
+                                    formState.expandedLabGroups[group] = true
+                                }
+                            }
+                        },
+                        onViewPhoto = onOpenLabPhoto
+                    )
+                }
+
                 // 1. CBC
                 LabGroupAccordion(
                     title = if (strings.isArabic) "1. صورة الدم الكاملة (CBC)" else "1. Complete Blood Count (CBC)",
@@ -1375,4 +1411,21 @@ private fun LabGroupAccordion(
             }
         }
     }
+}
+
+/**
+ * PR-004 — the reader reports in [LabPanel] terms (nine laboratory groups plus the blood gas), while
+ * the form's accordions are keyed by [LabGroupKey]. This mapping is the only place the two meet;
+ * blood gas has no laboratory accordion, so it maps to `null` and stays where it was typed.
+ */
+private fun LabPanel.labGroupKey(): LabGroupKey? = when (this) {
+    LabPanel.CBC -> LabGroupKey.CBC
+    LabPanel.ELECTROLYTES -> LabGroupKey.ELECTROLYTES
+    LabPanel.RENAL -> LabGroupKey.RENAL
+    LabPanel.LIVER -> LabGroupKey.LIVER
+    LabPanel.INFLAMMATORY -> LabGroupKey.INFLAMMATORY
+    LabPanel.COAGULATION -> LabGroupKey.COAGULATION
+    LabPanel.CARDIAC -> LabGroupKey.CARDIAC
+    LabPanel.METABOLIC -> LabGroupKey.METABOLIC
+    LabPanel.ABG -> null
 }

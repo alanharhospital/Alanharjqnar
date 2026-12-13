@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.core.i18n.AppStrings
+import com.example.ui.labs.rememberLabScanController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.domain.calculators.MedicalCalculatorRegistry
@@ -178,6 +181,22 @@ fun ClinicalIntelligenceScreen(
     var evidenceTopicQuery by rememberSaveable { mutableStateOf("ARDS mechanical ventilation sepsis") }
     var evidenceSelectedWindow by remember { mutableStateOf(TimeFilter.LAST_3_MONTHS) }
     val caseAnalyzerFormState = rememberCaseAnalyzerFormState()
+
+    // PR-004 — the Case Analyzer's camera reader. Created HERE, above the LazyColumn, so the
+    // activity-result launchers stay registered while the system camera is on screen; a launcher
+    // inside a scrolling item is disposed with the item and the photograph comes back to nobody.
+    val labScanController = rememberLabScanController(caseInput)
+    val openLabPhoto: (Uri) -> Unit = { uri ->
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "image/jpeg")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        }
+        Unit
+    }
 
     // EXTENDED CLINICAL VAULTS — ACUTE_CHEST_PAIN_TRIAGE step-by-step algorithm.
     // Parsed once on Dispatchers.IO (loader = process singleton, in-memory cache afterwards).
@@ -472,6 +491,8 @@ fun ClinicalIntelligenceScreen(
                         selectedSubTab = 2
                     },
                     bedsideTherapeutics = bedsideTherapeutics,
+                    labScanController = labScanController,
+                    onOpenLabPhoto = openLabPhoto,
                     onOpenCaseGuidelines = { caseTopic ->
                         // Stage the REAL identified topic (e.g. "Malaria") for the Guidelines
                         // registry, then navigate through the existing zero-arg route. The
