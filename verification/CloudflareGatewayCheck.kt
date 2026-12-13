@@ -50,6 +50,40 @@ fun main() {
         HospitalAssistantGateway.Companion.HEALTH_CHECK_URL ==
             CloudflareWorkersAiProvider.HEALTH_CHECK_URL)
 
+    // ------------------------------------------------------- edge-challenge detection (PR-003)
+    //
+    // Measured from a GitHub runner (49157974459): the official domain answered GET /health with
+    // 403 and a Cloudflare managed challenge. That page is what the app now has to recognise, because
+    // a 403 alone is ambiguous — a revoked key and a bot challenge produce the same status code.
+    check("cf.challenge.detected.just.a.moment",
+        CloudflareWorkersAiProvider.isEdgeChallenge(
+            "<!DOCTYPE html><html><head><title>Just a moment...</title></head>" +
+                "<body><script src=\"/cdn-cgi/challenge-platform/h/b/orchestrate/jsch/v1\"></script>"
+        ))
+    check("cf.challenge.detected.attention.required",
+        CloudflareWorkersAiProvider.isEdgeChallenge(
+            "<title>Attention Required! | Cloudflare</title><div id=\"cf-browser-verification\">"
+        ))
+    check("cf.challenge.not.a.plain.403",
+        !CloudflareWorkersAiProvider.isEdgeChallenge("""{"error":"unknown route"}"""))
+    check("cf.challenge.not.empty",
+        !CloudflareWorkersAiProvider.isEdgeChallenge(""))
+    // A page that merely *says* Cloudflare must not be treated as a challenge, or a legitimate error
+    // body would trigger a pointless second round-trip on every failure.
+    check("cf.challenge.needs.both.markers",
+        !CloudflareWorkersAiProvider.isEdgeChallenge(
+            "<title>Just a moment...</title><p>please try later</p>"
+        ))
+    check("cf.origin.fallback.differs.from.primary",
+        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT !=
+            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
+    check("cf.origin.fallback.is.the.worker",
+        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT
+            .startsWith(CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST))
+    // The fallback must hit the SAME path the client was pointed at, or the alias work is undone.
+    check("cf.origin.fallback.uses.v1.path",
+        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT.endsWith("/v1/chat/completions"))
+
     // ---------------------------------------------------------------- response envelopes
     // Workers AI native shape.
     check("cf.parse.workers.native",

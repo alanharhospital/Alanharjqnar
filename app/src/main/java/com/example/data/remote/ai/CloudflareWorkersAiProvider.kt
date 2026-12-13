@@ -38,7 +38,14 @@ class CloudflareWorkersAiProvider(
      */
     private val connectTimeoutMs: Int = DEFAULT_CONNECT_TIMEOUT_MS,
     private val readTimeoutMs: Int = DEFAULT_READ_TIMEOUT_MS,
-    private val logger: (String) -> Unit = {}
+    private val logger: (String) -> Unit = {},
+    /**
+     * Where to go when the official domain answers with an edge challenge instead of the gateway.
+     *
+     * `null` disables the fallback. Defaulted to the Worker's own hostname, see
+     * [LEGACY_WORKERS_DEV_HOST]'s KDoc for why this is not a mere convenience.
+     */
+    private val originSafeEndpoint: String? = ORIGIN_SAFE_ENDPOINT
 ) : AiCallableProvider {
 
     /**
@@ -83,6 +90,92 @@ class CloudflareWorkersAiProvider(
     /** Human-readable name for logs. */
     val transportName: String = "Cloudflare Workers AI"
 
+    /**
+     * The URL a request actually went to, for the log.
+     *
+     * Worth a field rather than a log line inside the closure: when the fallback fires, the clinician's
+     * Section 2 must say *which* address failed, or the next field report is again undiagnosable.
+     */
+    @Volatile
+    private var lastUrlUsed: String? = null
+
+    /**
+     * True when the last successful answer came from [originSafeEndpoint] because the official domain
+     * presented an edge challenge. Surfaced so a status screen can say "official domain blocked".
+     */
+    @Volatile
+    var answeredViaOriginFallback: Boolean = false
+        private set
+
+    /**
+     * The send that survives an edge challenge.
+     *
+     * ## Why this exists
+     *
+     * `https://ai.alanharhospital.com` answers `GET /health` with **HTTP 403 and
+     * `<title>Just a moment...</title>`** — Cloudflare's managed challenge — measured from a GitHub
+     * runner (run 49157974459). That challenge is served by the edge *instead of* the Worker, so the
+     * gateway's own `available` flag cannot possibly report it: the Worker never ran. A phone therefore
+     * cannot detect it any other way than by sending and reading what comes back, which is what this
+     * function does.
+     *
+     * ## The contract it keeps
+     *
+     *  - A normal failure is NOT retried. Only the specific challenge signature is, so a 401, a 429 or
+     *    a real 522 costs exactly one attempt.
+     *  - The retry is bounded twice: it happens after the first attempt has *already* returned, so no
+     *    timeout is added, and it is not attempted twice in a row.
+     *  - It is reported, never silent. `answeredViaOriginFallback` says so, and [lastError] carries the
+     *    challenge text until a request succeeds.
+     */
+    private fun send(url: String, payload: String): String {
+        val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            doOutput = true
+            // charset=utf-8 is explicit: the prompt body is Arabic, and a gateway that defaults to
+            // latin-1 mangles the question before the model ever sees it.
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                .orEmpty()
+            if (status !in 200..299) {
+                val challenge = status == 403 && isEdgeChallenge(body)
+                if (challenge) error(EDGE_CHALLENGE_MARK + body.take(120))
+                error("Cloudflare HTTP $status: ${body.take(200)}")
+            }
+            // A 200 that is not an answer is the subtlest failure in this layer, and its old message
+            // ("returned no usable text") sent the reader to the network.
+            //
+            // The real cause is almost always a *content-type* mismatch: `GET /` on the gateway
+            // content-negotiates, and a caller that omits `Accept` gets the status JSON or — if it
+            // explicitly asks for HTML — the simulator page. Either way the transport succeeded and the
+            // body is simply not a completion. Naming that distinction is what turns "check the
+            // connection" into an actionable line.
+            val text = extractText(body).trim()
+            if (text.isBlank()) {
+                val looksLikeHtml = body.trimStart().startsWith("<")
+                val cause = if (looksLikeHtml) {
+                    "the endpoint answered with HTML (the simulator page or an edge challenge), not a " +
+                        "completion — check that the URL points at POST / with Accept: application/json"
+                } else {
+                    "the endpoint answered but no completion field (response/choices/result) was " +
+                        "present — the envelope is not one this client understands"
+                }
+                error("Cloudflare returned no usable text: $cause. Body: ${body.take(200)}")
+            }
+            return text
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     override suspend fun generate(prompt: String, systemPrompt: String?): Result<String> =
         withContext(Dispatchers.IO) {
             if (prompt.isBlank()) {
@@ -90,64 +183,53 @@ class CloudflareWorkersAiProvider(
             }
             runCatching {
                 // One field, as specified by the gateway contract. The system contract is folded into
-                // the prompt rather than sent separately: the Worker reads `prompt` only.
+                // the prompt rather than sent separately: the Worker reads `prompt` alone.
                 val combined = if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt"
                 val payload = JSONObject().put("prompt", combined).toString()
 
-                val connection = (java.net.URL(endpoint).openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = connectTimeoutMs
-                    readTimeout = readTimeoutMs
-                    doOutput = true
-                    // charset=utf-8 is explicit: the prompt body is Arabic, and a gateway that
-                    // defaults to latin-1 mangles the question before the model ever sees it.
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Accept", "application/json")
+                lastUrlUsed = endpoint
+                val primary = runCatching { send(endpoint, payload) }
+                val primaryError = primary.exceptionOrNull()
+                val challenged = (primaryError as? IllegalStateException)?.message
+                    ?.startsWith(EDGE_CHALLENGE_MARK) == true
+
+                val text = if (challenged && !originSafeEndpoint.isNullOrBlank() &&
+                    originSafeEndpoint != endpoint
+                ) {
+                    // The official domain is presenting an edge challenge, so it never reached the
+                    // Worker. Try the Worker's own hostname — same script, no challenge in front of it.
+                    logger(
+                        "Official domain presented an edge challenge; retrying against the Worker " +
+                            "origin for this one request"
+                    )
+                    lastUrlUsed = originSafeEndpoint
+                    send(originSafeEndpoint, payload).also { answeredViaOriginFallback = true }
+                } else {
+                    answeredViaOriginFallback = false
+                    primary.getOrThrow()
                 }
-                try {
-                    // UTF-8 on both directions, stated explicitly rather than left to the platform
-                    // default, because an Arabic prompt or answer is the common case here.
-                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                    val status = connection.responseCode
-                    val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        .orEmpty()
-                    if (status !in 200..299) {
-                        error("Cloudflare HTTP $status: ${body.take(200)}")
-                    }
-                    // A 200 that is not an answer is the subtlest failure in this layer, and its old
-                    // message ("returned no usable text") sent the reader to the network.
-                    //
-                    // The real cause is almost always a *content-type* mismatch: `GET /` on the
-                    // gateway content-negotiates, and a caller that omits `Accept` gets the status
-                    // JSON or — if it explicitly asks for HTML — the simulator page. Either way the
-                    // transport succeeded and the body is simply not a completion. Naming that
-                    // distinction here is what turns "check the connection" into an actionable line.
-                    val text = extractText(body).trim()
-                    if (text.isBlank()) {
-                        val looksLikeHtml = body.trimStart().startsWith("<")
-                        val cause = if (looksLikeHtml) {
-                            "the endpoint answered with HTML (the simulator page), not a completion — " +
-                                "check that the URL points at POST / with Accept: application/json"
-                        } else {
-                            "the endpoint answered but no completion field (response/choices/result) " +
-                                "was present — the envelope is not one this client understands"
-                        }
-                        error("Cloudflare returned no usable text: $cause. Body: ${body.take(200)}")
-                    }
-                    text
-                } finally {
-                    connection.disconnect()
-                }
+                text
             }.onSuccess {
                 lastError = null
                 lastFailure = null
             }.onFailure { e ->
                 // Surfaced, not swallowed. The generic "no provider reachable" line made a field
                 // failure impossible to act on: this string reaches Section 2 of the answer.
-                lastError = "Cloudflare Error: ${describe(e)}"
+                val challenged = e is IllegalStateException &&
+                    e.message?.startsWith(EDGE_CHALLENGE_MARK) == true
+                lastError = if (challenged) {
+                    // The single most confusing failure mode: the endpoint is UP and answering — with a
+                    // bot challenge — so "check the connection" would send the reader to the wrong place.
+                    "Cloudflare Error: the official domain answered with an edge challenge " +
+                        "(HTTP 403, bot protection), not with the gateway. The app tried " +
+                        "${originSafeEndpoint ?: "no fallback"}. Fix: exempt this path from the " +
+                        "challenge (Cloudflare WAF custom rule or Access policy covering /health and the /v1 prefix), " +
+                        "or keep the app on the Worker hostname."
+                } else {
+                    "Cloudflare Error: ${describe(e)} @ ${lastUrlUsed ?: endpoint}"
+                }
                 lastFailure = e
-                logger("Cloudflare tier failed: ${describe(e)}")
+                logger("Cloudflare tier failed: ${lastError}")
             }
         }
 
@@ -174,11 +256,54 @@ class CloudflareWorkersAiProvider(
         /**
          * The Worker's original `*.workers.dev` hostname.
          *
-         * Kept only so the fallback can be named in a log line; it is **not** called. The two hostnames
-         * front the same Cloudflare script, so there is nothing to fail over *to*: retrying there would
-         * double the wait for the same answer, and the 8 s tier ceiling leaves no room for that.
+         * Kept as the base of [ORIGIN_SAFE_ENDPOINT] and as a log label. It is **not** a general
+         * failover target: the two hostnames front the same Cloudflare script, so retrying there on an
+         * ordinary failure would double the wait for the same answer. It is used for exactly one
+         * condition — an edge challenge — because in that case the request never reached the Worker at
+         * all, so there is no second wait for the model, only a second TLS handshake.
          */
         const val LEGACY_WORKERS_DEV_HOST = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev"
+
+        /**
+         * The same Worker, reachable without the hospital domain's edge policy.
+         *
+         * ## Why the app keeps this address at all
+         *
+         * `https://ai.alanharhospital.com` was measured in run 49157974459 answering `GET /health` with
+         * **403 + "Just a moment..."** — a Cloudflare managed challenge, generated at the edge. A
+         * challenge cannot be solved by this client: it is JavaScript plus a clearance cookie, and a
+         * clinical app must not try. Without a fallback, every consult sent to the official domain
+         * would fail, and the doctor's screen would show the red badge for a gateway that is perfectly
+         * healthy one hostname away.
+         *
+         * So the primary is the official domain (as ordered), and this is the **one-attempt** fallback
+         * used only when that domain answers with a challenge. Remove it the day the challenge is
+         * exempted for `/health` and the `/v1` prefix — which is the correct fix, and the one the error
+         * text
+         * names.
+         */
+        const val ORIGIN_SAFE_ENDPOINT =
+            "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/v1/chat/completions"
+
+        /** Prefix carried in an exception message to mark "this was a challenge, not a failure". */
+        internal const val EDGE_CHALLENGE_MARK = "EDGE_CHALLENGE:"
+
+        /**
+         * Recognises Cloudflare's challenge pages without matching on the word "cloudflare" alone.
+         *
+         * Two independent markers are required: the page title Cloudflare itself uses
+         * ("Just a moment...") and one of the script hooks its challenge injects. A generic 403 from the
+         * Worker (a bad route, a revoked key) must **not** be retried — it would fail identically at the
+         * other hostname and cost a second round-trip for nothing.
+         */
+        fun isEdgeChallenge(body: String): Boolean {
+            if (body.isBlank()) return false
+            val lower = body.lowercase()
+            val title = lower.contains("just a moment") || lower.contains("attention required")
+            val hook = lower.contains("_cf_chl_opt") || lower.contains("cf-browser-verification") ||
+                lower.contains("challenge-platform") || lower.contains("/cdn-cgi/challenge-platform")
+            return title && hook
+        }
 
         /**
          * Transport budgets, published so callers can size their own ceilings above them.

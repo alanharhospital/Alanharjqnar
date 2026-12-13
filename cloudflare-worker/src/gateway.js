@@ -1832,7 +1832,19 @@ export async function handleRequest(request, options) {
     return new Response(null, { status: 204, headers: { ...CORS_HEADERS } });
   }
 
-  if (method === "POST" && (path === "/" || path === "/api" || path === "/ask")) {
+  // The OpenAI-shaped path the owner directed the Android client to use (PR-003).
+  //
+  // This is an *alias*, not a second protocol: the body and the response are byte-identical to
+  // `POST /` and `POST /ask`, because `handleAsk` and `dualEnvelope` are the same functions. What it
+  // adds is the one thing the other routes cannot provide — a URL a client can be pointed at that
+  // looks like the chat-completions endpoint every other AI SDK in the world speaks, so an integration
+  // does not need to know this gateway is a Worker.
+  //
+  // Deliberately NOT added: `/v1/models`, `/v1/completions`, streaming (`stream: true`), and
+  // `Authorization` handling. Each would be a promise this gateway does not keep, and a client that
+  // believes it can stream would hang instead of falling back.
+  const POST_PATHS = ["/", "/api", "/ask", "/v1/chat/completions"];
+  if (method === "POST" && POST_PATHS.includes(path)) {
     return handleAsk(request, opts);
   }
 
