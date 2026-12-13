@@ -50,6 +50,10 @@ run "CLOUDFLARE"   cf  com.example.verification.CloudflareGatewayCheckKt verific
 # The Case Analyzer's clinical judgement lives in ClinicalReasoning, which is already in the core
 # compile set, so this suite needs no extra sources.
 run "CLINICAL"     cr  com.example.verification.ClinicalReasoningCheckKt verification/ClinicalReasoningCheck.kt
+# The assistant screen + 8 s ceiling contract. Born from a request for "proof": the two things
+# asked for (the four-section split, the 8 s ceiling) had NO executable check — the screen has
+# never been headlessly compilable, and the fallback test file that was grepped does not exist.
+run "ASSISTANT"    asc com.example.verification.AssistantScreenContractCheckKt verification/AssistantScreenContractCheck.kt
 run "CONSULTANT"   uc  com.example.verification.UniversalConsultantCheckKt verification/UniversalConsultantCheck.kt
 # Pre-flight clinical simulation: malaria case through the planner, budget, investigation rules and
 # citation contract. No network — the live Worker probe is Verification.md §6.
