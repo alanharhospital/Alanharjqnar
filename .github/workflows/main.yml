@@ -342,11 +342,16 @@ jobs:
       - name: GET /health
         run: |
           set -o pipefail
-          CODE=$(curl -sS --max-time 10 -o health.json -w '%{http_code}' \
+          CODE=$(curl -sS --max-time 10 -D health.hdr -o health.json -w '%{http_code}' \
                    -H 'Accept: application/json' "$BASE/health" || echo 000)
           echo "HTTP $CODE"
-          head -c 600 health.json || true
-          echo
+          echo "--- headers ---"; cat health.hdr || true
+          echo "--- body ---"; head -c 600 health.json || true; echo
+          # The body and the server/CF headers are the diagnosis. Reported as an annotation because the
+          # run log archive 404s from outside the runner, while annotations are always readable.
+          BODY=$(tr -d '\n' < health.json | head -c 300 | sed 's/%/%25/g')
+          SRV=$(grep -iE '^(server|cf-ray|cf-cache-status|content-type):' health.hdr | tr -d '\r' | tr '\n' ' ')
+          echo "::warning title=HEALTH-DETAIL::HTTP $CODE | $SRV | body=$BODY"
           if [ "$CODE" != "200" ]; then
             echo "| GET /health | ❌ HTTP $CODE |" >> "$GITHUB_STEP_SUMMARY"
             echo "::error title=HEALTH::$BASE/health returned HTTP $CODE"
@@ -366,13 +371,16 @@ jobs:
         run: |
           set -o pipefail
           BODY='{"prompt":"مريض 30 سنة، ملاريا منجلية شديدة. ما جرعة الأرتيسونات؟"}'
-          CODE=$(curl -sS --max-time 45 -o ask.json -w '%{http_code}' \
+          CODE=$(curl -sS --max-time 45 -D ask.hdr -o ask.json -w '%{http_code}' \
                    -X POST -H 'Content-Type: application/json; charset=utf-8' \
                    -H 'Accept: application/json' -d "$BODY" \
                    "$BASE/v1/chat/completions" || echo 000)
           echo "HTTP $CODE"
-          head -c 800 ask.json || true
-          echo
+          echo "--- headers ---"; cat ask.hdr || true
+          echo "--- body ---"; head -c 800 ask.json || true; echo
+          ABODY=$(tr -d '\n' < ask.json | head -c 300 | sed 's/%/%25/g')
+          ASRV=$(grep -iE '^(server|cf-ray|content-type):' ask.hdr | tr -d '\r' | tr '\n' ' ')
+          echo "::warning title=ASK-DETAIL::HTTP $CODE | $ASRV | body=$ABODY"
           echo "| POST /v1/chat/completions | HTTP $CODE |" >> "$GITHUB_STEP_SUMMARY"
 
           # 404/405 is the precise, expected symptom if the Worker has no such route: the gateway
