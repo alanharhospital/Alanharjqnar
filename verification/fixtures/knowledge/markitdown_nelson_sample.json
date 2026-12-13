@@ -1,0 +1,66 @@
+{
+  "bookId": "nelson_sample",
+  "bookTitle": "Nelson Textbook of Pediatrics (22nd Edition) — sample chapter",
+  "publisher": "Elsevier",
+  "edition": "22",
+  "publicationYear": 2024,
+  "family": "INFECTIOUS",
+  "_ingestionNote": "Converted from sample_chapter.pdf with MarkItDown 0.1.10. 3 entries, structure inferred by rule and reviewed.",
+  "entries": [
+    {
+      "id": "nelson_sample_176_1_kawasaki_disease",
+      "titleEn": "176.1 Kawasaki Disease",
+      "titleAr": "",
+      "chapterReference": "Nelson Textbook of Pediatrics (22nd Edition) — sample chapter — 176.1 Kawasaki Disease",
+      "topicKeys": [
+        "176.1 kawasaki disease",
+        "kawasaki",
+        "disease"
+      ],
+      "protocolEn": "Kawasaki disease is an acute, self-limited vasculitis of childhood that predominantly affects medium-sized arteries, with\na predilection for the coronary arteries. It is the leading cause of acquired heart disease in children in high-income\ncountries.\nDiagnosis is clinical: fever for at least five days plus four of the five principal features (bilateral conjunctival injection, oral\nmucous membrane changes, extremity changes, rash, cervical lymphadenopathy). Incomplete presentations are\ncommon under one year of age.",
+      "protocolAr": "",
+      "differentialsEn": [
+        "Clinical Findings"
+      ],
+      "differentialsAr": [],
+      "investigationsEn": [],
+      "investigationsAr": [],
+      "evidenceCertainty": "Textbook (MarkItDown deck)"
+    },
+    {
+      "id": "nelson_sample_176_2_treatment",
+      "titleEn": "176.2 Treatment",
+      "titleAr": "",
+      "chapterReference": "Nelson Textbook of Pediatrics (22nd Edition) — sample chapter — 176.2 Treatment",
+      "topicKeys": [
+        "176.2 treatment",
+        "treatment"
+      ],
+      "protocolEn": "Intravenous immunoglobulin 2 g/kg as a single infusion over 10 to 12 hours, together with high-dose aspirin 80 to 100\nmg/kg/day in four divided doses until the fever has been absent for 48 hours, then low-dose aspirin 3 to 5 mg/kg/day for\nsix to eight weeks.\nTable 176-1. Regimen\nAgent                  Dose                              Duration\nIVIG                   2 g/kg single infusion            once\nAspirin (high dose) 80-100 mg/kg/day divided q6h      until afebrile 48 h\nAspirin (low dose)     3-5 mg/kg/day once daily          6-8 weeks",
+      "protocolAr": "",
+      "differentialsEn": [],
+      "differentialsAr": [],
+      "investigationsEn": [],
+      "investigationsAr": [],
+      "evidenceCertainty": "Textbook (MarkItDown deck)"
+    },
+    {
+      "id": "nelson_sample_176_3_coronary_follow_up",
+      "titleEn": "176.3 Coronary Follow-up",
+      "titleAr": "",
+      "chapterReference": "Nelson Textbook of Pediatrics (22nd Edition) — sample chapter — 176.3 Coronary Follow-up",
+      "topicKeys": [
+        "176.3 coronary follow-up",
+        "coronary",
+        "follow-up"
+      ],
+      "protocolEn": "Echocardiography at diagnosis, at two weeks and at six to eight weeks. A z score of the left anterior descending artery\nabove 2.5 identifies patients who need cardiology follow-up and, if the aneurysm is giant, lifelong surveillance.",
+      "protocolAr": "",
+      "differentialsEn": [],
+      "differentialsAr": [],
+      "investigationsEn": [],
+      "investigationsAr": [],
+      "evidenceCertainty": "Textbook (MarkItDown deck)"
+    }
+  ]
+}

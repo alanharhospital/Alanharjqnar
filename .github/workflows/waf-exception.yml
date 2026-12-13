@@ -1,0 +1,106 @@
+name: Cloudflare WAF exception (clinical gateway API)
+
+# PR-004 — step 1 of the order: exempt ai.alanharhospital.com from the Cloudflare challenge.
+#
+# This workflow is a *manual* lever, and it is default-dry: `mode: dry-run` prints the exact rule and
+# its payload and writes nothing. `apply` performs the single write, `verify` only probes, and
+# `rollback` removes the rule again.
+#
+# Why a workflow and not a dashboard-only instruction: the write is one skip rule with one expression,
+# and an expression that lives in a chat message is an expression nobody can review, diff or undo. The
+# same script runs from a laptop (`node cloudflare/waf-exception.mjs --print`).
+#
+# Required secret — a token with **Zone:Firewall Services:Edit** for alanharhospital.com:
+#   secrets.CLOUDFLARE_WAF_TOKEN   (preferred; scoped to the zone)
+#   secrets.CLOUDFLARE_API_TOKEN   (fallback; the Workers deploy token, which may lack zone WAF rights)
+#
+# After a successful `apply` + `verify`, set the repository variable WAF_DOMAIN_EXEMPT=true. That
+# flips `probe-official-domain` in main.yml from tolerant to fatal, which is what the PR-003 report
+# promised when it wrote down the temporary `continue-on-error`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run (writes nothing) | apply (writes the skip rule) | verify (probe only) | rollback (delete the rule)"
+        type: choice
+        options: [dry-run, apply, verify, rollback]
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: waf-exception
+  cancel-in-progress: false
+
+jobs:
+  waf:
+    name: WAF exception — ${{ inputs.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WAF_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+      WAF_DOMAIN: ai.alanharhospital.com
+      WAF_ZONE_NAME: alanharhospital.com
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: The rule, in full (no secrets, no network)
+        run: |
+          {
+            echo "## Cloudflare WAF — the rule this run is about"
+            echo
+            echo '```'
+            node cloudflare/waf-exception.mjs --print
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Did the token arrive?
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error title=TOKEN::Neither CLOUDFLARE_WAF_TOKEN nor CLOUDFLARE_API_TOKEN is set. The token needs Zone:Firewall Services:Edit for alanharhospital.com."
+            echo "| token | ❌ missing |" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "| token | ✅ present (value never printed) |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply / dry-run / rollback
+        if: inputs.mode != 'verify'
+        run: |
+          set -o pipefail
+          EXTRA=""
+          [ "${{ inputs.mode }}" = "apply" ] && EXTRA="--apply --verify"
+          [ "${{ inputs.mode }}" = "rollback" ] && EXTRA="--rollback --apply"
+          echo "mode=${{ inputs.mode }} extra='$EXTRA'"
+          node cloudflare/waf-exception.mjs $EXTRA 2>&1 | tee waf.log
+          {
+            echo
+            echo "### Result"
+            echo '```'
+            tail -40 waf.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Probe the official domain
+        run: |
+          set -o pipefail
+          node cloudflare/waf-exception.mjs --verify 2>&1 | tee verify.log
+          CODE=$(curl -sS -o health.json -w '%{http_code}' --max-time 15 \
+                   -H 'Accept: application/json' "https://$WAF_DOMAIN/health" || echo 000)
+          BODY=$(head -c 200 health.json 2>/dev/null | tr -d '\n' | sed 's/%/%25/g')
+          echo "| GET /health | HTTP $CODE |" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=HEALTH::GET https://$WAF_DOMAIN/health -> HTTP $CODE | body=$BODY"
+          if [ "$CODE" = "200" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "> **Exempt.** Set the repository variable \`WAF_DOMAIN_EXEMPT=true\` so \`probe-official-domain\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "> in \`main.yml\` becomes fatal again, then re-run *Build & Publish Free APK* and read the" >> "$GITHUB_STEP_SUMMARY"
+            echo "> \`POST /v1/chat/completions\` row." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "> **Still blocked.** The skip rule did not reach the challenge. Read the *Result* block above:" >> "$GITHUB_STEP_SUMMARY"
+            echo "> the API refuses unsupported \`products\` names on some plans, and the dashboard route in" >> "$GITHUB_STEP_SUMMARY"
+            echo "> \`cloudflare/WAF_EXCEPTION.md\` achieves the same rule by hand." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

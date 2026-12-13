@@ -1,0 +1,289 @@
+# Deploy the Al-Anhar clinical gateway to Cloudflare.
+#
+# Runs on every push to main, and can be started by hand. Order is deliberate and non-negotiable:
+#
+#   npm ci  →  verify  →  deploy  →  probe the live URL
+#
+# The deploy step cannot execute if verification failed, because a clinical gateway that ships a broken
+# dose or a lost CORS header is worse than one that ships nothing. The probe afterwards is what turns
+# "the upload succeeded" into "the gateway answers", which is the only claim worth making.
+
+name: Deploy Clinical Gateway
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/deploy-worker.yml"
+  workflow_dispatch:
+
+# A second push while a deploy is running must not race it: cancel the older one.
+concurrency:
+  group: deploy-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  WORKER_DIR: cloudflare-worker
+
+jobs:
+  deploy:
+    name: Verify and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # wrangler 4.x refuses to run below Node 22.19.0 and says so only after the deploy starts, so the
+      # version is pinned above that floor and echoed into the annotations.
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+          cache: npm
+          cache-dependency-path: ${{ env.WORKER_DIR }}/package-lock.json
+
+      - name: Install dependencies (npm ci)
+        working-directory: ${{ env.WORKER_DIR }}
+        run: |
+          node -v
+          npm -v
+          echo "::notice title=ENV::node $(node -v), npm $(npm -v)"
+          npm ci --no-audit --no-fund
+
+      # The full local gate: 47 checks through the handler, then 11 through src/worker.js inside real
+      # workerd. No Cloudflare credentials are involved, so a clinical regression is caught here rather
+      # than in front of a patient.
+      - name: Verify gateway
+        working-directory: ${{ env.WORKER_DIR }}
+        run: |
+          set +e
+          npm run verify > verify.log 2>&1
+          CODE=$?
+          # Run logs are not downloadable in this environment, so the verdict is republished as
+          # annotations on the run page.
+          grep -E "^FAIL " verify.log | head -20 | while IFS= read -r line; do
+            echo "::error title=GATEWAY::$line"
+          done
+          # One line, not one per case: GitHub caps annotations, and a capped job hides the error that
+          # actually matters (this cost two runs to learn).
+          echo "::notice title=GATEWAY::$(grep -hE 'GATEWAY VERIFY' verify.log | tail -1) / $(grep -hE 'RUNTIME VERIFY' verify.log | tail -1)"
+          tail -15 verify.log
+          exit $CODE
+
+      # Wrangler reports a bad token with a bare "Authentication error" and no hint. This turns the two
+      # most likely mistakes into a sentence a human can act on before the deploy step is attempted.
+      - name: Check the Cloudflare credential is present
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "::error title=DEPLOY BLOCKED::CLOUDFLARE_API_TOKEN is empty or not visible to this workflow."
+            echo "Add it in Settings → Secrets and variables → Actions. It needs two permissions:"
+            echo "  • Account → Workers Scripts → Edit"
+            echo "  • Account → Workers AI → Read   (or Edit)"
+            echo "and it must be scoped to the account that owns worker 'alanhar-ai-gatewaya'."
+            exit 1
+          fi
+          echo "::notice title=DEPLOY::token present (${#CLOUDFLARE_API_TOKEN} chars, value never printed)"
+
+      # wrangler refuses to run non-interactively without an account id, and its own lookup silently
+      # fails for an account-scoped token ("Failed to automatically retrieve account IDs"). Resolve it
+      # here once, so the deploy step receives a value it can use, and so the failure mode is a sentence
+      # naming the missing secret rather than a red curl of ANSI escapes.
+      # A token that can see several accounts is not the same as a token pointed at the right one. Picking
+      # "the first account the API returns" once deployed to the wrong place and failed with "No access to
+      # the specified resource", so the account is chosen by evidence instead: the one whose workers.dev
+      # subdomain is the hostname the app already calls, else the one that already owns the worker.
+      - name: Resolve the Cloudflare account
+        id: account
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DECLARED_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          EXPECTED_SUBDOMAIN: ammaralqhwi20
+          WORKER_NAME: alanhar-ai-gatewaya
+        run: |
+          # GitHub runs steps with `bash -e`; a grep that finds nothing would abort before the explanation.
+          set +e
+
+          if [ -n "${DECLARED_ACCOUNT_ID:-}" ]; then
+            echo "CLOUDFLARE_ACCOUNT_ID=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_ENV"
+            echo "account_id=${DECLARED_ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ACCOUNT::using CLOUDFLARE_ACCOUNT_ID from repository configuration"
+            exit 0
+          fi
+
+          api() { curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$1"; }
+          code() { curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$1"; }
+
+          ACCOUNTS=$(api https://api.cloudflare.com/client/v4/accounts \
+            | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | grep -oE '[0-9a-f]{32}' | sort -u)
+          COUNT=$(printf '%s\n' "$ACCOUNTS" | grep -c .)
+          echo "token sees $COUNT account(s)"
+          [ "$COUNT" -eq 0 ] && ACCOUNTS=$(api https://api.cloudflare.com/client/v4/memberships \
+            | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | grep -oE '[0-9a-f]{32}' | sort -u)
+          [ "$COUNT" -eq 0 ] && COUNT=$(printf '%s\n' "$ACCOUNTS" | grep -c .)
+
+          CHOSEN=""
+          MAP=""
+          for A in $ACCOUNTS; do
+            SUB=$(api "https://api.cloudflare.com/client/v4/accounts/$A/workers/subdomain" \
+                  | grep -oE '"subdomain"[[:space:]]*:[[:space:]]*"[^"]+"' | cut -d'"' -f4)
+            SVC=$(code "https://api.cloudflare.com/client/v4/accounts/$A/workers/services/$WORKER_NAME")
+            MAP="${MAP} ${A:0:8}(sub=${SUB:-none},worker=$SVC)"
+            if [ -z "$CHOSEN" ] && [ "$SUB" = "$EXPECTED_SUBDOMAIN" ]; then CHOSEN="$A"; WHY="workers.dev subdomain matches $EXPECTED_SUBDOMAIN"; fi
+          done
+          # No subdomain match (different account setup): fall back to whichever account already owns the worker.
+          if [ -z "$CHOSEN" ]; then
+            for A in $ACCOUNTS; do
+              if [ "$(code "https://api.cloudflare.com/client/v4/accounts/$A/workers/services/$WORKER_NAME")" = "200" ]; then
+                CHOSEN="$A"; WHY="already owns $WORKER_NAME"; break
+              fi
+            done
+          fi
+          # A single account is unambiguous even if it has never deployed the worker.
+          if [ -z "$CHOSEN" ] && [ "$COUNT" -eq 1 ]; then CHOSEN=$(printf '%s' "$ACCOUNTS" | head -1); WHY="the only account the token can see"; fi
+
+          echo "accounts:${MAP}"
+          if [ -n "$CHOSEN" ]; then
+            echo "CLOUDFLARE_ACCOUNT_ID=${CHOSEN}" >> "$GITHUB_ENV"
+            echo "account_id=${CHOSEN}" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ACCOUNT::using ${CHOSEN} — ${WHY}. candidates:${MAP}"
+            exit 0
+          fi
+          echo "::error title=ACCOUNT ID NEEDED::The token sees ${COUNT} account(s) and none owns $WORKER_NAME or uses the $EXPECTED_SUBDOMAIN subdomain. Add repository secret CLOUDFLARE_ACCOUNT_ID (32 hex chars). candidates:${MAP}"
+          exit 1
+
+      - name: Deploy to Cloudflare
+        id: deploy
+        working-directory: ${{ env.WORKER_DIR }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +e
+          # CLOUDFLARE_ACCOUNT_ID was exported by the previous step into the job environment.
+          echo "::notice title=DEPLOY::account ${CLOUDFLARE_ACCOUNT_ID:-<unset>}"
+          npx wrangler deploy 2>&1 | tee deploy.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error title=DEPLOY FAILED::wrangler exited $CODE"
+            # Run logs cannot be downloaded in this environment, so the *whole* reason is republished:
+            # patterned greps guessed wrong once already, and guessing again costs another run.
+            FLAT=$(tail -30 deploy.log | tr '\n' '|')
+            echo "::error title=WRANGLER OUTPUT::${FLAT}"
+            grep -iE "error|denied|invalid|failed|token|account|zone|subdomain" deploy.log | head -12 | while IFS= read -r line; do
+              echo "::error title=CLOUDFLARE::$line"
+            done
+            exit $CODE
+          fi
+          # Publish the deployed URL so it is visible on the run page, not buried in the log.
+          URL=$(grep -oE "https://[A-Za-z0-9._-]+\.workers\.dev" deploy.log | tail -1)
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "::notice title=DEPLOYED::$URL"
+          echo "version: $(grep -hoE 'Version ID:[^|]*' deploy.log | head -1)"
+
+      # When the deploy fails on a permission error, the useful question is "what IS this token allowed to
+      # do?" — wrangler only says "Authentication error [code: 10000]". This asks Cloudflare directly and
+      # republishes the answer as one annotation, so the fix is a specific permission, not a guess.
+      - name: Diagnose token permissions (only on failure)
+        if: failure()
+        continue-on-error: true
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +e
+          ACCT="${CLOUDFLARE_ACCOUNT_ID:-67d94bc91b446d173163511fff7964b1}"
+          probe() { curl -sS --max-time 20 -o /tmp/p.json -w '%{http_code}' -H "Authorization: Bearer $T" "$1"; }
+
+          VOK=no
+          [ "$(probe https://api.cloudflare.com/client/v4/user/tokens/verify)" = "200" ] && VOK=yes
+          ACC=$(probe https://api.cloudflare.com/client/v4/accounts)
+          MEM=$(probe https://api.cloudflare.com/client/v4/memberships)
+          ZON=$(probe https://api.cloudflare.com/client/v4/zones)
+          SVC=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/services")
+          SCR=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/scripts")
+          SUB=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/subdomain")
+          AI=$(probe "https://api.cloudflare.com/client/v4/accounts/$ACCT/ai/models/search?per_page=1")
+
+          SUMMARY="verify=$VOK accounts=$ACC memberships=$MEM zones=$ZON | workers: services=$SVC scripts=$SCR subdomain=$SUB | ai=$AI"
+          echo "permission matrix: $SUMMARY"
+          echo "::error title=TOKEN MATRIX::$SUMMARY"
+
+          # GET passing only proves Read. The deploy fails on POST …/versions, which needs Edit, so the
+          # difference is probed with a write that changes nothing: re-setting this account's own
+          # workers.dev subdomain to the value it already has.
+          SUB_JSON=$(curl -sS --max-time 20 -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/subdomain")
+          SUB_VAL=$(printf '%s' "$SUB_JSON" | grep -oE '"subdomain"[[:space:]]*:[[:space:]]*"[^"]+"' | cut -d'"' -f4)
+          if [ -n "$SUB_VAL" ]; then
+            WCODE=$(curl -sS --max-time 20 -o /tmp/w.json -w '%{http_code}' -X PUT \
+              -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+              --data "{\"subdomain\":\"$SUB_VAL\"}" \
+              "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/subdomain")
+            echo "write probe (idempotent subdomain PUT) -> HTTP $WCODE"
+            echo "::error title=TOKEN MATRIX::write-probe=$WCODE (Read passes GETs; Edit is what POST /versions needs)"
+            if [ "$WCODE" = "403" ]; then
+              echo "::error title=DIAGNOSIS::The token has Workers Scripts = READ. Deploying needs EDIT. In the token editor change 'Workers Scripts' from Read to Edit, press Continue to summary → Update token, and re-save the secret with the current value."
+            else
+              echo "::notice title=DIAGNOSIS::Write access is present (HTTP $WCODE); the deploy failure is not a Read/Edit problem."
+            fi
+          fi
+
+          if [ "$ACC" != "200" ] && [ "$ZON" = "200" ]; then
+            echo "::error title=DIAGNOSIS::This token is ZONE-scoped (zones=200 but accounts=$ACC). A zone-scoped token can never deploy a Worker: recreate the token with ALL ACCOUNTS (or your account) as the resource, then permissions Account → Workers Scripts → Edit and Account → Workers AI → Read."
+          elif [ "$ACC" = "200" ] && [ "$SVC" != "200" ]; then
+            echo "::error title=DIAGNOSIS::The token is valid and account-scoped, but carries no Workers permission (services/scripts/subdomain all 403). Ticking a permission is not enough: the Cloudflare editor needs 'Continue to summary' → 'Update token', and the secret must then be re-saved with the CURRENT token value. An edit that was not committed leaves this exact matrix unchanged."
+          elif [ "$SVC" = "200" ]; then
+            echo "::notice title=DIAGNOSIS::Workers Scripts is reachable with this token; re-read the deploy log above."
+          fi
+
+      # "Uploaded" is not "answering". This is the same suite the doctor can run by hand against the
+      # live URL; keeping it in a file (not inline YAML) is what makes that possible.
+      - name: Smoke-test the live gateway
+        if: steps.deploy.outputs.url != ''
+        working-directory: ${{ env.WORKER_DIR }}
+        run: |
+          set +e
+          node smoke-live.mjs "${{ steps.deploy.outputs.url }}" > live.log 2>&1
+          CODE=$?
+          grep -E "^FAIL " live.log | head -6 | while IFS= read -r line; do
+            echo "::error title=LIVE::$line"
+          done
+          echo "::notice title=LIVE::$(grep -hE 'LIVE GATEWAY' live.log | tail -1)"
+          tail -30 live.log
+          exit $CODE
+
+      # The doctor cannot curl workers.dev from every network, and this build environment cannot reach it
+      # at all, so the evidence is captured on the runner and written to the run summary — readable
+      # without downloading a log.
+      - name: Capture live evidence
+        if: success()
+        working-directory: ${{ env.WORKER_DIR }}
+        run: |
+          set +e
+          node capture-evidence.mjs "${{ steps.deploy.outputs.url }}" evidence.md > evidence.out 2>&1
+          CODE=$?
+          cat evidence.out
+          [ -f evidence.md ] && cat evidence.md >> "$GITHUB_STEP_SUMMARY"
+          exit $CODE
+
+      - name: Write the deployed URL to the run summary
+        if: steps.deploy.outputs.url != ''
+        run: |
+          {
+            echo "## بوابة الأنهار السريرية — deployed"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Simulator | ${{ steps.deploy.outputs.url }}/ |"
+            echo "| Health | ${{ steps.deploy.outputs.url }}/health |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Worker | \`alanhar-ai-gatewaya\` |"
+            echo
+            echo "Smoke test: \`/health\` 200, page serves the mandated Arabic branding, and a severe-malaria"
+            echo "consultation returned the four sections with the artesunate dose and live references."
+          } >> "$GITHUB_STEP_SUMMARY"

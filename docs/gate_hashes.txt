@@ -1,7 +1,16 @@
-fe7e74ece3cd2953d247c9768ea722579c3506fe9e601b7b6f8e241f80eda276  app/build.gradle.kts
+# SHA-256 of the 14 files a change must not touch by accident.
+#
+# PR-004 (camera lab reader) re-pinned exactly three of them, and this comment is the record:
+#   app/build.gradle.kts        +1 dependency line (unbundled on-device OCR) and its comment
+#   gradle/libs.versions.toml   +1 version and +1 library alias for the same artifact
+#   AndroidManifest.xml         +1 <meta-data> telling Play Services to fetch the OCR model at install
+# Nothing else in those three files was edited. The feature itself lives in new files under
+# app/src/main/java/com/example/{domain/labs,ui/labs,ui/components/LabScanReviewCard.kt}.
+#
+4a8547d25aaefff59bbe3b3c9a6403e11d8324a6767288e091cac91cf0d19907  app/build.gradle.kts
 4f3b7bcc1bbdf55d0798cb6dc9da8b54efd1b0cd9c49df3df2160016ddcf8501  app/google-services.json
 d6d4631366ce166c2b97d7ebffc018fecd81ed8dc70c51e993ae3da2ea087b2e  firestore.rules
-ae9d6ee3c8127c880a64790f7d54d11003874d2994245b754dfd00045b54c1e0  gradle/libs.versions.toml
+35711c88b90e1ee64b2c642a6012dc1528184116fe7d36ffdc83a948ee5ff28b  gradle/libs.versions.toml
 7c195cca5e110c0bbfa3725bfde79a88838c60300f7625e632938f3e7829c6f4  settings.gradle.kts
 f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5  gradle.properties
 de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/java/com/example/core/i18n/AppStrings.kt
@@ -10,5 +19,5 @@ de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/j
 364dfad2496c4a688abeff00d75efe5522f1fe3fb5dd60fa5fe204e01e84442c  app/src/main/java/com/example/core/firebase/AuthManager.kt
 7693be977b92b4b5d629cc0d3485b6a9723db36e974c7f514dddbadf4d26e632  app/src/main/java/com/example/data/repository/GeminiScientificAssistant.kt
 a81cf38bef3ace2dd05840a09f90bd7e2c382e7d62388b8adabb59dc9a944de3  app/src/main/java/com/example/data/remote/AcademicNetworkClients.kt
-4150bfbd023b3a1db774a8afcd68a5b5b9135945330af1765dd650358d02742c  app/src/main/AndroidManifest.xml
+9943f9f42b00f1a36f174eb93552e74dd468a375967a7e0db6d88fb0fa790de4  app/src/main/AndroidManifest.xml
 ad44f731085c317f9133bc2332419288f14b6302e580b35279d405207aeb41f5  app/src/main/java/com/example/data/local/JournalDatabase.kt
