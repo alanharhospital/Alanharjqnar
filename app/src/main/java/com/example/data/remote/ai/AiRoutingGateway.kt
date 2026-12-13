@@ -160,13 +160,13 @@ enum class AssistantEngineStatus(val emoji: String) {
  *
  * ## Why it cannot hang or lie
  *
- * Bounded at [timeoutMs] (3 s by default: a health document is a few hundred bytes, not a generation).
+ * Bounded at [timeoutMs] (7 s by default: tolerates VPN latency; a health document is a few hundred bytes, not a generation).
  * Any failure — offline, 5xx, HTML instead of JSON, a redirect to a captive portal — returns null and
  * the caller keeps whatever state it had. It never fabricates READY: a green badge must be earned.
  */
 suspend fun probePrimaryGateway(
     healthUrl: String,
-    timeoutMs: Int = 3_000
+    timeoutMs: Int = 7_000
 ): AssistantEngineStatus? = withContext(Dispatchers.IO) {
     var connection: java.net.HttpURLConnection? = null
     try {
