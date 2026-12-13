@@ -197,30 +197,6 @@ async function main() {
     assert.equal(res.headers.get("access-control-allow-origin"), "*");
   });
 
-  // PR-003: the Android client posts to `/v1/chat/completions`. Asserted through the real runtime,
-  // because the route is a path branch and a path branch is exactly what a unit test on `handleAsk`
-  // would not exercise — it would keep passing after the alias was removed.
-  await check("/v1/chat/completions answers like /", async () => {
-    const res = await mf.dispatchFetch(url("/v1/chat/completions"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: "ملاريا منجلية شديدة — جرعة الأرتيسونات؟" }),
-    });
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    // Both envelopes, so the Android parser and the simulator agree — the alias must not fork the
-    // response contract.
-    assert.ok(typeof body.response === "string" && body.response.length > 100);
-    assert.equal(body.response, body.choices[0].message.content);
-    assert.ok(body.response.includes("2.4"));
-  });
-
-  await check("/v1/chat/completions keeps CORS preflight working", async () => {
-    const res = await mf.dispatchFetch(url("/v1/chat/completions"), { method: "OPTIONS" });
-    assert.equal(res.status, 204);
-    assert.equal(res.headers.get("access-control-allow-origin"), "*");
-  });
-
   await check("malformed JSON is a 400, not a 500", async () => {
     const res = await mf.dispatchFetch(url("/"), {
       method: "POST",

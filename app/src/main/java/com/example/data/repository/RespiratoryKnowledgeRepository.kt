@@ -12,6 +12,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.Buffer
+import okio.buffer
+import okio.source
 import java.io.File
 import java.io.InputStream
 
@@ -81,10 +83,12 @@ class RespiratoryKnowledgeRepository(
             withContext(Dispatchers.IO) {
                 withTimeoutOrNull(LOAD_TIMEOUT_MS) {
                     runCatching {
-                        val coreRawJson = readAssetOrFallbackJson(context, coreKnowledgeAssetName)
-                        val coreParsed = parseCapsulesJson(coreRawJson)
-                        val respRawJson = readAssetOrFallbackJson(context, assetFileName)
-                        val respParsed = parseCapsulesJson(respRawJson)
+                        val coreParsed = openAssetOrFallbackStream(context, coreKnowledgeAssetName)
+                            ?.use { parseCapsulesFromStream(it) }
+                            .orEmpty()
+                        val respParsed = openAssetOrFallbackStream(context, assetFileName)
+                            ?.use { parseCapsulesFromStream(it) }
+                            .orEmpty()
                         val combined = (coreParsed + respParsed).distinctBy { it.id }
                         if (combined.isNotEmpty()) {
                             val trie = buildIndexTrie(combined)
@@ -200,12 +204,10 @@ class RespiratoryKnowledgeRepository(
             }
         }
 
-        internal fun readAssetOrFallbackJson(context: Context?, assetFileName: String): String {
+        internal fun openAssetOrFallbackStream(context: Context?, assetFileName: String): InputStream? {
             if (context != null) {
                 runCatching {
-                    context.assets.open(assetFileName).use { stream ->
-                        return readInputStreamText(stream)
-                    }
+                    return context.assets.open(assetFileName)
                 }
             }
             val candidateFiles = listOf(
@@ -215,21 +217,31 @@ class RespiratoryKnowledgeRepository(
             )
             for (file in candidateFiles) {
                 if (file.exists() && file.isFile) {
-                    return file.readText(Charsets.UTF_8)
+                    return file.inputStream()
                 }
             }
-            val classLoaderStream = RespiratoryKnowledgeRepository::class.java.classLoader
+            return RespiratoryKnowledgeRepository::class.java.classLoader
                 ?.getResourceAsStream("assets/$assetFileName")
                 ?: RespiratoryKnowledgeRepository::class.java.classLoader
                     ?.getResourceAsStream(assetFileName)
-            if (classLoaderStream != null) {
-                return classLoaderStream.use { readInputStreamText(it) }
-            }
-            return "[]"
+        }
+
+        internal fun readAssetOrFallbackJson(context: Context?, assetFileName: String): String {
+            return openAssetOrFallbackStream(context, assetFileName)
+                ?.use { readInputStreamText(it) }
+                ?: "[]"
         }
 
         private fun readInputStreamText(inputStream: InputStream): String =
             inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+        fun parseCapsulesFromStream(inputStream: InputStream): List<RespiratoryCapsule> {
+            return runCatching {
+                inputStream.source().buffer().use { buffered ->
+                    parseCapsulesFromReader(JsonReader.of(buffered))
+                }
+            }.getOrDefault(emptyList())
+        }
 
         /**
          * Streaming Moshi [JsonReader] parser supporting both:
@@ -244,10 +256,15 @@ class RespiratoryKnowledgeRepository(
             if (trimmed.isEmpty() || !trimmed.startsWith("[")) return emptyList()
             return runCatching {
                 val buffer = Buffer().writeUtf8(trimmed)
-                val reader = JsonReader.of(buffer)
-                val results = ArrayList<RespiratoryCapsule>(1024)
-                var index = 0
-                reader.beginArray()
+                parseCapsulesFromReader(JsonReader.of(buffer))
+            }.getOrDefault(emptyList())
+        }
+
+        private fun parseCapsulesFromReader(reader: JsonReader): List<RespiratoryCapsule> {
+            if (reader.peek() != JsonReader.Token.BEGIN_ARRAY) return emptyList()
+            val results = ArrayList<RespiratoryCapsule>(512)
+            var index = 0
+            reader.beginArray()
                 while (reader.hasNext()) {
                     var sourceBook = ""
                     var page = 0
@@ -306,8 +323,7 @@ class RespiratoryKnowledgeRepository(
                     }
                 }
                 reader.endArray()
-                results
-            }.getOrDefault(emptyList())
+            return results
         }
 
         private fun JsonReader.nextStringOrEmpty(): String {

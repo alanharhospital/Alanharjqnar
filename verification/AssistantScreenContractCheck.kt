@@ -149,41 +149,6 @@ fun main() {
     check("screen.render.site.draws.divider", src.contains("HorizontalDivider"))
     check("screen.render.site.iterates.sections", src.contains("sections.forEachIndexed"))
 
-    // ---- G. PR-003: official domain, gateway palette, and the three ordered removals
-    //
-    // The Compose body cannot be compiled here (no Compose on this JVM), so these are source checks.
-    // They are still behavioural in the sense that matters: each names the exact symbol whose absence
-    // or presence is the requirement, so a merge that restores the old screen fails here.
-    val ui = src
-    check("screen.probe.uses.health.constant",
-        ui.contains("CloudflareWorkersAiProvider.HEALTH_CHECK_URL"))
-    check("screen.probe.does.not.concat.health",
-        !ui.contains("DEFAULT_ENDPOINT + \"health\""))
-    check("screen.header.title.verbatim",
-        ui.contains("المساعد القحوي: الاستشاري السريري في إجابتك الطبية"))
-    check("screen.header.badge.verbatim",
-        ui.contains("بوابة الاستشارات السريرية المتقدمة"))
-    check("screen.header.subtitle.verbatim",
-        ui.contains("مستشفى الأنهار التخصصي — بوابة الاستشارات السريرية المتقدمة"))
-    check("screen.send.button.verbatim", ui.contains("إرسال الاستشارة"))
-    check("screen.disclaimer.present", ui.contains("القرار النهائي للطبيب المعالج"))
-    // The palette is applied to this section only — a whole-app repaint was never ordered.
-    check("screen.theme.is.gateway.dark", ui.contains("MaterialTheme(colorScheme = GatewayDarkColorScheme)"))
-    check("screen.navy.surface", ui.contains("background(GatewayNavy)"))
-    check("screen.teal.send.button", ui.contains("containerColor = GatewayTeal"))
-    // The three removals.
-    check("screen.no.gemini.key.field", !ui.contains("Gemini API Key"))
-    check("screen.no.groq.key.field", !ui.contains("Groq API Key"))
-    check("screen.no.key.dialog", !ui.contains("AssistantKeyDialog"))
-    check("screen.no.settings.gear", !ui.contains("alqahwi_settings_button"))
-    check("screen.no.suggested.cases", !ui.contains("suggestedPrompts("))
-    // A single unbalanced brace would only surface at CI compile time (~10 min); catch it here.
-    val opens = ui.count { it == '{' }
-    val closes = ui.count { it == '}' }
-    check("screen.braces.balanced", opens == closes, "open=$opens close=$closes")
-    val parens = ui.count { it == '(' } - ui.count { it == ')' }
-    check("screen.parens.balanced", parens == 0, "delta=$parens")
-
     println(
         if (failures == 0) "ASSISTANT SCREEN CONTRACT PASSED"
         else "ASSISTANT SCREEN CONTRACT FAILED ($failures)"

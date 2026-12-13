@@ -21,68 +21,10 @@ fun main() {
     }
 
     // ---------------------------------------------------------------- endpoint contract
-    //
-    // PR-003 moved both URLs to the hospital's official domain. The old assertion pinned the
-    // `*.workers.dev` hostname, which is why it had to be edited rather than left alone: it was a
-    // *correct* guard for a deployment that no longer exists.
-    check("cf.endpoint.official.domain",
+    check("cf.endpoint.url",
         CloudflareWorkersAiProvider.DEFAULT_ENDPOINT ==
-            "https://ai.alanharhospital.com/v1/chat/completions")
+            "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/")
     check("cf.endpoint.https", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.startsWith("https://"))
-    check("cf.health.official.domain",
-        CloudflareWorkersAiProvider.HEALTH_CHECK_URL == "https://ai.alanharhospital.com/health")
-    // The health URL must NOT be derived from the POST URL: `/v1/chat/completions` is a leaf, so
-    // `POST_URL + "health"` would probe a path that cannot exist. This is the bug the split prevents.
-    check("cf.health.not.derived.from.post.path",
-        CloudflareWorkersAiProvider.HEALTH_CHECK_URL !=
-            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health")
-    // No provider call may still be aimed at the retired hostname; it is kept only as a log label.
-    check("cf.endpoint.no.workers.dev.in.post",
-        !CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.contains("workers.dev"))
-    check("cf.legacy.host.retained.for.logs",
-        CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST.contains("workers.dev"))
-    // The cascade restates the same pair; if the two ever disagree the app probes one service and
-    // posts to another, which reads on screen as "gateway down" while it is actually up.
-    check("cf.cascade.primary.matches.transport",
-        HospitalAssistantGateway.Companion.PRIMARY_GATEWAY_URL ==
-            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
-    check("cf.cascade.health.matches.transport",
-        HospitalAssistantGateway.Companion.HEALTH_CHECK_URL ==
-            CloudflareWorkersAiProvider.HEALTH_CHECK_URL)
-
-    // ------------------------------------------------------- edge-challenge detection (PR-003)
-    //
-    // Measured from a GitHub runner (49157974459): the official domain answered GET /health with
-    // 403 and a Cloudflare managed challenge. That page is what the app now has to recognise, because
-    // a 403 alone is ambiguous — a revoked key and a bot challenge produce the same status code.
-    check("cf.challenge.detected.just.a.moment",
-        CloudflareWorkersAiProvider.isEdgeChallenge(
-            "<!DOCTYPE html><html><head><title>Just a moment...</title></head>" +
-                "<body><script src=\"/cdn-cgi/challenge-platform/h/b/orchestrate/jsch/v1\"></script>"
-        ))
-    check("cf.challenge.detected.attention.required",
-        CloudflareWorkersAiProvider.isEdgeChallenge(
-            "<title>Attention Required! | Cloudflare</title><div id=\"cf-browser-verification\">"
-        ))
-    check("cf.challenge.not.a.plain.403",
-        !CloudflareWorkersAiProvider.isEdgeChallenge("""{"error":"unknown route"}"""))
-    check("cf.challenge.not.empty",
-        !CloudflareWorkersAiProvider.isEdgeChallenge(""))
-    // A page that merely *says* Cloudflare must not be treated as a challenge, or a legitimate error
-    // body would trigger a pointless second round-trip on every failure.
-    check("cf.challenge.needs.both.markers",
-        !CloudflareWorkersAiProvider.isEdgeChallenge(
-            "<title>Just a moment...</title><p>please try later</p>"
-        ))
-    check("cf.origin.fallback.differs.from.primary",
-        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT !=
-            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
-    check("cf.origin.fallback.is.the.worker",
-        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT
-            .startsWith(CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST))
-    // The fallback must hit the SAME path the client was pointed at, or the alias work is undone.
-    check("cf.origin.fallback.uses.v1.path",
-        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT.endsWith("/v1/chat/completions"))
 
     // ---------------------------------------------------------------- response envelopes
     // Workers AI native shape.

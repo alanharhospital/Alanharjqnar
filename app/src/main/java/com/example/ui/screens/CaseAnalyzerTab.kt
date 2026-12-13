@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import android.net.Uri
 import com.example.core.i18n.AppStrings
+import com.example.domain.clinical.DualTrackClinicalResult
 import com.example.domain.labs.LabPanel
 import com.example.domain.labs.LabScanBinding
 import com.example.domain.model.ClinicalCaseAnalysisResult
@@ -264,7 +265,12 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     labScanController: LabScanController? = null,
     onOpenLabPhoto: (Uri) -> Unit = {},
     onOpenArticle: (ResearchArticle) -> Unit,
-    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
+    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
+    dualTrackResult: DualTrackClinicalResult? = null,
+    selectedCandidateId: String? = null,
+    onSelectCandidate: (String) -> Unit = {},
+    onOpenInDiagnosisExplorer: (String) -> Unit = {},
+    onOpenGlobalGuidelines: (String) -> Unit = {}
 ) {
     val bookmarkedMap = libraryItems.associateBy { it.articleKey }
     val labCounts = caseInput.labGroupFilledCounts()
@@ -1020,6 +1026,22 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                         }
                     }
                 }
+            } else {
+                Spacer(modifier = Modifier.height(0.dp))
+            }
+        }
+
+        // Dual-Track Clinical Reasoning Interactive Module (Track 1 + Track 2)
+        item(key = "case_dual_track_reasoning") {
+            if (dualTrackResult != null) {
+                DualTrackClinicalSection(
+                    strings = strings,
+                    result = dualTrackResult,
+                    selectedCandidateId = selectedCandidateId,
+                    onSelectCandidate = onSelectCandidate,
+                    onOpenInDiagnosisExplorer = onOpenInDiagnosisExplorer,
+                    onOpenGlobalGuidelines = onOpenGlobalGuidelines
+                )
             } else {
                 Spacer(modifier = Modifier.height(0.dp))
             }

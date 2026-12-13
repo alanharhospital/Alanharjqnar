@@ -74,14 +74,17 @@ bash worker_preflight.sh   # الاثنان معاً، بصيغة CI
 ## ٤. النشر — آليّ الآن
 
 ```bash
-gh workflow run deploy-worker.yml --ref main     # أو أي push على main
+gh workflow run deploy_worker.yml --ref main     # أو أي push على main يمسّ cloudflare/** أو cloudflare-worker/src/**
 ```
 
-`.github/workflows/deploy-worker.yml` ينفّذ: `npm ci` ← التحقق (٤٧+١١) ← `wrangler deploy` ← فحص الموقع
-الحيّ ← حفظ الإجابة الحيّة في ملخّص التشغيل. التفاصيل في `cloudflare-worker/DEPLOY.md`.
+`.github/workflows/deploy_worker.yml` ينفّذ: فحص الحافة (`verify-edge`) ← حرّاس الاسم ووصل المحرك ←
+`npm ci` + التحقق (٦٦+١١) ← `wrangler deploy` ← فحص الموقع الحيّ (بما فيه الهوية الداكنة `#0B132B`) ←
+الفحص الحيّ الكامل `smoke-live` ← حفظ الإجابة الحيّة في ملخّص التشغيل. التفاصيل في
+`cloudflare-worker/DEPLOY.md`.
 
 اسم العامل `alanhar-ai-gatewaya` لم يتغيّر، فالنشر يستبدل السكربت في مكانه: عنوان التطبيق المدمج ثابت
-ولا يلزم APK جديد.
+ولا يلزم APK جديد. (السير القديم `deploy-worker.yml` أُلغي ليبقى كاتبٌ واحد لكل اسم عامل؛ المدخل
+`cloudflare/index.js` يستورد محرك `cloudflare-worker/src` نفسه، فلا فرق سريري بينهما.)
 
 ---
 

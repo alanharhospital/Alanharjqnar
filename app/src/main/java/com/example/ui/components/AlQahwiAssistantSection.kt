@@ -1,9 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,16 +9,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,9 +29,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,7 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,13 +56,8 @@ import com.example.data.remote.ai.GroundedAnswer
 import com.example.data.remote.ai.OfflineAssistantComposer
 import com.example.data.remote.ai.OfflineClinicalRetrieval
 import com.example.domain.clinical.model.BedsideTherapeutics
-import com.example.ui.theme.GatewayDarkColorScheme
-import com.example.ui.theme.GatewayNavy
-import com.example.ui.theme.GatewayTeal
 import com.example.ui.theme.HospitalIndigo
-import com.example.ui.theme.LightInk
 import com.example.ui.theme.MedicalNavy
-import com.example.ui.theme.MutedLightInk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,23 +100,15 @@ fun AlQahwiAssistantSection(
     onNavigateToRegistration: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // The gateway's own palette, applied to this section and to nothing else.
-    //
-    // The owner's requirement is that the phone screen and the page the hospital shares as a link
-    // look like the same product. Re-painting the whole journal was not asked for, so the override
-    // is scoped here: every `MaterialTheme.colorScheme` lookup inside this subtree is the gateway
-    // scheme, and a light-mode phone no longer renders a white card inside a navy page.
-    androidx.compose.material3.MaterialTheme(colorScheme = GatewayDarkColorScheme) {
-        AssistantErrorBoundary(isArabic = isArabic, modifier = modifier, showFallback = false) {
-            AlQahwiAssistantContent(
-                gateway = gateway,
-                onQuestionSubmitted = onQuestionSubmitted,
-                loaderProvider = loaderProvider,
-                therapeutics = therapeutics,
-                isArabic = isArabic,
-                onNavigateToRegistration = onNavigateToRegistration
-            )
-        }
+    AssistantErrorBoundary(isArabic = isArabic, modifier = modifier, showFallback = false) {
+        AlQahwiAssistantContent(
+            gateway = gateway,
+            onQuestionSubmitted = onQuestionSubmitted,
+            loaderProvider = loaderProvider,
+            therapeutics = therapeutics,
+            isArabic = isArabic,
+            onNavigateToRegistration = onNavigateToRegistration
+        )
     }
 }
 
@@ -175,8 +158,8 @@ private fun AssistantPlaceholder(message: String, isArabic: Boolean, modifier: M
     Surface(
         modifier = modifier.fillMaxWidth().testTag("alqahwi_placeholder"),
         shape = RoundedCornerShape(10.dp),
-        color = Color(0xFF13203D),
-        border = BorderStroke(1.dp, GatewayTeal.copy(alpha = 0.25f))
+        color = Color(0xFFF4F6FA),
+        border = BorderStroke(1.dp, HospitalIndigo.copy(alpha = 0.25f))
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
@@ -184,7 +167,7 @@ private fun AssistantPlaceholder(message: String, isArabic: Boolean, modifier: M
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = LightInk
+                color = MedicalNavy
             )
         }
     }
@@ -227,7 +210,7 @@ private fun AlQahwiAssistantContent(
     var probedStatus by remember { mutableStateOf<com.example.data.remote.ai.AssistantEngineStatus?>(null) }
     LaunchedEffect(Unit) {
         probedStatus = com.example.data.remote.ai.probePrimaryGateway(
-            com.example.data.remote.ai.CloudflareWorkersAiProvider.HEALTH_CHECK_URL
+            com.example.data.remote.ai.CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health"
         )
     }
 
@@ -266,11 +249,19 @@ private fun AlQahwiAssistantContent(
         preparing = false
     }
 
-    // No runtime key entry on this screen (PR-003).
-    //
-    // The primary tier is the hospital's own gateway, which is keyless: there is no key to paste, so a
-    // key dialog could only mislead. The vault itself is untouched and still seeds the secondary tiers
-    // from Kotlin constants in the composition root — this removes a *control*, not a capability.
+    // §1 Runtime key entry. Persisted through AiKeyVault (AES-256-GCM, app-private), so a support
+    // engineer can paste the two production keys on the physical device without a rebuild. The
+    // values are never echoed back: the fields show a masked placeholder once a key exists.
+    val keyVault = remember(context) {
+        runCatching { com.example.core.security.AiKeyVault(context.applicationContext) }.getOrNull()
+    }
+    var showKeyDialog by remember { mutableStateOf(false) }
+    val assistantSettings = remember(keyVault, showKeyDialog) {
+        AssistantSettingsState(
+            hasGemini = keyVault?.hasKey(com.example.domain.model.AiProviderId.GEMINI) == true,
+            hasGroq = keyVault?.hasKey(com.example.domain.model.AiProviderId.GROQ) == true
+        )
+    }
 
     val ask: (String) -> Unit = { q ->
         when {
@@ -324,60 +315,43 @@ private fun AlQahwiAssistantContent(
 
     // NOTE: plain Column, no scroll modifier. See the class doc — the host LazyColumn scrolls.
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(GatewayNavy)
-            .padding(16.dp)
-            .testTag("alqahwi_section"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxWidth().testTag("alqahwi_section"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // ---- Header: the gateway page's own three lines, verbatim -------------------------------
-        //
-        // Removed with this block: the "🤖 مساعد القحوي الاصطناعي" heading and the settings gear.
-        // The gear existed only to paste provider keys, and with a keyless gateway there is no key to
-        // paste — leaving the control would tell the clinician there is something to configure.
-        //
-        // `alqahwi_title` is deliberately kept on the heading: it is a test tag, not copy, and any
-        // automation that drives this screen should still find the title at the same address.
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.testTag("alqahwi_brandline")
-            ) {
-                // The page's pulsing dot, static here: motion in a clinical surface has to earn its
-                // place, and a decorative animation inside a LazyColumn item does not.
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(GatewayTeal)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isArabic) "بوابة الاستشارات السريرية المتقدمة"
-                    else "Advanced Clinical Consultation Gateway",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = GatewayTeal
-                )
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = if (isArabic) "المساعد القحوي: الاستشاري السريري في إجابتك الطبية"
-                else "Al-Qahwi Assistant: your clinical consultant",
+                text = if (isArabic) "🤖 مساعد القحوي الاصطناعي" else "🤖 Al-Qahwi AI Assistant",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = LightInk,
-                modifier = Modifier.testTag("alqahwi_title")
+                color = HospitalIndigo,
+                modifier = Modifier.weight(1f).testTag("alqahwi_title")
             )
-            Text(
-                text = if (isArabic) "مستشفى الأنهار التخصصي — بوابة الاستشارات السريرية المتقدمة"
-                else "Al-Anhar Specialist Hospital — Advanced Clinical Consultation Gateway",
-                style = MaterialTheme.typography.bodySmall,
-                color = MutedLightInk,
-                modifier = Modifier.testTag("alqahwi_subtitle")
-            )
+            // Settings is deliberately always visible: during a support call the first question is
+            // "is a key configured?", and hiding this behind a menu makes that unanswerable.
+            IconButton(
+                onClick = { showKeyDialog = true },
+                modifier = Modifier.testTag("alqahwi_settings_button")
+            ) {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = if (isArabic) "إعدادات المفاتيح" else "Key settings",
+                    tint = if (assistantSettings.hasAnyKey) Color(0xFF2E6B4F) else Color(0xFFB3261E)
+                )
+            }
         }
+        Text(
+            text = if (isArabic) {
+                "استشاري سريري مربوط بمراجع المستشفى المعتمدة: هاريسون، مانديل، نيلسون، المقاييس السريرية."
+            } else {
+                "Clinical consultant grounded in the hospital's approved references: Harrison, " +
+                    "Mandell, Nelson and the bedside scales."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MedicalNavy.copy(alpha = 0.75f)
+        )
 
         if (preparing) {
             AssistantPlaceholder(
@@ -391,86 +365,30 @@ private fun AlQahwiAssistantContent(
         // provider, no key, no network — so it appears instantly on a fresh install.
         AssistantWelcomeCard(isArabic = isArabic, engine = engineState)
 
-        // ---- The ask card: what the page calls `section.card` + `.askbox` ------------------------
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("alqahwi_input_card"),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF13203D)),
-            border = BorderStroke(1.dp, Color(0xFF3A506B))
-        ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = question,
-                    onValueChange = { question = it },
-                    modifier = Modifier.fillMaxWidth().testTag("alqahwi_input"),
-                    // The page's own hint, including its worked example: a blank box gets an empty
-                    // question, and an example of the expected clinical detail is what makes the first
-                    // ask a real case instead of "ما علاج السكري؟".
-                    placeholder = {
-                        Text(
-                            text = if (isArabic) {
-                                "اكتب الاستفسار السريري… مثال: مريض 58 سنة، سكر 480، pH 7.12، " +
-                                    "بيكربونات 9، كيتونات ++، ضغط 96/60. ما خطة السوائل والأنسولين والبوتاسيوم؟"
-                            } else {
-                                "Type the clinical question… e.g. 58-year-old, glucose 480, pH 7.12, " +
-                                    "bicarbonate 9, ketones ++, BP 96/60. Fluids, insulin and potassium?"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedLightInk
-                        )
-                    },
-                    minLines = 3,
-                    maxLines = 6,
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = LightInk,
-                        unfocusedTextColor = LightInk,
-                        focusedBorderColor = GatewayTeal,
-                        unfocusedBorderColor = Color(0xFF3A506B),
-                        cursorColor = GatewayTeal
-                    )
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Teal, right-aligned in the page's layout; in Compose the row reads start-to-end,
-                    // so the send action sits first and `مسح` follows it.
-                    Button(
-                        onClick = { ask(question) },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("alqahwi_send"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = GatewayTeal,
-                            contentColor = GatewayNavy
-                        )
-                    ) {
-                        Icon(Icons.Filled.Chat, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (isArabic) "إرسال الاستشارة" else "Send consult",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { question = ""; answer = null },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("alqahwi_clear"),
-                        border = BorderStroke(1.dp, Color(0xFF3A506B)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LightInk)
-                    ) { Text(if (isArabic) "مسح" else "Clear") }
-                }
-                Text(
-                    text = if (isArabic) {
-                        "استشارة تعليمية داعمة؛ القرار النهائي للطبيب المعالج — لا تُدخل بيانات تعريف شخصية."
-                    } else {
-                        "Supportive educational consultation; the treating physician decides. " +
-                            "Do not enter identifying data."
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MutedLightInk,
-                    modifier = Modifier.testTag("alqahwi_disclaimer")
-                )
+        OutlinedTextField(
+            value = question,
+            onValueChange = { question = it },
+            modifier = Modifier.fillMaxWidth().testTag("alqahwi_input"),
+            label = { Text(if (isArabic) "اسأل عن الحالة أو الجرعة" else "Ask about the case or a dose") },
+            minLines = 2,
+            maxLines = 4
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { ask(question) },
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("alqahwi_send"),
+                colors = ButtonDefaults.buttonColors(containerColor = HospitalIndigo)
+            ) {
+                Icon(Icons.Filled.Chat, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (isArabic) "اسأل" else "Ask")
             }
+            OutlinedButton(
+                onClick = { question = ""; answer = null },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text(if (isArabic) "مسح" else "Clear") }
         }
 
         if (busy) {
@@ -492,8 +410,34 @@ private fun AlQahwiAssistantContent(
         }
 
         val current = answer
-        if (current != null) {
+        if (showKeyDialog) {
+        AssistantKeyDialog(
+            isArabic = isArabic,
+            keyVault = keyVault,
+            onDismiss = { showKeyDialog = false }
+        )
+    }
+
+    if (current != null) {
             AssistantAnswerCard(answer = current, isArabic = isArabic)
+        }
+
+        Text(
+            text = if (isArabic) "أسئلة جاهزة:" else "Suggested:",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+        )
+        OfflineAssistantComposer.suggestedPrompts(isArabic).forEach { prompt ->
+            TextButton(
+                onClick = { ask(prompt) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = prompt,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         AssistantActionsRow(
@@ -557,14 +501,10 @@ private fun AssistantAnswerCard(answer: GroundedAnswer, isArabic: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("alqahwi_answer"),
         shape = RoundedCornerShape(12.dp),
-        // The page's `.answer` panel: a near-white card on the navy page. Kept light on purpose —
-        // clinical prose is the one thing on this screen that should read like paper, and four
-        // sections of Arabic at 16 sp on a dark surface is measurably harder to scan. The amber edge
-        // still marks an offline answer, so the outage stays visible.
         colors = CardDefaults.cardColors(
-            containerColor = if (isOffline) Color(0xFFFFF9EF) else Color(0xFFFFFFFF)
+            containerColor = if (isOffline) Color(0xFFFFF9EF) else Color(0xFFF2F7F4)
         ),
-        border = BorderStroke(1.dp, if (isOffline) Color(0xFFE0A458) else Color(0xFF3A506B))
+        border = BorderStroke(1.dp, if (isOffline) Color(0xFFE0A458) else Color(0xFF7FB89A))
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -694,6 +634,143 @@ data class AssistantEngineState(
     val detail: String? = null
 )
 
+private data class AssistantSettingsState(
+    val hasGemini: Boolean = false,
+    val hasGroq: Boolean = false
+) {
+    val hasAnyKey: Boolean get() = hasGemini || hasGroq
+}
+
+/**
+ * Runtime key entry for support engineers.
+ *
+ * Writes straight into [AiKeyVault], which is AES-256-GCM over app-private storage — the same path
+ * an administrator save uses, so there is one storage implementation and one place a key can leak
+ * from (nowhere: it is never logged, never echoed, never written to an asset).
+ *
+ * Fields start blank and are never pre-filled from storage: a masked value that can be read back is
+ * one shoulder-surf over. The existing state is shown as a status line instead.
+ */
+@Composable
+private fun AssistantKeyDialog(
+    isArabic: Boolean,
+    keyVault: com.example.core.security.AiKeyVault?,
+    onDismiss: () -> Unit
+) {
+    var geminiDraft by remember { mutableStateOf("") }
+    var groqDraft by remember { mutableStateOf("") }
+    var savedMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val geminiSet = remember(keyVault, savedMessage) {
+        keyVault?.hasKey(com.example.domain.model.AiProviderId.GEMINI) == true
+    }
+    val groqSet = remember(keyVault, savedMessage) {
+        keyVault?.hasKey(com.example.domain.model.AiProviderId.GROQ) == true
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("alqahwi_key_dialog"),
+        title = {
+            Text(if (isArabic) "🔑 مفاتيح الذكاء الاصطناعي" else "🔑 AI Provider Keys")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (isArabic) {
+                        "تُحفظ على هذا الجهاز فقط (مشفّرة). اترك الحقل فارغاً للإبقاء على المفتاح الحالي."
+                    } else {
+                        "Stored on this device only, encrypted. Leave a field blank to keep the existing key."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MedicalNavy.copy(alpha = 0.75f)
+                )
+                OutlinedTextField(
+                    value = geminiDraft,
+                    onValueChange = { geminiDraft = it },
+                    label = { Text("Gemini API Key") },
+                    placeholder = { Text("AQ.Ab...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("gemini_key_field")
+                )
+                Text(
+                    text = if (geminiSet) {
+                        if (isArabic) "• Gemini: مفتاح محفوظ ✓" else "• Gemini: key stored ✓"
+                    } else {
+                        if (isArabic) "• Gemini: غير مهيأ" else "• Gemini: not configured"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (geminiSet) Color(0xFF2E6B4F) else Color(0xFFB3261E)
+                )
+                OutlinedTextField(
+                    value = groqDraft,
+                    onValueChange = { groqDraft = it },
+                    label = { Text("Groq API Key") },
+                    placeholder = { Text("gsk_...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("groq_key_field")
+                )
+                Text(
+                    text = if (groqSet) {
+                        if (isArabic) "• Groq: مفتاح محفوظ ✓" else "• Groq: key stored ✓"
+                    } else {
+                        if (isArabic) "• Groq: غير مهيأ" else "• Groq: not configured"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (groqSet) Color(0xFF2E6B4F) else Color(0xFFB3261E)
+                )
+                savedMessage?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = Color(0xFF2E6B4F))
+                }
+                errorMessage?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB3261E))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (keyVault == null) {
+                        errorMessage = if (isArabic) "تعذّر الوصول إلى مخزن المفاتيح." else "Key vault unavailable."
+                        return@TextButton
+                    }
+                    val problems = mutableListOf<String>()
+                    runCatching {
+                        if (geminiDraft.isNotBlank()) {
+                            keyVault.saveKey(com.example.domain.model.AiProviderId.GEMINI, geminiDraft)
+                        }
+                    }.onFailure {
+                        problems += "Gemini: ${it.message ?: "rejected"}"
+                    }
+                    runCatching {
+                        if (groqDraft.isNotBlank()) {
+                            keyVault.saveKey(com.example.domain.model.AiProviderId.GROQ, groqDraft)
+                        }
+                    }.onFailure {
+                        problems += "Groq: ${it.message ?: "rejected"}"
+                    }
+                    if (problems.isEmpty()) {
+                        geminiDraft = ""
+                        groqDraft = ""
+                        savedMessage = if (isArabic) "تم الحفظ. أعد السؤال الآن." else "Saved. Ask the question again."
+                        errorMessage = null
+                    } else {
+                        errorMessage = problems.joinToString(" · ")
+                    }
+                },
+                modifier = Modifier.testTag("alqahwi_key_save")
+            ) {
+                Text(if (isArabic) "حفظ واتصال" else "Save & Connect")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("alqahwi_key_close")) {
+                Text(if (isArabic) "إغلاق" else "Close")
+            }
+        }
+    )
+}
+
 /**
  * The assistant's welcome state.
  *
@@ -711,8 +788,7 @@ private fun AssistantWelcomeCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("alqahwi_welcome"),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF13203D)),
-        border = BorderStroke(1.dp, Color(0xFF1C2A47))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF3FA))
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -726,7 +802,7 @@ private fun AssistantWelcomeCard(
                 },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = GatewayTeal,
+                color = HospitalIndigo,
                 modifier = Modifier.testTag("alqahwi_welcome_header")
             )
             Text(
@@ -739,7 +815,6 @@ private fun AssistantWelcomeCard(
                         "medical literature."
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = LightInk,
                 modifier = Modifier.testTag("alqahwi_welcome_body")
             )
             // Live provider badge. States what will actually answer, so a clinician can tell a working
