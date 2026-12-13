@@ -222,7 +222,9 @@ jobs:
         run: |
           echo "::remove-matcher owner=java::"
           set +e
-          gradle :app:assembleDebug --no-daemon -Djava.awt.headless=true > build.log 2>&1
+          # --max-workers=2 and the explicit jvmargs came from main (runners OOMed without them);
+          # the log capture and the two release-variant steps came from this line. Union of both.
+          gradle :app:assembleDebug --no-daemon --max-workers=2 -Djava.awt.headless=true "-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" > build.log 2>&1
           CODE=$?
           # Log download is unreliable here, so Kotlin errors are republished as annotations.
           grep -E "^e: " build.log | head -30 | while IFS= read -r line; do

@@ -77,6 +77,7 @@ import com.example.domain.model.UserCollection
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.consumeAncestorWindowInsets
 import com.example.ui.theme.OpenAccessEmerald
 import com.example.ui.theme.OpenAccessEmeraldBg
 import kotlinx.coroutines.launch
@@ -193,7 +194,12 @@ fun LibraryScreen(
         items.filter { it.localPdfPath.isNotBlank() && File(it.localPdfPath).exists() }
     }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .consumeAncestorWindowInsets()
+            .imePadding()
+    ) {
         // Phase 6 Batch 59: Top Action Bar for Google Drive / Device PDF Book Import & External Link Import
         Card(
             modifier = Modifier

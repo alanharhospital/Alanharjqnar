@@ -8,6 +8,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.ConfigurePredictableSoftInput
+import com.example.ui.components.NoExtractImeContainer
 
 private val LightMedicalColorScheme = lightColorScheme(
     primary = MedicalNavy,
@@ -146,10 +148,13 @@ fun AlAnharJournalTheme(
     }
     val typography = buildJournalTypography(isArabic = isArabic)
 
+    ConfigurePredictableSoftInput()
+
     MaterialTheme(
         colorScheme = colorScheme,
         typography = typography,
-        shapes = JournalShapes,
-        content = content
-    )
+        shapes = JournalShapes
+    ) {
+        NoExtractImeContainer(content = content)
+    }
 }

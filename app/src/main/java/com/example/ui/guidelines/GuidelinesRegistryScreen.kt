@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,6 +54,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +75,8 @@ import com.example.domain.registry.SourceRegistryNormalizer
 import com.example.domain.registry.SourceRegistryRecord
 import com.example.core.storage.ExtendedVaultLoader
 import com.example.ui.components.CopyrightFooter
+import com.example.ui.components.consumeAncestorWindowInsets
+import com.example.ui.components.noExtractKeyboardOptions
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.ClinicalMonoFamily
 import com.example.ui.theme.OpenAccessEmerald
@@ -98,6 +103,44 @@ fun GuidelinesRegistryScreen(
     val liveLiterature = remember { com.example.data.remote.LiveSearchFactory.create() }
     val toggleFollow = onToggleFollow ?: uiState.onToggleFollowAction
 
+    val clinicalKnowledgeRepo = remember(context) {
+        com.example.data.repository.ClinicalKnowledgeRepository.getInstance(context.applicationContext)
+    }
+    val clinicalScopeState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(com.example.domain.model.ClinicalKnowledgeScope.ALL.name)
+    }
+    val clinicalCategoryState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf<String?>(null)
+    }
+    val clinicalSpecialtyState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(com.example.domain.model.ClinicalSpecialtyFacet.ALL.name)
+    }
+    val clinicalRedFlagsState = androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    val activeClinicalScope = com.example.domain.model.ClinicalKnowledgeScope.entries
+        .firstOrNull { it.name == clinicalScopeState.value }
+        ?: com.example.domain.model.ClinicalKnowledgeScope.ALL
+    val activeCategoryTag = clinicalCategoryState.value?.let { name ->
+        com.example.domain.model.ClinicalCategoryTag.entries.firstOrNull { it.name == name }
+    }
+    val activeSpecialty = com.example.domain.model.ClinicalSpecialtyFacet.entries
+        .firstOrNull { it.name == clinicalSpecialtyState.value }
+        ?: com.example.domain.model.ClinicalSpecialtyFacet.ALL
+    val activeFacetFilter = com.example.domain.model.ClinicalFacetFilter(
+        scope = activeClinicalScope,
+        categoryTag = activeCategoryTag,
+        specialty = activeSpecialty,
+        hasRedFlagsOnly = clinicalRedFlagsState.value
+    )
+    val facetedResultState = remember {
+        androidx.compose.runtime.mutableStateOf(com.example.domain.model.FacetedClinicalSearchResult())
+    }
+    val clinicalPearls = facetedResultState.value.pearls
+    val refClinicalStrings = remember(appStrings.isArabic) {
+        com.example.core.i18n.ReferenceClinicalStringsProvider.get(appStrings.isArabic)
+    }
+
     val respiratoryRepo = remember(context) {
         com.example.data.repository.RespiratoryKnowledgeRepository.getInstance(context.applicationContext)
     }
@@ -110,6 +153,8 @@ fun GuidelinesRegistryScreen(
     val discussionArticleState = remember {
         androidx.compose.runtime.mutableStateOf<ResearchArticle?>(null)
     }
+
+    val bridgedQuery by com.example.domain.clinical.ClinicalGuidelinesBridge.pendingQuery.collectAsState()
 
     LaunchedEffect(context, uiState.onBindContextAction) {
         uiState.onBindContextAction(context)
@@ -150,14 +195,49 @@ fun GuidelinesRegistryScreen(
         universalSearchState.value = if (q.length >= 3) vaultLoader.searchVaultRecords(q) else null
     }
 
-    LaunchedEffect(uiState.query) {
+    LaunchedEffect(bridgedQuery) {
+        if (!bridgedQuery.isNullOrBlank()) {
+            val consumed = com.example.domain.clinical.ClinicalGuidelinesBridge.consumeQuery()
+            if (!consumed.isNullOrBlank() && consumed != uiState.query) {
+                onQueryChange(consumed)
+            }
+        }
+    }
+
+    LaunchedEffect(
+        uiState.query,
+        clinicalScopeState.value,
+        clinicalCategoryState.value,
+        clinicalSpecialtyState.value,
+        clinicalRedFlagsState.value
+    ) {
         val q = uiState.query.trim()
-        respiratoryCapsulesState.value = respiratoryRepo.searchCapsules(
-            query = q.ifBlank { "mechanical ventilation peep ards copd" },
-            limit = 6
+        facetedResultState.value = com.example.domain.model.FacetedClinicalSearchResult()
+        respiratoryCapsulesState.value = emptyList()
+        trieSuggestionsState.value = emptyList()
+
+        facetedResultState.value = clinicalKnowledgeRepo.searchPearlsFaceted(
+            query = q,
+            facets = activeFacetFilter,
+            limit = 8
         )
+        val allowRespiratoryCapsules = q.isNotBlank() && (
+            activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.ALL ||
+                activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS
+            )
+        respiratoryCapsulesState.value = if (allowRespiratoryCapsules) {
+            respiratoryRepo.searchCapsules(
+                query = q,
+                limit = 6
+            )
+        } else {
+            emptyList()
+        }
         trieSuggestionsState.value = if (q.length >= 2) {
-            respiratoryRepo.suggestTopics(q, limit = 8)
+            (clinicalKnowledgeRepo.suggestTopics(q, limit = 4) +
+                if (allowRespiratoryCapsules) respiratoryRepo.suggestTopics(q, limit = 6) else emptyList())
+                .distinct()
+                .take(8)
         } else {
             emptyList()
         }
@@ -193,6 +273,8 @@ fun GuidelinesRegistryScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .consumeAncestorWindowInsets()
+            .imePadding()
             .testTag("guidelines_registry_screen")
     ) {
         val columns = if (maxWidth >= 680.dp) 2 else 1
@@ -244,6 +326,12 @@ fun GuidelinesRegistryScreen(
                             }
                         },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                        ),
+                        keyboardOptions = noExtractKeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -275,6 +363,45 @@ fun GuidelinesRegistryScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        RegistryFilterChipItem(
+                            label = refClinicalStrings.davidsonVaultChip,
+                            selected = activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT,
+                            onClick = {
+                                clinicalScopeState.value =
+                                    if (activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT) {
+                                        com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                                    } else {
+                                        com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT.name
+                                    }
+                            },
+                            testTag = "guidelines_filter_davidson_vault"
+                        )
+                        RegistryFilterChipItem(
+                            label = refClinicalStrings.harrisonVaultChip,
+                            selected = activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT,
+                            onClick = {
+                                clinicalScopeState.value =
+                                    if (activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT) {
+                                        com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                                    } else {
+                                        com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT.name
+                                    }
+                            },
+                            testTag = "guidelines_filter_harrison_vault"
+                        )
+                        RegistryFilterChipItem(
+                            label = refClinicalStrings.diagnosticTreatmentProtocolsChip,
+                            selected = activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS,
+                            onClick = {
+                                clinicalScopeState.value =
+                                    if (activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS) {
+                                        com.example.domain.model.ClinicalKnowledgeScope.ALL.name
+                                    } else {
+                                        com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS.name
+                                    }
+                            },
+                            testTag = "guidelines_filter_diagnostic_treatment"
+                        )
                         RegistryFilterChipItem(
                             label = filterChipText(copy.filterAll, uiState.filterCounts[RegistryFilter.ALL]),
                             selected = uiState.selectedFilter == RegistryFilter.ALL,
@@ -322,7 +449,11 @@ fun GuidelinesRegistryScreen(
             }
 
             val trimmedProtocolQuery = uiState.query.trim()
-            if (trimmedProtocolQuery.length >= 2) {
+            val showProtocolSynthesis = trimmedProtocolQuery.length >= 2 && (
+                activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.ALL ||
+                    activeClinicalScope == com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS
+                )
+            if (showProtocolSynthesis) {
                 item(span = { GridItemSpan(columns) }, key = "synthesized_clinical_protocol_card") {
                     SynthesizedClinicalProtocolCard(
                         query = trimmedProtocolQuery,
@@ -438,7 +569,65 @@ fun GuidelinesRegistryScreen(
                             currentCapsules = vaultTopicCapsules.current,
                             isArabic = appStrings.isArabic
                         )
+                    }                }
+            }
+
+            item(span = { GridItemSpan(columns) }, key = "guidelines_clinical_vault_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${refClinicalStrings.harrisonSectionHeader} (${facetedResultState.value.totalMatches})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("guidelines_clinical_vault_header")
+                    )
+                    com.example.ui.components.ClinicalFacetedFilterPanel(
+                        facets = activeFacetFilter,
+                        searchResult = facetedResultState.value,
+                        isArabic = appStrings.isArabic,
+                        onUpdateFacets = { next ->
+                            clinicalScopeState.value = next.scope.name
+                            clinicalCategoryState.value = next.categoryTag?.name
+                            clinicalSpecialtyState.value = next.specialty.name
+                            clinicalRedFlagsState.value = next.hasRedFlagsOnly
+                        },
+                        testTagPrefix = "guidelines_clinical_scope"
+                    )
+                }
+            }
+
+            if (clinicalPearls.isNotEmpty()) {
+                items(
+                    items = clinicalPearls,
+                    key = { "guide_ckv_${it.id}" }
+                ) { pearl ->
+                    com.example.ui.components.ClinicalKnowledgePearlCard(
+                        pearl = pearl,
+                        isArabic = appStrings.isArabic,
+                        onOpenAsArticle = { article -> discussionArticleState.value = article }
+                    )
+                }
+            } else if (trimmedProtocolQuery.isNotEmpty()) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_clinical_vault_empty") {
+                    val scopeLabel = when (activeClinicalScope) {
+                        com.example.domain.model.ClinicalKnowledgeScope.ALL -> if (appStrings.isArabic) "كل المراجع" else "All References"
+                        com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT -> refClinicalStrings.harrisonVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT -> refClinicalStrings.davidsonVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT -> refClinicalStrings.mandellVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT -> refClinicalStrings.neonatalVentilationVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT -> "Brunner"
+                        com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS -> refClinicalStrings.diagnosticTreatmentProtocolsChip
                     }
+                    Text(
+                        text = if (appStrings.isArabic) {
+                            "لا توجد نتائج مطابقة للاستعلام \"$trimmedProtocolQuery\" ضمن النطاق ($scopeLabel)."
+                        } else {
+                            "No matching clinical pearls for \"$trimmedProtocolQuery\" in scope ($scopeLabel)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("guidelines_clinical_vault_empty")
+                    )
                 }
             }
 
@@ -484,13 +673,28 @@ fun GuidelinesRegistryScreen(
                         )
                     }
                 }
-            } else if (uiState.filteredRecords.isEmpty() && !uiState.isSearchingLive && uiState.liveGuidelines.isEmpty() &&
-                trimmedProtocolQuery.length < 2 && !uiState.noExactProtocol
+            } else if (
+                uiState.filteredRecords.isEmpty() &&
+                !uiState.isSearchingLive &&
+                uiState.liveGuidelines.isEmpty() &&
+                clinicalPearls.isEmpty() &&
+                respiratoryCapsulesState.value.isEmpty() &&
+                trimmedProtocolQuery.length < 2 &&
+                !uiState.noExactProtocol
             ) {
                 item(span = { GridItemSpan(columns) }, key = "registry_empty") {
                     val isEmptyFollowed = uiState.selectedFilter == RegistryFilter.FOLLOWED &&
                         uiState.query.isBlank() &&
                         uiState.errorMessage == null
+                    val scopeLabel = when (activeClinicalScope) {
+                        com.example.domain.model.ClinicalKnowledgeScope.ALL -> if (appStrings.isArabic) "كل المراجع" else "All References"
+                        com.example.domain.model.ClinicalKnowledgeScope.HARRISON_VAULT -> refClinicalStrings.harrisonVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.DAVIDSON_VAULT -> refClinicalStrings.davidsonVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.MANDELL_INFECTIOUS_VAULT -> refClinicalStrings.mandellVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.NEONATAL_VENTILATION_VAULT -> refClinicalStrings.neonatalVentilationVaultChip
+                        com.example.domain.model.ClinicalKnowledgeScope.BRUNNER_NURSING_VAULT -> "Brunner"
+                        com.example.domain.model.ClinicalKnowledgeScope.DIAGNOSTIC_TREATMENT_PROTOCOLS -> refClinicalStrings.diagnosticTreatmentProtocolsChip
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -523,6 +727,11 @@ fun GuidelinesRegistryScreen(
                                 text = when {
                                     isEmptyFollowed -> copy.emptyFollowedMessage
                                     uiState.errorMessage != null -> uiState.errorMessage
+                                    trimmedProtocolQuery.isNotEmpty() -> if (appStrings.isArabic) {
+                                        "لم يتم العثور على إرشادات أو بروتوكولات مطابقة للاستعلام \"$trimmedProtocolQuery\" ضمن النطاق ($scopeLabel)."
+                                    } else {
+                                        "No guidelines or protocols matched \"$trimmedProtocolQuery\" in ($scopeLabel)."
+                                    }
                                     else -> copy.emptyBody
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1141,6 +1350,35 @@ private fun LiveGuidelineCard(
         }
     }
 
+    val context = LocalContext.current
+    val registryReady = remember {
+        androidx.compose.runtime.mutableStateOf(
+            com.alanhar.journal.data.repository.GlobalMedicalRegistryLoader.getCachedOrNull() != null
+        )
+    }
+    LaunchedEffect(Unit) {
+        if (!registryReady.value) {
+            com.alanhar.journal.data.repository.GlobalMedicalRegistryLoader.loadFromAssetsOnIo(context.applicationContext)
+            registryReady.value = true
+        }
+    }
+    val matchedAuthority = remember(
+        registryReady.value,
+        targetUrl,
+        article.journal,
+        article.keywords,
+        article.contributingSources
+    ) {
+        if (!registryReady.value) null else {
+            com.alanhar.journal.data.repository.GlobalMedicalRegistryLoader.matchAuthorityForArticle(
+                articleUrl = targetUrl,
+                journalTitle = article.journal,
+                meshKeywords = article.keywords + article.contributingSources,
+                context = context
+            )
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1183,6 +1421,15 @@ private fun LiveGuidelineCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (matchedAuthority != null) {
+                com.example.ui.components.AuthorityVerificationBadge(
+                    authority = matchedAuthority,
+                    isArabic = copy.isArabic,
+                    onOpenUrl = onReadGuideline,
+                    testTag = "guideline_authority_badge_${article.articleKey}"
+                )
+            }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1254,8 +1501,7 @@ private fun SynthesizedClinicalProtocolCard(
     // No `.ifEmpty { take(3) }` filler is allowed here — an unmatched topic must state that no
     // exact protocol is mapped rather than borrowing another disease's protocol.
     val resolvedProfile = remember(query) {
-        com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(query)
-    }
+        com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(query)    }
     val vaultEntries = remember(resolvedProfile) {
         com.example.domain.clinical.LocalClinicalVault.forTopic(resolvedProfile, limit = 3)
     }
@@ -1279,6 +1525,9 @@ private fun SynthesizedClinicalProtocolCard(
                         cat.searchQueryTerms.contains(tok, ignoreCase = true)
                 }
         }
+    }
+    if (matchedGuidelines.isEmpty() && matchedTaxonomyCategories.isEmpty() && liveGuidelines.isEmpty()) {
+        return
     }
     val matchedSocieties = remember(allRecords, tokens, vaultEntries) {
         val vaultOrganizations = vaultEntries.map { it.organization }
@@ -1402,17 +1651,21 @@ private fun SynthesizedClinicalProtocolCard(
                 }
             }
 
-            val actionableRegimenText = remember(query) {
+            val actionableRegimenText = remember(query, matchedGuidelines) {
                 val q = query.lowercase()
                 when {
                     q.contains("asthma") || q.contains("ربو") ->
                         "• First-Line (GINA Track 1): Low-dose ICS-formoterol (budesonide/formoterol 160/4.5 mcg) as maintenance-and-reliever therapy (MART).\n• Emergency & ICU Regimen: Controlled O2 (SpO2 93-95%), Salbutamol 5 mg + Ipratropium 0.5 mg nebulized q20min x3, IV Methylprednisolone 40-60 mg, IV MgSO4 2 g over 20 min.\n• Targets: Peak Flow >= 80% personal best; if intubated, RR 10-14/min, Vt 6-8 mL/kg PBW, prolonged expiratory phase."
                     q.contains("diabetes") || q.contains("سكري") || q.contains("dka") ->
                         "• First-Line (ADA 2025/2026): Metformin + SGLT2 inhibitor (Empagliflozin/Dapagliflozin) and/or GLP-1 RA for cardiorenal risk reduction (target HbA1c < 7.0%).\n• Acute DKA / HHS ICU Pump Regimen: Hour-1 balanced crystalloid 15-20 mL/kg/hr; verify K+ >= 3.3 mEq/L then start regular insulin IV infusion at 0.1 units/kg/hr.\n• Targets: Add D5W when BG <= 200-250 mg/dL; transition to SC basal insulin with 2-hour IV overlap once anion gap <= 12 mEq/L."
-                    q.contains("sepsis") || q.contains("septic") || q.contains("إنتان") ->
+                    q.contains("sepsis") || q.contains("septic") || q.contains("إنتان") || q.contains("انتان") ->
                         "• Hour-1 Bundle (Surviving Sepsis / SCCM): Serum lactate, 2 sets blood cultures, broad-spectrum IV empirical antimicrobials within 60 min.\n• ICU Hemodynamic Pump Regimen: 30 mL/kg balanced crystalloid; First-line vasopressor Norepinephrine 0.05-0.5 mcg/kg/min (target MAP >= 65 mmHg); Second-line Vasopressin 0.03 units/min.\n• Refractory Shock: IV Hydrocortisone 200 mg/day (50 mg q6h)."
-                    else ->
+                    q.contains("liver") || q.contains("hepatic") || q.contains("cirrhosis") || q.contains("jaundice") || q.contains("كبد") || q.contains("تليف") || q.contains("يرقان") || q.contains("استسقاء") ->
+                        "• Cirrhosis & Ascites (EASL/AASLD): Diagnostic paracentesis (SAAG >= 1.1 g/dL, PMN >= 250/mm³ rules in SBP), sodium restriction (< 2 g/day), Spironolactone ± Furosemide, IV Albumin 20% for LVP > 5 L or SBP.\n• Hepatic Encephalopathy: Lactulose titrated to 2–3 soft stools/day + Rifaximin 550 mg BID; correct precipitants (bleed, infection, electrolyte shifts).\n• Variceal Hemorrhage: Terlipressin/Octreotide + Ceftriaxone 1 g IV daily + urgent endoscopy <= 12h."
+                    q.contains("ards") || q.contains("ventil") || q.contains("hypoxem") || q.contains("تنفس صناعي") ->
                         "• First-Line Lung-Protective Strategy (ESICM/ATS/SCCM): Tidal volume 4-6 mL/kg PBW, Plateau pressure <= 30 cmH2O, Driving pressure <= 14 cmH2O.\n• Moderate-to-Severe Hypoxemia (PaO2/FiO2 < 150): Prone positioning >= 16 hours/day, higher PEEP titration, conservative fluid strategy.\n• ICU Pump Targets: Analgosedation targeting RASS 0 to -1; daily SBT readiness screening."
+                    else -> matchedGuidelines.firstOrNull()?.recommendations
+                        ?: if (isArabic) "راجع توصيات الجمعية العلمية المحددة أعلاه لـ \"$query\"." else "Review matched society guideline recommendations above for \"$query\"."
                 }
             }
 

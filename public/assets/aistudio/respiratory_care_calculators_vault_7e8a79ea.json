@@ -1,0 +1,809 @@
+{
+  "vault_name": "Complete Master Respiratory Care Calculations Vault",
+  "source_reference": "respiratory care calculations.pdf",
+  "total_calculators": 88,
+  "categories": {
+    "VENT_MECH": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+    "OXYGENATION": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+    "ABG_VENT": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+    "HEMODYNAMICS": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+    "WEANING": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+    "PFT": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+    "NEO_PED": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+    "O2_EQUIP": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)"
+  },
+  "calculators": [
+    {
+      "id": "c_stat",
+      "name_ar": "المطاوعة الساكنة Cstat",
+      "formula": "Vt / (Pplat - PEEP)",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "mL/cmH2O",
+      "clinical_importance": "تقييم مرونة نسيج الرئة في ARDS"
+    },
+    {
+      "id": "c_dyn",
+      "name_ar": "المطاوعة الديناميكية Cdyn",
+      "formula": "Vt / (Ppeak - PEEP)",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "mL/cmH2O",
+      "clinical_importance": "تقييم مرونة الرئة مع مقاومة المجاري الهوائية"
+    },
+    {
+      "id": "raw",
+      "name_ar": "مقاومة المجاري الهوائية Raw",
+      "formula": "(Ppeak - Pplat) / Flow(L/s)",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "cmH2O/L/s",
+      "clinical_importance": "تشخيص التشنج القصبي وإفرازات الأنبوب"
+    },
+    {
+      "id": "driving_p",
+      "name_ar": "ضغط الدفع السنخي ΔP",
+      "formula": "Pplat - PEEP",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "cmH2O",
+      "clinical_importance": "المؤشر الأهم لتقليل الوفيات وأذية الرئة VILI"
+    },
+    {
+      "id": "time_const",
+      "name_ar": "الثابت الزمني الرئوي RC",
+      "formula": "Compliance(L) * Raw",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "seconds",
+      "clinical_importance": "ضبط زمن الزفير وتجنب انحباس الهواء Auto-PEEP"
+    },
+    {
+      "id": "paw_map",
+      "name_ar": "متوسط ضغط المجرى MAP",
+      "formula": "[(Ppeak-PEEP)*(Ti/Ttot)] + PEEP",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "cmH2O",
+      "clinical_importance": "المحدد الرئيسي لتجنيد الحويصلات وأكسجة الدم"
+    },
+    {
+      "id": "auto_peep",
+      "name_ar": "الـ PEEP الداخلي Auto-PEEP",
+      "formula": "Total PEEP - Set PEEP",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "cmH2O",
+      "clinical_importance": "كشف الهواء المحبوس وخطر الرضح الضغطي"
+    },
+    {
+      "id": "transpulm",
+      "name_ar": "الضغط عبر الرئوي Ptp",
+      "formula": "Pplat - Pesophageal",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "cmH2O",
+      "clinical_importance": "عزل تأثير جدار الصدر المتيبس والبدانة"
+    },
+    {
+      "id": "elastance",
+      "name_ar": "مرونة الارتداد السنخي Estat",
+      "formula": "(Pplat - PEEP) / Vt(L)",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "cmH2O/L",
+      "clinical_importance": "معاوقة الرئة للانتفاخ (عكس المطاوعة)"
+    },
+    {
+      "id": "tubing_loss",
+      "name_ar": "الحجم الضائع في الوصلات",
+      "formula": "Circuit Factor * (Ppeak - PEEP)",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "mL",
+      "clinical_importance": "تصحيح الحجم الفعلي الواصل للمريض"
+    },
+    {
+      "id": "wob_mech",
+      "name_ar": "شغل ومجهود التنفس WOB",
+      "formula": "ΔP * ΔV (Joules/L)",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "J/L",
+      "clinical_importance": "قياس إجهاد عضلات التنفس واستهلاك الطاقة"
+    },
+    {
+      "id": "ie_ratio",
+      "name_ar": "نسبة الشهيق للزفير I:E",
+      "formula": "Ti / Te",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "Ratio",
+      "clinical_importance": "تجنب احتباس الهواء وتأمين وقت زفير كافٍ"
+    },
+    {
+      "id": "insp_time",
+      "name_ar": "زمن الشهيق من التدفق Ti",
+      "formula": "Vt(L) / (Flow(L/m) / 60)",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "sec",
+      "clinical_importance": "تحديد سرعة إعطاء الحجم الجاري بدقة"
+    },
+    {
+      "id": "peak_plat_diff",
+      "name_ar": "ممال الضغط Peak-Pplat",
+      "formula": "Ppeak - Pplat",
+      "category": "VENT_MECH",
+      "category_ar": "ميكانيكا الرئة والمنفسة (Ventilator Mechanics)",
+      "unit": "cmH2O",
+      "clinical_importance": "المؤشر الفوري لمقاومة الشعب الهوائية"
+    },
+    {
+      "id": "pf_ratio",
+      "name_ar": "نسبة الأكسجة P/F Ratio",
+      "formula": "PaO2 / FiO2(decimal)",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "mmHg",
+      "clinical_importance": "المعيار العالمي لتشخيص وتصنيف شدة ARDS"
+    },
+    {
+      "id": "pao2_ideal",
+      "name_ar": "معادلة الهواء السنخي PAO2",
+      "formula": "[(PB - 47) * FiO2] - (PaCO2 / 0.8)",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "mmHg",
+      "clinical_importance": "حساب ضغط الأكسجين الفعلي داخل الحويصلات"
+    },
+    {
+      "id": "aa_grad",
+      "name_ar": "الممال السنخي الشرياني A-a",
+      "formula": "PAO2 - PaO2",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "mmHg",
+      "clinical_importance": "كشف الانصمام الرئوي وخلل التروية والتهوية V/Q"
+    },
+    {
+      "id": "a_a_ratio",
+      "name_ar": "النسبة الشريانية السنخية a/A",
+      "formula": "PaO2 / PAO2",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "Ratio",
+      "clinical_importance": "تقييم ثبات انتشار الأكسجين عند تغير FiO2"
+    },
+    {
+      "id": "oi_index",
+      "name_ar": "مؤشر الأكسجة المتقدم OI",
+      "formula": "(MAP * FiO2 * 100) / PaO2",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "Index",
+      "clinical_importance": "معيار بدء أكسيد النيتريك iNO أو الإيكمو ECMO"
+    },
+    {
+      "id": "osi_noninvasive",
+      "name_ar": "مؤشر الأكسجة اللاباضع OSI",
+      "formula": "(MAP * FiO2 * 100) / SpO2",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "Index",
+      "clinical_importance": "تقييم الأكسجة غير الباضع في العناية"
+    },
+    {
+      "id": "shunt_classic",
+      "name_ar": "كسر التحويلة الرئوية Qs/Qt",
+      "formula": "(CcO2 - CaO2) / (CcO2 - CvO2) * 100",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "%",
+      "clinical_importance": "نسبة الدم العابر دون أكسجة بالرئة"
+    },
+    {
+      "id": "shunt_estimated",
+      "name_ar": "التحويلة التقريبية على 100% O2",
+      "formula": "[(PAO2 - PaO2)*0.0031] / [4 + Diff*0.0031]",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "%",
+      "clinical_importance": "تقدير الشنت سريعاً دون قسطرة شريان رئوي"
+    },
+    {
+      "id": "pao2_age",
+      "name_ar": "PaO2 المتوقع حسب العمر",
+      "formula": "100.1 - (0.323 * Age)",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "mmHg",
+      "clinical_importance": "منع التشخيص الخاطئ لنقص الأكسجة عند المسنين"
+    },
+    {
+      "id": "spo2_pao2_est",
+      "name_ar": "تقدير PaO2 من SpO2",
+      "formula": "قاعدة Severinghaus (90% = 60 mmHg)",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "mmHg",
+      "clinical_importance": "الاسترشاد السريع بمنحنى تفكك الأكسجين"
+    },
+    {
+      "id": "p50_affinity",
+      "name_ar": "نقطة P50 لألفة الخضاب",
+      "formula": "PaO2 عند تشبع 50% (طبيعي 26.6)",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "mmHg",
+      "clinical_importance": "تقييم انزياح منحنى الأكسجين لليمين أو اليسار"
+    },
+    {
+      "id": "o2_er",
+      "name_ar": "معدل استخلاص الأكسجين O2ER",
+      "formula": "[(CaO2 - CvO2) / CaO2] * 100",
+      "category": "OXYGENATION",
+      "category_ar": "الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)",
+      "unit": "%",
+      "clinical_importance": "نسبة الأكسجين المستهلكة خلوياً من الواصلة"
+    },
+    {
+      "id": "ve_min",
+      "name_ar": "التهوية الدقيقة الإجمالية VE",
+      "formula": "Vt(L) * RR",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "L/min",
+      "clinical_importance": "تقييم كفاية التهوية الشاملة للمريض"
+    },
+    {
+      "id": "va_alv",
+      "name_ar": "التهوية السنخية الدقيقة VA",
+      "formula": "(Vt - Vdeadspace) * RR",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "L/min",
+      "clinical_importance": "التهوية الفعالة الحقيقية الطارحة لـ CO2"
+    },
+    {
+      "id": "vd_vt",
+      "name_ar": "نسبة الحيز الميت Vd/Vt",
+      "formula": "(PaCO2 - PetCO2) / PaCO2",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "Fraction",
+      "clinical_importance": "حجم الرئة المهدور دون تروية دموية كافية"
+    },
+    {
+      "id": "desired_ve",
+      "name_ar": "التهوية المطلوبة لضبط CO2",
+      "formula": "(Current VE * Current PaCO2) / Desired PaCO2",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "L/min",
+      "clinical_importance": "الضبط العلمي الدقيق لأجهزة التنفس"
+    },
+    {
+      "id": "desired_rr",
+      "name_ar": "معدل التنفس المطلوب Desired RR",
+      "formula": "(Current RR * Current PaCO2) / Desired PaCO2",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "bpm",
+      "clinical_importance": "تعديل التردد التنفسي مع حماية حجم الرئة"
+    },
+    {
+      "id": "desired_vt",
+      "name_ar": "الحجم الجاري المطلوب Desired Vt",
+      "formula": "(Current Vt * Current PaCO2) / Desired PaCO2",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "mL",
+      "clinical_importance": "تعديل الحجم الجاري بأمان دون تجاوز ضغط 30"
+    },
+    {
+      "id": "desired_fio2",
+      "name_ar": "نسبة FiO2 المطلوبة للأكسجة",
+      "formula": "(Desired PaO2 * Current FiO2) / Current PaO2",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "decimal",
+      "clinical_importance": "الوصول لنسبة الأكسجين الآمنة وخفض السمية"
+    },
+    {
+      "id": "anion_gap",
+      "name_ar": "الفجوة الأنيونية المصلية AG",
+      "formula": "Na - (Cl + HCO3)",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "mEq/L",
+      "clinical_importance": "التشخيص التفريقي للحماض الاستقلابي"
+    },
+    {
+      "id": "ag_corrected",
+      "name_ar": "الفجوة الأنيونية المصححة بالألبومين",
+      "formula": "AG + 2.5 * (4.0 - Albumin)",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "mEq/L",
+      "clinical_importance": "كشف الحماض المستور لدى مرضى هبوط الألبومين"
+    },
+    {
+      "id": "delta_delta",
+      "name_ar": "نسبة دلتا-دلتا للاضطرابات المركبة",
+      "formula": "(AG - 12) / (24 - HCO3)",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "Ratio",
+      "clinical_importance": "كشف الاضطرابات الحمضية المزدوجة والمختلطة"
+    },
+    {
+      "id": "winters_co2",
+      "name_ar": "معادلة وينتر للتعويض التنفسي",
+      "formula": "(1.5 * HCO3) + 8 (+/- 2)",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "mmHg",
+      "clinical_importance": "تقييم كفاية تعويض الرئة للحماض الاستقلابي"
+    },
+    {
+      "id": "acute_resp_comp",
+      "name_ar": "تعويض الحماض التنفسي الحاد",
+      "formula": "24 + [(PaCO2 - 40)/10 * 1]",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "mEq/L",
+      "clinical_importance": "التفريق بين الفشل التنفسي الحاد والمزمن"
+    },
+    {
+      "id": "chronic_resp_comp",
+      "name_ar": "تعويض الحماض التنفسي المزمن",
+      "formula": "24 + [(PaCO2 - 40)/10 * 3.5]",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "mEq/L",
+      "clinical_importance": "معرفة خط الأساس الطبيعي لمرضى COPD"
+    },
+    {
+      "id": "abg_temp_corr",
+      "name_ar": "تصحيح غازات الدم بحرارة المريض",
+      "formula": "Rosenthal pH shift 0.015 / 1C",
+      "category": "ABG_VENT",
+      "category_ar": "التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)",
+      "unit": "pH/mmHg",
+      "clinical_importance": "تصحيح الغازات في انخفاض أو ارتفاع الحرارة"
+    },
+    {
+      "id": "cao2",
+      "name_ar": "المحتوى الأكسجيني الشرياني CaO2",
+      "formula": "(Hb * 1.34 * SaO2) + (PaO2 * 0.0031)",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "vol%",
+      "clinical_importance": "المقياس الأدق لكمية الأكسجين الكلية بالدم"
+    },
+    {
+      "id": "cvo2",
+      "name_ar": "المحتوى الأكسجيني الوريدي CvO2",
+      "formula": "(Hb * 1.34 * SvO2) + (PvO2 * 0.0031)",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "vol%",
+      "clinical_importance": "مؤشر الاحتياطي الأكسجيني بعد تروية الأعضاء"
+    },
+    {
+      "id": "cav_o2",
+      "name_ar": "الفرق الشرياني الوريدي C(a-v)O2",
+      "formula": "CaO2 - CvO2",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "vol%",
+      "clinical_importance": "يتناسب عكساً مع النتاج القلبي واستخلاص الأنسجة"
+    },
+    {
+      "id": "do2_total",
+      "name_ar": "إيصال الأكسجين الإجمالي DO2",
+      "formula": "Cardiac Output * CaO2 * 10",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "mL/min",
+      "clinical_importance": "حجم الأكسجين المدفوع للأنسجة بالدقيقة"
+    },
+    {
+      "id": "do2_index",
+      "name_ar": "مؤشر إيصال الأكسجين DO2I",
+      "formula": "Cardiac Index * CaO2 * 10",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "mL/min/m2",
+      "clinical_importance": "تصحيح إيصال الأكسجين بمساحة سطح الجسم"
+    },
+    {
+      "id": "vo2_total",
+      "name_ar": "استهلاك الأنسجة للأكسجين VO2",
+      "formula": "Cardiac Output * C(a-v)O2 * 10",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "mL/min",
+      "clinical_importance": "الأكسجين المستهلك حيوياً داخل خلايا الجسم"
+    },
+    {
+      "id": "vo2_index",
+      "name_ar": "مؤشر استهلاك الأكسجين VO2I",
+      "formula": "Cardiac Index * C(a-v)O2 * 10",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "mL/min/m2",
+      "clinical_importance": "المعدل الأيضي الخلوي مصححاً بمساحة الجسم"
+    },
+    {
+      "id": "fick_co",
+      "name_ar": "النتاج القلبي بطريقة فيك",
+      "formula": "VO2 / [(CaO2 - CvO2) * 10]",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "L/min",
+      "clinical_importance": "المعيار الذهبي الدقيق لقياس تدفق الدم القلبي"
+    },
+    {
+      "id": "map_calc",
+      "name_ar": "متوسط الضغط الشرياني MAP",
+      "formula": "[SBP + (2 * DBP)] / 3",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "mmHg",
+      "clinical_importance": "المحدد لضغط التروية الشريانية للأعضاء الحيوية"
+    },
+    {
+      "id": "svr_calc",
+      "name_ar": "المقاومة الوعائية الجهازية SVR",
+      "formula": "[(MAP - CVP) / CO] * 80",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "dynes.s.cm-5",
+      "clinical_importance": "حمولة القلب اللاحقة؛ تنخفض بشدة في الإنتان"
+    },
+    {
+      "id": "pvr_calc",
+      "name_ar": "المقاومة الوعائية الرئوية PVR",
+      "formula": "[(MPAP - PCWP) / CO] * 80",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "dynes.s.cm-5",
+      "clinical_importance": "حمولة البطين الأيمن؛ ترتفع بالانصمام ونقص O2"
+    },
+    {
+      "id": "stroke_vol",
+      "name_ar": "حجم الضربة القلبي SV",
+      "formula": "(CO * 1000) / Heart Rate",
+      "category": "HEMODYNAMICS",
+      "category_ar": "ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)",
+      "unit": "mL/beat",
+      "clinical_importance": "كمية الدم المقذوفة من البطين بالنبضة الواحدة"
+    },
+    {
+      "id": "rsbi_tobin",
+      "name_ar": "مؤشر الفطام السريع RSBI (Tobin)",
+      "formula": "Respiratory Rate / Vt(Liters)",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "Index",
+      "clinical_importance": "المعيار العالمي الأول للتنبؤ بنجاح الفطام (<105)"
+    },
+    {
+      "id": "ibw_ardsnet_m",
+      "name_ar": "الوزن المثالي للذكور ARDSNet",
+      "formula": "50 + 0.91 * (Height_cm - 152.4)",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "kg",
+      "clinical_importance": "حساب الحجم الواقي 6 مل/كغ لمنع تمزق الحويصلات"
+    },
+    {
+      "id": "ibw_ardsnet_f",
+      "name_ar": "الوزن المثالي للإناث ARDSNet",
+      "formula": "45.5 + 0.91 * (Height_cm - 152.4)",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "kg",
+      "clinical_importance": "منع الرضح الحجمي Volutrauma في المريضات"
+    },
+    {
+      "id": "cuff_leak",
+      "name_ar": "اختبار تسريب البالون Cuff Leak",
+      "formula": "Insp Vt - Exp Vt (with cuff deflated)",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "mL",
+      "clinical_importance": "كشف وذمة الحنجرة والصرير قبل نزع الأنبوب"
+    },
+    {
+      "id": "mip_nif",
+      "name_ar": "أقصى ضغط شهيقي سلبي NIF/MIP",
+      "formula": "Negative pressure during 20s occlusion",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "cmH2O",
+      "clinical_importance": "قوة الحجاب الحاجز (المقبول أكثر سلبية من -20)"
+    },
+    {
+      "id": "mep_cough",
+      "name_ar": "أقصى ضغط زفيري إيجابي MEP",
+      "formula": "Positive pressure against occlusion",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "cmH2O",
+      "clinical_importance": "قوة السعال وتنظيف مجرى الهواء (المقبول > +40)"
+    },
+    {
+      "id": "vital_cap_w",
+      "name_ar": "السعة الحيوية لمعايير الفطام VC",
+      "formula": "Measured VC / Body Weight(kg)",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "mL/kg",
+      "clinical_importance": "قدرة الرئة الاحتياطية على أخذ نفس عميق (>10-15)"
+    },
+    {
+      "id": "p01_drive",
+      "name_ar": "ضغط إطباق المجرى P0.1",
+      "formula": "Pressure drop in first 100ms",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "cmH2O",
+      "clinical_importance": "قياس الدافع العصبي المركزي للتنفس بالمخ"
+    },
+    {
+      "id": "crop_score",
+      "name_ar": "مؤشر CROP المركب للفطام",
+      "formula": "[(Cstat * MIP) * (PaO2/PAO2)] / RR",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "Score",
+      "clinical_importance": "مؤشر يدمج الميكانيكا والقوة والأكسجة (>13 نجاح)"
+    },
+    {
+      "id": "burns_wean",
+      "name_ar": "مقياس بيرنز لفطام المنفسة BWAP",
+      "formula": "Score of 26 clinical criteria",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "%",
+      "clinical_importance": "قائمة تحقق تمنع إغفال أي مانع جهازي للفطام"
+    },
+    {
+      "id": "ett_depth_ad",
+      "name_ar": "عمق إدخال الأنبوب للبالغين",
+      "formula": "ETT Internal Diameter * 3",
+      "category": "WEANING",
+      "category_ar": "معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)",
+      "unit": "cm",
+      "clinical_importance": "تأكيد ثبات الأنبوب عند الشفاه وتجنب التنبيب المفرد"
+    },
+    {
+      "id": "fev1_fvc",
+      "name_ar": "نسبة تيفنو لانسداد الشعب FEV1/FVC",
+      "formula": "(FEV1 / FVC) * 100",
+      "category": "PFT",
+      "category_ar": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+      "unit": "%",
+      "clinical_importance": "التفريق القطعي بين الأمراض الانسدادية والحاصرة"
+    },
+    {
+      "id": "bd_reversibility",
+      "name_ar": "استجابة الموسع القصبي Post-BD",
+      "formula": "[(Post - Pre) / Pre] * 100",
+      "category": "PFT",
+      "category_ar": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+      "unit": "% / mL",
+      "clinical_importance": "تشخيص الربو الحساس للموسعات (زيادة ≥12% و 200مل)"
+    },
+    {
+      "id": "tlc_volume",
+      "name_ar": "السعة الرئوية الكلية TLC",
+      "formula": "Vital Capacity + Residual Volume",
+      "category": "PFT",
+      "category_ar": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+      "unit": "Liters",
+      "clinical_importance": "المعيار الذهبي لتأكيد أمراض الرئة الحاصرة (<80%)"
+    },
+    {
+      "id": "rv_tlc_ratio",
+      "name_ar": "نسبة احتباس الهواء RV/TLC",
+      "formula": "(Residual Volume / TLC) * 100",
+      "category": "PFT",
+      "category_ar": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+      "unit": "%",
+      "clinical_importance": "التشخيص النوعي للنفاخ وانتفاخ الرئة المزمن"
+    },
+    {
+      "id": "dlco_corr",
+      "name_ar": "عامل انتشار الغاز المصحح بالخضاب",
+      "formula": "Measured DLCO * [(10.22+Hb)/(1.7*Hb)]",
+      "category": "PFT",
+      "category_ar": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+      "unit": "mL/min/mmHg",
+      "clinical_importance": "سلامة الغشاء السنخي الشعيري وعزل أثر فقر الدم"
+    },
+    {
+      "id": "frc_capacity",
+      "name_ar": "السعة المتبقية الوظيفية FRC",
+      "formula": "Expiratory Reserve + Residual Volume",
+      "category": "PFT",
+      "category_ar": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+      "unit": "Liters",
+      "clinical_importance": "خزان الأكسجين المستمر المانع لانخماص الرئة"
+    },
+    {
+      "id": "ic_capacity",
+      "name_ar": "السعة الشهيقية القصوى IC",
+      "formula": "Tidal Volume + Inspiratory Reserve",
+      "category": "PFT",
+      "category_ar": "اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)",
+      "unit": "Liters",
+      "clinical_importance": "مؤشر الانتفاخ الديناميكي والإرهاق بمرضى COPD"
+    },
+    {
+      "id": "peds_ett_uncuff",
+      "name_ar": "أنبوب الرغامي بدون بالون للأطفال",
+      "formula": "(Age / 4) + 4",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "mm ID",
+      "clinical_importance": "المقاس المناسب لضيق الغضروف الحلقي الصغير"
+    },
+    {
+      "id": "peds_ett_cuff",
+      "name_ar": "أنبوب الرغامي المزود ببالون",
+      "formula": "(Age / 4) + 3.5",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "mm ID",
+      "clinical_importance": "الأنبوب الحديث ذو البالون منخفض الضغط"
+    },
+    {
+      "id": "peds_ett_depth",
+      "name_ar": "عمق الأنبوب للأطفال بالسنوات",
+      "formula": "(Age / 2) + 12",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "cm",
+      "clinical_importance": "منع التنبيب الأحادي بالرئة اليمنى"
+    },
+    {
+      "id": "neo_ett_depth",
+      "name_ar": "عمق الأنبوب للوليد بالوزن (NRP)",
+      "formula": "Weight in kg + 6 cm",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "cm",
+      "clinical_importance": "المعيار العالمي لإنعاش المواليد والخدج"
+    },
+    {
+      "id": "neo_vt_safe",
+      "name_ar": "الحجم الجاري الآمن للوليد",
+      "formula": "Weight(kg) * (4 to 6 mL/kg)",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "mL",
+      "clinical_importance": "منع أذية الرئة والتليف القصبي الرئوي BPD"
+    },
+    {
+      "id": "apgar_newborn",
+      "name_ar": "حرز أبغار لصحة المولود APGAR",
+      "formula": "Appearance+Pulse+Grimace+Activity+Resp",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "Score / 10",
+      "clinical_importance": "التقييم الفوري السريع لمدى حاجة المولود للإنعاش"
+    },
+    {
+      "id": "silverman_index",
+      "name_ar": "مقياس سيلفرمان لعسر تنفس الخدج",
+      "formula": "Retraction + Grunting + Flaring score",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "Score / 10",
+      "clinical_importance": "تقييم شدة الضائقة وحاجة السورفاكتانت والـ CPAP"
+    },
+    {
+      "id": "hfov_dco2",
+      "name_ar": "معامل طرح CO2 في المنفسة الترددية",
+      "formula": "Frequency (Hz) * (Vt_hf)^2",
+      "category": "NEO_PED",
+      "category_ar": "العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)",
+      "unit": "Power",
+      "clinical_importance": "ضبط التخلص من CO2 عبر التردد وسعة التذبذب"
+    },
+    {
+      "id": "o2_tank_e",
+      "name_ar": "مدة بقاء أسطوانة الأكسجين E الصغيرة",
+      "formula": "[(Gauge PSI - 200) * 0.28] / Flow",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "minutes",
+      "clinical_importance": "حساب وقت النقل الإسعافي الداخلي الآمن للمريض"
+    },
+    {
+      "id": "o2_tank_h",
+      "name_ar": "مدة بقاء أسطوانة H الكبيرة",
+      "formula": "[(Gauge PSI - 200) * 3.14] / Flow",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "minutes",
+      "clinical_importance": "تأمين تدفق الغاز في حالات الطوارئ والعزل"
+    },
+    {
+      "id": "liquid_o2_dur",
+      "name_ar": "مدة بقاء الأكسجين السائل بالوزن",
+      "formula": "[Weight in lbs * 344] / Flow",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "minutes",
+      "clinical_importance": "حساب فترات التزويد المنزلي لمرضى القصور المزمن"
+    },
+    {
+      "id": "air_entrain",
+      "name_ar": "نسبة سحب الهواء بقناع فنتوري",
+      "formula": "(100 - FiO2%) / (FiO2% - 21)",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "Ratio",
+      "clinical_importance": "مبدأ برنولي لضبط تركيز الأكسجين عالي التدفق"
+    },
+    {
+      "id": "total_flow_vent",
+      "name_ar": "التدفق الإجمالي الواصل للمريض",
+      "formula": "O2 Flow * (Air Parts + 1)",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "L/min",
+      "clinical_importance": "ضمان تجاوز ذروة شهيق المريض لتثبيت FiO2"
+    },
+    {
+      "id": "heliox_factor",
+      "name_ar": "معامل تصحيح غاز الهيليوكس",
+      "formula": "Indicated Flow * (1.8 for 80/20)",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "L/min",
+      "clinical_importance": "اختراق التضيقات الشديدة بنوبات الربو والخنوق"
+    },
+    {
+      "id": "humidity_deficit",
+      "name_ar": "عجز الرطوبة الجسدي Deficit",
+      "formula": "43.8 mg/L (at 37C) - Actual AH",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "mg H2O/L",
+      "clinical_importance": "منع جفاف المخاطية وتشكل سدادات القشع بالأنبوب"
+    },
+    {
+      "id": "boyles_law",
+      "name_ar": "قانون بويل للضغط والحجم",
+      "formula": "P1 * V1 = P2 * V2",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "Law",
+      "clinical_importance": "تمدد الغازات بالمرتفعات والطيران والاسترواح الصدري"
+    },
+    {
+      "id": "charles_law",
+      "name_ar": "قانون شارل للحجم والحرارة",
+      "formula": "V1 / T1 = V2 / T2 (in Kelvin)",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "Law",
+      "clinical_importance": "تمدد الغاز المستنشق عند تسخينه بحرارة الجسم"
+    },
+    {
+      "id": "poiseuille_law",
+      "name_ar": "قانون بواسوي لمقاومة الشعب",
+      "formula": "Resistance proportional to 1 / (radius^4)",
+      "category": "O2_EQUIP",
+      "category_ar": "أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)",
+      "unit": "Law",
+      "clinical_importance": "نقصان القطر للنصف يرفع المقاومة 16 ضعفاً"
+    }
+  ]
+}

@@ -92,6 +92,13 @@ data class ClinicalSourceReference(
 )
 
 @JsonClass(generateAdapter = true)
+data class MasterRenalStageEntry(
+    @Json(name = "crcl_stage") val crclStage: String = "",
+    @Json(name = "recommendation_ar") val recommendationAr: String = "",
+    @Json(name = "recommendation_en") val recommendationEn: String = ""
+)
+
+@JsonClass(generateAdapter = true)
 data class DrugMonograph(
     val id: String,
     @Json(name = "generic_name") val genericName: String,
@@ -114,8 +121,24 @@ data class DrugMonograph(
     @Json(name = "source_comparisons") val sourceComparisons: List<ClinicalSourceReference> = emptyList(),
     @Json(name = "discrepancy_note") val discrepancyNote: String? = null,
     @Json(name = "is_cached") val isCached: Boolean = true,
-    @Json(name = "cached_at_label") val cachedAtLabel: String = "Offline ICU Drug Vault"
+    @Json(name = "cached_at_label") val cachedAtLabel: String = "Offline ICU Drug Vault",
+    @Json(name = "name_ar") val nameAr: String = "",
+    @Json(name = "drug_class_ar") val drugClassAr: String = "",
+    @Json(name = "indications_ar") val indicationsAr: List<String> = emptyList(),
+    @Json(name = "adult_dosage_ar") val adultDosageAr: String = "",
+    @Json(name = "is_high_alert") val isHighAlertFlag: Boolean = false,
+    @Json(name = "high_alert_warning_ar") val highAlertWarningAr: String? = null,
+    @Json(name = "high_alert_warning_en") val highAlertWarningEn: String? = null,
+    @Json(name = "dilution_label_ar") val dilutionLabelAr: String = "",
+    @Json(name = "dilution_label_en") val dilutionLabelEn: String = "",
+    @Json(name = "renal_adjustments") val renalAdjustments: List<MasterRenalStageEntry> = emptyList(),
+    @Json(name = "dialysis_note_ar") val dialysisNoteAr: String = "",
+    @Json(name = "dialysis_note_en") val dialysisNoteEn: String = "",
+    @Json(name = "master_category") val masterCategory: String? = null
 ) {
+    val isHighAlert: Boolean
+        get() = isHighAlertFlag || !blackBoxWarning.isNullOrBlank()
+
     val hasVerifiedPregnancyCategory: Boolean
         get() {
             val cleaned = pregnancyCategory.trim().uppercase(Locale.ROOT)
@@ -134,15 +157,46 @@ data class DrugMonograph(
 
     val hasRenalWarning: Boolean
         get() {
-            val lower = renalAdjustment.lowercase(Locale.ROOT)
+            val structuredText = renalAdjustments.joinToString(" ") {
+                "${it.crclStage} ${it.recommendationEn} ${it.recommendationAr}"
+            }.lowercase(Locale.ROOT)
+            val lower = (renalAdjustment + " " + structuredText).lowercase(Locale.ROOT)
+            val explicitlyNoAdjustment = (
+                lower.contains("no dosage adjustment required") ||
+                    lower.contains("no renal dose adjustment required") ||
+                    lower.contains("no renal dosage adjustment required") ||
+                    lower.contains("no dose reduction required") ||
+                    lower.contains("no renal adjustment required") ||
+                    lower.contains("no adjustment needed") ||
+                    lower.contains("no adjustment for") ||
+                    lower.contains("no dose reduction;") ||
+                    lower.contains("لا يلزم تعديل") ||
+                    lower.contains("لا يتطلب تعديل")
+                ) && !lower.contains("reduce") &&
+                !lower.contains("50%") &&
+                !lower.contains("q12h") &&
+                !lower.contains("q24h") &&
+                !lower.contains("q36h") &&
+                !lower.contains("q48h") &&
+                !lower.contains("redose") &&
+                !lower.contains("avoid repeat")
+
+            if (explicitlyNoAdjustment && !lower.contains("renal warning")) {
+                return false
+            }
+
             return lower.contains("renal warning") ||
                 lower.contains("crcl") ||
                 lower.contains("nephrotoxic") ||
                 lower.contains("reduce dose") ||
+                lower.contains("reduce continuous") ||
+                lower.contains("reduce repeat") ||
                 lower.contains("accumulates") ||
                 lower.contains("extend interval") ||
                 lower.contains("renal failure") ||
-                lower.contains("renal impairment") && !lower.contains("no dosage adjustment required") && !lower.contains("no renal dose adjustment required") && !lower.contains("no renal dosage adjustment required")
+                lower.contains("renal impairment") ||
+                lower.contains("50% of unit dose") ||
+                lower.contains("redose")
         }
 
     fun matchesCategory(category: DrugFilterCategory): Boolean {
@@ -217,6 +271,9 @@ data class DrugMonograph(
         val rawText = buildString {
             appendLine("AL-ANHAR CLINICAL DRUG MONOGRAPH (${id})")
             appendLine("Generic Name: $genericName")
+            if (nameAr.isNotBlank()) {
+                appendLine("Arabic Name: $nameAr")
+            }
             if (tradeNames.isNotEmpty()) {
                 appendLine("Trade Names: ${tradeNames.joinToString(", ")}")
             }
@@ -227,25 +284,47 @@ data class DrugMonograph(
             if (!generalSubcategory.isNullOrBlank()) {
                 appendLine("Subcategory: $generalSubcategory")
             }
-            appendLine("Class: $drugClass")
+            appendLine("Class: $drugClass${if (drugClassAr.isNotBlank()) " ($drugClassAr)" else ""}")
             if (hasVerifiedPregnancyCategory) {
                 appendLine("Pregnancy Category: $normalizedPregnancyCategory")
             }
             if (!blackBoxWarning.isNullOrBlank()) {
-                appendLine("BLACK BOX WARNING: $blackBoxWarning")
+                appendLine("HIGH-ALERT / BLACK BOX WARNING: $blackBoxWarning")
             }
             appendLine()
             appendLine("INDICATIONS:")
             indications.forEach { appendLine("- $it") }
+            if (indicationsAr.isNotEmpty()) {
+                indicationsAr.forEach { appendLine("- $it") }
+            }
             appendLine()
             appendLine("ADULT DOSAGE:")
             appendLine(adultDosage)
+            if (adultDosageAr.isNotBlank()) {
+                appendLine(adultDosageAr)
+            }
+            if (dilutionLabelEn.isNotBlank() || dilutionLabelAr.isNotBlank()) {
+                appendLine()
+                appendLine("IV DILUTION PROTOCOL:")
+                if (dilutionLabelEn.isNotBlank()) appendLine(dilutionLabelEn)
+                if (dilutionLabelAr.isNotBlank()) appendLine(dilutionLabelAr)
+            }
             appendLine()
             appendLine("PEDIATRIC DOSAGE:")
             appendLine(pediatricDosage)
             appendLine()
             appendLine("RENAL ADJUSTMENT:")
             appendLine(renalAdjustment)
+            if (renalAdjustments.isNotEmpty()) {
+                renalAdjustments.forEach { stage ->
+                    appendLine("- ${stage.crclStage}: ${stage.recommendationEn}${if (stage.recommendationAr.isNotBlank()) " (${stage.recommendationAr})" else ""}")
+                }
+            }
+            if (dialysisNoteEn.isNotBlank() || dialysisNoteAr.isNotBlank()) {
+                appendLine("DIALYSIS (HD / CRRT):")
+                if (dialysisNoteEn.isNotBlank()) appendLine(dialysisNoteEn)
+                if (dialysisNoteAr.isNotBlank()) appendLine(dialysisNoteAr)
+            }
             if (sourceComparisons.isNotEmpty()) {
                 appendLine()
                 appendLine("ICU REFERENCE SOURCES:")

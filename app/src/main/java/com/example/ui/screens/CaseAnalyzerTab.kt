@@ -73,6 +73,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.AppStrings
+import com.example.domain.clinical.DualTrackClinicalResult
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.fractionalAgeYears
@@ -252,7 +253,12 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     /** BATCH 3: bedside drug cards already resolved + CrCl-banded by the host composable. */
     bedsideTherapeutics: com.example.domain.clinical.model.BedsideTherapeutics? = null,
     onOpenArticle: (ResearchArticle) -> Unit,
-    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit
+    onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
+    dualTrackResult: DualTrackClinicalResult? = null,
+    selectedCandidateId: String? = null,
+    onSelectCandidate: (String) -> Unit = {},
+    onOpenInDiagnosisExplorer: (String) -> Unit = {},
+    onOpenGlobalGuidelines: (String) -> Unit = {}
 ) {
     val bookmarkedMap = libraryItems.associateBy { it.articleKey }
     val labCounts = caseInput.labGroupFilledCounts()
@@ -984,6 +990,22 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                         }
                     }
                 }
+            } else {
+                Spacer(modifier = Modifier.height(0.dp))
+            }
+        }
+
+        // Dual-Track Clinical Reasoning Interactive Module (Track 1 + Track 2)
+        item(key = "case_dual_track_reasoning") {
+            if (dualTrackResult != null) {
+                DualTrackClinicalSection(
+                    strings = strings,
+                    result = dualTrackResult,
+                    selectedCandidateId = selectedCandidateId,
+                    onSelectCandidate = onSelectCandidate,
+                    onOpenInDiagnosisExplorer = onOpenInDiagnosisExplorer,
+                    onOpenGlobalGuidelines = onOpenGlobalGuidelines
+                )
             } else {
                 Spacer(modifier = Modifier.height(0.dp))
             }

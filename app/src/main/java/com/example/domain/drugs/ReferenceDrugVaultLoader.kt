@@ -186,7 +186,12 @@ object ReferenceDrugVaultLoader {
             withTimeoutOrNull(IO_TIMEOUT_MS) {
                 val baseDrugs = DrugRegistryLoader.loadFromAssets(context)
                 val referenceProfiles = loadReferenceProfilesOnIo(context)
-                val unified = unifyAndDeduplicateDrugMonographs(baseDrugs, referenceProfiles)
+                val masterDrugs = MasterClinicalDrugsVaultLoader.loadFromAssetsOnIo(context)
+                val unified = unifyAndDeduplicateDrugMonographs(
+                    baseDrugs = baseDrugs,
+                    referenceProfiles = referenceProfiles,
+                    masterDrugs = masterDrugs
+                )
                 synchronized(lock) {
                     if (unified.isNotEmpty()) {
                         cachedUnifiedDrugs = unified
@@ -304,12 +309,14 @@ object ReferenceDrugVaultLoader {
      * enriching matching drugs with the highest-authority citation (`Handbook of Drugs in Intensive Care` > `Marino ICU` > `Specialized Pharmacology Guides`)
      * and appending newly extracted ICU/pharmacology monographs seamlessly.
      */
+    @JvmOverloads
     fun unifyAndDeduplicateDrugMonographs(
         baseDrugs: List<DrugMonograph>,
-        referenceProfiles: List<StructuredDrugVaultProfile>
+        referenceProfiles: List<StructuredDrugVaultProfile>,
+        masterDrugs: List<DrugMonograph> = emptyList()
     ): List<DrugMonograph> {
         val profileByKey = referenceProfiles.associateBy { normalizeDrugKey(it.genericName) }
-        val consumedKeys = HashSet<String>()
+        val consumedProfileKeys = HashSet<String>()
 
         val enrichedBase = baseDrugs.map { drug ->
             val key = normalizeDrugKey(drug.genericName)
@@ -320,7 +327,7 @@ object ReferenceDrugVaultLoader {
                 }
 
             if (matchedProfile != null) {
-                consumedKeys.add(normalizeDrugKey(matchedProfile.genericName))
+                consumedProfileKeys.add(normalizeDrugKey(matchedProfile.genericName))
                 val existingTier = classifyAuthorityTier(drug.referenceSource)
                 val winningReference = if (matchedProfile.authorityTier.priorityRank <= existingTier.priorityRank) {
                     "${matchedProfile.citationBadgeText} (${matchedProfile.authorityTier.canonicalTitleEn})"
@@ -349,13 +356,84 @@ object ReferenceDrugVaultLoader {
             }
         }
 
-        val additionalMonographs = referenceProfiles
-            .filter { normalizeDrugKey(it.genericName) !in consumedKeys }
+        val additionalProfileMonographs = referenceProfiles
+            .filter { normalizeDrugKey(it.genericName) !in consumedProfileKeys }
             .mapIndexed { idx, prof ->
                 prof.toDrugMonograph(indexNumber = baseDrugs.size + idx + 1)
             }
 
-        return enrichedBase + additionalMonographs
+        val combinedBeforeMaster = enrichedBase + additionalProfileMonographs
+        if (masterDrugs.isEmpty()) return combinedBeforeMaster
+
+        val masterByKey = masterDrugs.associateBy { normalizeDrugKey(it.genericName) }
+        val consumedMasterKeys = HashSet<String>()
+
+        val enrichedWithMaster = combinedBeforeMaster.map { existing ->
+            val existingKey = normalizeDrugKey(existing.genericName)
+            val matchedMaster = masterByKey[existingKey]
+                ?: masterDrugs.firstOrNull { master ->
+                    val mk = normalizeDrugKey(master.genericName)
+                    mk.isNotEmpty() && (existingKey == mk || existingKey.contains(mk) || mk.contains(existingKey))
+                }
+            if (matchedMaster != null) {
+                consumedMasterKeys.add(normalizeDrugKey(matchedMaster.genericName))
+                enrichMonographWithMaster(existing, matchedMaster)
+            } else {
+                existing
+            }
+        }
+
+        val unseenMasterDrugs = masterDrugs.filter { master ->
+            val mk = normalizeDrugKey(master.genericName)
+            mk.isNotEmpty() && consumedMasterKeys.add(mk)
+        }
+
+        return enrichedWithMaster + unseenMasterDrugs
+    }
+
+    private fun enrichMonographWithMaster(
+        existing: DrugMonograph,
+        master: DrugMonograph
+    ): DrugMonograph {
+        val mergedTradeNames = (existing.tradeNames + master.tradeNames).distinct()
+        val mergedIndicationsAr = (existing.indicationsAr + master.indicationsAr).distinct()
+        val mergedComparisons = (existing.sourceComparisons + master.sourceComparisons)
+            .distinctBy { "${it.sourceId}|${it.sourceTitle}" }
+        val mergedBlackBox = when {
+            !existing.blackBoxWarning.isNullOrBlank() -> existing.blackBoxWarning
+            master.isHighAlertFlag -> master.blackBoxWarning
+            else -> null
+        }
+        val resolvedPrimarySection = if (master.icuSubcategory == "ANTIDOTES_REVERSAL") {
+            "ICU_CRITICAL_CARE"
+        } else {
+            existing.primarySection
+        }
+        val resolvedIcuSubcategory = if (master.icuSubcategory == "ANTIDOTES_REVERSAL") {
+            "ANTIDOTES_REVERSAL"
+        } else {
+            existing.icuSubcategory ?: master.icuSubcategory
+        }
+        return existing.copy(
+            primarySection = resolvedPrimarySection,
+            icuSubcategory = resolvedIcuSubcategory,
+            tradeNames = mergedTradeNames,
+            blackBoxWarning = mergedBlackBox,
+            sourceComparisons = mergedComparisons,
+            nameAr = existing.nameAr.ifBlank { master.nameAr },
+            drugClassAr = existing.drugClassAr.ifBlank { master.drugClassAr },
+            indicationsAr = mergedIndicationsAr,
+            adultDosageAr = existing.adultDosageAr.ifBlank { master.adultDosageAr },
+            isHighAlertFlag = existing.isHighAlertFlag || master.isHighAlertFlag,
+            highAlertWarningAr = existing.highAlertWarningAr ?: master.highAlertWarningAr,
+            highAlertWarningEn = existing.highAlertWarningEn ?: master.highAlertWarningEn,
+            dilutionLabelAr = existing.dilutionLabelAr.ifBlank { master.dilutionLabelAr },
+            dilutionLabelEn = existing.dilutionLabelEn.ifBlank { master.dilutionLabelEn },
+            renalAdjustments = existing.renalAdjustments.ifEmpty { master.renalAdjustments },
+            dialysisNoteAr = existing.dialysisNoteAr.ifBlank { master.dialysisNoteAr },
+            dialysisNoteEn = existing.dialysisNoteEn.ifBlank { master.dialysisNoteEn },
+            masterCategory = existing.masterCategory ?: master.masterCategory
+        )
     }
 
     /**
@@ -711,6 +789,9 @@ object ReferenceDrugVaultLoader {
                 Triple("ICU_CRITICAL_CARE", "DIURETICS", "ICU Loop / Osmotic Diuretic")
             lower.contains("omeprazole") || lower.contains("pantoprazole") ->
                 Triple("ICU_CRITICAL_CARE", "PPIS_GI_PROTECTION", "Proton Pump Inhibitor")
+            lower.contains("naloxone") || lower.contains("flumazenil") ||
+                lower.contains("acetylcysteine") || lower.contains("protamine") ->
+                Triple("ICU_CRITICAL_CARE", "ANTIDOTES_REVERSAL", "Antidote & Reversal Agent")
             lower.contains("aciclovir") || lower.contains("amphotericin") || lower.contains("ampicillin") ||
                 lower.contains("benzylpenicillin") || lower.contains("caspofungin") || lower.contains("cefotaxime") ||
                 lower.contains("ceftazidime") || lower.contains("ceftriaxone") || lower.contains("cefuroxime") ||
@@ -793,17 +874,37 @@ object ReferenceDrugVaultLoader {
         return regex.find(referenceSource)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 15
     }
 
+    private val canonicalDrugKeyAliases: Map<String, String> = mapOf(
+        "noradrenaline" to "norepinephrine",
+        "norepinephrinenoradrenaline" to "norepinephrine",
+        "adrenaline" to "epinephrine",
+        "epinephrineadrenaline" to "epinephrine",
+        "nacetylcysteinenac" to "acetylcysteine",
+        "nacetylcysteine" to "acetylcysteine",
+        "acetylcysteinenac" to "acetylcysteine",
+        "albuterol" to "salbutamol",
+        "salbutamolalbuterol" to "salbutamol",
+        "glyceryltrinitrate" to "nitroglycerin",
+        "nitroglyceringlyceryltrinitrate" to "nitroglycerin",
+        "propofol1emulsion" to "propofol",
+        "budesonidenebulizedsuspension" to "budesonide",
+        "piperacillintazobactam" to "piperacillintazobactam"
+    )
+
     fun normalizeDrugKey(name: String): String {
-        return name
+        val cleaned = name
             .lowercase(Locale.ROOT)
-            .replace(Regex("\\(.*?\\)"), " ")
+            .replace(Regex("\\([^)]*\\)"), " ")
             .replace("hydrochloride", " ")
             .replace("sodium", " ")
             .replace("sulphate", " ")
             .replace("sulfate", " ")
+            .replace("emulsion", " ")
+            .replace("nebulized suspension", " ")
             .replace("acid", " ")
             .replace(Regex("[^a-z0-9]"), "")
             .trim()
+        return canonicalDrugKeyAliases[cleaned] ?: cleaned
     }
 
     private fun formatTitleCase(raw: String): String {
