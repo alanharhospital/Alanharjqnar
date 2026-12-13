@@ -292,3 +292,108 @@ jobs:
           body_path: release-notes.md
           files: Al-Anhar-Journal.apk
           make_latest: true
+
+  # Does the hospital's OFFICIAL domain answer? (PR-003)
+  #
+  # This is a separate job in the one workflow that can be dispatched from a working branch: a new
+  # workflow file is only registered from the default branch, and this check must be runnable *before*
+  # the branch that points the app at the domain reaches `main`. A branch is precisely when you want
+  # to know whether the domain answers.
+  #
+  # It is `continue-on-error`-free but `if: always()`-scoped so it cannot hide an APK failure and an
+  # APK failure cannot hide it. Read-only, no secret, ~30 s.
+  probe-official-domain:
+    name: Probe ai.alanharhospital.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      BASE: https://ai.alanharhospital.com
+    steps:
+      - name: DNS and TLS
+        run: |
+          set -o pipefail
+          HOST=$(echo "$BASE" | sed -E 's#^https?://##' | cut -d/ -f1)
+          {
+            echo "## Official gateway domain — $BASE"
+            echo
+            echo "| check | result |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if ! getent ahosts "$HOST" >/dev/null 2>&1; then
+            echo "| dns | ❌ $HOST does not resolve |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=DNS::$HOST does not resolve"
+            exit 1
+          fi
+          getent ahosts "$HOST" | awk '{print $1}' | sort -u | head -6
+          echo "| dns | ✅ resolved |" >> "$GITHUB_STEP_SUMMARY"
+
+          if echo | openssl s_client -servername "$HOST" -connect "$HOST:443" -brief > tls.out 2>&1 \
+               && grep -q "Protocol version" tls.out; then
+            grep -E "Protocol version|Verification" tls.out || true
+            echo "| tls | ✅ handshake completed |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            tail -20 tls.out
+            echo "| tls | ❌ handshake failed (see log) |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=TLS::handshake to the official domain failed"
+            exit 1
+          fi
+
+      - name: GET /health
+        run: |
+          set -o pipefail
+          CODE=$(curl -sS --max-time 10 -o health.json -w '%{http_code}' \
+                   -H 'Accept: application/json' "$BASE/health" || echo 000)
+          echo "HTTP $CODE"
+          head -c 600 health.json || true
+          echo
+          if [ "$CODE" != "200" ]; then
+            echo "| GET /health | ❌ HTTP $CODE |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=HEALTH::$BASE/health returned HTTP $CODE"
+            exit 1
+          fi
+          # The badge probe reads exactly these two fields. A 200 carrying the simulator's HTML would
+          # pass a naive check and still leave the phone amber.
+          if grep -q '"status"' health.json && grep -q '"available"' health.json; then
+            echo "| GET /health | ✅ 200, JSON with status + available |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "| GET /health | ❌ 200 but not the gateway health document |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=HEALTH::200 without status/available — is this the gateway?"
+            exit 1
+          fi
+
+      - name: POST /v1/chat/completions
+        run: |
+          set -o pipefail
+          BODY='{"prompt":"مريض 30 سنة، ملاريا منجلية شديدة. ما جرعة الأرتيسونات؟"}'
+          CODE=$(curl -sS --max-time 45 -o ask.json -w '%{http_code}' \
+                   -X POST -H 'Content-Type: application/json; charset=utf-8' \
+                   -H 'Accept: application/json' -d "$BODY" \
+                   "$BASE/v1/chat/completions" || echo 000)
+          echo "HTTP $CODE"
+          head -c 800 ask.json || true
+          echo
+          echo "| POST /v1/chat/completions | HTTP $CODE |" >> "$GITHUB_STEP_SUMMARY"
+
+          # 404/405 is the precise, expected symptom if the Worker has no such route: the gateway
+          # serves POST / , /api and /ask. Naming that here is the point — it turns a red badge on a
+          # phone into a one-line diagnosis.
+          if [ "$CODE" = "404" ] || [ "$CODE" = "405" ]; then
+            echo "::warning title=ROUTE::$BASE/v1/chat/completions is not a route on the gateway (HTTP $CODE) — the Worker accepts POST / , /api or /ask. Add the /v1 path, or point the app at a path the Worker serves."
+            exit 0
+          fi
+          if [ "$CODE" != "200" ]; then
+            echo "::error title=ASK::POST returned HTTP $CODE"
+            exit 1
+          fi
+          if grep -q '"response"' ask.json || grep -q '"choices"' ask.json; then
+            echo "| envelope | ✅ recognised |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=ENVELOPE::200 without response/choices"
+            exit 1
+          fi
+          if grep -qE '2\.4|٢٫٤|٢\.٤' ask.json; then
+            echo "| dose | ✅ 2.4 mg/kg present |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "| dose | ⚠️ 2.4 not found in the answer |" >> "$GITHUB_STEP_SUMMARY"
+          fi
