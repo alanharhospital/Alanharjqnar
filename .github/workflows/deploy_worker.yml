@@ -1,0 +1,356 @@
+# Deploy the LIVE clinical gateway (`cloudflare/`) to Cloudflare — worker "alanhar-ai-gatewaya".
+#
+# This is now THE deploy workflow of the repository. The older `deploy-worker.yml`, which deployed
+# `cloudflare-worker/` directly under this same worker name, was retired in the same change: two
+# workflows writing one worker name is a race, and the race decides what the ward sees.
+#
+# What goes live is `cloudflare/index.js` — the entry the order names — and it carries the FULL
+# clinical engine: it imports `../cloudflare-worker/src/gateway.js` (nine calculators, ventilation,
+# Williams obstetrics, Fouda pharmacology, four-section assembly, 66+ assertions) and
+# `../cloudflare-worker/src/simulator.js` (the simulator, in its dark #0B132B identity), adds the
+# sub-millisecond /health literal and the pinned Artesunate 2.4 mg/kg fallback. Both trees are
+# therefore verified here, and a change to either one triggers this workflow.
+#
+# Order is deliberate and non-negotiable:
+#
+#   edge contract → name & engine-wiring guards → engine suites (47 + 11) → credential →
+#   account → deploy → probe the live URL → full live smoke suite → evidence
+#
+# The deploy step cannot execute if verification failed, because a clinical gateway that ships a
+# broken dose or a lost CORS header is worse than one that ships nothing. The probe afterwards is
+# what turns "the upload succeeded" into "the gateway answers", which is the only claim worth making.
+
+name: Deploy Clinical Gateway (live)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - "cloudflare-worker/src/**"
+      - ".github/workflows/deploy_worker.yml"
+  workflow_dispatch:
+
+# A second push while a deploy is running must not race it: cancel the older one.
+concurrency:
+  group: deploy-live-gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  EDGE_DIR: cloudflare
+  ENGINE_DIR: cloudflare-worker
+  # The name the installed APK calls. This workflow DEPloys it — by order — and the guards below
+  # make sure it only ever deploys it with the full engine attached.
+  EXPECTED_WORKER: alanhar-ai-gatewaya
+  LIVE_URL: https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev
+
+jobs:
+  deploy:
+    name: Verify and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # wrangler 4.x refuses to run below Node 22.19.0 and says so only after the deploy starts, so the
+      # version is pinned above that floor and echoed into the annotations.
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+          cache: npm
+          cache-dependency-path: ${{ env.ENGINE_DIR }}/package-lock.json
+
+      # ---------------------------------------------------------------- 1. edge contract
+      # No dependencies, no network: the entry's own contract — name, health, dark page, four
+      # sections, the pinned dose.
+      - name: Edge contract tests (cloudflare/)
+        working-directory: ${{ env.EDGE_DIR }}
+        run: |
+          set -euo pipefail
+          node --check index.js
+          set +e
+          node verify-edge.mjs > verify.log 2>&1
+          CODE=$?
+          grep -E "^FAIL " verify.log | head -20 | while IFS= read -r line; do
+            echo "::error title=EDGE::$line"
+          done
+          echo "::notice title=EDGE::$(grep -hE 'EDGE VERIFY' verify.log | tail -1)"
+          tail -15 verify.log
+          exit $CODE
+
+      # ---------------------------------------------------------------- 2. guards
+      # The worker name is one field that can cause real damage if wrong; the engine wiring is the
+      # other. Both are checked by value, before any dependency is installed.
+      - name: Static checks — live name and wired engine
+        working-directory: ${{ env.EDGE_DIR }}
+        run: |
+          set -euo pipefail
+          NAME=$(grep -E '^name[[:space:]]*=' wrangler.toml | head -1 | cut -d'"' -f2)
+          echo "worker name in wrangler.toml: ${NAME}"
+          if [ "$NAME" != "$EXPECTED_WORKER" ]; then
+            echo "::error title=NAME MISMATCH::expected $EXPECTED_WORKER, found '${NAME:-<none>}'"
+            exit 1
+          fi
+          echo "::notice title=NAME OK::worker name is $NAME"
+
+          # 🔒 The anti-downgrade guard, by value. The live endpoint must serve the full engine:
+          # an index.js detached from ../cloudflare-worker/src would answer with less on every
+          # installed device, with no visible failure anywhere else.
+          if ! grep -q 'cloudflare-worker/src/gateway.js' index.js; then
+            echo "::error title=ENGINE NOT WIRED::index.js must import ../cloudflare-worker/src/gateway.js — deploying it detached would downgrade every installed app."
+            exit 1
+          fi
+          if ! grep -q 'cloudflare-worker/src/simulator.js' index.js; then
+            echo "::error title=SIMULATOR NOT WIRED::index.js must import the full simulator from ../cloudflare-worker/src/simulator.js."
+            exit 1
+          fi
+          if ! grep -q 'binding = "AI"' wrangler.toml; then
+            echo "::error title=AI BINDING MISSING::the live gateway needs [ai] binding = \"AI\" or every POST falls back to the pinned protocol."
+            exit 1
+          fi
+          echo "::notice title=ENGINE OK::full clinical engine + simulator + AI binding wired"
+
+      # ---------------------------------------------------------------- 3. engine suites
+      # The full local gate for the code this entry imports: 47 checks through the handler, then 11
+      # through src/worker.js inside real workerd. No Cloudflare credentials are involved, so a
+      # clinical regression is caught here rather than in front of a patient.
+      - name: Install engine dependencies (npm ci)
+        working-directory: ${{ env.ENGINE_DIR }}
+        run: |
+          node -v
+          npm -v
+          echo "::notice title=ENV::node $(node -v), npm $(npm -v)"
+          npm ci --no-audit --no-fund
+
+      - name: Verify the clinical engine
+        working-directory: ${{ env.ENGINE_DIR }}
+        run: |
+          set +e
+          npm run verify > verify.log 2>&1
+          CODE=$?
+          grep -E "^FAIL " verify.log | head -20 | while IFS= read -r line; do
+            echo "::error title=GATEWAY::$line"
+          done
+          # One line, not one per case: GitHub caps annotations, and a capped job hides the error that
+          # actually matters.
+          echo "::notice title=GATEWAY::$(grep -hE 'GATEWAY VERIFY' verify.log | tail -1) / $(grep -hE 'RUNTIME VERIFY' verify.log | tail -1)"
+          tail -15 verify.log
+          exit $CODE
+
+      # ---------------------------------------------------------------- 4. credential
+      # Wrangler reports a bad token with a bare "Authentication error" and no hint. This turns the
+      # most likely mistake into a sentence a human can act on before the deploy step is attempted.
+      - name: Check the Cloudflare credential is present
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error title=DEPLOY BLOCKED::CLOUDFLARE_API_TOKEN is empty or not visible to this workflow."
+            echo "It needs Account → Workers Scripts → Edit and Account → Workers AI → Read,"
+            echo "scoped to the account that owns worker 'alanhar-ai-gatewaya'."
+            exit 1
+          fi
+          echo "::notice title=TOKEN::present (value never printed)"
+
+      # Resolve the account, because a deploy to "the first account the API returns" once landed in
+      # the wrong place. Prefer the account whose workers.dev subdomain is the hospital's; else the
+      # one that already owns the worker.
+      - name: Resolve account
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -uo pipefail
+          api() { curl -sS --max-time 20 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$1"; }
+          if [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::notice title=ACCOUNT::using provided CLOUDFLARE_ACCOUNT_ID"
+            exit 0
+          fi
+          ACCOUNTS=$(api "https://api.cloudflare.com/client/v4/accounts" \
+            | grep -oE '"id"[[:space:]]*:[[:space:]]*"[0-9a-f]{32}"' | cut -d'"' -f4 | sort -u)
+          COUNT=$(echo "$ACCOUNTS" | grep -c . || true)
+          if [ "${COUNT:-0}" -eq 1 ]; then
+            echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNTS" >> "$GITHUB_ENV"
+            echo "::notice title=ACCOUNT::single account $ACCOUNTS"
+            exit 0
+          fi
+          CHOSEN=""
+          for A in $ACCOUNTS; do
+            CODE=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              "https://api.cloudflare.com/client/v4/accounts/$A/workers/services/${EXPECTED_WORKER}")
+            if [ "$CODE" = "200" ]; then CHOSEN="$A"; break; fi
+          done
+          if [ -z "$CHOSEN" ]; then
+            for A in $ACCOUNTS; do
+              SUB=$(api "https://api.cloudflare.com/client/v4/accounts/$A/workers/subdomain" \
+                | grep -oE '"subdomain"[[:space:]]*:[[:space:]]*"[^"]+"' | cut -d'"' -f4)
+              if [ "$SUB" = "ammaralqhwi20" ]; then CHOSEN="$A"; break; fi
+            done
+          fi
+          if [ -z "$CHOSEN" ]; then
+            echo "::error title=ACCOUNT ID NEEDED::the token sees ${COUNT} accounts and none owns $EXPECTED_WORKER or uses the ammaralqhwi20 subdomain. Add CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          echo "CLOUDFLARE_ACCOUNT_ID=$CHOSEN" >> "$GITHUB_ENV"
+          echo "::notice title=ACCOUNT::using $CHOSEN"
+
+      # ---------------------------------------------------------------- 5. deploy
+      - name: Deploy
+        id: deploy
+        working-directory: ${{ env.EDGE_DIR }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +e
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error title=DEPLOY FAILED::wrangler exited $CODE"
+            FLAT=$(tail -30 deploy.log | tr '\n' '|')
+            echo "::error title=WRANGLER OUTPUT::${FLAT}"
+            exit $CODE
+          fi
+          URL=$(grep -oE "https://[A-Za-z0-9._-]+\.workers\.dev" deploy.log | tail -1)
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "::notice title=DEPLOYED::${URL}"
+
+      # ---------------------------------------------------------------- 6. probe
+      # The claim worth making is not "the upload succeeded" but "the endpoint answers". Every path
+      # the order specifies is probed against the real deployment, and the URL itself is asserted:
+      # this workflow exists to publish THE live gateway, not a look-alike.
+      - name: Probe the live edge
+        if: steps.deploy.outputs.url != ''
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set +e
+          BASE="${URL%/}"
+          FAILED=0
+
+          if [ "$BASE" != "$LIVE_URL" ]; then
+            echo "::error title=URL MISMATCH::deployed ${BASE}, the app calls ${LIVE_URL}"; FAILED=1
+          else
+            echo "::notice title=URL OK::${BASE}"
+          fi
+
+          # 1. /health must be fast AND correct. The worker-side bar is < 1 ms (a static literal,
+          #    asserted in verify-edge.mjs); this measures the full round trip including TLS and
+          #    the runner's network, and reports it either way.
+          START=$(date +%s%3N)
+          BODY=$(curl -sS --max-time 10 "${BASE}/health")
+          MS=$(( $(date +%s%3N) - START ))
+          echo "::notice title=HEALTH::${MS} ms round trip — ${BODY:0:180}"
+          if ! echo "$BODY" | grep -q '"status":"ok"'; then
+            echo "::error title=HEALTH::status is not ok"; FAILED=1
+          fi
+          if ! echo "$BODY" | grep -q 'المساعد القحوي'; then
+            echo "::error title=HEALTH::missing the mandated brand title"; FAILED=1
+          fi
+          if ! echo "$BODY" | grep -q 'القسم الأول'; then
+            echo "::error title=HEALTH::the four-section contract is not advertised"; FAILED=1
+          fi
+
+          # 2. The page a doctor opens must be the simulator, in its dark clinical identity.
+          PAGE=$(curl -sS --max-time 10 -H 'Accept: text/html' "${BASE}/")
+          if ! echo "$PAGE" | grep -q 'مستشفى الأنهار التخصصي'; then
+            echo "::error title=PAGE::missing the hospital line"; FAILED=1
+          fi
+          if ! echo "$PAGE" | grep -q '#0B132B'; then
+            echo "::error title=PAGE::the dark #0B132B identity is missing"; FAILED=1
+          else
+            echo "::notice title=PAGE::dark simulator served"
+          fi
+
+          # 3. POST by `prompt` (the simulator's envelope) and by `messages` (the Android client's).
+          #    The assembled answer must carry all four sections and the pinned dose.
+          P1=$(curl -sS --max-time 30 -X POST "${BASE}/" \
+            -H 'Content-Type: application/json' \
+            -d '{"prompt":"مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة. التشخيص: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟"}')
+          if ! echo "$P1" | grep -q '2.4'; then
+            echo "::error title=POST prompt::answer does not carry 2.4 mg/kg"; FAILED=1
+          else
+            echo "::notice title=POST prompt::dose OK"
+          fi
+          if ! echo "$P1" | grep -q '"choices"'; then
+            echo "::error title=POST prompt::dual envelope missing .choices"; FAILED=1
+          fi
+          for SEC in "القسم الأول" "القسم الثاني" "القسم الثالث" "القسم الرابع"; do
+            if ! echo "$P1" | grep -q "$SEC"; then
+              echo "::error title=POST prompt::missing section ${SEC}"; FAILED=1
+            fi
+          done
+
+          P2=$(curl -sS --max-time 30 -X POST "${BASE}/" \
+            -H 'Content-Type: application/json' \
+            -d '{"messages":[{"role":"user","content":"artesunate dose in severe malaria"}]}')
+          if ! echo "$P2" | grep -q '"choices"'; then
+            echo "::error title=POST messages::OpenAI envelope rejected"; FAILED=1
+          else
+            echo "::notice title=POST messages::OK"
+          fi
+
+          OPT=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X OPTIONS "${BASE}/")
+          if [ "$OPT" != "204" ]; then
+            echo "::error title=OPTIONS::expected 204, got ${OPT}"; FAILED=1
+          fi
+
+          [ "$FAILED" -eq 0 ] && echo "::notice title=LIVE::PROBE PASSED"
+          exit $FAILED
+
+      # ---------------------------------------------------------------- 7. live smoke suite
+      # The full live contract in one file — the same suite the doctor can run by hand against the
+      # live URL: four sections, verified reference hosts, the 0/12/24 schedule, CORS, and the
+      # round trip inside the app's 40 s read timeout.
+      - name: Smoke-test the live gateway
+        if: steps.deploy.outputs.url != ''
+        working-directory: ${{ env.ENGINE_DIR }}
+        run: |
+          set +e
+          node smoke-live.mjs "${{ steps.deploy.outputs.url }}" > live.log 2>&1
+          CODE=$?
+          grep -E "^FAIL " live.log | head -6 | while IFS= read -r line; do
+            echo "::error title=LIVE::$line"
+          done
+          echo "::notice title=LIVE::$(grep -hE 'LIVE GATEWAY' live.log | tail -1)"
+          tail -30 live.log
+          exit $CODE
+
+      # The doctor cannot curl workers.dev from every network, and this build environment cannot reach
+      # it at all, so the evidence is captured on the runner and written to the run summary — readable
+      # without downloading a log.
+      - name: Capture live evidence
+        if: success()
+        working-directory: ${{ env.ENGINE_DIR }}
+        run: |
+          set +e
+          node capture-evidence.mjs "${{ steps.deploy.outputs.url }}" evidence.md > evidence.out 2>&1
+          CODE=$?
+          cat evidence.out
+          [ -f evidence.md ] && cat evidence.md >> "$GITHUB_STEP_SUMMARY"
+          exit $CODE
+
+      - name: Write the deployed URL to the run summary
+        if: steps.deploy.outputs.url != ''
+        run: |
+          {
+            echo "## بوابة الأنهار السريرية — deployed"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Simulator (dark #0B132B) | ${{ steps.deploy.outputs.url }}/ |"
+            echo "| Health | ${{ steps.deploy.outputs.url }}/health |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Worker | \`${{ env.EXPECTED_WORKER }}\` |"
+            echo
+            echo "Verified before deploy: edge contract (name, health <1 ms, dark page, four sections,"
+            echo "pinned dose) + engine suites (47 + 11). Verified after deploy: URL is the live"
+            echo "gateway, probe of /health, page, both POST envelopes and OPTIONS, then the full"
+            echo "live smoke suite."
+          } >> "$GITHUB_STEP_SUMMARY"

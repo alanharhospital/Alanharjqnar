@@ -56,6 +56,11 @@ data class GuidelinesCopy(
     val liveSearchLoading: String,
     val liveSearchEmpty: String,
     val retryLiveSearch: String,
+    /** Offline banner: "showing approved local content offline (sync unavailable)". */
+    val offlineBanner: String,
+    val offlineBadge: String,
+    /** Explicit notice rendered when no exact protocol is mapped for the topic. */
+    val noExactProtocolNotice: String,
     val pmidLabel: String,
     val doiLabel: String,
     // Protocols Library (GL-4)
@@ -178,6 +183,9 @@ fun guidelinesCopy(isArabic: Boolean): GuidelinesCopy {
             liveSearchLoading = "جاري البحث الحي في PubMed و Europe PMC...",
             liveSearchEmpty = "لم يتم العثور على إرشادات حية مطابقة لهذا الموضوع.",
             retryLiveSearch = "إعادة البحث",
+            offlineBanner = "عرض المحتوى المحلي المعتمد أوفلاين (المزامنة مع الإنترنت غير متاحة حالياً)",
+            offlineBadge = "أوفلاين",
+            noExactProtocolNotice = "لا يوجد بروتوكول مطابق للحالة — يُرجى الرجوع إلى البروتوكول الداعم العام",
             pmidLabel = "PMID",
             doiLabel = "DOI",
             protocolsSectionTitle = "مكتبة البروتوكولات السريرية",
@@ -263,6 +271,9 @@ fun guidelinesCopy(isArabic: Boolean): GuidelinesCopy {
             liveSearchLoading = "Searching PubMed and Europe PMC for guidelines...",
             liveSearchEmpty = "No live guidelines found for this topic.",
             retryLiveSearch = "Retry Search",
+            offlineBanner = "Showing approved local content offline (internet sync is currently unavailable)",
+            offlineBadge = "OFFLINE",
+            noExactProtocolNotice = "No exact protocol mapped - refer to general supportive protocol",
             pmidLabel = "PMID",
             doiLabel = "DOI",
             protocolsSectionTitle = "Clinical Protocols Library",

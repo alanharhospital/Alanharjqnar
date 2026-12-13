@@ -321,18 +321,38 @@ internal fun ActionableTreatmentReference3SectionCard(
     customRegimensText: String = "",
     customGuidelinesText: String = ""
 ) {
+    // EMERGENCY CLINICAL RESTORATION: no hidden "ARDS" default topic and no filler guidelines.
+    // The topic is canonicalised ("maycardi infraction" -> "myocardial infarction") and every deck
+    // is scoped to the resolved family; an unmatched topic shows the explicit notice below.
     val cleanQuery = query.trim()
     if (cleanQuery.isBlank()) return
-    val matchedGuidelines = remember(cleanQuery) {
-        val tokens = cleanQuery.lowercase().split(Regex("[^a-z0-9\\u0600-\\u06FF]+")).filter { it.length >= 2 }
-        MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
-            g.topic.contains(cleanQuery, true) ||
-                g.title.contains(cleanQuery, true) ||
-                g.recommendations.contains(cleanQuery, true) ||
-                tokens.any { t -> g.topic.contains(t, true) || g.title.contains(t, true) || g.recommendations.contains(t, true) }
+    val resolvedProfile = remember(cleanQuery) {
+        com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(cleanQuery)
+    }
+    val matchedGuidelines = remember(cleanQuery, resolvedProfile) {
+        if (!resolvedProfile.isResolved) {
+            emptyList()
+        } else {
+            val tokens = cleanQuery.lowercase()
+                .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
+                .filter { it.length >= 2 }
+            val vaultRecords = com.example.domain.clinical.LocalClinicalVault
+                .forTopic(resolvedProfile, limit = 2)
+                .map { it.toGuidelineRecord() }
+            val taxonomyMatches = MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+                (g.topic.contains(cleanQuery, true) ||
+                    g.title.contains(cleanQuery, true) ||
+                    g.recommendations.contains(cleanQuery, true) ||
+                    tokens.any { t -> g.topic.contains(t, true) || g.title.contains(t, true) || g.recommendations.contains(t, true) }) &&
+                    com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(
+                        resolvedProfile,
+                        "${g.title} ${g.topic}"
+                    )
+            }
+            (vaultRecords + taxonomyMatches).distinctBy { it.id.ifBlank { it.title } }
         }
     }
-    val structuredRegimen = remember(cleanQuery, customRegimensText, matchedGuidelines) {
+    val structuredRegimen = remember(cleanQuery, customRegimensText, resolvedProfile) {
         if (customRegimensText.isNotBlank()) {
             customRegimensText
         } else {
@@ -350,9 +370,17 @@ internal fun ActionableTreatmentReference3SectionCard(
                     "• Acute Decompensated HF (ESC/AHA): Upright posture, early CPAP/BiPAP for respiratory distress, IV Furosemide guided by hourly urine output and electrolytes.\n• Chronic GDMT: Quadruple therapy (ARNI/ACEi + Beta-blocker + MRA + SGLT2i)."
                 q.contains("ards") || q.contains("ventil") || q.contains("hypoxem") || q.contains("تنفس صناعي") ->
                     "• First-Line Lung-Protective Strategy (ESICM/ATS/SCCM): Tidal volume 4-6 mL/kg PBW, Plateau pressure <= 30 cmH2O, Driving pressure (Pplat - PEEP) <= 14 cmH2O.\n• Moderate-to-Severe Hypoxemia (PaO2/FiO2 < 150): Prone positioning >= 16 hours/day, higher PEEP titration with recruitment assessment, conservative fluid management.\n• ICU Sedation & Analgesia Pump Targets: Analgosedation first targeting RASS 0 to -1; daily SBT readiness screening."
-                else -> matchedGuidelines.firstOrNull()?.recommendations
-                    ?: if (strings.isArabic) "لا يوجد بروتوكول محلي جاهز لـ \"$cleanQuery\". راجع الدراسات الحية أو الجمعيات المطابقة."
-                    else "No pre-built local treatment regimen matched \"$cleanQuery\". Consult live verified studies or matched societies."
+                else -> {
+                    // Union: the topic-scoped offline deck (branch line) first, then the
+                    // scope-guarded matched guideline's own recommendations (main line) —
+                    // never a fabricated default protocol.
+                    val deck = com.example.domain.clinical.LocalClinicalVault
+                        .forTopic(resolvedProfile, limit = 1)
+                        .firstOrNull()
+                    deck?.protocol(strings.isArabic)
+                        ?: matchedGuidelines.firstOrNull()?.recommendations
+                        ?: com.example.core.clinical.ClinicalTopicScopeGuard.noExactProtocolNotice(strings.isArabic)
+                }
             }
         }
     }
@@ -405,6 +433,17 @@ internal fun ActionableTreatmentReference3SectionCard(
                             )
                         }
                     } else {
+                        // Empty state: the branch line's explicit topic-scope notice, then main's
+                        // direct no-match line — both kept, neither fabricated.
+                        Text(
+                            text = com.example.core.clinical.ClinicalTopicScopeGuard
+                                .noExactProtocolNotice(strings.isArabic),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = HospitalIndigo
+                        )
                         Text(
                             text = if (strings.isArabic) "لا توجد إرشادات محلية مطابقة مباشرة لـ \"$cleanQuery\"." else "No local guideline entries directly matched \"$cleanQuery\".",
                             style = MaterialTheme.typography.bodySmall,

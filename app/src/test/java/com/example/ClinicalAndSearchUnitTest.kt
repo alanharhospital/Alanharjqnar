@@ -323,7 +323,7 @@ class ClinicalAndSearchUnitTest {
     }
 
     @Test
-    fun level4LocalClinicalAnalysis_linksAbgSafetyScreenerAndCockcroftGaultRenalDosing() {
+    fun level4LocalClinicalAnalysis_linksAbgSafetyScreenerAndCockcroftGaultRenalDosing() = kotlinx.coroutines.test.runTest {
         val caseInput = ClinicalCaseInput(
             ageYears = "68",
             sex = PatientSex.MALE,
@@ -343,7 +343,9 @@ class ClinicalAndSearchUnitTest {
             evidenceRefs = emptyList(),
             isArabic = false
         )
-        assertTrue(result.providerLabel.contains("Level-4"))
+        // The label no longer says "Level-4": it names what this actually is, the hospital's local
+        // reference. "Level-4" read as an engine tier and made the fallback sound like a result.
+        assertTrue(result.providerLabel.contains("Local hospital reference"))
         assertTrue(result.availableInformationSummary.contains("CrCl"))
         assertTrue(result.availableInformationSummary.contains("PaO2/FiO2"))
         assertTrue(result.establishedMedicalEvidence.contains("Norepinephrine") || result.establishedMedicalEvidence.contains("Meropenem"))
@@ -624,7 +626,7 @@ class ClinicalAndSearchUnitTest {
     }
 
     @Test
-    fun harden1_batch1_isCachedTrueForFallbackAndFalseForLive() {
+    fun harden1_batch1_isCachedTrueForFallbackAndFalseForLive() = kotlinx.coroutines.test.runTest {
         // 1. Live models default to isCached = false
         val liveArticle = com.example.domain.model.ResearchArticle(
             articleKey = "live_pmid_1",
@@ -681,10 +683,293 @@ class ClinicalAndSearchUnitTest {
         assertTrue(com.example.core.i18n.HardenCacheStrings.cachedBadgeLabel(false, "2026-03-01").contains("Cached content — not live"))
     }
 
+    // ==================================================================================
+    // EMERGENCY CLINICAL & SEARCH ENGINE RESTORATION — gate tests
+    // ==================================================================================
+
+    @Test
+    fun emergencyRestoration_malariaCaseNeverLeaksCirrhosisOrSbpProtocol() {
+        val malaria = com.example.core.clinical.ClinicalProtocolResolver.resolve(
+            topic = "Malaria",
+            narrativeHints = "fever, rigors, thrombocytopenia, recent travel to sub-Saharan Africa",
+            candidateGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols,
+            isArabic = false
+        )
+        assertEquals(
+            "An explicit Malaria topic must resolve to the infectious family",
+            com.example.core.clinical.ClinicalTopicFamily.INFECTIOUS,
+            malaria.profile.family
+        )
+        assertTrue("Malaria must map to an exact protocol deck", malaria.hasExactProtocol)
+        assertTrue(malaria.notice.isBlank())
+
+        val reportBlob = buildString {
+            append(malaria.profile.canonicalName).append(' ')
+            malaria.filteredGuidelines.forEach { g ->
+                append(g.title).append(' ')
+                append(g.organization).append(' ')
+                append(g.recommendations).append(' ')
+            }
+            malaria.vaultGuidelines.forEach { g ->
+                append(g.title).append(' ')
+                append(g.recommendations).append(' ')
+            }
+            malaria.differentials.forEach { d ->
+                append(d.conditionName).append(' ')
+                append(d.definition).append(' ')
+                append(d.diagnosticCriteria).append(' ')
+            }
+            malaria.references.forEach { append(it).append(' ') }
+        }.lowercase()
+
+        assertFalse("Malaria report leaked cirrhosis content", reportBlob.contains("cirrhos"))
+        assertFalse(
+            "Malaria report leaked SBP / spontaneous bacterial peritonitis",
+            reportBlob.contains("spontaneous bacterial peritonitis") || reportBlob.contains("sbp")
+        )
+        assertFalse("Malaria report leaked paracentesis", reportBlob.contains("paracentesis"))
+        assertFalse("Malaria report leaked variceal bleeding", reportBlob.contains("variceal"))
+        assertTrue("Malaria deck must contain artesunate dosing", reportBlob.contains("artesunate"))
+        assertTrue("Malaria deck must cite Harrison's chapter 225", reportBlob.contains("225"))
+    }
+
+    @Test
+    fun emergencyRestoration_unknownTopicRendersExactNoProtocolNotice() {
+        val unknown = com.example.core.clinical.ClinicalProtocolResolver.resolve(
+            topic = "Zzz Qwerty Unmapped Syndrome",
+            narrativeHints = "unspecified findings",
+            candidateGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols
+        )
+        assertFalse(unknown.profile.isResolved)
+        assertTrue("Unknown topic must map to no guideline deck", unknown.filteredGuidelines.isEmpty())
+        assertTrue("Unknown topic must map to no differential deck", unknown.differentials.isEmpty())
+        assertEquals(
+            "No exact protocol mapped - refer to general supportive protocol",
+            unknown.notice
+        )
+        assertEquals(
+            "No exact protocol mapped - refer to general supportive protocol",
+            com.example.core.clinical.ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic = false)
+        )
+        assertTrue(
+            com.example.core.clinical.ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic = true)
+                .contains("لا يوجد بروتوكول مطابق")
+        )
+    }
+
+    @Test
+    fun emergencyRestoration_hepaticContentIsNeverAttachedToNonHepaticTopic() {
+        val malariaProfile = com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic("Malaria")
+        val hepaticText = "Cirrhosis with SBP: diagnostic paracentesis, albumin 1.5 g/kg, terlipressin"
+        assertFalse(
+            "Hepatic protocol text must be rejected for a malaria topic",
+            com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(malariaProfile, hepaticText)
+        )
+        val cirrhosisProfile = com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic("Cirrhosis with ascites")
+        assertTrue(
+            "Hepatic protocol text is valid for a hepatic topic",
+            com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(cirrhosisProfile, hepaticText)
+        )
+        assertTrue(
+            com.example.core.clinical.ClinicalTopicScopeGuard.textMentionsHepaticSyndrome(hepaticText)
+        )
+        assertTrue(
+            com.example.core.clinical.ClinicalProtocolResolver
+                .containsCrossFamilyLeak("Malaria", hepaticText)
+        )
+        assertFalse(
+            com.example.core.clinical.ClinicalProtocolResolver
+                .containsCrossFamilyLeak("Cirrhosis", hepaticText)
+        )
+    }
+
+    @Test
+    fun emergencyRestoration_typoTolerantSearchMapsMaycardiInfractionToMyocardialInfarction() {
+        val resolved = com.example.core.search.ClinicalSearchResilience.resolve("maycardi infraction")
+        assertEquals(
+            com.example.core.search.ClinicalSearchTier.TYPO_TOLERANT,
+            resolved.tier
+        )
+        assertEquals("myocardial infarction", resolved.canonical)
+        assertEquals("myocardial", resolved.corrections["maycardi"])
+        assertEquals("infarction", resolved.corrections["infraction"])
+        assertEquals("myocardial_infarction", resolved.concept?.id)
+        assertTrue(
+            "Search forms must include the STEMI/NSTEMI synonym family",
+            resolved.searchForms.any { it.contains("stemi", ignoreCase = true) } ||
+                resolved.concept!!.searchForms.any { it.contains("stemi", ignoreCase = true) }
+        )
+
+        // Tier 3 — the same concept must be reachable through the multi-database query builder.
+        val extended = com.example.data.remote.MultiDatabaseSearchService.buildResilientClinicalQuery("maycardi infraction")
+        assertTrue(extended.contains("Myocardial Infarction"))
+        assertTrue(extended.contains("[Title/Abstract]"))
+        assertTrue(
+            "Boolean query must union the synonym family rather than the raw typo",
+            !extended.contains("maycardi") && !extended.contains("infraction")
+        )
+
+        // Tier 1 — an already-canonical query is still handled.
+        val exact = com.example.core.search.ClinicalSearchResilience.resolve("Malaria")
+        assertTrue(exact.canonical.lowercase().contains("malaria"))
+        assertFalse(exact.wasCorrected)
+    }
+
+    @Test
+    fun emergencyRestoration_everyVaultDeckIsSelfContainedAndBilingual() {
+        assertTrue(
+            "The offline vault must cover the emergency deck set",
+            com.example.domain.clinical.LocalClinicalVault.allEntries.size >= 15
+        )
+        com.example.domain.clinical.LocalClinicalVault.allEntries.forEach { entry ->
+            assertTrue("${entry.id} English protocol", entry.therapeuticProtocolEn.length > 80)
+            assertTrue("${entry.id} Arabic protocol", entry.therapeuticProtocolAr.length > 40)
+            assertTrue("${entry.id} investigations", entry.investigationsEn.isNotEmpty() && entry.investigationsAr.isNotEmpty())
+            assertTrue("${entry.id} differentials", entry.differentialsEn.isNotEmpty() && entry.differentialsAr.isNotEmpty())
+            assertEquals(
+                "${entry.id} differential parity",
+                entry.differentialsEn.size,
+                entry.differentialsAr.size
+            )
+        }
+    }
+
+    @Test
+    fun emergencyRestoration_offlineVaultAlwaysProvidesContentForKnownTopics() {
+        listOf("Malaria", "maycardi infraction", "Pneumonia", "Sepsis", "Stroke", "Diabetic Ketoacidosis")
+            .forEach { topic ->
+                val articles = com.example.domain.clinical.LocalClinicalVault
+                    .asResearchArticlesForTopic(topic, limit = 3)
+                assertTrue("Offline fallback must not be empty for '$topic'", articles.isNotEmpty())
+                assertTrue(
+                    "Offline fallback articles must be fully rendered for '$topic'",
+                    articles.all { it.title.isNotBlank() && it.abstractText.isNotBlank() && it.isCached }
+                )
+            }
+
+        // Unknown topic: offline fallback returns nothing (the UI then renders the explicit notice)
+        // instead of borrowing another disease's deck.
+        assertTrue(
+            com.example.domain.clinical.LocalClinicalVault
+                .asResearchArticlesForTopic("Zzz Qwerty Unmapped Syndrome", limit = 3)
+                .isEmpty()
+        )
+    }
+
+    @Test
+    fun emergencyRestoration_offlineNoticeStringsMatchTheRequiredWording() {
+        assertEquals(
+            "عرض المحتوى المحلي المعتمد أوفلاين (المزامنة مع الإنترنت غير متاحة حالياً)",
+            com.example.core.clinical.ClinicalTopicScopeGuard.Notice.OFFLINE_LOCAL_SOURCE_AR
+        )
+        assertEquals(
+            "عرض المحتوى المحلي المعتمد أوفلاين (المزامنة مع الإنترنت غير متاحة حالياً)",
+            com.example.ui.guidelines.guidelinesCopy(true).offlineBanner
+        )
+        assertEquals(
+            "No exact protocol mapped - refer to general supportive protocol",
+            com.example.ui.guidelines.guidelinesCopy(false).noExactProtocolNotice
+        )
+        assertEquals(
+            "عرض المحتوى المحلي المعتمد أوفلاين (المزامنة مع الإنترنت غير متاحة حالياً)",
+            com.example.ui.updates.medicalUpdatesCopy(true).offlineBanner
+        )
+        assertTrue(com.example.ui.updates.medicalUpdatesCopy(false).offlineBanner.contains("offline"))
+    }
+
+    @Test
+    fun emergencyRestoration_guidelineRegistryCircuitBreakerServesLocalDeck() {
+        val vm = com.example.ui.guidelines.GuidelinesRegistryViewModel(
+            loader = {
+                com.example.domain.registry.SourceRegistryLoadResult(
+                    records = emptyList(),
+                    rejections = emptyList(),
+                    counts = com.example.domain.registry.SourceRegistryCounts(
+                        total = 0,
+                        byAccessCode = emptyMap(),
+                        unknownAccessCount = 0,
+                        byUsePolicy = emptyMap(),
+                        reportedCandidates = 0,
+                        nullUrls = 0,
+                        noContentUse = 0
+                    )
+                )
+            }
+        )
+        // focusOnTopic must immediately render the malaria Mandell/Harrison deck without network.
+        vm.focusOnTopic(topic = "Malaria", specialtySection = "Infectious Diseases")
+        val state = vm.uiState.value
+        assertTrue(
+            "focusOnTopic must preload an offline deck for Malaria",
+            state.liveGuidelines.isNotEmpty()
+        )
+        assertTrue(
+            "Malaria hand-off must surface the Harrison chapter 225 deck",
+            state.liveGuidelines.any { it.abstractText.contains("artesunate", ignoreCase = true) }
+        )
+        assertTrue(state.query.equals("Malaria", ignoreCase = true))
+        assertTrue(state.isOfflineFallback)
+
+        // The circuit-breaker fallback must not fabricate protocols for unknown topics.
+        assertTrue(
+            com.example.ui.guidelines.GuidelinesRegistryViewModel
+                .buildCircuitBreakerFallbackGuidelines("Zzz Qwerty Unmapped Syndrome")
+                .isEmpty()
+        )
+        assertTrue(
+            com.example.ui.guidelines.GuidelinesRegistryViewModel
+                .buildCircuitBreakerFallbackGuidelines("")
+                .isEmpty()
+        )
+    }
+
+    @Test
+    fun emergencyRestoration_level4FallbackIsTopicScoped() = kotlinx.coroutines.test.runTest {
+        val malariaCase = com.example.data.repository.AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+            caseInput = ClinicalCaseInput(
+                chiefComplaint = "Fever with rigors after travel",
+                preliminaryDiagnosis = "Malaria"
+            ),
+            evidenceRefs = emptyList(),
+            isArabic = false
+        )
+        val blob = buildString {
+            append(malariaCase.identifiedTopic).append(' ')
+            append(malariaCase.publishedGuidelinesSummary).append(' ')
+            append(malariaCase.establishedMedicalEvidence).append(' ')
+            malariaCase.differentialDiagnoses.forEach { append(it.conditionName).append(' ') }
+            malariaCase.relevantInvestigations.forEach { append(it).append(' ') }
+            malariaCase.traceableReferences.forEach { append(it).append(' ') }
+        }.lowercase()
+        assertFalse("Level-4 malaria analysis leaked cirrhosis", blob.contains("cirrhos"))
+        assertFalse("Level-4 malaria analysis leaked paracentesis", blob.contains("paracentesis"))
+        assertTrue("Level-4 malaria analysis must keep artesunate", blob.contains("artesunate"))
+    }
+
     @Test
     fun harden1_batch2_timeout15sWithSingleRetryAnd10sLiveSuccess() = kotlinx.coroutines.test.runTest {
-        assertEquals(15_000L, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS)
-        assertEquals(45_000L, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS)
+        // Both constants are now derived from AiCaseTierPlan.Budget, which is the single place the
+        // numbers live. The assertions are therefore about the RELATIONSHIPS that make the cascade
+        // honest: the transport must time out before the tier that guards it, the tier must time out
+        // before the cascade that guards it, and the slow tier must be given more room than the fast
+        // one. Freezing the literal here is what let a 15 s ceiling wrap a 20 s transport unnoticed.
+        val budget = com.example.data.repository.AiCaseTierPlan.Budget
+        assertEquals(budget.TIER_TIMEOUT_MS, com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS)
+        assertTrue(budget.TIER_TIMEOUT_MS > budget.TRANSPORT_READ_TIMEOUT_MS)
+        val orchestratorCompanion = com.example.data.repository.AiCaseFailoverOrchestrator
+        assertEquals(budget.TOTAL_CEILING_MS, orchestratorCompanion.AI_TOTAL_CEILING_MS)
+        assertEquals(
+            (2 * orchestratorCompanion.AI_TIER_TIMEOUT_CLOUDFLARE_MS) +
+                (2 * orchestratorCompanion.AI_TIER_TIMEOUT_MS) +
+                (2 * orchestratorCompanion.AI_TIER_TIMEOUT_MS),
+            orchestratorCompanion.AI_TOTAL_CEILING_MS
+        )
+        // And the slow tier must still be given more time than the fast one, or the Cloudflare tier
+        // would be cancelled mid-generation by a timeout meant for a lookup.
+        assertTrue(
+            orchestratorCompanion.AI_TIER_TIMEOUT_CLOUDFLARE_MS >
+                orchestratorCompanion.AI_TIER_TIMEOUT_MS
+        )
         assertEquals(
             com.example.data.repository.AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS,
             com.example.ui.guidelines.GuidelinesRegistryViewModel.LIVE_SEARCH_TIMEOUT_MS

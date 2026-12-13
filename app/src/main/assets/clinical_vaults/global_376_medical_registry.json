@@ -1,0 +1,3017 @@
+{
+ "vault_name": "Global Clinical Source Registry — Al-Anhar Specialized Hospital",
+ "edition": "2026 consolidated (376 declared sources)",
+ "declared_count": 376,
+ "total_sources_count": 375,
+ "safetyContract": "Every URL is opened through a non-blocking external intent guarded by the Circuit Breaker. No page is fetched inline and the list renders fully offline.",
+ "category_counts": {
+  "GOV_HTA_CRITICAL": 90,
+  "CRITICAL_CARDIO_SURGERY": 50,
+  "GUIDELINE_BODY": 128,
+  "SPECIALTY_REFERENCE": 45,
+  "PEER_REVIEW_JOURNAL": 59,
+  "ACADEMIC_INSTITUTION": 3
+ },
+ "sources": [
+  {
+   "id": 1,
+   "name": "WHO",
+   "scope": "Global Health Guidelines",
+   "url": "https://www.who.int",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 2,
+   "name": "WHO - EMRO",
+   "scope": "Eastern Mediterranean Health",
+   "url": "https://www.emro.who.int",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 3,
+   "name": "PAHO",
+   "scope": "Pan American Health Organization",
+   "url": "https://www.paho.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 4,
+   "name": "WHO IRIS",
+   "scope": "Digital Documents Repository",
+   "url": "https://iris.who.int/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 5,
+   "name": "CDC",
+   "scope": "Infection Control & MMWR",
+   "url": "https://www.cdc.gov",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 6,
+   "name": "NIOSH (CDC)",
+   "scope": "Occupational Safety and Health",
+   "url": "https://www.cdc.gov/niosh/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 7,
+   "name": "FDA",
+   "scope": "Drug & Device Safety Alerts",
+   "url": "https://www.fda.gov",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 8,
+   "name": "NIH",
+   "scope": "National Institutes of Health",
+   "url": "https://www.nih.gov",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 9,
+   "name": "NLM",
+   "scope": "National Library of Medicine",
+   "url": "https://www.nlm.nih.gov",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 10,
+   "name": "AHRQ",
+   "scope": "Healthcare Quality and PSNet",
+   "url": "https://www.ahrq.gov",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 11,
+   "name": "USPSTF",
+   "scope": "Preventive Services Task Force",
+   "url": "https://www.uspreventiveservicestaskforce.org/uspstf/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 12,
+   "name": "VA/DoD Guidelines",
+   "scope": "Military Clinical Guidelines",
+   "url": "https://www.healthquality.va.gov/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 13,
+   "name": "NICE",
+   "scope": "National Institute for Health & Care",
+   "url": "https://www.nice.org.uk",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 14,
+   "name": "SIGN",
+   "scope": "Scottish Intercollegiate Guidelines",
+   "url": "https://www.sign.ac.uk",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 15,
+   "name": "MHRA",
+   "scope": "Medicines & Healthcare Products (UK)",
+   "url": "https://www.gov.uk/mhra",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 16,
+   "name": "ECDC",
+   "scope": "Disease Prevention (Europe)",
+   "url": "https://www.ecdc.europa.eu",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 17,
+   "name": "EMA",
+   "scope": "European Medicines Agency",
+   "url": "https://www.ema.europa.eu",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 18,
+   "name": "HAS",
+   "scope": "Haute Autorité de Santé (France)",
+   "url": "https://www.has-sante.fr",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 19,
+   "name": "AWMF",
+   "scope": "Scientific Medical Societies (Germany)",
+   "url": "https://www.awmf.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 20,
+   "name": "IQWiG",
+   "scope": "Quality & Efficiency in Health (Germany)",
+   "url": "https://www.iqwig.de",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 21,
+   "name": "Health Canada",
+   "scope": "Federal Health & Drug Agency",
+   "url": "https://www.canada.ca/en/health-canada.html",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 22,
+   "name": "PHAC",
+   "scope": "Public Health Agency of Canada",
+   "url": "https://www.canada.ca/en/public-health.html",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 23,
+   "name": "CDA-AMC (CADTH)",
+   "scope": "Health Technology Assessment",
+   "url": "https://www.cda-amc.ca/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 24,
+   "name": "Canadian Task Force",
+   "scope": "Preventive Health Care",
+   "url": "https://canadiantaskforce.ca/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 25,
+   "name": "NHMRC",
+   "scope": "National Health & Medical Research (Aus)",
+   "url": "https://www.nhmrc.gov.au",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 26,
+   "name": "ACSQHC",
+   "scope": "Quality & Safety in Healthcare (Aus)",
+   "url": "https://www.safetyandquality.gov.au",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 27,
+   "name": "PMDA",
+   "scope": "Pharmaceuticals & Medical Devices (Japan)",
+   "url": "https://www.pmda.go.jp",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 28,
+   "name": "Minds",
+   "scope": "Clinical Practice Guidelines (Japan)",
+   "url": "https://minds.jcqhc.or.jp",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 29,
+   "name": "SFDA",
+   "scope": "Saudi Food and Drug Authority",
+   "url": "https://www.sfda.gov.sa",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 30,
+   "name": "Saudi MOH",
+   "scope": "Ministry of Health Saudi Arabia",
+   "url": "https://www.moh.gov.sa",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 31,
+   "name": "MOH Singapore",
+   "scope": "Ministry of Health Singapore",
+   "url": "https://www.moh.gov.sg/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 32,
+   "name": "HSA",
+   "scope": "Health Sciences Authority (Singapore)",
+   "url": "https://www.hsa.gov.sg/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 33,
+   "name": "KDCA",
+   "scope": "Disease Control and Prevention (Korea)",
+   "url": "https://www.kdca.go.kr/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 34,
+   "name": "NECA",
+   "scope": "Evidence-based Healthcare (Korea)",
+   "url": "https://www.neca.re.kr/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 35,
+   "name": "NHC China",
+   "scope": "National Health Commission (China)",
+   "url": "https://www.nhc.gov.cn/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 36,
+   "name": "China CDC",
+   "scope": "Chinese Center for Disease Control",
+   "url": "https://www.chinacdc.cn/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 37,
+   "name": "Africa CDC",
+   "scope": "Africa Centres for Disease Control",
+   "url": "https://africacdc.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 38,
+   "name": "NDoH",
+   "scope": "National Department of Health (South Africa)",
+   "url": "https://www.health.gov.za/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 39,
+   "name": "ICMR",
+   "scope": "Indian Council of Medical Research",
+   "url": "https://www.icmr.gov.in/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 40,
+   "name": "NCDC India",
+   "scope": "National Centre for Disease Control",
+   "url": "https://ncdc.mohfw.gov.in/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 41,
+   "name": "CONITEC",
+   "scope": "Health Tech Incorporation (Brazil)",
+   "url": "https://www.gov.br/conitec/pt-br",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 42,
+   "name": "Ministério da Saúde",
+   "scope": "Ministry of Health Brazil",
+   "url": "https://www.gov.br/saude/pt-br",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 43,
+   "name": "Käypä hoito",
+   "scope": "Clinical Guidelines (Finland)",
+   "url": "https://www.kaypahoito.fi/en/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 44,
+   "name": "GuíaSalud",
+   "scope": "Clinical Practice Guidelines (Spain)",
+   "url": "https://portal.guiasalud.es/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 45,
+   "name": "SBU",
+   "scope": "HTA Agency (Sweden)",
+   "url": "https://www.sbu.se/en/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 46,
+   "name": "Helsedirektoratet",
+   "scope": "Directorate of Health (Norway)",
+   "url": "https://www.helsedirektoratet.no/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 47,
+   "name": "NHG",
+   "scope": "Dutch College of General Practitioners",
+   "url": "https://www.nhg.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 48,
+   "name": "SCCM",
+   "scope": "Society of Critical Care Medicine",
+   "url": "https://www.sccm.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 49,
+   "name": "ESICM",
+   "scope": "European Intensive Care Medicine",
+   "url": "https://www.esicm.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 50,
+   "name": "WFSICCM",
+   "scope": "World Intensive Care Federation",
+   "url": "https://wfsiccm.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 51,
+   "name": "ANZICS",
+   "scope": "Intensive Care (Aus/NZ)",
+   "url": "https://www.anzics.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 52,
+   "name": "Intensive Care Society",
+   "scope": "Critical Care (UK)",
+   "url": "https://ics.ac.uk",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 53,
+   "name": "FICM",
+   "scope": "Faculty of Intensive Care Medicine (UK)",
+   "url": "https://www.ficm.ac.uk",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 54,
+   "name": "ESPNIC",
+   "scope": "Paediatric and Neonatal ICU",
+   "url": "https://www.espnic.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 55,
+   "name": "ELSO",
+   "scope": "Extracorporeal Life Support (ECMO)",
+   "url": "https://www.elso.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 56,
+   "name": "ATS",
+   "scope": "American Thoracic Society",
+   "url": "https://www.thoracic.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 57,
+   "name": "ERS",
+   "scope": "European Respiratory Society",
+   "url": "https://www.ersnet.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 58,
+   "name": "CHEST",
+   "scope": "American College of Chest Physicians",
+   "url": "https://www.chestnet.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 59,
+   "name": "BTS",
+   "scope": "British Thoracic Society",
+   "url": "https://www.brit-thoracic.org.uk/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 60,
+   "name": "TSANZ",
+   "scope": "Thoracic Society (Aus/NZ)",
+   "url": "https://thoracic.org.au/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 61,
+   "name": "AARC",
+   "scope": "American Association for Respiratory Care",
+   "url": "https://www.aarc.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 62,
+   "name": "GOLD",
+   "scope": "Global Initiative for Chronic Obstructive Lung Disease",
+   "url": "https://goldcopd.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 63,
+   "name": "GINA",
+   "scope": "Global Initiative for Asthma",
+   "url": "https://ginasthma.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 64,
+   "name": "AASM",
+   "scope": "American Academy of Sleep Medicine",
+   "url": "https://aasm.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 65,
+   "name": "World Sleep Society",
+   "scope": "Sleep Research and Medicine",
+   "url": "https://worldsleepsociety.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 66,
+   "name": "ACEP",
+   "scope": "American College of Emergency Physicians",
+   "url": "https://www.acep.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 67,
+   "name": "EUSEM",
+   "scope": "European Society for Emergency Medicine",
+   "url": "https://eusem.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 68,
+   "name": "IFEM",
+   "scope": "International Federation for Emergency Medicine",
+   "url": "https://www.ifem.cc/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 69,
+   "name": "RCEM",
+   "scope": "Royal College of Emergency Medicine (UK)",
+   "url": "https://rcem.ac.uk/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 70,
+   "name": "ASA",
+   "scope": "American Society of Anesthesiologists",
+   "url": "https://www.asahq.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 71,
+   "name": "ESAIC",
+   "scope": "Anaesthesiology & Intensive Care (Europe)",
+   "url": "https://www.esaic.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 72,
+   "name": "WFSA",
+   "scope": "World Federation of Societies of Anaesthesiologists",
+   "url": "https://wfsahq.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 73,
+   "name": "Association of Anaesthetists",
+   "scope": "Anaesthesia (UK & Ireland)",
+   "url": "https://anaesthetists.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 74,
+   "name": "ILCOR",
+   "scope": "International Liaison Committee on Resuscitation",
+   "url": "https://www.ilcor.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 75,
+   "name": "ERC",
+   "scope": "European Resuscitation Council",
+   "url": "https://www.erc.edu",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 76,
+   "name": "ACC",
+   "scope": "American College of Cardiology",
+   "url": "https://www.acc.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 77,
+   "name": "AHA",
+   "scope": "American Heart Association",
+   "url": "https://www.heart.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 78,
+   "name": "ESC",
+   "scope": "European Society of Cardiology",
+   "url": "https://www.escardio.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 79,
+   "name": "HRS",
+   "scope": "Heart Rhythm Society",
+   "url": "https://www.hrsonline.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 80,
+   "name": "SCAI",
+   "scope": "Society for Cardiovascular Angiography & Interventions",
+   "url": "https://www.scai.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 81,
+   "name": "HFSA",
+   "scope": "Heart Failure Society of America",
+   "url": "https://hfsa.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 82,
+   "name": "SVS",
+   "scope": "Society for Vascular Surgery (USA)",
+   "url": "https://vascular.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 83,
+   "name": "ESVS",
+   "scope": "European Society for Vascular Surgery",
+   "url": "https://www.esvs.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 84,
+   "name": "STS",
+   "scope": "Society of Thoracic Surgeons (USA)",
+   "url": "https://sts.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 85,
+   "name": "EACTS",
+   "scope": "European Association for Cardio-Thoracic Surgery",
+   "url": "https://eacts.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 86,
+   "name": "ACS",
+   "scope": "American College of Surgeons",
+   "url": "https://www.facs.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 87,
+   "name": "SAGES",
+   "scope": "Society of American Gastrointestinal & Endoscopic Surgeons",
+   "url": "https://www.sages.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 88,
+   "name": "EAES",
+   "scope": "European Association for Endoscopic Surgery",
+   "url": "https://eaes.eu/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 89,
+   "name": "WSES",
+   "scope": "World Society of Emergency Surgery",
+   "url": "https://www.wses.org.uk/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 90,
+   "name": "ERAS Society",
+   "scope": "Enhanced Recovery After Surgery",
+   "url": "https://erassociety.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 91,
+   "name": "AAOS",
+   "scope": "American Academy of Orthopaedic Surgeons",
+   "url": "https://www.aaos.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 92,
+   "name": "AO Foundation",
+   "scope": "Trauma and Orthopaedic Surgery",
+   "url": "https://www.aofoundation.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 93,
+   "name": "AO Spine",
+   "scope": "Spine Care and Surgery",
+   "url": "https://aospine.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 94,
+   "name": "BOA",
+   "scope": "British Orthopaedic Association",
+   "url": "https://www.boa.ac.uk/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 95,
+   "name": "EFORT",
+   "scope": "Orthopaedics and Traumatology (Europe)",
+   "url": "https://www.efort.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 96,
+   "name": "AANS",
+   "scope": "American Association of Neurological Surgeons",
+   "url": "https://www.aans.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 97,
+   "name": "CNS",
+   "scope": "Congress of Neurological Surgeons",
+   "url": "https://cns.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 98,
+   "name": "EANS",
+   "scope": "European Association of Neurosurgical Societies",
+   "url": "https://www.eans.org/",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 99,
+   "name": "ACP",
+   "scope": "American College of Physicians",
+   "url": "https://www.acponline.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 100,
+   "name": "KDIGO",
+   "scope": "Kidney Disease: Improving Global Outcomes",
+   "url": "https://kdigo.org",
+   "category": "CRITICAL_CARDIO_SURGERY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 101,
+   "name": "ASN",
+   "scope": "American Society of Nephrology",
+   "url": "https://www.asn-online.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 102,
+   "name": "ERA",
+   "scope": "European Renal Association",
+   "url": "https://www.era-online.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 103,
+   "name": "AGA",
+   "scope": "American Gastroenterological Association",
+   "url": "https://gastro.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 104,
+   "name": "ACG",
+   "scope": "American College of Gastroenterology",
+   "url": "https://gi.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 105,
+   "name": "UEG",
+   "scope": "United European Gastroenterology",
+   "url": "https://ueg.eu",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 106,
+   "name": "WGO",
+   "scope": "World Gastroenterology Organisation",
+   "url": "https://www.worldgastroenterology.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 107,
+   "name": "BSG",
+   "scope": "British Society of Gastroenterology",
+   "url": "https://www.bsg.org.uk/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 108,
+   "name": "AASLD",
+   "scope": "American Association for Study of Liver",
+   "url": "https://www.aasld.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 109,
+   "name": "EASL",
+   "scope": "European Association for Study of the Liver",
+   "url": "https://easl.eu",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 110,
+   "name": "ECCO",
+   "scope": "European Crohn's and Colitis Organisation",
+   "url": "https://www.ecco-ibd.eu/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 111,
+   "name": "ADA",
+   "scope": "American Diabetes Association",
+   "url": "https://diabetes.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 112,
+   "name": "Endocrine Society",
+   "scope": "Global Endocrine Clinical Guidelines",
+   "url": "https://www.endocrine.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 113,
+   "name": "EASD",
+   "scope": "European Association for Study of Diabetes",
+   "url": "https://www.easd.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 114,
+   "name": "IDSA",
+   "scope": "Infectious Diseases Society of America",
+   "url": "https://www.idsociety.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 115,
+   "name": "ESCMID",
+   "scope": "Clinical Microbiology & Infectious Diseases",
+   "url": "https://www.escmid.org",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 116,
+   "name": "EACS",
+   "scope": "European AIDS Clinical Society",
+   "url": "https://www.eacsociety.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 117,
+   "name": "BHIVA",
+   "scope": "British HIV Association",
+   "url": "https://bhiva.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 118,
+   "name": "DHHS ClinicalInfo",
+   "scope": "Federal HIV/AIDS Guidelines",
+   "url": "https://clinicalinfo.hiv.gov/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 119,
+   "name": "ASH",
+   "scope": "American Society of Hematology",
+   "url": "https://www.hematology.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 120,
+   "name": "EHA",
+   "scope": "European Hematology Association",
+   "url": "https://ehaweb.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 121,
+   "name": "AABB",
+   "scope": "Blood Banking & Cellular Therapies",
+   "url": "https://www.aabb.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 122,
+   "name": "ISBT",
+   "scope": "International Society of Blood Transfusion",
+   "url": "https://www.isbtweb.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 123,
+   "name": "AAAAI",
+   "scope": "Allergy, Asthma & Immunology",
+   "url": "https://www.aaaai.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 124,
+   "name": "EAACI",
+   "scope": "Allergy & Clinical Immunology (Europe)",
+   "url": "https://eaaci.org",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 125,
+   "name": "ACR (Rheum)",
+   "scope": "American College of Rheumatology",
+   "url": "https://www.rheumatology.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 126,
+   "name": "EULAR",
+   "scope": "European Alliance of Associations for Rheumatology",
+   "url": "https://www.eular.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 127,
+   "name": "ASAS",
+   "scope": "Assessment of SpondyloArthritis",
+   "url": "https://www.asas-group.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 128,
+   "name": "ASCO",
+   "scope": "American Society of Clinical Oncology",
+   "url": "https://www.asco.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 129,
+   "name": "ESMO",
+   "scope": "European Society for Medical Oncology",
+   "url": "https://esmo.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 130,
+   "name": "NCCN",
+   "scope": "National Comprehensive Cancer Network",
+   "url": "https://www.nccn.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 131,
+   "name": "ASTRO",
+   "scope": "American Society for Radiation Oncology",
+   "url": "https://www.astro.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 132,
+   "name": "IASLC",
+   "scope": "International Association for Study of Lung Cancer",
+   "url": "https://iaslc.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 133,
+   "name": "EORTC",
+   "scope": "Research and Treatment of Cancer (Europe)",
+   "url": "https://eortc.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 134,
+   "name": "SIOP",
+   "scope": "International Society of Paediatric Oncology",
+   "url": "https://siop-online.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 135,
+   "name": "SIOG",
+   "scope": "International Society of Geriatric Oncology",
+   "url": "https://siog.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 136,
+   "name": "AAP",
+   "scope": "American Academy of Pediatrics",
+   "url": "https://www.aap.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 137,
+   "name": "CPS",
+   "scope": "Canadian Paediatric Society",
+   "url": "https://cps.ca/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 138,
+   "name": "ESPGHAN",
+   "scope": "Paediatric Gastroenterology & Nutrition",
+   "url": "https://www.espghan.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 139,
+   "name": "ESPID",
+   "scope": "European Society for Paediatric Infectious Diseases",
+   "url": "https://espid.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 140,
+   "name": "IPNA",
+   "scope": "International Pediatric Nephrology Association",
+   "url": "https://theipna.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 141,
+   "name": "ACOG",
+   "scope": "American College of Obstetricians & Gynecologists",
+   "url": "https://www.acog.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 142,
+   "name": "RCOG",
+   "scope": "Royal College of Obstetricians & Gynaecologists",
+   "url": "https://www.rcog.org.uk",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 143,
+   "name": "FIGO",
+   "scope": "International Federation of Gynecology & Obstetrics",
+   "url": "https://figo.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 144,
+   "name": "SMFM",
+   "scope": "Society for Maternal-Fetal Medicine",
+   "url": "https://www.smfm.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 145,
+   "name": "ASRM",
+   "scope": "American Society for Reproductive Medicine",
+   "url": "https://asrm.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 146,
+   "name": "SOGC",
+   "scope": "Society of Obstetricians & Gynaecologists of Canada",
+   "url": "https://sogc.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 147,
+   "name": "RANZCOG",
+   "scope": "Obstetrics & Gynaecology (Aus/NZ)",
+   "url": "https://ranzcog.edu.au/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 148,
+   "name": "AAN",
+   "scope": "American Academy of Neurology",
+   "url": "https://www.aan.com",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 149,
+   "name": "EAN",
+   "scope": "European Academy of Neurology",
+   "url": "https://www.ean.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 150,
+   "name": "APA (Psychiatry)",
+   "scope": "American Psychiatric Association",
+   "url": "https://www.psychiatry.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 151,
+   "name": "WPA",
+   "scope": "World Psychiatric Association",
+   "url": "https://www.wpanet.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 152,
+   "name": "RCPsych",
+   "scope": "Royal College of Psychiatrists (UK)",
+   "url": "https://www.rcpsych.ac.uk/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 153,
+   "name": "AAD",
+   "scope": "American Academy of Dermatology",
+   "url": "https://www.aad.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 154,
+   "name": "EADV",
+   "scope": "European Academy of Dermatology & Venereology",
+   "url": "https://eadv.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 155,
+   "name": "AAO",
+   "scope": "American Academy of Ophthalmology",
+   "url": "https://www.aao.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 156,
+   "name": "AAO-HNSF",
+   "scope": "American Academy of Otolaryngology",
+   "url": "https://www.entnet.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 157,
+   "name": "AUA",
+   "scope": "American Urological Association",
+   "url": "https://www.auanet.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 158,
+   "name": "EAU",
+   "scope": "European Association of Urology",
+   "url": "https://uroweb.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 159,
+   "name": "ACR (Radiology)",
+   "scope": "American College of Radiology",
+   "url": "https://www.acr.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 160,
+   "name": "RSNA",
+   "scope": "Radiological Society of North America",
+   "url": "https://www.rsna.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 161,
+   "name": "ESR",
+   "scope": "European Society of Radiology",
+   "url": "https://www.myesr.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 162,
+   "name": "CIRSE",
+   "scope": "Cardiovascular & Interventional Radiology",
+   "url": "https://www.cirse.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 163,
+   "name": "SNMMI",
+   "scope": "Society of Nuclear Medicine & Molecular Imaging",
+   "url": "https://www.snmmi.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 164,
+   "name": "EANM",
+   "scope": "European Association of Nuclear Medicine",
+   "url": "https://eanm.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 165,
+   "name": "AAPM",
+   "scope": "American Association of Physicists in Medicine",
+   "url": "https://aapm.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 166,
+   "name": "CAP",
+   "scope": "College of American Pathologists",
+   "url": "https://www.cap.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 167,
+   "name": "ADLM (AACC)",
+   "scope": "Association for Diagnostics & Lab Medicine",
+   "url": "https://www.myadlm.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 168,
+   "name": "IFCC",
+   "scope": "Clinical Chemistry & Laboratory Medicine",
+   "url": "https://ifcc.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 169,
+   "name": "EFLM",
+   "scope": "European Federation of Clinical Chemistry",
+   "url": "https://eflm.eu/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 170,
+   "name": "CLSI",
+   "scope": "Clinical and Laboratory Standards Institute",
+   "url": "https://clsi.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 171,
+   "name": "ACMG",
+   "scope": "American College of Medical Genetics",
+   "url": "https://www.acmg.net",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 172,
+   "name": "ESHG",
+   "scope": "European Society of Human Genetics",
+   "url": "https://eshg.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 173,
+   "name": "ClinGen",
+   "scope": "Clinical Genome Resource",
+   "url": "https://clinicalgenome.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 174,
+   "name": "ASHP",
+   "scope": "American Society of Health-System Pharmacists",
+   "url": "https://www.ashp.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 175,
+   "name": "ACCP",
+   "scope": "American College of Clinical Pharmacy",
+   "url": "https://www.accp.com",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 176,
+   "name": "CPIC",
+   "scope": "Clinical Pharmacogenetics Implementation Consortium",
+   "url": "https://cpicpgx.org/guidelines/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 177,
+   "name": "ANA",
+   "scope": "American Nurses Association",
+   "url": "https://www.nursingworld.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 178,
+   "name": "ICN",
+   "scope": "International Council of Nurses",
+   "url": "https://icn.ch",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 179,
+   "name": "AACN",
+   "scope": "American Association of Critical-Care Nurses",
+   "url": "https://www.aacn.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 180,
+   "name": "WFCCN",
+   "scope": "World Federation of Critical Care Nurses",
+   "url": "https://wfccn.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 181,
+   "name": "EfCCNa",
+   "scope": "European federation of Critical Care Nursing",
+   "url": "https://efccna.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 182,
+   "name": "RNAO",
+   "scope": "Registered Nurses' Association of Ontario (BPG)",
+   "url": "https://rnao.ca",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 183,
+   "name": "RCN",
+   "scope": "Royal College of Nursing (UK)",
+   "url": "https://www.rcn.org.uk/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 184,
+   "name": "ENA",
+   "scope": "Emergency Nurses Association",
+   "url": "https://ena.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 185,
+   "name": "ONS",
+   "scope": "Oncology Nursing Society",
+   "url": "https://ons.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 186,
+   "name": "NAPNAP",
+   "scope": "National Association of Pediatric Nurse Practitioners",
+   "url": "https://napnap.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 187,
+   "name": "NANN",
+   "scope": "National Association of Neonatal Nurses",
+   "url": "https://nann.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 188,
+   "name": "Sigma Nursing",
+   "scope": "Sigma Theta Tau International Honor Society",
+   "url": "https://sigmanursing.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 189,
+   "name": "NCSBN",
+   "scope": "National Council of State Boards of Nursing",
+   "url": "https://ncsbn.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 190,
+   "name": "WOCN",
+   "scope": "Wound, Ostomy, and Continence Nursing",
+   "url": "https://wocn.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 191,
+   "name": "EWMA",
+   "scope": "European Wound Management Association",
+   "url": "https://ewma.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 192,
+   "name": "JBI",
+   "scope": "Joanna Briggs Institute (Evidence-Based Practice)",
+   "url": "https://jbi.global",
+   "category": "ACADEMIC_INSTITUTION",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 193,
+   "name": "APTA",
+   "scope": "American Physical Therapy Association",
+   "url": "https://www.apta.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 194,
+   "name": "World Physiotherapy",
+   "scope": "Global Physical Therapy Body",
+   "url": "https://world.physio",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 195,
+   "name": "ISPRM",
+   "scope": "Physical and Rehabilitation Medicine",
+   "url": "https://isprm.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 196,
+   "name": "ACRM",
+   "scope": "American Congress of Rehabilitation Medicine",
+   "url": "https://acrm.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 197,
+   "name": "ASPEN",
+   "scope": "American Society for Parenteral & Enteral Nutrition",
+   "url": "https://www.nutritioncare.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 198,
+   "name": "ESPEN",
+   "scope": "European Society for Clinical Nutrition & Metabolism",
+   "url": "https://espen.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 199,
+   "name": "AAFP",
+   "scope": "American Academy of Family Physicians",
+   "url": "https://www.aafp.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 200,
+   "name": "RACGP",
+   "scope": "Royal Australian College of General Practitioners",
+   "url": "https://racgp.org.au/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 201,
+   "name": "WONCA",
+   "scope": "World Organization of Family Doctors",
+   "url": "https://globalfamilydoctor.com/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 202,
+   "name": "WONCA Europe",
+   "scope": "European Family Doctors",
+   "url": "https://woncaeurope.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 203,
+   "name": "AGS",
+   "scope": "American Geriatrics Society",
+   "url": "https://www.americangeriatrics.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 204,
+   "name": "BGS",
+   "scope": "British Geriatrics Society",
+   "url": "https://bgs.org.uk/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 205,
+   "name": "IAGG",
+   "scope": "International Association of Gerontology",
+   "url": "https://iagg.info/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 206,
+   "name": "EAPC",
+   "scope": "European Association for Palliative Care",
+   "url": "https://eapcnet.eu/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 207,
+   "name": "IAHPC",
+   "scope": "International Association for Hospice & Palliative",
+   "url": "https://hospicecare.com/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 208,
+   "name": "AAHPM",
+   "scope": "American Academy of Hospice and Palliative Medicine",
+   "url": "https://aahpm.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 209,
+   "name": "IASP",
+   "scope": "International Association for the Study of Pain",
+   "url": "https://iasp-pain.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 210,
+   "name": "ADA (Dental)",
+   "scope": "American Dental Association",
+   "url": "https://www.ada.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 211,
+   "name": "FDI",
+   "scope": "World Dental Federation",
+   "url": "https://www.fdiworlddental.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 212,
+   "name": "AAOMS",
+   "scope": "Oral and Maxillofacial Surgeons",
+   "url": "https://aaoms.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 213,
+   "name": "AAPD",
+   "scope": "American Academy of Pediatric Dentistry",
+   "url": "https://aapd.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 214,
+   "name": "EFP",
+   "scope": "European Federation of Periodontology",
+   "url": "https://efp.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 215,
+   "name": "APHA",
+   "scope": "American Public Health Association",
+   "url": "https://apha.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 216,
+   "name": "WFPHA",
+   "scope": "World Federation of Public Health Associations",
+   "url": "https://wfpha.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 217,
+   "name": "IUHPE",
+   "scope": "Health Promotion and Education",
+   "url": "https://iuhpe.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 218,
+   "name": "ACSM",
+   "scope": "American College of Sports Medicine",
+   "url": "https://acsm.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 219,
+   "name": "ICOH",
+   "scope": "International Commission on Occupational Health",
+   "url": "https://icohweb.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 220,
+   "name": "SHEA",
+   "scope": "Society for Healthcare Epidemiology of America",
+   "url": "https://shea-online.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 221,
+   "name": "APIC",
+   "scope": "Infection Control and Epidemiology",
+   "url": "https://apic.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 222,
+   "name": "ISMP",
+   "scope": "Institute for Safe Medication Practices",
+   "url": "https://www.ismp.org",
+   "category": "ACADEMIC_INSTITUTION",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 223,
+   "name": "APSF",
+   "scope": "Anesthesia Patient Safety Foundation",
+   "url": "https://apsf.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 224,
+   "name": "Joint Commission",
+   "scope": "International Healthcare Accreditation",
+   "url": "https://www.jointcommission.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 225,
+   "name": "IHI",
+   "scope": "Institute for Healthcare Improvement",
+   "url": "https://www.ihi.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 226,
+   "name": "ICNARC",
+   "scope": "Intensive Care National Audit & Research Centre",
+   "url": "https://icnarc.org/",
+   "category": "ACADEMIC_INSTITUTION",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 227,
+   "name": "NEJM",
+   "scope": "New England Journal of Medicine",
+   "url": "https://www.nejm.org",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 228,
+   "name": "The Lancet",
+   "scope": "General Medicine & Global Health",
+   "url": "https://www.thelancet.com",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 229,
+   "name": "JAMA",
+   "scope": "Journal of the American Medical Association",
+   "url": "https://jamanetwork.com",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 230,
+   "name": "The BMJ",
+   "scope": "British Medical Journal",
+   "url": "https://www.bmj.com",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 231,
+   "name": "Annals of Internal Medicine",
+   "scope": "American College of Physicians",
+   "url": "https://acpjournals.org/journal/aim",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 232,
+   "name": "PLOS Medicine",
+   "scope": "Open Access General Medical Journal",
+   "url": "https://journals.plos.org/plosmedicine",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 233,
+   "name": "Critical Care (BMC)",
+   "scope": "Critical Care Research (Open Access)",
+   "url": "https://ccforum.biomedcentral.com",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 234,
+   "name": "Intensive Care Medicine",
+   "scope": "European Society of Intensive Care",
+   "url": "https://link.springer.com/journal/134",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 235,
+   "name": "Critical Care Medicine",
+   "scope": "Society of Critical Care Medicine (USA)",
+   "url": "https://journals.lww.com/ccmjournal",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 236,
+   "name": "Annals of Intensive Care",
+   "scope": "Open Access Intensive Care Journal",
+   "url": "https://annalsofintensivecare.springeropen.com",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 237,
+   "name": "AJRCCM",
+   "scope": "Respiratory & Critical Care Medicine (ATS)",
+   "url": "https://atsjournals.org/journal/ajrccm",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 238,
+   "name": "ERJ",
+   "scope": "European Respiratory Journal (ERS)",
+   "url": "https://publications.ersnet.org/content/erj",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 239,
+   "name": "CHEST Journal",
+   "scope": "Cardiopulmonary & Critical Care Medicine",
+   "url": "https://journal.chestnet.org",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 240,
+   "name": "Respiratory Care",
+   "scope": "American Association for Respiratory Care",
+   "url": "https://rc.rcjournal.com",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 241,
+   "name": "The Lancet Respiratory",
+   "scope": "Pulmonary & Critical Care Medicine",
+   "url": "https://thelancet.com/lanres",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 242,
+   "name": "Thorax",
+   "scope": "Respiratory Medicine (BMJ / BTS)",
+   "url": "https://thorax.bmj.com/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 243,
+   "name": "AJCC",
+   "scope": "American Journal of Critical Care (AACN)",
+   "url": "https://aacnjournals.org/ajcc",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 244,
+   "name": "Cochrane Database (CDSR)",
+   "scope": "Systematic Reviews & Meta-Analyses",
+   "url": "https://cochranelibrary.com/cdsr/reviews",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 245,
+   "name": "Eurosurveillance",
+   "scope": "Infectious Disease Epidemiology (ECDC)",
+   "url": "https://eurosurveillance.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 246,
+   "name": "MMWR",
+   "scope": "Morbidity & Mortality Weekly Report (CDC)",
+   "url": "https://cdc.gov/mmwr",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 247,
+   "name": "JACC",
+   "scope": "Journal of the American College of Cardiology",
+   "url": "https://jacc.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 248,
+   "name": "Circulation",
+   "scope": "American Heart Association Research",
+   "url": "https://ahajournals.org/journal/circ",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 249,
+   "name": "European Heart Journal",
+   "scope": "European Society of Cardiology",
+   "url": "https://academic.oup.com/eurheartj",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 250,
+   "name": "Heart Rhythm",
+   "scope": "Cardiac Electrophysiology Journal",
+   "url": "https://heartrhythmjournal.com/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 251,
+   "name": "Annals of Emergency Med",
+   "scope": "American College of Emergency Physicians",
+   "url": "https://annemergmed.com/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 252,
+   "name": "Anesthesiology",
+   "scope": "American Society of Anesthesiologists",
+   "url": "https://journals.lww.com/anesthesiology",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 253,
+   "name": "BJA",
+   "scope": "British Journal of Anaesthesia",
+   "url": "https://bjanaesthesia.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 254,
+   "name": "Annals of Surgery",
+   "scope": "Surgical Science and Practice",
+   "url": "https://journals.lww.com/annalsofsurgery",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 255,
+   "name": "BJS",
+   "scope": "British Journal of Surgery",
+   "url": "https://academic.oup.com/bjs",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 256,
+   "name": "JAMA Surgery",
+   "scope": "Surgical Interventions & Research",
+   "url": "https://jamanetwork.com/journals/jamasurgery",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 257,
+   "name": "Brain",
+   "scope": "Clinical and Experimental Neurology",
+   "url": "https://academic.oup.com/brain",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 258,
+   "name": "Neurology",
+   "scope": "American Academy of Neurology",
+   "url": "https://neurology.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 259,
+   "name": "The Lancet Neurology",
+   "scope": "Advanced Clinical Neurology",
+   "url": "https://thelancet.com/laneur",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 260,
+   "name": "JBJS",
+   "scope": "Journal of Bone and Joint Surgery",
+   "url": "https://journals.lww.com/jbjsjournal",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 261,
+   "name": "CORR",
+   "scope": "Clinical Orthopaedics and Related Research",
+   "url": "https://journals.lww.com/clinorthop",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 262,
+   "name": "Pediatrics",
+   "scope": "American Academy of Pediatrics Journal",
+   "url": "https://publications.aap.org/pediatrics",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 263,
+   "name": "JAMA Pediatrics",
+   "scope": "Child and Adolescent Health",
+   "url": "https://jamanetwork.com/journals/jamapediatrics",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 264,
+   "name": "The Lancet Child Health",
+   "scope": "Paediatric Medicine & Development",
+   "url": "https://thelancet.com/lanchi",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 265,
+   "name": "AJOG",
+   "scope": "American Journal of Obstetrics & Gynecology",
+   "url": "https://ajog.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 266,
+   "name": "Kidney International",
+   "scope": "International Society of Nephrology",
+   "url": "https://kidney-international.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 267,
+   "name": "JASN",
+   "scope": "Journal of the American Society of Nephrology",
+   "url": "https://journals.lww.com/jasn",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 268,
+   "name": "Gastroenterology",
+   "scope": "American Gastroenterological Association",
+   "url": "https://gastrojournal.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 269,
+   "name": "Gut",
+   "scope": "Gastroenterology and Hepatology (BMJ)",
+   "url": "https://gut.bmj.com/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 270,
+   "name": "Hepatology",
+   "scope": "American Association for Study of Liver",
+   "url": "https://journals.lww.com/hep",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 271,
+   "name": "Journal of Hepatology",
+   "scope": "European Association for Study of Liver",
+   "url": "https://journal-of-hepatology.eu/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 272,
+   "name": "Diabetes Care",
+   "scope": "American Diabetes Association Journal",
+   "url": "https://diabetesjournals.org/care",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 273,
+   "name": "JCEM",
+   "scope": "Clinical Endocrinology & Metabolism",
+   "url": "https://academic.oup.com/jcem",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 274,
+   "name": "CID",
+   "scope": "Clinical Infectious Diseases (IDSA)",
+   "url": "https://academic.oup.com/cid",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 275,
+   "name": "The Lancet Infectious",
+   "scope": "Infectious Diseases Research",
+   "url": "https://thelancet.com/laninf",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 276,
+   "name": "Blood",
+   "scope": "Journal of the American Society of Hematology",
+   "url": "https://ashpublications.org/blood",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 277,
+   "name": "JCO",
+   "scope": "Journal of Clinical Oncology (ASCO)",
+   "url": "https://ascopubs.org/journal/jco",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 278,
+   "name": "Annals of Oncology",
+   "scope": "European Society for Medical Oncology",
+   "url": "https://annalsofoncology.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 279,
+   "name": "The Lancet Oncology",
+   "scope": "Clinical Oncology Interventions",
+   "url": "https://thelancet.com/lanonc",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 280,
+   "name": "ARD",
+   "scope": "Annals of the Rheumatic Diseases (EULAR)",
+   "url": "https://ard.bmj.com/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 281,
+   "name": "BJD",
+   "scope": "British Journal of Dermatology",
+   "url": "https://academic.oup.com/bjd",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 282,
+   "name": "AJP",
+   "scope": "American Journal of Psychiatry",
+   "url": "https://ajp.psychiatryonline.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 283,
+   "name": "Ophthalmology",
+   "scope": "American Academy of Ophthalmology",
+   "url": "https://aaojournal.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 284,
+   "name": "The Laryngoscope",
+   "scope": "Otolaryngology & Head/Neck",
+   "url": "https://onlinelibrary.wiley.com/journal/15314995",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 285,
+   "name": "European Urology",
+   "scope": "Urology Surgery & Oncology",
+   "url": "https://europeanurology.com/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 286,
+   "name": "Radiology",
+   "scope": "Radiological Society of North America",
+   "url": "https://pubs.rsna.org/journal/radiology",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 287,
+   "name": "AJR",
+   "scope": "American Journal of Roentgenology",
+   "url": "https://ajronline.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 288,
+   "name": "Modern Pathology",
+   "scope": "Molecular Diagnostics & Pathology",
+   "url": "https://modernpathology.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 289,
+   "name": "AJCP",
+   "scope": "American Journal of Clinical Pathology",
+   "url": "https://academic.oup.com/ajcp",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 290,
+   "name": "Clinical Chemistry",
+   "scope": "Diagnostics and Laboratory Medicine",
+   "url": "https://academic.oup.com/clinchem",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 291,
+   "name": "IJNS",
+   "scope": "International Journal of Nursing Studies",
+   "url": "https://sciencedirect.com/journal/international-journal-of-nursing-studies",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 292,
+   "name": "Nursing Outlook",
+   "scope": "Nursing Leadership & Health Policy",
+   "url": "https://nursingoutlook.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 293,
+   "name": "Annals of Family Med",
+   "scope": "Primary Care Clinical Research",
+   "url": "https://annfammed.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 294,
+   "name": "BJGP",
+   "scope": "British Journal of General Practice",
+   "url": "https://bjgp.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 295,
+   "name": "AJPH",
+   "scope": "American Journal of Public Health",
+   "url": "https://ajph.aphapublications.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 296,
+   "name": "The Lancet Public Health",
+   "scope": "Public Health Interventions",
+   "url": "https://thelancet.com/lanpub",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 297,
+   "name": "JAGS",
+   "scope": "Journal of the American Geriatrics Society",
+   "url": "https://agsjournals.onlinelibrary.wiley.com/journal/15325415",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 298,
+   "name": "Age and Ageing",
+   "scope": "British Geriatrics Society Journal",
+   "url": "https://academic.oup.com/ageing",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 299,
+   "name": "Palliative Medicine",
+   "scope": "Palliative Care Research",
+   "url": "https://journals.sagepub.com/home/pmj",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 300,
+   "name": "JPSM",
+   "scope": "Journal of Pain and Symptom Management",
+   "url": "https://jpsmjournal.com/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 301,
+   "name": "JDR",
+   "scope": "Journal of Dental Research",
+   "url": "https://journals.sagepub.com/home/jdr",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 302,
+   "name": "JADA",
+   "scope": "Journal of the American Dental Association",
+   "url": "https://jada.ada.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 303,
+   "name": "Genetics in Medicine",
+   "scope": "Official Journal of the ACMG",
+   "url": "https://gimjournal.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 304,
+   "name": "AJHG",
+   "scope": "American Journal of Human Genetics",
+   "url": "https://cell.com/ajhg/home",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 305,
+   "name": "JACI",
+   "scope": "Allergy and Clinical Immunology",
+   "url": "https://jacionline.org/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 306,
+   "name": "Allergy",
+   "scope": "European Academy of Allergy & Immunology",
+   "url": "https://onlinelibrary.wiley.com/journal/13989995",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 307,
+   "name": "Transfusion",
+   "scope": "American Association of Blood Banks",
+   "url": "https://onlinelibrary.wiley.com/journal/15372995",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 308,
+   "name": "Vox Sanguinis",
+   "scope": "International Blood Transfusion Journal",
+   "url": "https://onlinelibrary.wiley.com/journal/14230410",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 309,
+   "name": "BJSM",
+   "scope": "British Journal of Sports Medicine",
+   "url": "https://bjsm.bmj.com/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 310,
+   "name": "Clinical Nutrition",
+   "scope": "European Society for Clinical Nutrition",
+   "url": "https://clinicalnutritionjournal.com/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 311,
+   "name": "PubMed",
+   "scope": "Biomedical Literature Search Engine",
+   "url": "https://pubmed.ncbi.nlm.nih.gov",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 312,
+   "name": "PubMed Central (PMC)",
+   "scope": "Free Full-Text Biomedical Archive",
+   "url": "https://pmc.ncbi.nlm.nih.gov",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 313,
+   "name": "Europe PMC",
+   "scope": "European Open Access Research",
+   "url": "https://europepmc.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 314,
+   "name": "Cochrane Library",
+   "scope": "Systematic Reviews Database",
+   "url": "https://cochranelibrary.com",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 315,
+   "name": "ClinicalTrials.gov",
+   "scope": "Global Clinical Trials Database",
+   "url": "https://clinicaltrials.gov",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 316,
+   "name": "WHO ICTRP",
+   "scope": "International Clinical Trials Registry",
+   "url": "https://who.int/ictrp",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 317,
+   "name": "EU CTIS",
+   "scope": "European Clinical Trials Information System",
+   "url": "https://euclinicaltrials.eu/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 318,
+   "name": "ISRCTN",
+   "scope": "International Standard Randomised Trials",
+   "url": "https://isrctn.com/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 319,
+   "name": "ANZCTR",
+   "scope": "Australian New Zealand Clinical Trials",
+   "url": "https://anzctr.org.au/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 320,
+   "name": "CTRI",
+   "scope": "Clinical Trials Registry - India",
+   "url": "https://ctri.nic.in/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 321,
+   "name": "DRKS",
+   "scope": "German Clinical Trials Register",
+   "url": "https://drks.de/",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 322,
+   "name": "DOAJ",
+   "scope": "Directory of Open Access Journals",
+   "url": "https://doaj.org",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 323,
+   "name": "Crossref",
+   "scope": "Digital Object Identifier (DOI) Infrastructure",
+   "url": "https://crossref.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 324,
+   "name": "OpenAlex",
+   "scope": "Open Bibliographic Knowledge Graph",
+   "url": "https://openalex.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 325,
+   "name": "Semantic Scholar",
+   "scope": "AI-Powered Scientific Research",
+   "url": "https://semanticscholar.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 326,
+   "name": "Embase",
+   "scope": "Biomedical and Pharmacological Database",
+   "url": "https://embase.com",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 327,
+   "name": "Scopus",
+   "scope": "Abstract and Citation Database",
+   "url": "https://scopus.com",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 328,
+   "name": "Web of Science",
+   "scope": "Multidisciplinary Citation Index",
+   "url": "https://webofscience.com",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 329,
+   "name": "CINAHL",
+   "scope": "Nursing & Allied Health Literature",
+   "url": "https://ebsco.com/cinahl",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 330,
+   "name": "PsycINFO",
+   "scope": "Psychological Sciences Database",
+   "url": "https://apa.org/psycinfo",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 331,
+   "name": "PEDro",
+   "scope": "Physiotherapy Evidence Database",
+   "url": "https://pedro.org.au/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 332,
+   "name": "LILACS",
+   "scope": "Latin American Health Literature",
+   "url": "https://lilacs.bvsalud.org/en/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 333,
+   "name": "Global Index Medicus",
+   "scope": "Developing Countries Research (WHO)",
+   "url": "https://globalindexmedicus.net/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 334,
+   "name": "Epistemonikos",
+   "scope": "Comprehensive Health Evidence Database",
+   "url": "https://epistemonikos.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 335,
+   "name": "TRIP Database",
+   "scope": "Turning Research Into Practice",
+   "url": "https://tripdatabase.com",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 336,
+   "name": "PROSPERO",
+   "scope": "Register of Systematic Reviews",
+   "url": "https://crd.york.ac.uk/prospero",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 337,
+   "name": "medRxiv",
+   "scope": "Preprint Server for Health Sciences",
+   "url": "https://medrxiv.org/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 338,
+   "name": "OSF",
+   "scope": "Open Science Framework Repository",
+   "url": "https://osf.io/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 339,
+   "name": "Zenodo",
+   "scope": "Open Access Research Repository (CERN)",
+   "url": "https://zenodo.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 340,
+   "name": "CORE",
+   "scope": "Open Access Research Papers Aggregator",
+   "url": "https://core.ac.uk/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 341,
+   "name": "OpenAIRE",
+   "scope": "Open Science Infrastructure (Europe)",
+   "url": "https://explore.openaire.eu/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 342,
+   "name": "Unpaywall",
+   "scope": "Open Access Academic Search Database",
+   "url": "https://unpaywall.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 343,
+   "name": "Surviving Sepsis Campaign",
+   "scope": "Sepsis Clinical Guidelines Portal",
+   "url": "https://sccm.org/survivingsepsiscampaign",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 344,
+   "name": "ACC Guidelines Portal",
+   "scope": "Cardiology Practice Guidelines",
+   "url": "https://acc.org/guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 345,
+   "name": "ESC Guidelines",
+   "scope": "European Society of Cardiology Guidelines",
+   "url": "https://escardio.org/Guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 346,
+   "name": "AHA Statements",
+   "scope": "Heart & Stroke Practice Standards",
+   "url": "https://professional.heart.org/guidelines",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 347,
+   "name": "IDSA Guidelines",
+   "scope": "Infectious Diseases Treatment Guidelines",
+   "url": "https://idsociety.org/practice-guideline",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 348,
+   "name": "ASH Guidelines",
+   "scope": "Hematology Clinical Practice Guidelines",
+   "url": "https://hematology.org/guidelines",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 349,
+   "name": "ASCO Guidelines",
+   "scope": "Clinical Oncology Guidelines",
+   "url": "https://asco.org/guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 350,
+   "name": "NCCN Guidelines",
+   "scope": "Cancer Detection & Treatment Pathways",
+   "url": "https://nccn.org/guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 351,
+   "name": "EAU Guidelines",
+   "scope": "European Urology Practice Guidelines",
+   "url": "https://uroweb.org/guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 352,
+   "name": "KDIGO Guidelines",
+   "scope": "Kidney Disease Global Guidelines",
+   "url": "https://kdigo.org/guidelines/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 353,
+   "name": "ACR Guidelines (Rheum)",
+   "scope": "Rheumatology Clinical Practice",
+   "url": "https://rheumatology.org/guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 354,
+   "name": "AASM Guidelines",
+   "scope": "Sleep Medicine Clinical Standards",
+   "url": "https://aasm.org/practice-guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 355,
+   "name": "BTS Guidelines",
+   "scope": "British Thoracic Clinical Guidelines",
+   "url": "https://brit-thoracic.org.uk/guidelines",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 356,
+   "name": "RNAO BPG",
+   "scope": "Nursing Best Practice Guidelines",
+   "url": "https://rnao.ca/bpg",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 358,
+   "name": "G-I-N",
+   "scope": "Guidelines International Network",
+   "url": "https://g-i-n.net",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 359,
+   "name": "ECRI Guidelines Trust",
+   "scope": "Clinical Practice Assessment Repository",
+   "url": "https://guidelines.ecri.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 360,
+   "name": "MAGICapp",
+   "scope": "Living Clinical Guidelines Platform",
+   "url": "https://app.magicapp.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 361,
+   "name": "GRADE Working Group",
+   "scope": "Grading of Evidence Recommendations",
+   "url": "https://gradeworkinggroup.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 362,
+   "name": "AGREE Trust",
+   "scope": "Guideline Methodological Quality Tool",
+   "url": "https://agreetrust.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 363,
+   "name": "EQUATOR Network",
+   "scope": "Enhancing the Quality of Research",
+   "url": "https://equator-network.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 364,
+   "name": "RIGHT Statement",
+   "scope": "Practice Guidelines Checklist",
+   "url": "https://right-statement.org/",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 365,
+   "name": "NCBI E-utilities API",
+   "scope": "Automated PubMed Literature Search",
+   "url": "https://eutils.ncbi.nlm.nih.gov",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 366,
+   "name": "Europe PMC REST API",
+   "scope": "Full Text & Citations Automated API",
+   "url": "https://europepmc.org/RestfulWebService",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 367,
+   "name": "ClinicalTrials.gov API",
+   "scope": "Clinical Trials Data REST API",
+   "url": "https://clinicaltrials.gov/api/v2/",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 368,
+   "name": "Crossref REST API",
+   "scope": "DOI and Citation Metadata API",
+   "url": "https://api.crossref.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 369,
+   "name": "OpenAlex API",
+   "scope": "Open Scientific Graph REST API",
+   "url": "https://docs.openalex.org/",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 370,
+   "name": "DOAJ API",
+   "scope": "Open Access Verification API",
+   "url": "https://doaj.org/api/v2/docs",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 371,
+   "name": "Semantic Scholar API",
+   "scope": "AI Scientific Literature API",
+   "url": "https://api.semanticscholar.org",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 372,
+   "name": "FDA RSS Feeds",
+   "scope": "Live Drug & Device Safety Alerts",
+   "url": "https://fda.gov/rss-feeds",
+   "category": "GOV_HTA_CRITICAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 373,
+   "name": "NLM Catalog",
+   "scope": "MEDLINE Journal Integrity Check",
+   "url": "https://ncbi.nlm.nih.gov/nlmcatalog",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 374,
+   "name": "COPE",
+   "scope": "Committee on Publication Ethics",
+   "url": "https://publicationethics.org",
+   "category": "GUIDELINE_BODY",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 375,
+   "name": "Retraction Watch DB",
+   "scope": "Retracted & Fraudulent Studies Tracking",
+   "url": "https://retractiondatabase.org",
+   "category": "SPECIALTY_REFERENCE",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  },
+  {
+   "id": 376,
+   "name": "Think. Check. Submit.",
+   "scope": "Predatory Journal Prevention Initiative",
+   "url": "https://thinkchecksubmit.org",
+   "category": "PEER_REVIEW_JOURNAL",
+   "access": "OFFLINE_SAFE_EXTERNAL_INTENT"
+  }
+ ]
+}

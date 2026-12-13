@@ -39,8 +39,35 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "GeminiSciAssistant"
 private const val MODEL_NAME = "gemini-3.8-flash"
-private const val GEMINI_TIMEOUT_MS = 8_000L
-private const val SECONDARY_TIMEOUT_MS = 8_000L
+/**
+ * Primary Gemini ceiling.
+ *
+ * Raised from 8 s to 30 s. Case analysis reads monographs and indexed literature and then generates a
+ * multi-field differential; 8 s was cutting that off mid-generation, which is what triggered the
+ * "Structured synthesis fallback activated" path and left the differential empty.
+ */
+private const val GEMINI_TIMEOUT_MS = 30_000L
+
+/** The active gateway, shared with the assistant tier. */
+private const val CLOUDFLARE_GATEWAY_URL = com.example.data.remote.ai.CloudflareWorkersAiProvider.DEFAULT_ENDPOINT
+private const val CLOUDFLARE_GATEWAY_LABEL = "Workers AI"
+
+/** Sized for generation, matching the assistant tier: 30 s connect, 40 s read. */
+private const val CLOUDFLARE_CONNECT_TIMEOUT_MS = 30_000
+private const val CLOUDFLARE_READ_TIMEOUT_MS = 40_000
+/**
+ * The Groq / OpenRouter ceiling, raised from 8 s to 20 s.
+ *
+ * 8 s is a lookup budget, not a generation budget. Both tiers return a whole JSON case analysis
+ * (`identifiedTopic` … `traceableReferences`), and a free-tier Llama-3.3-70B needs well over 8 s to
+ * emit that. The old ceiling therefore abandoned answers that were still arriving, recorded a
+ * timeout, and dropped the case into the canned local synthesis — the exact "it always answers
+ * offline" symptom, produced one layer below where anyone was looking.
+ *
+ * 20 s is a middle course: comfortably above a real generation, still short enough that two dead
+ * secondary tiers cannot stack up into a frozen screen (see the cascade ceiling below).
+ */
+private const val SECONDARY_TIMEOUT_MS = 20_000L
 
 data class SecondaryAiEndpointConfig(
     val providerId: AiProviderId,
@@ -425,6 +452,7 @@ class GeminiScientificAssistant(
                         AiProviderType.GEMINI -> "Gemini ($MODEL_NAME)"
                         AiProviderType.GROQ -> "Groq ($DEFAULT_GROQ_MODEL)"
                         AiProviderType.DEEPSEEK -> "OpenRouter ($DEFAULT_OPENROUTER_FREE_MODEL)"
+                        AiProviderType.CLOUDFLARE -> "Cloudflare Workers AI ($CLOUDFLARE_GATEWAY_LABEL)"
                     }
 
                     ClinicalCaseAnalysisResult(
@@ -439,17 +467,34 @@ class GeminiScientificAssistant(
                         differentialDiagnoses = diffs,
                         relevantInvestigations = jsonArrayToList(json.optJSONArray("relevantInvestigations")),
                         traceableReferences = jsonArrayToList(json.optJSONArray("traceableReferences")),
+                        // Same parser as every other provider, so a Cloudflare case and a Gemini case
+                        // have identical clinical fields rather than one being quietly poorer.
+                        rankedDifferentialRationale =
+                            ClinicalCasePromptAndParser.parseRankedRationale(json),
+                        protocolDoses = ClinicalCasePromptAndParser.parseProtocolDoses(json),
                         providerLabel = label
                     )
                 }.getOrNull()
             }
 
-            Result.success(parsed ?: buildCaseSynthesisFallback(caseInput, evidenceRefs, isArabic))
+            // No more fake success.
+            //
+            // The removed canned synthesiser returned `Result.success` with an EMPTY
+            // differential and a fixed "ABG / CXR / CBC" panel, so a total provider outage was
+            // indistinguishable from a clinical answer on screen — the card even said "Structured
+            // synthesis fallback activated" as though that were a result. A failure now travels as a
+            // failure, with the reason attached, and the caller renders the hospital's own reference
+            // plus an explicit diagnosis instead of an invented impression.
+            parsed?.let { return Result.success(it) }
+            return Result.failure(
+                IllegalStateException("No AI provider returned a parsable clinical analysis.")
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            safeLogWarn("analyzeClinicalCase fell back to local heuristic: ${e.message}")
-            Result.success(buildCaseSynthesisFallback(caseInput, evidenceRefs, isArabic))
+            // Was `safeLogWarn` + success. The reason is now the payload, not a log line nobody reads.
+            safeLogWarn("analyzeClinicalCase failed: ${e.message}")
+            return Result.failure(e)
         }
     }
 
@@ -607,10 +652,12 @@ class GeminiScientificAssistant(
     }
 
     // --- 4-Level Multi-Provider Failover Cascade ---
-    // Level 1: Google Gemini (Firebase.ai.generativeModel("gemini-3.8-flash"), 8s timeout)
-    // Level 2: Groq Cloud API (https://api.groq.com/openai/v1/chat/completions, llama-3.3-70b-versatile, 8s timeout)
-    // Level 3: OpenRouter API (https://openrouter.ai/api/v1/chat/completions, meta-llama/llama-3.3-70b-instruct:free / qwen/qwen-2.5-72b-instruct, 8s timeout)
-    // Level 4: Intelligent Local Offline Heuristic Engine (instant deterministic synthesis, zero hang)
+    // Level 1:   Google Gemini (Firebase.ai "gemini-3.8-flash") — 30 s ceiling.
+    // Level 1b:  Cloudflare Workers AI (the hospital Worker gateway) — 40 s read ceiling.
+    // Level 2/3: Groq / OpenRouter — 20 s ceiling each (see SECONDARY_TIMEOUT_MS).
+    // Level 4:   Local evidence composer. It is a *floor*, not an answer: it quotes the hospital's own
+    //            monographs and states that no model was reachable, and the caller renders it as the
+    //            approved reference plus an explicit diagnosis rather than as a clinical impression.
 
     private suspend fun executeWithResilientFailover(
         geminiModel: () -> GenerativeModel,
@@ -632,6 +679,10 @@ class GeminiScientificAssistant(
             modelProvider = geminiModel,
             expectJson = expectJson
         )
+        // Level 1b: Cloudflare Workers AI. Carries the analysis if Gemini times out or is rejected
+        // (App Check), so the differential is still generated instead of falling to the local
+        // heuristic that reports "Not reported / None".
+        providers += CloudflareFailoverProvider(expectJson = expectJson)
         // Level 2 (Groq) & Level 3 (OpenRouter) in ordered sequence
         resolveSecondaryEndpointConfigs().forEach { cfg ->
             providers += SecondaryOpenAiCallableProvider(
@@ -713,6 +764,71 @@ class GeminiScientificAssistant(
                 Result.failure(e)
             }
         }
+    }
+
+    /**
+     * Cloudflare Workers AI, as the Case Analyzer's fallback when Gemini fails.
+     *
+     * Deliberately its own provider reporting [AiProviderType.CLOUDFLARE] — it does not impersonate
+     * Gemini, so the cascade log and the UI label tell the truth about which engine produced an
+     * analysis.
+     *
+     * ## Why it sends the system contract
+     *
+     * [GeminiPrimaryProvider] calls `generateContent(prompt)` and ignores its `systemPrompt`
+     * argument entirely. The gate-protected callers fold their instructions into the prompt itself, so
+     * that works — but this provider is handed the same couple of arguments and must not silently drop
+     * half of them, or the fallback would answer with a different contract than the primary. The
+     * contract is prepended here.
+     */
+    private class CloudflareFailoverProvider(
+        private val expectJson: Boolean,
+        private val timeoutMs: Int = CLOUDFLARE_READ_TIMEOUT_MS
+    ) : AiCallableProvider {
+        override val providerType: AiProviderType = AiProviderType.CLOUDFLARE
+
+        override suspend fun generate(prompt: String, systemPrompt: String?): Result<String> =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val combined = if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt"
+                    val payload = JSONObject().put("prompt", combined).toString()
+                    val connection =
+                        (java.net.URL(CLOUDFLARE_GATEWAY_URL).openConnection() as java.net.HttpURLConnection)
+                            .apply {
+                                requestMethod = "POST"
+                                connectTimeout = CLOUDFLARE_CONNECT_TIMEOUT_MS
+                                readTimeout = timeoutMs
+                                doOutput = true
+                                setRequestProperty("Content-Type", "application/json")
+                                setRequestProperty("Accept", "application/json")
+                            }
+                    try {
+                        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        val status = connection.responseCode
+                        val body = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            .orEmpty()
+                        if (status !in 200..299) error("Cloudflare HTTP $status: ${body.take(180)}")
+                        val text = com.example.data.remote.ai.CloudflareWorkersAiProvider
+                            .extractText(body).trim()
+                        if (text.isBlank()) error("Cloudflare returned no usable text.")
+                        if (expectJson) {
+                            // The analyzer parses JSON; a prose answer from the fallback would fail
+                            // the schema parse and surface as an empty differential — the exact
+                            // symptom this fallback exists to prevent.
+                            val cleaned = extractJsonObjectString(text)
+                            JSONObject(cleaned)
+                            cleaned
+                        } else {
+                            text
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                }.onFailure { e ->
+                    safeLogWarn("Cloudflare Level-1b call failed: ${e.message ?: e::class.java.simpleName}")
+                }
+            }
     }
 
     private class SecondaryOpenAiCallableProvider(
@@ -1121,93 +1237,6 @@ class GeminiScientificAssistant(
         }
     }
 
-    private fun buildCaseSynthesisFallback(
-        caseInput: ClinicalCaseInput,
-        evidenceRefs: List<ResearchArticle>,
-        isArabic: Boolean
-    ): ClinicalCaseAnalysisResult {
-        val safety = ClinicalSafetyScreener.screen(caseInput, isArabic)
-        val summaryText = caseInput.buildDeidentifiedSummaryText(isArabic)
-        val topic = caseInput.preliminaryDiagnosis.trim()
-            .ifBlank { caseInput.chiefComplaint.trim() }
-            .ifBlank { if (isArabic) "تقييم سريري تنفسي / عناية مركزة" else "Respiratory & Critical Care Evaluation" }
-
-        val missing = buildDeterministicMissingInfo(caseInput, isArabic)
-        val refs = evidenceRefs.take(5).map {
-            val ids = listOfNotNull(
-                it.doi.takeIf { d -> d.isNotBlank() }?.let { d -> "DOI: $d" },
-                it.pmid.takeIf { p -> p.isNotBlank() }?.let { p -> "PMID: $p" }
-            ).joinToString(", ")
-            if (ids.isNotBlank()) "${it.title} (${it.journal}, ${it.publicationDate}) [$ids]" else "${it.title} (${it.journal}, ${it.publicationDate})"
-        }
-
-        val safetyLine = when (safety.overallLevel) {
-            SafetyAlertLevel.URGENT -> if (isArabic) {
-                "تنبيه سلامة عاجل (${safety.flags.size} مؤشرات): ${safety.escalationMessage}"
-            } else {
-                "Urgent physiological flags detected (${safety.flags.size}): ${safety.escalationMessage}"
-            }
-            SafetyAlertLevel.CAUTION -> if (isArabic) {
-                "ملاحظة مراقبة سريرية (${safety.flags.size} مؤشرات): ${safety.escalationMessage}"
-            } else {
-                "Clinical caution flags detected (${safety.flags.size}): ${safety.escalationMessage}"
-            }
-            SafetyAlertLevel.NORMAL -> if (isArabic) {
-                "عدم وجود تنبيهات حرجة من القيم المُدخلة؛ استمر في استكمال البيانات الناقصة."
-            } else {
-                "No urgent threshold breaches detected in entered values; continue completing missing clinical context."
-            }
-        }
-
-        return if (isArabic) {
-            ClinicalCaseAnalysisResult(
-                identifiedTopic = topic,
-                availableInformationSummary = summaryText.ifBlank { "لم يتم إدخال قياسات سريرية مكتملة." },
-                establishedMedicalEvidence = "التقييم المبدئي يرتكز على استقرار مجرى الهواء والتنفس والدورة الدموية ومطابقة غازات الدم الشرياني والعلامات الحيوية مع الإرشادات المعتمدة.",
-                publishedGuidelinesSummary = "راجع الإرشادات الدولية الموثقة (ATS / ERS / SCCM / ESICM / GOLD / GINA) في قسم الإرشادات والبروتوكولات للتحقق من المعايير القياسية.",
-                researchFindingsSummary = if (refs.isNotEmpty()) {
-                    "تم ربط ${refs.size} دراسات حديثة مفهرسة كمرجعية معرفية متتبعة."
-                } else {
-                    "لم تُرفق دراسات خارجية في هذه الجلسة؛ لم يتم اختلاق أي مراجع."
-                },
-                aiEducationalInterpretation = "تم تفعيل وضع التوليد الاحتياطي المنظم بعد تعذر الاستجابة السحابية الفورية. $safetyLine هذا الملخص تعليمي فقط ولا يصدر تشخيصاً مستقلاً أو أوامر دوائية أو إعدادات تنفس صناعي.",
-                missingInformation = missing,
-                assessmentChecklist = listOf(
-                    "مراجعة تشبع الأكسجين (SpO2) وغازات الدم الشرياني (ABG)",
-                    "تقييم العلامات الحيوية ومعدل التنفس ومؤشر الضغط الشرياني الوسطي (MAP)",
-                    "مطابقة التصوير الصدري والتحاليل المخبرية قبل أي قرار سريري"
-                ),
-                differentialDiagnoses = emptyList(),
-                relevantInvestigations = listOf("ABG / Lactate", "Chest Imaging (CXR / CT)", "CBC, Renal & Electrolytes, Inflammatory Markers"),
-                traceableReferences = refs,
-                providerLabel = "Resilient Clinical Synthesis Fallback"
-            )
-        } else {
-            ClinicalCaseAnalysisResult(
-                identifiedTopic = topic,
-                availableInformationSummary = summaryText.ifBlank { "No completed clinical measurements entered." },
-                establishedMedicalEvidence = "Structured clinical evaluation prioritizes airway, oxygenation, ventilation mechanics, hemodynamic perfusion, and verified acid-base assessment.",
-                publishedGuidelinesSummary = "Consult verified international society guidelines (ATS, ERS, SCCM, ESICM, GOLD, GINA) in the Guidelines & Protocols registry for formal criteria.",
-                researchFindingsSummary = if (refs.isNotEmpty()) {
-                    "${refs.size} indexed research references retrieved and listed below without extrapolating unprinted outcomes."
-                } else {
-                    "No external studies attached in this session; no references were fabricated."
-                },
-                aiEducationalInterpretation = "Structured synthesis fallback activated after cloud AI timeout or server error. $safetyLine Educational reference only; no autonomous diagnosis, medication orders, or ventilator prescriptions are issued.",
-                missingInformation = missing,
-                assessmentChecklist = listOf(
-                    "Verify oxygenation saturation (SpO2) and arterial blood gas (ABG) panel",
-                    "Confirm vital signs, respiratory rate, and mean arterial pressure (MAP)",
-                    "Correlate chest imaging and core laboratory trends with bedside clinical team"
-                ),
-                differentialDiagnoses = emptyList(),
-                relevantInvestigations = listOf("ABG & Lactate", "Chest X-ray / Thoracic CT", "CBC, CMP, Coagulation & Infection Markers"),
-                traceableReferences = refs,
-                providerLabel = "Resilient Clinical Synthesis Fallback"
-            )
-        }
-    }
-
     private fun buildDiagnosisSynthesisFallback(
         query: String,
         evidenceRefs: List<ResearchArticle>,
@@ -1524,13 +1553,20 @@ class GeminiScientificAssistant(
         private const val GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
         private const val OPENROUTER_CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-        private fun buildSecondaryHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .writeTimeout(8, TimeUnit.SECONDS)
-            .callTimeout(8, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false)
-            .build()
+        private fun buildSecondaryHttpClient(): OkHttpClient {
+            // 20 s on every axis, from the shared budget, so the transport and the coroutine ceiling
+            // ([SECONDARY_TIMEOUT_MS]) can never disagree again. The audit found the two drifting:
+            // the cascade waited 20 s, the client dropped the socket at 8 s, and every secondary
+            // answer that needed more than 8 s to generate was recorded as a dead tier.
+            val seconds = (com.example.data.repository.AiCaseTierPlan.Budget.TRANSPORT_READ_TIMEOUT_MS / 1000L)
+            return OkHttpClient.Builder()
+                .connectTimeout(seconds, TimeUnit.SECONDS)
+                .readTimeout(seconds, TimeUnit.SECONDS)
+                .writeTimeout(seconds, TimeUnit.SECONDS)
+                .callTimeout(seconds, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .build()
+        }
 
         private fun safeLogWarn(message: String) {
             try {

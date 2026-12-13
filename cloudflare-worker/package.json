@@ -1,0 +1,24 @@
+{
+  "name": "al-anhar-clinical-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Al-Anhar Clinical Gateway — Cloudflare Worker + interactive clinical simulator",
+  "type": "module",
+  "main": "src/worker.js",
+  "scripts": {
+    "verify": "node verify-gateway.mjs && node verify-runtime.mjs",
+    "verify:pure": "node verify-gateway.mjs",
+    "verify:runtime": "node verify-runtime.mjs",
+    "serve": "node serve-local.mjs 8787",
+    "deploy": "wrangler deploy",
+    "deploy:dry": "wrangler deploy --dry-run --outdir=.wrangler/dry"
+  },
+  "devDependencies": {
+    "miniflare": "^4.20250612.0",
+    "wrangler": "^4.42.0"
+  },
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

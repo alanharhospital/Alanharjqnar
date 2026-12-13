@@ -272,6 +272,24 @@ fun DiscoverScreen(
         mutableStateOf<List<String>>(emptyList())
     }
 
+    // EXTENDED CLINICAL VAULTS: matched Mandell (antimicrobial protocol) + CURRENT CMDT
+    // (rapid diagnostic essentials) capsules for the current query topic. Parsing/searching is
+    // confined to Dispatchers.IO inside the singleton loader and cached in memory afterwards.
+    val vaultLoader = remember(context) {
+        com.example.core.storage.ExtendedVaultLoader.getInstance(context.applicationContext)
+    }
+    var matchedVaultCapsules by remember {
+        mutableStateOf<com.example.core.storage.ExtendedVaultLoader.TopicCapsules?>(null)
+    }
+    androidx.compose.runtime.LaunchedEffect(filters.query, vaultLoader) {
+        val q = filters.query.trim()
+        matchedVaultCapsules = if (q.length >= 2) {
+            withContext(Dispatchers.IO) { vaultLoader.capsulesForTopic(q) }
+        } else {
+            null
+        }
+    }
+
     var aiSheetTarget by remember { mutableStateOf<InlineAiTarget?>(null) }
     var aiSheetMode by remember { mutableStateOf(InlineAiActionMode.SIMPLIFY) }
     var aiSheetLoading by remember { mutableStateOf(false) }
@@ -800,6 +818,19 @@ fun DiscoverScreen(
                                             mode = InlineAiActionMode.SIMPLIFY
                                         )
                                     }
+                                )
+                            }
+                        }
+
+                        // EXTENDED CLINICAL VAULTS — two distinct sections: CURRENT CMDT (rapid diagnosis) and
+                        // Mandell (antimicrobial protocol + stewardship alert).
+                        val topicCapsules = matchedVaultCapsules
+                        if (topicCapsules != null && !topicCapsules.isEmpty) {
+                            item(key = "discover_extended_vault_capsules", contentType = "extended_vault_capsules") {
+                                com.example.ui.components.ExtendedVaultCapsuleSections(
+                                    mandellCapsules = topicCapsules.mandell,
+                                    currentCapsules = topicCapsules.current,
+                                    isArabic = strings.isArabic
                                 )
                             }
                         }

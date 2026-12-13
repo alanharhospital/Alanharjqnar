@@ -1,0 +1,12 @@
+{
+  "name": "al-anhar-live-gateway",
+  "private": true,
+  "type": "module",
+  "description": "Entry point of the live Cloudflare worker alanhar-ai-gatewaya — the clinical engine itself lives in ../cloudflare-worker/src and is imported, not copied.",
+  "scripts": {
+    "verify": "node verify-edge.mjs"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

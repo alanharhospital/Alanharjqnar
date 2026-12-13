@@ -8,7 +8,17 @@ import kotlinx.coroutines.ensureActive
 enum class AiProviderType {
     GEMINI,
     GROQ,
-    DEEPSEEK
+    DEEPSEEK,
+
+    /**
+     * The Cloudflare Workers AI gateway.
+     *
+     * Added now that `GeminiScientificAssistant.kt` is editable: that file switches exhaustively over
+     * this enum, so until it could be updated alongside, the gateway had to borrow the GEMINI label.
+     * A provider that reports itself as GEMINI while talking to a different backend is a lie in the
+     * logs and in the UI — this constant removes it.
+     */
+    CLOUDFLARE
 }
 
 data class AiExecutionResult(

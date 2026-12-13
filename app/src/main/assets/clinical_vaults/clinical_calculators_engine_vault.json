@@ -1,0 +1,141 @@
+{
+  "version": "1.0_CLINICAL_CALCULATORS",
+  "targetApp": "Al-Anhar Journal",
+  "calculators": [
+    {
+      "calcId": "CRCL_COCKCROFT_GAULT",
+      "nameAr": "حاسبة تصفية الكرياتينين وتعديل الجرع الكلوية",
+      "nameEn": "Cockcroft-Gault CrCl Calculator",
+      "formula": "CrCl = [(140 - Age) * Weight(kg)] / (72 * Serum_Cr(mg/dL)) [* 0.85 if Female]",
+      "inputs": [
+        {
+          "field": "age",
+          "unit": "years",
+          "type": "number"
+        },
+        {
+          "field": "weight",
+          "unit": "kg",
+          "type": "number"
+        },
+        {
+          "field": "serum_cr",
+          "unit": "mg/dL",
+          "type": "decimal"
+        },
+        {
+          "field": "gender",
+          "unit": "M/F",
+          "type": "select"
+        }
+      ],
+      "linkedAction": "تحديث فوري لجرعات أدوية مرجع مانديل (Vancomycin, Meropenem) ودستور الأدوية بحسب ناتج الـ CrCl"
+    },
+    {
+      "calcId": "CURB_65_PNEUMONIA",
+      "nameAr": "مقياس كرب-65 لخطورة ذات الرئة (CAP)",
+      "nameEn": "CURB-65 Pneumonia Severity Score",
+      "criteria": [
+        {
+          "code": "C",
+          "desc": "تشوش ذهني جديد (Confusion)",
+          "points": 1
+        },
+        {
+          "code": "U",
+          "desc": "اليوريا في الدم > 7 mmol/L (BUN > 19 mg/dL)",
+          "points": 1
+        },
+        {
+          "code": "R",
+          "desc": "معدل التنفس >= 30 نفس/دقيقة",
+          "points": 1
+        },
+        {
+          "code": "B",
+          "desc": "ضغط الدم: الانقباضي < 90 أو الانبساطي <= 60 mmHg",
+          "points": 1
+        },
+        {
+          "code": "65",
+          "desc": "العمر >= 65 سنة",
+          "points": 1
+        }
+      ],
+      "interpretation": [
+        {
+          "scoreRange": "0-1",
+          "risk": "منخفض",
+          "disposition": "علاج منزلي بالعيادات الخارجية (راجع بروتوكول كَرَنت فموي)"
+        },
+        {
+          "scoreRange": "2",
+          "risk": "متوسط",
+          "disposition": "تنويم قصير في رقود الباطنية أو متابعة حثيثة"
+        },
+        {
+          "scoreRange": "3-5",
+          "risk": "عالي (وفيات تصل 30%)",
+          "disposition": "تنويم فوري في العناية المركزة (ICU) + مضادات وريدية موسعة"
+        }
+      ]
+    },
+    {
+      "calcId": "WELLS_DVT_SCORE",
+      "nameAr": "مقياس ويلز لاحتمالية التخثر الوريدي العميق (DVT)",
+      "nameEn": "Wells' Criteria for DVT",
+      "criteria": [
+        {
+          "desc": "سرطان نشط (علاج حالي أو خلال 6 أشهر)",
+          "points": 1
+        },
+        {
+          "desc": "شلل أو جبيرة حديثة في الطرف السفلي",
+          "points": 1
+        },
+        {
+          "desc": "ملازمة الفراش > 3 أيام أو جراحة كبرى خلال 12 أسبوعاً",
+          "points": 1
+        },
+        {
+          "desc": "مضض وألم متوضع على طول مسار الأوردة العميقة",
+          "points": 1
+        },
+        {
+          "desc": "تورم كامل في الساق",
+          "points": 1
+        },
+        {
+          "desc": "فرق محيط ربلة الساق > 3 سم مقارنة بالسليمة",
+          "points": 1
+        },
+        {
+          "desc": "وذمة انطباعية محصورة في الساق المصابة (Pitting edema)",
+          "points": 1
+        },
+        {
+          "desc": "وجود أوردة سطحية جانبية غير دوالية",
+          "points": 1
+        },
+        {
+          "desc": "تشخيص بديل محتمل على الأقل مثل DVT",
+          "points": -2
+        }
+      ],
+      "interpretation": [
+        {
+          "scoreRange": "<= 0",
+          "probability": "منخفضة (D-dimer لاستبعاد الجلطة)"
+        },
+        {
+          "scoreRange": "1-2",
+          "probability": "متوسطة (D-dimer أو دوبلر أوردة)"
+        },
+        {
+          "scoreRange": ">= 3",
+          "probability": "عالية (دوبلر أوردة فوري + بدء مضادات التخثر المباشرة)"
+        }
+      ]
+    }
+  ]
+}

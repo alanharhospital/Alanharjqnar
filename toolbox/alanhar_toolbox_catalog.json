@@ -1,0 +1,93 @@
+{
+  "total_cataloged": 280,
+  "catalog": {
+    "clinical_extraction_and_rag": [
+      {
+        "name": "MarkItDown",
+        "url": "https://github.com/microsoft/markitdown",
+        "desc": "تحويل كتب نيلسون وMSF وجداولها إلى نصوص Markdown دقيقة"
+      },
+      {
+        "name": "Crawl4AI",
+        "url": "https://github.com/unclecode/crawl4ai",
+        "desc": "استخراج تحديثات الأوبئة والبروتوكولات الطبية من الويب"
+      },
+      {
+        "name": "RAGFlow",
+        "url": "https://github.com/infiniflow/ragflow",
+        "desc": "محرك استرجاع وفهرسة دلالية متقدم للوثائق الطبية"
+      },
+      {
+        "name": "MiniCPM-OCR",
+        "url": "https://github.com/OpenBMB/MiniCPM-OCR",
+        "desc": "استخراج النصوص من الوصفات والمخططات المصورة"
+      }
+    ],
+    "android_safety_and_testing": [
+      {
+        "name": "safe-anything",
+        "url": "https://github.com/erkamyaman/safe-anything",
+        "desc": "حماية الشيفرة الصارمة والـ 14 ملفاً المحمية"
+      },
+      {
+        "name": "shrink-anything",
+        "url": "https://github.com/EL4CTEO/shrink-anything",
+        "desc": "حذف الأكواد غير المستخدمة والحفاظ على حجم APK ~35MB"
+      },
+      {
+        "name": "Android Skills",
+        "url": "https://github.com/android/skills",
+        "desc": "إرشادات تطوير أندرويد وJetpack Compose للوكلاء"
+      },
+      {
+        "name": "ARTEMIS",
+        "url": "https://github.com/google/artemis",
+        "desc": "أتمتة واختبار تدفقات أندرويد من Google"
+      },
+      {
+        "name": "Mobile Agent Testers",
+        "url": "https://github.com/pierridotite/mobile-agent-testers",
+        "desc": "اختبار 1000 حالة طوارئ وهمية بالوكلاء الذكيين"
+      }
+    ],
+    "failover_ai_and_knowledge": [
+      {
+        "name": "OmniRoute",
+        "url": "https://github.com/diegosouzapw/OmniRoute",
+        "desc": "التبديل التلقائي بين النماذج المجانية عند نفاد الرصيد"
+      },
+      {
+        "name": "P&ID to Knowledge Graph",
+        "url": "https://github.com/ScottDuncanAI/PID-to-Knowledge-Graph",
+        "desc": "تحويل خوارزميات العلاج إلى شبكة معرفية متكاملة"
+      },
+      {
+        "name": "Anatomy",
+        "url": "https://github.com/wheresryan22/anatomy",
+        "desc": "رسوم توضيحية تشريحية تفاعلية للفحص السريري"
+      },
+      {
+        "name": "UI UX Pro Max",
+        "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+        "desc": "تصميم واجهات طبية عالية التباين للطوارئ والعناية"
+      }
+    ],
+    "hospital_infra_offline": [
+      {
+        "name": "Lastbook",
+        "url": "https://github.com/Immortal-Protocols/lastbook",
+        "desc": "تشغيل المعرفة والوسائط أوفلاين بدون إنترنت"
+      },
+      {
+        "name": "Syncthing",
+        "url": "https://github.com/syncthing/syncthing",
+        "desc": "مزامنة بيانات المرضى بين أجهزة المستشفى بدون إنترنت"
+      },
+      {
+        "name": "WPPConnect",
+        "url": "https://github.com/wppconnect-team/wppconnect",
+        "desc": "أتمتة تنبيهات وجداول المناوبات عبر WhatsApp"
+      }
+    ]
+  }
+}

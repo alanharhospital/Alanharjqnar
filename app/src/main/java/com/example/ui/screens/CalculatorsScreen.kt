@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocalPharmacy
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
@@ -55,6 +56,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -100,6 +102,9 @@ import com.example.core.i18n.AppStrings
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.ReferenceClinicalStrings
 import com.example.core.i18n.ReferenceClinicalStringsProvider
+import com.example.core.storage.ExtendedVaultLoader
+import com.example.domain.clinical.model.ClinicalCalculatorModel
+import com.example.ui.components.VaultCalculatorPanel
 import com.example.data.repository.RespiratoryVaultRepository
 import com.example.domain.calculators.CalculatorCategory
 import com.example.domain.calculators.CalculatorDefinition
@@ -166,6 +171,42 @@ fun CalculatorsScreen(
         unifiedCatalog = RespiratoryVaultRepository.loadUnifiedCatalog(context)
     }
 
+    // EXTENDED CLINICAL VAULTS ("Calculators & Pharmacology" tab): CURB-65, Wells DVT and
+    // Cockcroft-Gault are served from assets/clinical_vaults/clinical_calculators_engine_vault.json.
+    // Parsing runs on Dispatchers.IO inside the loader and is cached in memory by the process
+    // singleton, so selecting the tab again is an O(1) read (zero UI hang).
+    val vaultLoader = remember(context) { ExtendedVaultLoader.getInstance(context.applicationContext) }
+    // null while the IO parse is still running, then the parsed list (never re-parsed).
+    val vaultCalculatorsState = remember { mutableStateOf<List<ClinicalCalculatorModel>?>(null) }
+    LaunchedEffect(vaultLoader) {
+        vaultCalculatorsState.value = vaultLoader.getAllCalculators()
+    }
+
+    // Sprint 5 — bedside nursing & clinical scales index (59 curated external references).
+    // Separate from the computed scales above: this list carries no scoring logic.
+    val bedsideScalesState = remember {
+        mutableStateOf<List<com.example.domain.clinical.model.BedsideScaleRef>>(emptyList())
+    }
+    LaunchedEffect(vaultLoader) {
+        bedsideScalesState.value = vaultLoader.readBedsideScalesIndex()
+    }
+
+    // Batch 2 — unified emergency pharmacopeia + the headless 50-case self-test result.
+    // Both run on Dispatchers.Default/IO inside the engine; the tab only renders the result.
+    val graphEngine = remember(vaultLoader) {
+        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(vaultLoader)
+    }
+    val pharmacopeiaState = remember {
+        mutableStateOf<List<com.example.domain.clinical.model.EmergencyPharmacopeiaItem>?>(null)
+    }
+    val benchmarkState = remember {
+        mutableStateOf<com.example.domain.clinical.model.BenchmarkTestResult?>(null)
+    }
+    LaunchedEffect(graphEngine) {
+        pharmacopeiaState.value = graphEngine.allEmergencyDrugs()
+        benchmarkState.value = graphEngine.runBenchmarkSelfTest()
+    }
+
     if (showNursingHub) {
         NursingHubScreen(onBack = { showNursingHub = false })
         return
@@ -189,6 +230,9 @@ fun CalculatorsScreen(
             val matchesFilter = when {
                 selectedFilter == "ALL" -> true
                 selectedFilter == "FAVORITES" -> calc.id in favoriteIds
+                // 4th curated tab: the Clinical Vault deck owns its own renderer, so the
+                // registry-backed list must stay empty for it. (from the branch line)
+                selectedFilter == "CLINICAL_VAULT" -> false
                 selectedFilter == "REFERENCE_FORMULAS" -> ReferenceCalculatorVault.isReferenceFormulaCalculator(
                     calculatorId = calc.id,
                     entries = extractedReferenceFormulas
@@ -345,6 +389,10 @@ fun CalculatorsScreen(
                         totalCatalogCount = totalToolCount,
                         groupedCalculators = groupedCalculators,
                         extractedReferenceFormulas = extractedReferenceFormulas,
+                        vaultCalculators = vaultCalculatorsState.value,
+                        bedsideScales = bedsideScalesState.value,
+                        pharmacopeia = pharmacopeiaState.value,
+                        benchmarkResult = benchmarkState.value,
                         selectedCalculatorId = activeCalculator?.id,
                         expandedCalculatorId = null,
                         isTabletWide = true,
@@ -400,6 +448,10 @@ fun CalculatorsScreen(
                             totalCatalogCount = totalToolCount,
                             groupedCalculators = groupedCalculators,
                             extractedReferenceFormulas = extractedReferenceFormulas,
+                            vaultCalculators = vaultCalculatorsState.value,
+                            bedsideScales = bedsideScalesState.value,
+                            pharmacopeia = pharmacopeiaState.value,
+                            benchmarkResult = benchmarkState.value,
                             selectedCalculatorId = null,
                             expandedCalculatorId = expandedCalculatorId,
                             isTabletWide = false,
@@ -542,6 +594,10 @@ private fun CalculatorCatalogPane(
     totalCatalogCount: Int,
     groupedCalculators: List<Pair<Pair<String, String>, List<UnifiedCalculatorItem>>>,
     extractedReferenceFormulas: List<ExtractedReferenceFormulaEntry>,
+    vaultCalculators: List<ClinicalCalculatorModel>? = null,
+    bedsideScales: List<com.example.domain.clinical.model.BedsideScaleRef> = emptyList(),
+    pharmacopeia: List<com.example.domain.clinical.model.EmergencyPharmacopeiaItem>? = null,
+    benchmarkResult: com.example.domain.clinical.model.BenchmarkTestResult? = null,
     selectedCalculatorId: String?,
     expandedCalculatorId: String?,
     isTabletWide: Boolean,
@@ -735,6 +791,24 @@ private fun CalculatorCatalogPane(
                             }
                         )
                     }
+                    item {
+                        FilterChip(
+                            selected = selectedFilter == "CLINICAL_VAULT",
+                            onClick = { onSelectFilter("CLINICAL_VAULT") },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("calculators_filter_clinical_vault"),
+                            leadingIcon = {
+                                Icon(Icons.Filled.LocalPharmacy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(
+                                    if (isArabic) "الحاسبات والبروتوكولات السريرية"
+                                    else "Calculators & Pharmacology"
+                                )
+                            }
+                        )
+                    }
                     items(CalculatorCategory.entries) { cat ->
                         FilterChip(
                             selected = selectedFilter == cat.name,
@@ -746,6 +820,19 @@ private fun CalculatorCatalogPane(
                 }
             }
         }
+
+        if (bedsideScales.isNotEmpty()) {
+            item(key = "bedside_scales_index_card") {
+                com.example.ui.components.BedsideScalesIndexSection(
+                    scales = bedsideScales,
+                    isArabic = isArabic,
+                    nativeScaleNames = com.example.domain.calculators.MedicalCalculatorRegistry
+                        .byCategory(com.example.domain.calculators.CalculatorCategory.BEDSIDE_NURSING)
+                        .map { if (isArabic) it.nameAr else it.nameEn }
+                )
+            }
+        }
+
 
         // Verified Reference Formula Vault (Static/Dynamic Compliance, Driving Pressure, P/F, OI, MAP, A-a, Osmolar Gap + alanhar_calculators.json)
         if (searchQuery.isBlank() && (selectedFilter == "ALL" || selectedFilter == "REFERENCE_FORMULAS")) {
@@ -1209,7 +1296,138 @@ private fun CalculatorCatalogPane(
             }
         }
 
-        if (groupedCalculators.isEmpty()) {
+        // ---- 4th curated tab: "Calculators & Pharmacology" (Clinical Vault deck) ----------------
+        // CURB-65 and Wells DVT render their vault criteria with live scoring; CrCl keeps the
+        // project's Cockcroft-Gault engine as the single dosing authority.
+        if (selectedFilter == "CLINICAL_VAULT") {
+            if (vaultCalculators == null) {
+                item(key = "vault_calc_loading") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .testTag("vault_calculators_loading")
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = if (isArabic) "جارٍ تحضير الحاسبات السريرية..." else "Preparing clinical calculators...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                // Local alias so the nullable parameter is smart-cast-free and obviously stable.
+                val loadedVaultCalculators: List<ClinicalCalculatorModel> = vaultCalculators
+                val vaultQuery = searchQuery.trim().lowercase(Locale.ROOT)
+                val visibleVaultCalculators = loadedVaultCalculators.filter { calc ->
+                    vaultQuery.isBlank() ||
+                        calc.nameEn.lowercase(Locale.ROOT).contains(vaultQuery) ||
+                        calc.nameAr.lowercase(Locale.ROOT).contains(vaultQuery) ||
+                        calc.calcId.lowercase(Locale.ROOT).contains(vaultQuery)
+                }
+                // Emergency pharmacopeia (ICU) with the live CrCl selector.
+                pharmacopeia?.takeIf { it.isNotEmpty() }?.let { drugs ->
+                    item(key = "pharma_section_header") {
+                        Text(
+                            text = if (isArabic) {
+                                "دستور أدوية الطوارئ والعناية المركزة — تعديل الجرعة الكلوي"
+                            } else {
+                                "Emergency & ICU pharmacopeia — renal dose adjustment"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("pharma_section_header")
+                        )
+                    }
+                    item(key = "pharma_panel") {
+                        com.example.ui.components.EmergencyPharmacopeiaPanel(
+                            drugs = drugs,
+                            isArabic = isArabic
+                        )
+                    }
+                }
+                benchmarkResult?.let { result ->
+                    item(key = "benchmark_badge") {
+                        com.example.ui.components.BenchmarkResultBadge(
+                            totalCases = result.totalCases,
+                            passedCases = result.passedCases,
+                            accuracyPercent = result.diagnosisAccuracyPercent,
+                            contraindicationViolations = result.contraindicationViolations,
+                            mockLeaks = result.mockLeaks,
+                            durationMillis = result.durationMillis,
+                            isArabic = isArabic
+                        )
+                    }
+                }
+
+                item(key = "vault_calc_header") {
+                    Text(
+                        text = if (isArabic) {
+                            "حاسبات مرجع كَرَنت السريرية (دون اتصال)"
+                        } else {
+                            "CURB-65 · Wells DVT · CrCl (offline clinical vault)"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("vault_calculators_header")
+                    )
+                }
+                if (visibleVaultCalculators.isEmpty()) {
+                    item(key = "vault_calc_empty") {
+                        Text(
+                            text = if (isArabic) "لا توجد حاسبات سريرية مطابقة للبحث."
+                            else "No clinical-vault calculators match your search.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                }
+                visibleVaultCalculators.forEach { calc ->
+                    item(key = "vault_calc_${calc.calcId}") {
+                        VaultCalculatorPanel(
+                            calculator = calc,
+                            isArabic = isArabic,
+                            formulaEvaluator = { inputs ->
+                                fun num(key: String): Double? =
+                                    inputs[key]
+                                        ?.replace(',', '.')
+                                        ?.replace('\u066B', '.')   // Arabic decimal separator
+                                        ?.trim()
+                                        ?.toDoubleOrNull()
+
+                                val age = num("age")
+                                val weight = num("weight")
+                                val cr = num("serum_cr")
+                                val female = inputs["gender"]?.equals("F", true) == true
+                                if (age == null || weight == null || cr == null || cr <= 0.0) {
+                                    if (isArabic) "أكمل كل المدخلات بقيم صحيحة" else "Complete all inputs with valid values"
+                                } else {
+                                    val crCl = com.example.domain.dosage.ClinicalDosageEngine
+                                        .calculateCockcroftGaultCrCl(
+                                            ageYears = age.toInt(),
+                                            weightKg = weight,
+                                            serumCreatinineMgDl = cr,
+                                            isFemale = female
+                                        )
+                                    if (crCl.isValid) {
+                                        "${String.format(Locale.US, "%.1f", crCl.crClMlPerMin)} mL/min (${crCl.ckdStage.label})"
+                                    } else if (isArabic) {
+                                        "قيمة غير مقبولة سريرياً - تحقق من العمر والوزن والكرياتينين"
+                                    } else {
+                                        "Value outside the clinically valid range - check age, weight and creatinine"
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        } else if (groupedCalculators.isEmpty()) {
             item(key = "calc_empty") {
                 Card(
                     shape = RoundedCornerShape(14.dp),

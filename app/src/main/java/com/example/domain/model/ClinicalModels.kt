@@ -15,12 +15,22 @@ enum class SafetyAlertLevel {
 enum class TriStateFinding {
     NOT_PROVIDED,
     NOT_ASSESSED,
-    NEGATIVE;
+    NEGATIVE,
+    /**
+     * Sprint 6 §4 — a documented positive finding.
+     *
+     * Added because the obstetric override must distinguish "pregnancy confirmed" from "not
+     * recorded". Without it, a convulsing patient whose pregnancy was already known could only be
+     * described as NEGATIVE or unknown, and eclampsia detection would depend solely on free text.
+     * Declared last so the ordinal order of the original three is unchanged for any stored data.
+     */
+    POSITIVE;
 
     fun label(isArabic: Boolean): String = when (this) {
         NOT_PROVIDED -> if (isArabic) "غير مذكور" else "Not provided"
         NOT_ASSESSED -> if (isArabic) "لم يُفحص" else "Not assessed"
         NEGATIVE -> if (isArabic) "سلبي" else "Negative"
+        POSITIVE -> if (isArabic) "إيجابي" else "Positive"
     }
 }
 
@@ -64,7 +74,16 @@ data class SafetyScreenResult(
 
 data class ClinicalCaseInput(
     // A. Basic Patient Info (Zero PII - no name, MRN, or phone)
+    /**
+     * The number the clinician typed. Its unit is [ageUnit]: with the default YEARS this is the
+     * age in years exactly as before, so every legacy reader keeps working unchanged. With
+     * MONTHS/DAYS it is the age in that unit, and callers must use [fractionalAgeYears].
+     */
     val ageYears: String = "",
+    /** YEARS | MONTHS | DAYS — compound paediatric age selector. */
+    val ageUnit: com.example.domain.clinical.model.AgeUnit = com.example.domain.clinical.model.AgeUnit.YEARS,
+    /** Measured height in cm. Blank = use the age-based paediatric estimate. */
+    val heightCm: String = "",
     val sex: PatientSex = PatientSex.NOT_PROVIDED,
     val demographicsNote: String = "",
     val chiefComplaint: String = "",
@@ -329,6 +348,29 @@ data class DifferentialDiagnosisItem(
     val supportingReferences: List<String>
 )
 
+/**
+ * One drug's hospital-approval **reference dose**.
+ *
+ * Worded as a reference, not an order, on purpose. The prompt is forbidden from prescribing for this
+ * patient, and the physician needs the published dose *with its attribution and its renal caveat* to
+ * prescribe safely themselves. The two fields that make it usable are [renalAdjustment] and
+ * [monitoring]: a dose without them is where errors happen.
+ */
+data class ProtocolDoseReference(
+    val drug: String,
+    val indication: String,
+    val referenceDose: String,
+    val renalAdjustment: String,
+    val monitoring: String,
+    val source: String
+) {
+    fun render(isArabic: Boolean): String = if (isArabic) {
+        "• $drug ($indication): $referenceDose — تعديل كلوي: $renalAdjustment — مراقبة: $monitoring — المصدر: $source"
+    } else {
+        "• $drug ($indication): $referenceDose — renal: $renalAdjustment — monitor: $monitoring — source: $source"
+    }
+}
+
 data class ClinicalCaseAnalysisResult(
     val identifiedTopic: String,
     val availableInformationSummary: String,
@@ -341,6 +383,18 @@ data class ClinicalCaseAnalysisResult(
     val differentialDiagnoses: List<DifferentialDiagnosisItem>,
     val relevantInvestigations: List<String>,
     val traceableReferences: List<String>,
+    /**
+     * Why each differential sits where it does, one line each.
+     *
+     * Separate from [differentialDiagnoses] because ranking is the part a senior physician is judged on:
+     * the list can be right and the order wrong, and only this field shows the reasoning.
+     */
+    val rankedDifferentialRationale: List<String> = emptyList(),
+    /**
+     * The reference-dose table. Defaulted to empty so every existing construction site and every stored
+     * case stays source-compatible — this is an additive field, not a schema migration.
+     */
+    val protocolDoses: List<ProtocolDoseReference> = emptyList(),
     val providerLabel: String = "",
     val isCached: Boolean = false,
     val cachedAtLabel: String = ""
@@ -430,3 +484,26 @@ data class SavedClinicalTopic(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+
+/**
+ * Compound-age helpers for [ClinicalCaseInput].
+ *
+ * The case form keeps one numeric field ([ClinicalCaseInput.ageYears]) and a unit selector, so a
+ * clinician can enter "3 days" or "9 months" without converting by hand. Everything downstream
+ * that needs a real age must call [fractionalAgeYears] rather than parsing the raw string.
+ */
+val ClinicalCaseInput.fractionalAgeYears: Double?
+    get() = com.example.domain.clinical.model.PediatricRenalDosing
+        .parseAgeYears(ageYears)
+        ?.let { com.example.domain.clinical.model.PediatricRenalDosing.toYears(it, ageUnit) }
+
+/** Measured height parsed from the form, or null when it was left blank. */
+val ClinicalCaseInput.measuredHeightCm: Double?
+    get() = heightCm.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..250.0 }
+
+/** True while the patient is below the paediatric renal-dosing threshold (18 y). */
+val ClinicalCaseInput.isPediatricPatient: Boolean
+    get() = fractionalAgeYears?.let {
+        it > 0.0 && it < com.example.domain.clinical.model.PediatricRenalDosing.PEDIATRIC_AGE_LIMIT_YEARS
+    } ?: false

@@ -1,0 +1,338 @@
+{
+ "vault_name": "Bedside Nursing & Clinical Scales — Reference Index (Arabic)",
+ "purpose": "Reference index only. These entries are external link stubs with no scoring logic (items_count = 0, rubric_items = [] in the supplied source). The scores the app actually computes are the native implementations in BedsideNursingCalculators.kt (Braden, Morse, Downton, Parkland, Aldrete, MEWS, SBAR) plus the pre-existing GCS.",
+ "provenance": "all_arabic_clinical_calculators.json (Calculadoras de Enfermagem, Arabic edition) — 79 entries",
+ "total_in_source": 79,
+ "total_kept": 59,
+ "excluded_administrative": [
+  "classificacao_intervencoes-enfermagem",
+  "classificacao_wifi",
+  "conteudos_da_pagina",
+  "copsoq",
+  "copsoq3",
+  "diagnosticosnanda",
+  "elpo",
+  "exames_laboratoriais",
+  "formulario-saep-enfermagem",
+  "formularios_de_escalas_assistenciais",
+  "fugulin",
+  "gestacional",
+  "gotejamento",
+  "imc",
+  "medicamentos",
+  "perroca",
+  "sistema_sinbad"
+ ],
+ "excluded_non_scored": [
+  "balancohidrico",
+  "gasometria",
+  "insulina"
+ ],
+ "exclusionRationale": "Administrative, HR, workload-allocation (fugulin/perroca), occupational-health surveys (copsoq), and site-navigation entries are discarded per the strict clinical blacklist. Lookup tables without a score are excluded from the index but remain reachable through the calculators that use them.",
+ "nativeImplementations": [
+  "aldrete",
+  "braden",
+  "downton",
+  "glasgow",
+  "meows",
+  "morse",
+  "sbar"
+ ],
+ "scales": [
+  {
+   "id": "aldrete",
+   "titleAr": "مقياس ألدريت وكروليك",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/aldrete.html"
+  },
+  {
+   "id": "apache",
+   "titleAr": "مقياس APACHE II",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/apache.html"
+  },
+  {
+   "id": "apgar",
+   "titleAr": "مؤشر أبغار",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/apgar.html"
+  },
+  {
+   "id": "asa",
+   "titleAr": "تصنيف الحالة البدنية (ASA)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/asa.html"
+  },
+  {
+   "id": "ballard",
+   "titleAr": "مقياس بالارد",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/ballard.html"
+  },
+  {
+   "id": "barthel",
+   "titleAr": "مقياس بارثل",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/barthel.html"
+  },
+  {
+   "id": "berg",
+   "titleAr": "مقياس توازن بيرغ (BBS)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/berg.html"
+  },
+  {
+   "id": "bishop",
+   "titleAr": "مقياس بيشوب",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/bishop.html"
+  },
+  {
+   "id": "bps",
+   "titleAr": "مقياس BPS (مقياس الألم السلوكي)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/bps.html"
+  },
+  {
+   "id": "braden",
+   "titleAr": "braden",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/braden.html"
+  },
+  {
+   "id": "cam",
+   "titleAr": "مقياس CAM-ICU",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/cam.html"
+  },
+  {
+   "id": "capurro",
+   "titleAr": "طريقة كابورو",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/capurro.html"
+  },
+  {
+   "id": "cincinnati",
+   "titleAr": "مقياس سينسيناتي",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/cincinnati.html"
+  },
+  {
+   "id": "cornell",
+   "titleAr": "مقياس كورنيل (ECDD)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/cornell.html"
+  },
+  {
+   "id": "cries",
+   "titleAr": "مقياس CRIES",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/cries.html"
+  },
+  {
+   "id": "curb-65",
+   "titleAr": "نقاط CURB-65",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/curb-65.html"
+  },
+  {
+   "id": "downes",
+   "titleAr": "مقياس وود-داونز",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/downes.html"
+  },
+  {
+   "id": "downton",
+   "titleAr": "مقياس داونتن",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/downton.html"
+  },
+  {
+   "id": "escalanumerica",
+   "titleAr": "مقياس الألم العددي",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/escalanumerica.html"
+  },
+  {
+   "id": "fast",
+   "titleAr": "مقياسFAST",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/fast.html"
+  },
+  {
+   "id": "flacc",
+   "titleAr": "مقياس FLACC",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/flacc.html"
+  },
+  {
+   "id": "four",
+   "titleAr": "مقياس FOUR",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/four.html"
+  },
+  {
+   "id": "gds",
+   "titleAr": "مقياس الاكتئاب لدى المسنين (GDS)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/gds.html"
+  },
+  {
+   "id": "glasgow",
+   "titleAr": "glasgow",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/glasgow.html"
+  },
+  {
+   "id": "gosnell",
+   "titleAr": "مقياس جوسنيل",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/gosnell.html"
+  },
+  {
+   "id": "hamilton",
+   "titleAr": "مقياس هاملتون (HAM-A)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/hamilton.html"
+  },
+  {
+   "id": "hendrich",
+   "titleAr": "مقياس هندريتش II",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/hendrich.html"
+  },
+  {
+   "id": "humpty",
+   "titleAr": "مقياس هامبتي دمبتي",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/humpty.html"
+  },
+  {
+   "id": "johns",
+   "titleAr": "مقياس جونز هوبكنز",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/johns.html"
+  },
+  {
+   "id": "jouvet",
+   "titleAr": "مقياس جوفيه",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/jouvet.html"
+  },
+  {
+   "id": "katz",
+   "titleAr": "مقياس كاتز",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/katz.html"
+  },
+  {
+   "id": "lachs",
+   "titleAr": "مقياس لاخس",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/lachs.html"
+  },
+  {
+   "id": "lanss",
+   "titleAr": "مقياس LANSS",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/lanss.html"
+  },
+  {
+   "id": "lawton",
+   "titleAr": "مقياس لوتون",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/lawton.html"
+  },
+  {
+   "id": "manchester",
+   "titleAr": "بروتوكول مانشستر",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/manchester.html"
+  },
+  {
+   "id": "meem",
+   "titleAr": "meem",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/meem.html"
+  },
+  {
+   "id": "meows",
+   "titleAr": "بروتوكول MEOWS",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/meows.html"
+  },
+  {
+   "id": "moca",
+   "titleAr": "moca",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/moca.html"
+  },
+  {
+   "id": "morse",
+   "titleAr": "morse",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/morse.html"
+  },
+  {
+   "id": "news",
+   "titleAr": "بروتوكول NEWS (National Early Warning Score)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/news.html"
+  },
+  {
+   "id": "nihss",
+   "titleAr": "مقياس NIHSS",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/nihss.html"
+  },
+  {
+   "id": "nips",
+   "titleAr": "مقياس NIPS",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/nips.html"
+  },
+  {
+   "id": "norton",
+   "titleAr": "مقياس نورتون",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/norton.html"
+  },
+  {
+   "id": "ofras",
+   "titleAr": "مقياس OFRAS",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/ofras.html"
+  },
+  {
+   "id": "painad",
+   "titleAr": "مقياس PAINAD",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/painad.html"
+  },
+  {
+   "id": "pelod",
+   "titleAr": "مقياس PELOD",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/pelod.html"
+  },
+  {
+   "id": "pews",
+   "titleAr": "مقياس PEWS",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/pews.html"
+  },
+  {
+   "id": "prism",
+   "titleAr": "مقياس PRISM",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/prism.html"
+  },
+  {
+   "id": "qsofa",
+   "titleAr": "مقياس qSOFA",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/qsofa.html"
+  },
+  {
+   "id": "ramsay",
+   "titleAr": "مقياس رامزي",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/ramsay.html"
+  },
+  {
+   "id": "rancholosamigos",
+   "titleAr": "مقياس رانشو لوس أميغوس",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/rancholosamigos.html"
+  },
+  {
+   "id": "richmond",
+   "titleAr": "مقياس ريتشموند (RASS)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/richmond.html"
+  },
+  {
+   "id": "saps",
+   "titleAr": "مقياس SAPS III (مقياس الفسيولوجيا الحادة المبسط 3)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/saps.html"
+  },
+  {
+   "id": "sbar",
+   "titleAr": "SBAR في التمريض: تسليم المناوبة والتواصل الآمن",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/sbar.html"
+  },
+  {
+   "id": "silverman",
+   "titleAr": "مقياس سيلفرمان-أندرسون",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/silverman.html"
+  },
+  {
+   "id": "sofa",
+   "titleAr": "درجة SOFA",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/sofa.html"
+  },
+  {
+   "id": "tinetti",
+   "titleAr": "مقياس تينيتي (POMA)",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/tinetti.html"
+  },
+  {
+   "id": "waterlow",
+   "titleAr": "مقياس ووترلو",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/waterlow.html"
+  },
+  {
+   "id": "zarit",
+   "titleAr": "zarit",
+   "url": "https://www.calculadorasdeenfermagem.com.br/ar/zarit.html"
+  }
+ ]
+}

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NewReleases
@@ -64,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
@@ -71,6 +73,7 @@ import com.example.domain.model.ResearchArticle
 import com.example.domain.registry.AccessCode
 import com.example.domain.registry.SourceRegistryNormalizer
 import com.example.domain.registry.SourceRegistryRecord
+import com.example.core.storage.ExtendedVaultLoader
 import com.example.ui.components.CopyrightFooter
 import com.example.ui.components.consumeAncestorWindowInsets
 import com.example.ui.components.noExtractKeyboardOptions
@@ -95,6 +98,9 @@ fun GuidelinesRegistryScreen(
     val appStrings = LocalAppStrings.current
     val copy = remember(appStrings.isArabic) { guidelinesCopy(appStrings.isArabic) }
     val context = LocalContext.current
+    // Sprint 6 §1 — one breaker per screen instance, so consecutive failures on this screen
+    // short-circuit together instead of each chip retrying a dead endpoint.
+    val liveLiterature = remember { com.example.data.remote.LiveSearchFactory.create() }
     val toggleFollow = onToggleFollow ?: uiState.onToggleFollowAction
 
     val clinicalKnowledgeRepo = remember(context) {
@@ -154,6 +160,41 @@ fun GuidelinesRegistryScreen(
         uiState.onBindContextAction(context)
     }
 
+    // EMERGENCY INTEGRATION: apply a case hand-off (e.g. "Malaria" from the Case Analyzer) and
+    // open the registry filtered on that real identified topic with its offline deck preloaded.
+    LaunchedEffect(Unit) {
+        com.example.core.clinical.ClinicalTopicHandoff.consumeAndApply()
+    }
+
+    // EXTENDED CLINICAL VAULTS (Mandell pearls + CURRENT CMDT summaries) for the searched topic.
+    // Parsing happens on Dispatchers.IO inside the loader; the loader is a process singleton, so
+    // re-searching the same topic costs ~1 µs (warm cache) and never blocks the main thread.
+    val vaultLoader = remember(context) { ExtendedVaultLoader.getInstance(context.applicationContext) }
+    val vaultCapsulesState = remember {
+        androidx.compose.runtime.mutableStateOf<ExtendedVaultLoader.TopicCapsules?>(null)
+    }
+
+    LaunchedEffect(uiState.query, vaultLoader) {
+        val q = uiState.query.trim()
+        vaultCapsulesState.value = if (q.length >= 2) {
+            vaultLoader.capsulesForTopic(q)
+        } else {
+            null
+        }
+    }
+
+    // BATCH 3 — UNIVERSAL MULTI-FIELD SEARCH across Harrison + Mandell + CMDT.
+    // The topic path above only reaches decks whose family the resolver already identified; this
+    // one indexes chapter / diagnostic criteria / pearls / aliases, so a manual search such as
+    // "malaria", "infraction" or "التهاب رئوي" always returns cards instead of 0 results.
+    val universalSearchState = remember {
+        androidx.compose.runtime.mutableStateOf<com.example.core.storage.UniversalVaultSearch?>(null)
+    }
+    LaunchedEffect(uiState.query, vaultLoader) {
+        val q = uiState.query.trim()
+        universalSearchState.value = if (q.length >= 3) vaultLoader.searchVaultRecords(q) else null
+    }
+
     LaunchedEffect(bridgedQuery) {
         if (!bridgedQuery.isNullOrBlank()) {
             val consumed = com.example.domain.clinical.ClinicalGuidelinesBridge.consumeQuery()
@@ -200,6 +241,24 @@ fun GuidelinesRegistryScreen(
         } else {
             emptyList()
         }
+    }
+
+    // BATCH 4 — Section 11 reference deck: the 376-source scientific registry, rendered offline
+    // and opened only through a non-blocking external intent (Circuit Breaker).
+    val globalRegistryState = remember {
+        androidx.compose.runtime.mutableStateOf<List<com.example.domain.clinical.model.GlobalRegistrySource>>(emptyList())
+    }
+    LaunchedEffect(vaultLoader) {
+        globalRegistryState.value = vaultLoader.readGlobalRegistry()
+    }
+    // Book tabs for the reference deck: Harrison / Davidson / Mandell / Nelson.
+    val referenceTabState = remember { androidx.compose.runtime.mutableStateOf("HARRISON") }
+    // Nelson tab renders the real paediatric dosing deck, so the tab is functional rather than a label.
+    val pediatricDeckState = remember {
+        androidx.compose.runtime.mutableStateOf<List<com.example.domain.clinical.model.EmergencyPharmacopeiaItem>>(emptyList())
+    }
+    LaunchedEffect(vaultLoader) {
+        pediatricDeckState.value = vaultLoader.readPharmacopeia().filter { it.hasPediatricDose }
     }
 
     val activeDiscussionArticle = discussionArticleState.value
@@ -406,6 +465,113 @@ fun GuidelinesRegistryScreen(
                 }
             }
 
+            // Universal multi-field results first: they are the answer to a manual search and must
+            // appear above the topic-scoped decks so a search never looks empty.
+            val universal = universalSearchState.value
+            if (universal != null && !universal.isEmpty) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_universal_search") {
+                    com.example.ui.components.UniversalVaultSearchSection(
+                        result = universal,
+                        isArabic = appStrings.isArabic,
+                        liveSearch = liveLiterature,
+                        // §2 — previously null, which made every Open button a silent no-op. The
+                        // card now resolves DOI/PMID itself and falls back to the local synopsis.
+                        onOpenArticle = null
+                    )
+                }
+            }
+
+            item(span = { GridItemSpan(columns) }, key = "guidelines_reference_book_tabs") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (appStrings.isArabic) "المرجع الطبي المعتمد" else "Approved textbook reference",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("guidelines_book_tabs_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "HARRISON" to "Harrison",
+                            "DAVIDSON" to "Davidson",
+                            "MANDELL" to "Mandell",
+                            "NELSON" to (if (appStrings.isArabic) "نيلسون للأطفال" else "Nelson Pediatrics")
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = referenceTabState.value == key,
+                                onClick = { referenceTabState.value = key },
+                                label = { Text(label, maxLines = 1) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("guidelines_book_tab_${key.lowercase()}")
+                            )
+                        }
+                    }
+                    Text(
+                        text = when (referenceTabState.value) {
+                            "DAVIDSON" -> if (appStrings.isArabic)
+                                "ديفيدسون: فشل القلب الحاد، الفشل التنفسي وتفاقم COPD، الإنتان — بطاقات سريرية دون اتصال."
+                            else
+                                "Davidson: acute heart failure, respiratory failure & COPD exacerbation, sepsis — offline clinical modules."
+                            "MANDELL" -> if (appStrings.isArabic)
+                                "مانديل: كبسولات الأمراض المعدية والصدمة الإنتانية (10th Ed)."
+                            else
+                                "Mandell: infectious disease and septic shock capsules (10th Ed)."
+                            "NELSON" -> if (appStrings.isArabic)
+                                "نيلسون: الجرعات الوزنية للأطفال ومنحنيات الطول التقديرية — تُستدعى آلياً دون 18 سنة."
+                            else
+                                "Nelson: weight-based paediatric dosing and the height estimates used below 18 y."
+                            else -> if (appStrings.isArabic)
+                                "هاريسون: البروتوكولات العلاجية المعتمدة (21st Ed)."
+                            else
+                                "Harrison: approved therapeutic protocols (21st Ed)."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("guidelines_book_tab_caption")
+                    )
+                    if (referenceTabState.value == "NELSON" && pediatricDeckState.value.isNotEmpty()) {
+                        com.example.ui.components.PediatricDosingDeck(
+                            drugs = pediatricDeckState.value,
+                            isArabic = appStrings.isArabic
+                        )
+                    }
+                    if (globalRegistryState.value.isNotEmpty()) {
+                        com.example.ui.components.GlobalRegistrySection(
+                            sources = globalRegistryState.value,
+                            isArabic = appStrings.isArabic
+                        )
+                    }
+                }
+            }
+
+            val vaultTopicCapsules = vaultCapsulesState.value
+            if (vaultTopicCapsules != null && !vaultTopicCapsules.isEmpty) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_extended_vault_capsules") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = if (appStrings.isArabic)
+                                "أرشيف كبسولات الصادات والتشخيص (Mandell · CURRENT CMDT، دون اتصال)"
+                            else
+                                "Antimicrobial & diagnostic capsules (Mandell · CURRENT CMDT, offline)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("guidelines_extended_vault_header")
+                        )
+                        com.example.ui.components.ExtendedVaultCapsuleSections(
+                            mandellCapsules = vaultTopicCapsules.mandell,
+                            currentCapsules = vaultTopicCapsules.current,
+                            isArabic = appStrings.isArabic
+                        )
+                    }                }
+            }
+
             item(span = { GridItemSpan(columns) }, key = "guidelines_clinical_vault_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -512,7 +678,9 @@ fun GuidelinesRegistryScreen(
                 !uiState.isSearchingLive &&
                 uiState.liveGuidelines.isEmpty() &&
                 clinicalPearls.isEmpty() &&
-                respiratoryCapsulesState.value.isEmpty()
+                respiratoryCapsulesState.value.isEmpty() &&
+                trimmedProtocolQuery.length < 2 &&
+                !uiState.noExactProtocol
             ) {
                 item(span = { GridItemSpan(columns) }, key = "registry_empty") {
                     val isEmptyFollowed = uiState.selectedFilter == RegistryFilter.FOLLOWED &&
@@ -594,6 +762,70 @@ fun GuidelinesRegistryScreen(
                         onToggleFollow = { toggleFollow(record.id) },
                         onOpenSource = { url -> openExternalUrl(context, url) }
                     )
+                }
+            }
+
+            if (uiState.isOfflineFallback) {
+                // OFFLINE RESILIENCE: visible, non-blocking notice — the screen keeps rendering
+                // the approved local deck instead of an empty/red state.
+                item(span = { GridItemSpan(columns) }, key = "guidelines_offline_banner") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_offline_banner"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = copy.offlineBadge,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = copy.offlineBanner,
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.noExactProtocol) {
+                item(span = { GridItemSpan(columns) }, key = "guidelines_no_exact_protocol") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("guidelines_no_exact_protocol"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ) {
+                        Text(
+                            text = copy.noExactProtocolNotice,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -1264,19 +1496,26 @@ private fun SynthesizedClinicalProtocolCard(
             .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
             .filter { it.length >= 2 && it !in setOf("and", "or", "the", "for", "with", "in", "of") }
     }
-    val matchedGuidelines = remember(query, tokens) {
-        com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
-            g.title.contains(query, ignoreCase = true) ||
-                g.topic.contains(query, ignoreCase = true) ||
-                g.recommendations.contains(query, ignoreCase = true) ||
-                tokens.any { tok ->
-                    g.title.contains(tok, ignoreCase = true) ||
-                        g.topic.contains(tok, ignoreCase = true) ||
-                        g.recommendations.contains(tok, ignoreCase = true)
-                }
-        }
+    // TOPIC-SCOPED SYNTHESIS (anti cross-family leak): the query is canonicalised first
+    // ("maycardi infraction" -> "myocardial infarction") and every deck is filtered by family.
+    // No `.ifEmpty { take(3) }` filler is allowed here — an unmatched topic must state that no
+    // exact protocol is mapped rather than borrowing another disease's protocol.
+    val resolvedProfile = remember(query) {
+        com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(query)    }
+    val vaultEntries = remember(resolvedProfile) {
+        com.example.domain.clinical.LocalClinicalVault.forTopic(resolvedProfile, limit = 3)
     }
-    val matchedTaxonomyCategories = remember(query, tokens) {
+    val matchedGuidelines = remember(query, tokens, vaultEntries) {
+        val fromVault = vaultEntries.map { it.toGuidelineRecord() }
+        val refs = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+            val haystack = "${g.title} ${g.topic} ${g.recommendations}"
+            val textMatch = haystack.contains(query, ignoreCase = true) ||
+                tokens.any { tok -> haystack.contains(tok, ignoreCase = true) }
+            textMatch && com.example.core.clinical.ClinicalTopicScopeGuard.isTextAllowedForTopic(resolvedProfile, haystack)
+        }
+        (fromVault + refs).distinctBy { it.id.ifBlank { it.title } }
+    }
+    val matchedTaxonomyCategories = remember(query, tokens, resolvedProfile) {
         com.example.domain.taxonomy.MedicalTaxonomy.allDefaultCategories.filter { cat ->
             cat.nameEn.contains(query, ignoreCase = true) ||
                 cat.nameAr.contains(query, ignoreCase = true) ||
@@ -1290,8 +1529,12 @@ private fun SynthesizedClinicalProtocolCard(
     if (matchedGuidelines.isEmpty() && matchedTaxonomyCategories.isEmpty() && liveGuidelines.isEmpty()) {
         return
     }
-    val matchedSocieties = remember(allRecords, tokens) {
-        val core22 = allRecords.filter { it.sourceTypeRaw?.contains("Society", ignoreCase = true) == true }
+    val matchedSocieties = remember(allRecords, tokens, vaultEntries) {
+        val vaultOrganizations = vaultEntries.map { it.organization }
+        val core22 = allRecords.filter { rec ->
+            rec.sourceTypeRaw?.contains("Society", ignoreCase = true) == true ||
+                vaultOrganizations.any { org -> rec.nameEn.contains(org, ignoreCase = true) || org.contains(rec.nameEn, ignoreCase = true) }
+        }
         val tokenMatched = core22.filter { rec ->
             tokens.any { tok ->
                 rec.nameEn.contains(tok, ignoreCase = true) ||
@@ -1300,9 +1543,17 @@ private fun SynthesizedClinicalProtocolCard(
         }
         (tokenMatched + core22).distinctBy { it.id }.take(6)
     }
+    val noExactProtocol = vaultEntries.isEmpty() && matchedGuidelines.isEmpty()
+    // One builder for every external clinical link (see ClinicalDeepLinks): MeSH-aware PubMed queries
+    // and WHO's guidance programme, never a newsroom or fact-sheet homepage.
     val pubmedPtUrl = remember(query) {
-        val ptQuery = "($query) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus Development Conference\"[pt] OR \"Systematic Review\"[pt])"
-        "https://pubmed.ncbi.nlm.nih.gov/?term=${java.net.URLEncoder.encode(ptQuery, "UTF-8")}&sort=date"
+        com.example.core.search.ClinicalDeepLinks.pubmedGuidelines(query)
+    }
+    val pubmedMeshUrl = remember(query) {
+        com.example.core.search.ClinicalDeepLinks.pubmedMesh(query)
+    }
+    val whoGuidelinesUrl = remember(query) {
+        com.example.core.search.ClinicalDeepLinks.forOrganization("WHO", query)
     }
 
     Card(
@@ -1353,6 +1604,18 @@ private fun SynthesizedClinicalProtocolCard(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            if (noExactProtocol) {
+                Text(
+                    text = if (isArabic)
+                        "لا يوجد بروتوكول مطابق للحالة — يُرجى الرجوع إلى البروتوكول الداعم العام"
+                    else
+                        "No exact protocol mapped - refer to general supportive protocol",
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
 
@@ -1474,6 +1737,42 @@ private fun SynthesizedClinicalProtocolCard(
                     else "Open PubMed Guideline Filter [Practice Guideline / Systematic Review]",
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+
+            // Two more destinations, both clinical rather than a newsroom: the MeSH-indexed literature
+            // for this disease, and WHO's normative guidance index.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onOpenSource(pubmedMeshUrl) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_pubmed_mesh_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "PubMed MeSH" else "PubMed MeSH",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onOpenSource(whoGuidelinesUrl) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_who_guidelines_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "إرشادات منظمة الصحة" else "WHO guidelines",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

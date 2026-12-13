@@ -1,0 +1,82 @@
+{
+  "version": "1.0_MANDELL_OFFICIAL",
+  "reference": "Mandell, Douglas, and Bennett's ID 10th Ed",
+  "capsules": [
+    {
+      "syndromeId": "INFECTIVE_ENDOCARDITIS",
+      "specialty": "INFECTIOUS_DISEASES",
+      "source": "Mandell 10th Ed",
+      "nameAr": "التهاب شغاف القلب العدوائي",
+      "nameEn": "Infective Endocarditis",
+      "chapter": "Mandell Ch. 83",
+      "diagnosticCriteria": "معايير ديوك المعدلة (Modified Duke): مزرعتان إيجابيتان + إيكو يظهر ناميات صمامية (Vegetation)",
+      "empiricAntimicrobialRegimen": [
+        "Vancomycin 15-20 mg/kg q8-12h + Ceftriaxone 2g IV daily (للصمامات الطبيعية)",
+        "Vancomycin + Gentamicin 1 mg/kg q8h + Rifampin 300mg q8h (للصمامات الاصطناعية Prosthetic)"
+      ],
+      "treatmentDuration": "4 إلى 6 أسابيع علاج وريدي مستمر",
+      "antimicrobialStewardshipAlert": "سحب 3 مجموعات مزارع دم من أوردة مختلفة قبل أول جرعة مضاد"
+    },
+    {
+      "syndromeId": "FEBRILE_NEUTROPENIA",
+      "specialty": "INFECTIOUS_DISEASES",
+      "source": "Mandell 10th Ed",
+      "nameAr": "حمى قلة العدلات لمريض الأورام",
+      "nameEn": "Febrile Neutropenia",
+      "chapter": "Mandell Ch. 297",
+      "diagnosticCriteria": "حرارة فموية >= 38.3°C مع تعداد عدلات مطلق (ANC < 500 cells/mcL)",
+      "empiricAntimicrobialRegimen": [
+        "Cefepime 2g IV q8h (أو Piperacillin/Tazobactam 4.5g q6h)",
+        "إضافة Vancomycin عند اشتباه عدوى قسطرة وريدية مركزية أو صدمة إنتانية"
+      ],
+      "treatmentDuration": "حتى تعافي العدلات (ANC > 500) وزوال الحمى لمدة 48-72 ساعة",
+      "antimicrobialStewardshipAlert": "حظر الفحص الشرجي أو التحاميل لتجنب تجرثم الدم الصاعق"
+    },
+    {
+      "syndromeId": "CLOSTRIDIOIDES_DIFFICILE",
+      "specialty": "INFECTIOUS_DISEASES",
+      "source": "Mandell 10th Ed",
+      "nameAr": "عدوى المطثية العسيرة الغشائية",
+      "nameEn": "C. difficile Colitis",
+      "chapter": "Mandell Ch. 243",
+      "diagnosticCriteria": "إسهال مائي >= 3 مرات خلال 24 ساعة + إيجابية فحص سموم C. diff Toxin PCR",
+      "empiricAntimicrobialRegimen": [
+        "Fidaxomicin 200 mg فموياً مرتين يومياً لمدة 10 أيام (الخيار الأول)",
+        "Vancomycin فموياً 125 mg 4 مرات يومياً لمدة 10 أيام (الخيار البديل)",
+        "الحالات الصاعقة (Fulminant): Vancomycin 500mg فموياً q6h + Metronidazole 500mg IV q8h"
+      ],
+      "treatmentDuration": "10 أيام متواصلة",
+      "antimicrobialStewardshipAlert": "حظر الفانكومايسين الوريدي لعلاج C. diff لأنه لا يُفرز في تجويف الأمعاء إطلاقاً"
+    },
+    {
+      "syndromeId": "NECROTIZING_FASCIITIS",
+      "specialty": "INFECTIOUS_DISEASES",
+      "source": "Mandell 10th Ed",
+      "nameAr": "التهاب اللفافة والأنسجة الناخر",
+      "nameEn": "Necrotizing Fasciitis",
+      "chapter": "Mandell Ch. 95",
+      "diagnosticCriteria": "ألم شديد لا يتناسب مع الفحص السريري + فرقعة غازية (Crepitus) + مقياس LRINEC >= 6",
+      "empiricAntimicrobialRegimen": [
+        "Surgical Emergency: تنضير جراحي فوري لاستئصال الأنسجة الميتة",
+        "Meropenem 1g q8h + Vancomycin 15-20 mg/kg + Clindamycin 900mg q8h (لتثبيط إنتاج السموم التكسينية)"
+      ],
+      "treatmentDuration": "وفق التقييم الجراحي اليومي وإغلاق الجرح",
+      "antimicrobialStewardshipAlert": "الكليندامايسين إلزامي لتثبيط سموم بكتيريا Group A Strep"
+    },
+    {
+      "syndromeId": "SEVERE_FALCIPARUM_MALARIA",
+      "specialty": "INFECTIOUS_DISEASES",
+      "source": "Mandell 10th Ed",
+      "nameAr": "الملاريا المنجلية الشديدة والدماغية",
+      "nameEn": "Severe Malaria",
+      "chapter": "Mandell Ch. 275",
+      "diagnosticCriteria": "طفيليات P. falciparum بالدم > 5% أو ملاريا مصحوبة بغيبوبة أو يرقان أو حماض استقلابي",
+      "empiricAntimicrobialRegimen": [
+        "Artesunate IV: 2.4 mg/kg عند الساعة 0، ثم 12، ثم 24 ساعة، ثم يومياً",
+        "المتابعة الفموية بعد التحسن: Artemether-Lumefantrine لمدة 3 أيام"
+      ],
+      "treatmentDuration": "علاج وريدي لـ 24 ساعة على الأقل ثم فموي",
+      "antimicrobialStewardshipAlert": "مراقبة هبوط السكر الصاعق وفقر الدم الانحلالي المتأخر"
+    }
+  ]
+}

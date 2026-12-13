@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -74,6 +76,8 @@ import com.example.core.i18n.AppStrings
 import com.example.domain.clinical.DualTrackClinicalResult
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
+import com.example.domain.model.fractionalAgeYears
+import com.example.domain.model.measuredHeightCm
 import com.example.domain.model.LabGroupKey
 import com.example.domain.model.LibraryItem
 import com.example.domain.model.MissingPriority
@@ -83,6 +87,7 @@ import com.example.domain.model.SafetyAlertLevel
 import com.example.domain.model.SafetyScreenResult
 import com.example.domain.model.TriStateFinding
 import com.example.domain.model.UiState
+import com.example.ui.components.BedsideTherapeuticsCard
 import com.example.ui.components.ResearchArticleCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.shareArticleText
@@ -156,6 +161,73 @@ internal fun rememberCaseAnalyzerFormState(): CaseAnalyzerFormState {
     return state
 }
 
+/**
+ * Resolves the inline "Bedside Therapeutics & Renal Adjustment" payload for the current case.
+ *
+ * This MUST be a @Composable function: `LazyListScope.caseAnalyzerTabItems` is not a composable
+ * scope, so the `remember`/`LaunchedEffect` that drive the lookup live here and the resolved value
+ * is passed into the list builder as a plain parameter.
+ *
+ * CrCl is derived exactly the way the report pipeline derives it (parsed age + serum creatinine,
+ * ideal body weight, Cockcroft-Gault), so the inline card can never band against a different value
+ * than the report body quotes.
+ */
+@Composable
+internal fun rememberBedsideTherapeutics(
+    context: Context,
+    caseInput: ClinicalCaseInput,
+    analysis: ClinicalCaseAnalysisResult?,
+    isArabic: Boolean
+): com.example.domain.clinical.model.BedsideTherapeutics? {
+    val engine = remember(context) {
+        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(
+            com.example.core.storage.ExtendedVaultLoader.getInstance(context.applicationContext)
+        )
+    }
+    val state = remember { mutableStateOf<com.example.domain.clinical.model.BedsideTherapeutics?>(null) }
+
+    // BATCH 4 — paediatric branch. Below 18 y Cockcroft-Gault is undefined, so the bedside
+    // Schwartz (2009) equation is used with the patient's measured height, or with the age-based
+    // estimate when the height field was left blank (the card states which one fired).
+    val renal = remember(analysis, caseInput) {
+        runCatching {
+            val ageYears = caseInput.fractionalAgeYears
+            val scr = caseInput.labCreatinineMgDl.trim().replace(',', '.').toDoubleOrNull()
+            if (ageYears != null && ageYears > 0.0 && ageYears <= 130.0 && scr != null && scr > 0.0) {
+                val isFemale = caseInput.sex == PatientSex.FEMALE
+                val weights = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(
+                    heightCm = caseInput.measuredHeightCm ?: if (isFemale) 162.0 else 172.0,
+                    actualWeightKg = if (isFemale) 65.0 else 72.0,
+                    isFemale = isFemale
+                )
+                val ibw = if (weights.isValid) weights.idealBodyWeightKg else if (isFemale) 65.0 else 72.0
+                com.example.domain.clinical.model.PediatricRenalDosing.resolveRenalClearance(
+                    ageYears = ageYears,
+                    heightCm = caseInput.measuredHeightCm,
+                    serumCreatinineMgDl = scr,
+                    isFemale = isFemale,
+                    adultWeightKg = ibw
+                ).takeIf { it.isValid }
+            } else null
+        }.getOrNull()
+    }
+    val crCl = renal?.crClMlPerMin
+    val isPedsRenal = renal?.let { it.isPediatric } ?: false
+
+    LaunchedEffect(analysis?.identifiedTopic, crCl, isArabic, isPedsRenal) {
+        val topic = analysis?.identifiedTopic
+            ?.substringBefore(" — ")
+            ?.substringBefore("(")
+            ?.trim()
+        state.value = if (analysis == null || topic.isNullOrBlank()) {
+            null
+        } else {
+            engine.bedsideTherapeuticsForTopic(topic, crCl, isArabic, isPedsRenal)
+        }
+    }
+    return state.value
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.caseAnalyzerTabItems(
     strings: AppStrings,
@@ -174,6 +246,12 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     onExportReportPdf: () -> Unit,
     onPrintReportPdf: () -> Unit,
     onOpenDifferentialTab: () -> Unit,
+    /** EMERGENCY INTEGRATION: opens the evidence explorer filtered on the REAL identified topic. */
+    onExploreCaseReferences: (String) -> Unit = {},
+    /** Opens the Guidelines registry filtered on the case topic (e.g. Infectious Diseases / malaria). */
+    onOpenCaseGuidelines: (String) -> Unit = {},
+    /** BATCH 3: bedside drug cards already resolved + CrCl-banded by the host composable. */
+    bedsideTherapeutics: com.example.domain.clinical.model.BedsideTherapeutics? = null,
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
     dualTrackResult: DualTrackClinicalResult? = null,
@@ -185,6 +263,7 @@ internal fun LazyListScope.caseAnalyzerTabItems(
     val bookmarkedMap = libraryItems.associateBy { it.articleKey }
     val labCounts = caseInput.labGroupFilledCounts()
     val isAnalyzing = caseAnalysisState is UiState.Loading
+
     val canAnalyze = !isAnalyzing && caseInput.hasMeaningfulInput()
         // 1. Zero-PII Privacy Banner
         item(key = "case_privacy_banner") {
@@ -318,7 +397,11 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                         value = caseInput.ageYears,
                         onValueChange = { v -> onUpdateCaseInput { it.copy(ageYears = v) } },
                         label = if (strings.isArabic) "العمر" else "Age",
-                        unit = if (strings.isArabic) "سنة" else "yrs",
+                        unit = when (caseInput.ageUnit) {
+                            com.example.domain.clinical.model.AgeUnit.YEARS -> if (strings.isArabic) "سنة" else "yrs"
+                            com.example.domain.clinical.model.AgeUnit.MONTHS -> if (strings.isArabic) "شهر" else "mo"
+                            com.example.domain.clinical.model.AgeUnit.DAYS -> if (strings.isArabic) "يوم" else "d"
+                        },
                         keyboardType = KeyboardType.Decimal,
                         imeAction = ImeAction.Next,
                         modifier = Modifier.weight(1f),
@@ -349,6 +432,39 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                         )
                     }
                 }
+
+                // Compound paediatric age selector: a neonate is entered in days, an infant in
+                // months. The value is normalised to fractional years at one place
+                // (ClinicalCaseInput.fractionalAgeYears) so no reader has to guess the unit.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        com.example.domain.clinical.model.AgeUnit.YEARS to (if (strings.isArabic) "سنوات" else "Years"),
+                        com.example.domain.clinical.model.AgeUnit.MONTHS to (if (strings.isArabic) "أشهر" else "Months"),
+                        com.example.domain.clinical.model.AgeUnit.DAYS to (if (strings.isArabic) "أيام" else "Days")
+                    ).forEach { (unitOption, labelText) ->
+                        FilterChip(
+                            selected = caseInput.ageUnit == unitOption,
+                            onClick = { onUpdateCaseInput { it.copy(ageUnit = unitOption) } },
+                            label = { Text(labelText, maxLines = 1) },
+                            modifier = Modifier.testTag("case_age_unit_${unitOption.name.lowercase()}")
+                        )
+                    }
+                }
+
+                StableCaseField(
+                    value = caseInput.heightCm,
+                    onValueChange = { v -> onUpdateCaseInput { it.copy(heightCm = v) } },
+                    label = if (strings.isArabic) {
+                        "الطول (سم) — اختياري؛ يُقدَّر آلياً للأطفال دون 18 سنة"
+                    } else {
+                        "Height (cm) — optional; estimated automatically below 18 y"
+                    },
+                    unit = "cm",
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Next,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "case_height_input"
+                )
 
                 StableCaseField(
                     value = caseInput.chiefComplaint,
@@ -977,6 +1093,38 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (strings.isArabic) "التشخيص التفريقي (${res.differentialDiagnoses.size})" else "Differential Diagnoses (${res.differentialDiagnoses.size})")
                             }
+                            // The identified topic (e.g. "Malaria") — never the raw complaint text —
+                            // is what drives the evidence search and the guideline deep link.
+                            val caseTopic = res.identifiedTopic
+                                .substringBefore(" — ")
+                                .substringBefore("(")
+                                .trim()
+                            OutlinedButton(
+                                onClick = { onExploreCaseReferences(caseTopic) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("case_explore_references_btn")
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (strings.isArabic) "🔍 استكشاف المراجع والأبحاث للحالة"
+                                    else "🔍 Explore References & Research for This Case"
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenCaseGuidelines(caseTopic) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("case_open_guidelines_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (strings.isArabic) "فتح الإرشادات والبروتوكولات المطابقة"
+                                    else "Open Matching Guidelines & Protocols"
+                                )
+                            }
                             ReportSectionBlock(
                                 title = if (strings.isArabic) "ملخص البيانات المتوفرة" else "Available Clinical Data Summary",
                                 body = res.availableInformationSummary
@@ -985,6 +1133,37 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                 title = if (strings.isArabic) "الدليل الطبي الراسخ" else "Established Medical Evidence",
                                 body = res.establishedMedicalEvidence
                             )
+                            // Ranked reasoning: why each diagnosis sits where it does. Rendered above
+                            // the detail blocks because the order is the clinical judgement.
+                            if (res.rankedDifferentialRationale.isNotEmpty()) {
+                                ReportSectionBlock(
+                                    title = if (strings.isArabic) "لماذا هذا الترتيب التشخيصي" else "Why the Differential Is Ranked This Way",
+                                    body = res.rankedDifferentialRationale.joinToString("\n") { "• $it" },
+                                    modifier = Modifier.testTag("case_ranked_rationale")
+                                )
+                            }
+                            // Reference doses, attributed. Worded as reference doses with the renal caveat
+                            // and monitoring beside them, never as an order for this patient.
+                            if (res.protocolDoses.isNotEmpty()) {
+                                ReportSectionBlock(
+                                    title = if (strings.isArabic) {
+                                        "الجرعات المرجعية المعتمدة (هاريسون / سجل الأدوية) — للمراجعة لا كأمر علاجي"
+                                    } else {
+                                        "Approved Reference Doses (Harrison's / hospital formulary) — for review, not an order"
+                                    },
+                                    body = res.protocolDoses.joinToString("\n") { it.render(strings.isArabic) },
+                                    modifier = Modifier.testTag("case_protocol_doses")
+                                )
+                            }
+                            // BATCH 3: actionable emergency drugs + renal adjustment, directly below
+                            // the evidence so the prescriber does not have to leave the report.
+                            bedsideTherapeutics?.let { bedside ->
+                                BedsideTherapeuticsCard(
+                                    therapeutics = bedside,
+                                    isArabic = strings.isArabic,
+                                    modifier = Modifier.testTag("case_bedside_section")
+                                )
+                            }
                             ReportSectionBlock(
                                 title = if (strings.isArabic) "ملخص الإرشادات المنشورة" else "Published Guidelines Summary",
                                 body = res.publishedGuidelinesSummary

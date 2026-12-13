@@ -1,0 +1,86 @@
+{
+  "version": "1.0_CURRENT_CMDT",
+  "reference": "CURRENT Medical Diagnosis and Treatment (CMDT)",
+  "capsules": [
+    {
+      "syndromeId": "COMMUNITY_ACQUIRED_PNEUMONIA",
+      "specialty": "AMBULATORY_INTERNAL_MED",
+      "source": "Current CMDT",
+      "nameAr": "ذات الرئة المكتسبة مجتمعياً (CAP)",
+      "nameEn": "Community Pneumonia",
+      "chapter": "CMDT Ch. 9",
+      "essentialsOfDiagnosis": [
+        "حمى وسعال قيحي وألم صدري جنبي",
+        "خرخرة أو أصوات تنفس أنبوبية بالفحص",
+        "ارتشاح ارتشاحي بصورة الصدر CXR",
+        "تقييم مقياس CURB-65 لتحديد مكان العلاج"
+      ],
+      "firstLineTherapy": [
+        "المرضى الخارجيون دون أمراض مرافقة: Amoxicillin 1g TID أو Doxycycline 100mg BID",
+        "مرضى العيادات مع أمراض مرافقة: Amox/Clav 875/125mg BID + Azithromycin 500mg Day 1 then 250mg",
+        "المرضى المنومون: Ceftriaxone 1-2g IV daily + Azithromycin 500mg IV"
+      ],
+      "clinicalPearl": "صورة الصدر قد تتأخر في إظهار الارتشاح خلال أول 24 ساعة إذا كان المريض جافاً"
+    },
+    {
+      "syndromeId": "DEEP_VEIN_THROMBOSIS",
+      "specialty": "AMBULATORY_INTERNAL_MED",
+      "source": "Current CMDT",
+      "nameAr": "التخثر الوريدي العميق (DVT)",
+      "nameEn": "Deep Vein Thrombosis",
+      "chapter": "CMDT Ch. 12",
+      "essentialsOfDiagnosis": [
+        "تورم أحادي الجانب في الساق (فرق > 3 سم)",
+        "ألم ومضض عند لمس ربلة الساق (Homans sign)",
+        "تطبيق معايير Wells Score",
+        "دوبلر الأوردة بالموجات فوق الصوتية Ultrasound"
+      ],
+      "firstLineTherapy": [
+        "Rivaroxaban: 15 mg مرتين يومياً مع الطعام لمدة 21 يوماً ثم 20 mg يومياً",
+        "Apixaban: 10 mg مرتين يومياً لمدة 7 أيام ثم 5 mg مرتين يومياً",
+        "Enoxaparin: 1 mg/kg كل 12 ساعة تحت الجلد كجسر مع الوارفارين"
+      ],
+      "clinicalPearl": "مضادات التخثر الفموية المباشرة (DOACs) تفضل على الوارفارين لعدم حاجتها لتحليل INR دوري"
+    },
+    {
+      "syndromeId": "HELICOBACTER_PYLORI_PUD",
+      "specialty": "AMBULATORY_INTERNAL_MED",
+      "source": "Current CMDT",
+      "nameAr": "جرثومة المعدة والقرحة الهضمية",
+      "nameEn": "H. pylori Peptic Ulcer",
+      "chapter": "CMDT Ch. 15",
+      "essentialsOfDiagnosis": [
+        "ألم حارق بالشرسوف يهدأ بالطعام أو مضادات الحموضة",
+        "تأكيد الجرثومة بفحص مستضد البراز أو اختبار التنفس باليوريا",
+        "التنظير الهضمي في وجود علامات الخطر (عسر بلع، فقد وزن)"
+      ],
+      "firstLineTherapy": [
+        "العلاج الرباعي المعتمد لـ 14 يوماً (Bismuth Quadruple Therapy):",
+        "1. PPI (Esomeprazole 40mg BID)",
+        "2. Bismuth Subsalicylate 524mg QID",
+        "3. Metronidazole 500mg TID/QID",
+        "4. Tetracycline 500mg QID"
+      ],
+      "clinicalPearl": "يجب إيقاف أدوية PPI قبل أسبوعين من فحص البراز أو التنفس لمنع النتائج السلبية الكاذبة"
+    },
+    {
+      "syndromeId": "ACUTE_GOUTY_ARTHRITIS",
+      "specialty": "AMBULATORY_INTERNAL_MED",
+      "source": "Current CMDT",
+      "nameAr": "نوبة النقرس الحادة المفصلية",
+      "nameEn": "Acute Gout Flare",
+      "chapter": "CMDT Ch. 20",
+      "essentialsOfDiagnosis": [
+        "ألم والتهاب حاد ومباغت في مفصل واحد (غالباً مفصل إبهام القدم Podagra)",
+        "احمرار وسخونة شديدة بالمفصل",
+        "ارتفاع يوريك الدم (قد يكون طبيعياً أثناء النوبة الحادة)"
+      ],
+      "firstLineTherapy": [
+        "Indomethacin 50mg TID أو Naproxen 500mg BID مع PPI",
+        "Colchicine: 1.2 mg فوراً ثم 0.6 mg بعد ساعة واحدة فقط (خلال أول 36 ساعة من النوبة)",
+        "Prednisolone: 30-40 mg يومياً لمدة 5 أيام لمن لديهم قصور كلوي أو قرحة"
+      ],
+      "clinicalPearl": "حظر قطعي للبدء بدواء Allopurinol أو تغيير جرعته أثناء النوبة الحادة لمنع تفاقم الألم"
+    }
+  ]
+}

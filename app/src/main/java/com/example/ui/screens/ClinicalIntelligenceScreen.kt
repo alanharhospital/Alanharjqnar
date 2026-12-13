@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.core.i18n.AppStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.domain.calculators.MedicalCalculatorRegistry
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
@@ -136,7 +138,6 @@ import com.example.ui.theme.PreprintAmberBg
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
-import kotlinx.coroutines.Dispatchers
 
 private val DEFAULT_NOOP_OPEN_GUIDELINES: () -> Unit = {}
 
@@ -182,6 +183,21 @@ fun ClinicalIntelligenceScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    // The last question the assistant was asked, hoisted here so the surrounding chrome can mirror its
+    // language. Updated only on submit, so the UI does not flip while the physician is still typing.
+    var assistantQuestion by rememberSaveable { mutableStateOf("") }
+
+    // Language mirrors the question, not the device.
+    //
+    // This was briefly pinned to `true` to stop the assistant rendering English on a device whose
+    // preference was not "ar". That fixed the symptom and created the opposite bug: an English question
+    // would still get Arabic chrome. It is now derived from what the physician actually typed, falling
+    // back to the app preference only while the box is empty.
+    val consultIsArabic = if (assistantQuestion.isBlank()) {
+        strings.isArabic
+    } else {
+        com.example.data.remote.ai.ConsultLanguage.detect(assistantQuestion).isArabic
+    }
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
     var diagnosisQuery by rememberSaveable { mutableStateOf("") }
     var quickQuery by rememberSaveable { mutableStateOf("") }
@@ -192,6 +208,157 @@ fun ClinicalIntelligenceScreen(
     var evidenceSelectedWindow by remember { mutableStateOf(TimeFilter.LAST_3_MONTHS) }
     val caseAnalyzerFormState = rememberCaseAnalyzerFormState()
 
+    // EXTENDED CLINICAL VAULTS — ACUTE_CHEST_PAIN_TRIAGE step-by-step algorithm.
+    // Parsed once on Dispatchers.IO (loader = process singleton, in-memory cache afterwards).
+    val vaultLoader = remember(context) {
+        com.example.core.storage.ExtendedVaultLoader.getInstance(context.applicationContext)
+    }
+    var chestPainTree by remember {
+        mutableStateOf<com.example.domain.clinical.model.ClinicalDecisionTree?>(null)
+    }
+    var showChestPainTree by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(vaultLoader) {
+        chestPainTree = withContext(Dispatchers.IO) {
+            vaultLoader.getDecisionTree("ACUTE_CHEST_PAIN_TRIAGE")
+        }
+    }
+
+    // Batch 2 — knowledge-graph differential ("confirmed clinical pathway") for the case narrative.
+    // Graph traversal runs on Dispatchers.Default inside the engine; only the result is observed.
+    val graphEngine = remember(vaultLoader) {
+        com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(vaultLoader)
+    }
+    var graphMatches by remember {
+        mutableStateOf<List<com.example.domain.clinical.model.ClinicalGraphModel.GraphDiseaseMatch>>(emptyList())
+    }
+    var graphBridge by remember {
+        mutableStateOf<com.example.domain.clinical.model.GraphTriageBridgeMapping?>(null)
+    }
+    // ---- Sprint 6 §2/§3: registration gate + Al-Qahwi assistant ----
+    // The store is app-private SharedPreferences; nothing here writes to Room (v3 stays locked).
+    val registrationStore = remember(context) {
+        com.example.core.registration.ClinicianRegistrationStore(context.applicationContext)
+    }
+    var showRegistrationGate by rememberSaveable {
+        mutableStateOf(
+            com.example.core.registration.shouldShowRegistrationGate(
+                isRegistered = registrationStore.isRegistered,
+                emergencyBypassUsed = registrationStore.emergencyBypassUsed
+            )
+        )
+    }
+    // §3 — keyless Firebase Gemini -> REST Gemini -> Groq -> offline vault. The vault is built here rather
+    // than passed down: the two constructors resolve the provisioned key from the manifest, and
+    // this keeps `MainActivity` untouched (it is one of the 14 gate-protected files).
+    //
+    // Gemini leads because it needs no key at all, so a fresh install answers immediately; Groq is
+    // the secondary and the terminal tier is the deterministic offline composer. The whole chain can
+    // fail — a rotated key, 429, timeout, airplane mode — without the tab ever throwing or hanging.
+    // ---- Grounding inputs: ingested textbooks + deposited studies ----
+    // The textbook pool is read from assets once per process, off the main thread. A build with no
+    // `assets/clinical_knowledge/` yields an empty pool and the assistant behaves exactly as before —
+    // the feature is additive, and the reader never throws.
+    LaunchedEffect(Unit) {
+        if (!com.example.data.remote.ai.AssistantGroundingEnvelope.dynamicKnowledge().isEmpty) return@LaunchedEffect
+        val pool = withContext(Dispatchers.IO) {
+            com.example.data.remote.ai.DynamicKnowledgeAssetReader.load(context.applicationContext)
+        }
+        com.example.data.remote.ai.AssistantGroundingEnvelope.installDynamicKnowledge(pool)
+    }
+    // Studies the clinician already holds: this case's supporting literature plus the saved library.
+    val depositedStudies = remember(caseSupportingStudies, libraryItems) {
+        com.example.data.remote.ai.ResearchVaultGrounding.depositedStudies(
+            hits = emptyList(),
+            extraStudies = caseSupportingStudies.take(4).map { art ->
+                com.example.data.remote.ai.ResearchVaultGrounding.study(
+                    title = art.title,
+                    journal = art.journal,
+                    date = art.publicationDate,
+                    design = art.publicationType,
+                    finding = art.abstractText,
+                    pmid = art.pmid,
+                    doi = art.doi
+                )
+            }
+        ) + libraryItems.take(2).map { item ->
+            com.example.data.remote.ai.ResearchVaultGrounding.study(
+                title = item.title,
+                journal = item.journal,
+                date = item.publicationDate,
+                design = item.publicationType,
+                finding = item.abstractText.take(300),
+                pmid = item.pmid,
+                doi = item.doi
+            )
+        }
+    }
+    val assistantGateway = remember(context, depositedStudies) {
+        // Both production keys are seeded inside AiKeyVault from Kotlin constants, so nothing here
+        // asks a clinician for a key and nothing reads .env (which the Secrets plugin folds into
+        // generated Java). Order is the spec: Gemini primary, Groq secondary, vaults tertiary.
+        val vault = com.example.core.security.AiKeyVault(context.applicationContext)
+        com.example.data.remote.ai.HospitalAssistantGateway(
+            // The order is owned by AssistantProviderChain so it can be tested headlessly:
+            // keyless Firebase Gemini -> Groq -> offline vaults.
+            networkProviders = com.example.data.remote.ai.AssistantProviderChain.networkProviders {
+                vault.getKey(it)
+            },
+            // Without this the gateway falls back to a no-op logger and every AI failure becomes
+            // invisible — which is exactly how a 100% Gemini failure rate stayed undiagnosed.
+            // Warnings only: provider names and exception messages, never prompts or keys.
+            logger = { message -> android.util.Log.w("AssistantCascade", message) },
+            // The deposited studies for this question. A closure, not a snapshot: the vault is
+            // re-queried per question so a newly deposited paper is citable on the next ask without
+            // rebuilding the gateway.
+            researchVaultProvider = { query ->
+                val filtered = if (query.isBlank()) depositedStudies else depositedStudies.filter { study ->
+                    val hay = (study.title + " " + study.journal + " " + study.finding).lowercase()
+                    query.lowercase().split(' ').filter { it.length > 3 }.any { hay.contains(it) }
+                }
+                filtered.ifEmpty { depositedStudies }
+            }
+        )
+    }
+    // Grounding envelope: the syndrome currently bound to the case narrative, plus its CrCl tier.
+    var assistantTherapeutics by remember {
+        mutableStateOf<com.example.domain.clinical.model.BedsideTherapeutics?>(null)
+    }
+    val caseNarrative = remember(caseInput) {
+        listOf(
+            caseInput.chiefComplaint,
+            caseInput.preliminaryDiagnosis,
+            caseInput.physicalExamFindings,
+            caseInput.medicalHistory
+        ).filter { it.isNotBlank() }.joinToString(". ")
+    }
+
+    // Grounding envelope for the assistant: resolved once the bridge/graph settles, never on main.
+    LaunchedEffect(graphBridge, caseNarrative) {
+        val syndromeId = graphBridge?.syndromeId
+        if (syndromeId.isNullOrBlank()) {
+            assistantTherapeutics = null
+        } else {
+            assistantTherapeutics = withContext(Dispatchers.Default) {
+                graphEngine.bedsideTherapeuticsForSyndrome(syndromeId, null, strings.isArabic)
+            }
+        }
+    }
+
+    LaunchedEffect(caseNarrative, graphEngine) {
+        if (caseNarrative.trim().length < 6) {
+            graphMatches = emptyList()
+            graphBridge = null
+        } else {
+            val activeNodes = graphEngine.nodesForNarrative(caseNarrative).map { it.id }
+            val matches = if (activeNodes.isEmpty()) {
+                emptyList()
+            } else {
+                graphEngine.resolveDifferentialFromNodes(activeNodes)
+            }
+            graphMatches = matches
+            graphBridge = matches.firstOrNull()?.let { match -> graphEngine.bridgeForNode("D_" + match.syndromeId) }
+        }
+    }
     var loadedNursingPlans by remember { mutableStateOf<List<NursingCarePlan>>(emptyList()) }
     var autoDifferential by remember { mutableStateOf(CaseDifferentialAnalysis()) }
     var localDualTrack by remember { mutableStateOf<DualTrackClinicalResult?>(null) }
@@ -278,7 +445,8 @@ fun ClinicalIntelligenceScreen(
             "محلل الحالات",
             "مستكشف التشخيص",
             "أحدث الأدلة والمقارنة",
-            "التشخيص التفريقي وقائمة التقييم"
+            "التشخيص التفريقي وقائمة التقييم",
+            "مساعد القحوي الاصطناعي"
         )
     } else {
         listOf(
@@ -286,12 +454,14 @@ fun ClinicalIntelligenceScreen(
             "Case Analyzer",
             "Diagnosis Explorer",
             "Evidence & Compare",
-            "Differential & Checklist"
+            "Differential & Checklist",
+            "Al-Qahwi Assistant"
         )
     }
 
     val safeSubTab = selectedSubTab.coerceIn(0, subTabs.lastIndex)
 
+    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -334,6 +504,16 @@ fun ClinicalIntelligenceScreen(
             }
         }
 
+        // BATCH 3: bedside drug cards for the analysed case (composable scope lives here;
+        // LazyListScope.caseAnalyzerTabItems is not a composable function).
+        val caseAnalysisResult = (caseAnalysisState as? UiState.Success)?.data
+        val bedsideTherapeutics = rememberBedsideTherapeutics(
+            context = context,
+            caseInput = caseInput,
+            analysis = caseAnalysisResult,
+            isArabic = strings.isArabic
+        )
+
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -342,6 +522,23 @@ fun ClinicalIntelligenceScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Knowledge-graph differential is rendered ABOVE any statistical/AI inference, as the
+            // "confirmed clinical pathway first" surface required by the directive.
+            if (safeSubTab == 1 && graphMatches.isNotEmpty()) {
+                item(key = "clinical_graph_differential") {
+                    com.example.ui.components.GraphDifferentialPanel(
+                        matches = graphMatches,
+                        bridge = graphBridge,
+                        isArabic = strings.isArabic,
+                        onOpenTree = { treeId ->
+                            selectedSubTab = 0
+                            showChestPainTree = treeId.equals("ACUTE_CHEST_PAIN_TRIAGE", true)
+                        },
+                        onOpenCalculator = { onOpenCalculators() }
+                    )
+                }
+            }
+
             when (safeSubTab) {
                 0 -> clinicalDashboardTabItems(
                     strings = strings,
@@ -383,6 +580,28 @@ fun ClinicalIntelligenceScreen(
                     onExportReportPdf = onExportReportPdf,
                     onPrintReportPdf = onPrintReportPdf,
                     onOpenDifferentialTab = { selectedSubTab = 4 },
+                    onExploreCaseReferences = { caseTopic ->
+                        // Real identified topic ("Malaria"), not the raw complaint text.
+                        val resolvedTopic = com.example.core.clinical.ClinicalProtocolResolver
+                            .canonicalTopicName(caseTopic)
+                        diagnosisQuery = resolvedTopic
+                        onExploreDiagnosis(resolvedTopic, false)
+                        selectedSubTab = 2
+                    },
+                    bedsideTherapeutics = bedsideTherapeutics,
+                    onOpenCaseGuidelines = { caseTopic ->
+                        // Stage the REAL identified topic (e.g. "Malaria") for the Guidelines
+                        // registry, then navigate through the existing zero-arg route. The
+                        // protected MainActivity signature is untouched.
+                        com.example.core.clinical.ClinicalTopicHandoff.publish(
+                            topic = com.example.core.clinical.ClinicalProtocolResolver
+                                .canonicalTopicName(caseTopic),
+                            specialtySection = com.example.core.clinical.ClinicalProtocolResolver
+                                .specialtySectionFor(caseTopic),
+                            requiresGuidelines = true
+                        )
+                        onOpenGuidelines()
+                    },
                     onOpenArticle = onOpenArticle,
                     onToggleArticleBookmark = onToggleArticleBookmark,
                     dualTrackResult = effectiveDualTrack,
@@ -441,6 +660,41 @@ fun ClinicalIntelligenceScreen(
                     onOpenInDiagnosisExplorer = openInDiagnosisExplorer,
                     onOpenGlobalGuidelines = openGlobalGuidelines
                 )
+                // Sprint 6 §3 — Al-Qahwi assistant. The tab is always visible; the consult is gated
+                // inside the section, which renders its own lock banner and dialog.
+                5 -> item(key = "clinical_alqahwi_assistant") {
+                    com.example.ui.components.AlQahwiAssistantSection(
+                        gateway = assistantGateway,
+                        // Closure, not an instance: the loader singleton must not be created during
+                        // composition, and a Context-less one would poison it process-wide.
+                        loaderProvider = { vaultLoader },
+                        therapeutics = assistantTherapeutics,
+                        isArabic = consultIsArabic,
+                        onQuestionSubmitted = { assistantQuestion = it },
+                        onNavigateToRegistration = { showRegistrationGate = true }
+                    )
+                }
+            }
+
+            // Offline stepwise triage: yes/no questions advancing to the resuscitative action.
+            val triageTree = chestPainTree
+            if (triageTree != null) {
+                item(key = "clinical_chest_pain_triage") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.example.ui.components.DecisionTreeShortcutCard(
+                            tree = triageTree,
+                            isArabic = strings.isArabic,
+                            expanded = showChestPainTree,
+                            onToggle = { showChestPainTree = !showChestPainTree }
+                        )
+                        androidx.compose.animation.AnimatedVisibility(visible = showChestPainTree) {
+                            com.example.ui.components.DecisionTreeStepper(
+                                tree = triageTree,
+                                isArabic = strings.isArabic
+                            )
+                        }
+                    }
+                }
             }
 
             item(key = "clinical_copyright_footer") {
@@ -452,6 +706,22 @@ fun ClinicalIntelligenceScreen(
             }
         }
     }
+
+    // Sprint 6 §2 — registration gate overlay. Drawn above the scroll content so the red
+    // emergency button is reachable without scrolling, and dismissed permanently once either
+    // path is taken. This lives here rather than in MainActivity because that file is frozen.
+    if (showRegistrationGate) {
+        com.example.ui.components.ClinicianRegistrationOverlay(
+            isArabic = strings.isArabic,
+            onComplete = { showRegistrationGate = false },
+            onEmergencyBypass = {
+                showRegistrationGate = false
+                // Zero-delay path: land on the Case Analyzer sub-tab, nothing else to tap.
+                selectedSubTab = 1
+            }
+        )
+    }
+    }  // closes the Box that stacks the overlay above the scrolling content
 
     if (pendingPiiWarning != null) {
         AlertDialog(
@@ -958,9 +1228,14 @@ internal fun CollapsibleCaseSection(
 }
 
 @Composable
-fun ReportSectionBlock(title: String, body: String) {
+fun ReportSectionBlock(
+    title: String,
+    body: String,
+    /** Optional tag so the case card can assert the block is present. */
+    modifier: Modifier = Modifier
+) {
     if (body.isBlank()) return
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,

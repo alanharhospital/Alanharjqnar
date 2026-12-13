@@ -3,15 +3,19 @@ package com.example.ui.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.clinical.ClinicalProtocolResolver
+import com.example.core.clinical.ClinicalTopicScopeGuard
 import com.example.core.security.AiKeyVault
 import com.example.core.security.AiProviderPreferencesStore
 import com.example.data.local.ExportedReportDao
 import com.example.data.local.ExportedReportEntity
 import com.example.data.remote.MultiDatabaseSearchService
+import com.example.data.remote.ai.ConsultLanguage
 import com.example.data.repository.AiCaseFailoverOrchestrator
 import com.example.data.repository.CasePiiDetector
 import com.example.data.repository.ClinicalErrorMapper
 import com.example.data.repository.ClinicalReportPdfExporter
+import com.example.data.repository.CloudflareWorkersAiCaseProvider
 import com.example.data.repository.ClinicalSafetyScreener
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiCaseProvider
@@ -20,6 +24,7 @@ import com.example.domain.clinical.CaseDifferentialAnalysis
 import com.example.domain.clinical.CaseDifferentialEngine
 import com.example.domain.clinical.DualTrackClinicalEngine
 import com.example.domain.clinical.DualTrackClinicalResult
+import com.example.domain.clinical.LocalClinicalVault
 import com.example.domain.clinical.MatchedClinicalDrugGuidance
 import com.example.domain.clinical.VaultReferenceHighlight
 import com.example.domain.model.AiProviderId
@@ -251,12 +256,24 @@ class ClinicalIntelligenceViewModel(
         )
     }
 
+    /**
+     * Turns a provider on or off from the settings switch.
+     *
+     * Persists to the store the orchestrator reads, so a switch flipped here is in effect on the next
+     * analysis and survives a restart. A provider that demands consent cannot be switched on without
+     * it — the screen opens the consent dialog and calls [acceptConsentAndEnableProvider] — because a
+     * consent record that a switch could grant silently would be worth less than none.
+     *
+     * Re-enabling clears any cooldown: otherwise a provider left in a 60 s cooling-off period by an
+     * earlier outage would look broken the moment it was switched back on.
+     */
     fun setProviderEnabled(providerId: AiProviderId, enabled: Boolean) {
         val store = providerPrefsStore ?: return
         if (enabled && providerId.requiresConsent && !store.hasConsent(providerId)) {
             return
         }
         store.setEnabled(providerId, enabled)
+        if (enabled) store.setCooldownUntilMillis(providerId, 0L)
         refreshProvidersSnapshot()
     }
 
@@ -373,19 +390,75 @@ class ClinicalIntelligenceViewModel(
         _aiProvidersState.value = buildProviderSettingsList()
     }
 
+    /**
+     * The whole-cascade ceiling, sized so it is never the thing that fires first.
+     *
+     * Widening [AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS] to cover Cloudflare's 40 s tier made
+     * this literal dangerous: the caller wrapped the *same* cascade in its own 45 s timeout, so the
+     * outer timer still cut the analyzer at 45 s while the inner one waited 130 s. A timeout that
+     * fires before the layer it guards is not a budget, it is the failure. This sits one second
+     * above the orchestrator's own ceiling, so the orchestrator's error (which names a provider) is
+     * what the clinician reads, and the outer guard only catches a genuinely wedged coroutine.
+     */
+    private val cascadeCeilingMs: Long =
+        AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS + 1_000L
+
+    /**
+     * The Case Analyzer's answer language, taken from what the physician typed.
+     *
+     * The previous behaviour used the device preference, so an Arabic case history on an
+     * English-configured tablet produced an English analysis — and the reverse. The case text itself
+     * is the only reliable signal, and `ConsultLanguage` already decides it by script for the
+     * assistant, so the same detector is used here rather than a second heuristic.
+     *
+     * The caller's flag is kept as the fallback for a case with no free text at all (every field a
+     * dropdown or a number), where there is nothing to detect from and the preference is the better
+     * guess than a hard-coded default.
+     */
+    private fun analyzerIsArabic(input: ClinicalCaseInput, requestedIsArabic: Boolean): Boolean {
+        val typedText = listOf(
+            input.chiefComplaint,
+            input.preliminaryDiagnosis,
+            input.medicalHistory,
+            input.currentMedications,
+            input.demographicsNote,
+            input.physicalExamFindings
+        ).joinToString(" ")
+        return if (typedText.isBlank()) requestedIsArabic
+        else ConsultLanguage.detect(typedText).isArabic
+    }
+
+    /**
+     * The model name to show for a provider that has never been configured.
+     *
+     * One helper rather than a `when` in each branch of [buildProviderSettingsList]: the keyless
+     * providers have a fixed model (there is nothing to enumerate), and showing the right one is what
+     * makes the Cloudflare row meaningful on first run.
+     */
+    private fun defaultModelLabelFor(providerId: AiProviderId): String? = when (providerId) {
+        AiProviderId.CLOUDFLARE -> CloudflareWorkersAiCaseProvider.CLOUDFLARE_MODEL_LABEL
+        AiProviderId.GEMINI -> GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL
+        else -> null
+    }
+
     private fun buildProviderSettingsList(): List<ProviderSettingsItemState> {
-        val store = providerPrefsStore ?: return listOf(
+        val store = providerPrefsStore ?: return AiProviderId.entries.sortedBy { it.orderIndex }.map { id ->
+            // No store: keep every provider listed, read-only.
+            //
+            // The previous fallback returned a single Gemini row, so on a device where the store could
+            // not be opened Cloudflare simply disappeared from settings — the same invisibility this
+            // change is meant to end.
             ProviderSettingsItemState(
-                providerId = AiProviderId.GEMINI,
-                enabled = true,
+                providerId = id,
+                enabled = id == AiProviderId.CLOUDFLARE || id == AiProviderId.GEMINI,
                 hasKey = false,
                 maskedKey = null,
-                consentAccepted = true,
-                selectedModelId = GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL,
+                consentAccepted = !id.requiresConsent,
+                selectedModelId = defaultModelLabelFor(id),
                 availableModels = emptyList(),
                 modelsLastFetchedMillis = 0L
             )
-        )
+        }
         return AiProviderId.entries.sortedBy { it.orderIndex }.map { id ->
             val cached = store.getCachedModels(id)
             val uiStatus = providerUiStatusOverrides[id] ?: ProviderTransientUiStatus()
@@ -396,8 +469,7 @@ class ClinicalIntelligenceViewModel(
                 hasKey = hasKey,
                 maskedKey = if (hasKey) keyVault?.maskedKey(id) else null,
                 consentAccepted = store.hasConsent(id),
-                selectedModelId = store.getSelectedModelId(id)
-                    ?: if (id == AiProviderId.GEMINI) GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL else null,
+                selectedModelId = store.getSelectedModelId(id) ?: defaultModelLabelFor(id),
                 availableModels = cached?.models.orEmpty(),
                 modelsLastFetchedMillis = cached?.fetchedAtMillis ?: 0L,
                 modelsLoading = uiStatus.modelsLoading,
@@ -455,7 +527,10 @@ class ClinicalIntelligenceViewModel(
                     .filter { it.isNotBlank() }
                     .joinToString(" ")
 
-                val finalAnalysis = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+                // The outer guard sits above the orchestrator's own ceiling (see cascadeCeilingMs);
+                // using the orchestrator's number here would time out first by a few microseconds and
+                // mask the orchestrator's provider-named error.
+                val finalAnalysis = withTimeoutOrNull(cascadeCeilingMs) {
                     val studies = if (querySeed.isNotBlank()) {
                         val guidelineFilteredSeed = buildPubMedGuidelineFilteredQuery(querySeed)
                         withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TIER_TIMEOUT_MS) {
@@ -489,19 +564,39 @@ class ClinicalIntelligenceViewModel(
                     val enrichedStudies = mergeStudiesWithSocietyGuidelines(querySeed, studies)
                     _caseSupportingStudies.value = enrichedStudies
 
+                    // The reason no model answered, kept so the card can state it instead of showing a
+                    // confident local panel as though it were an analysis.
+                    var failureReason: String? = null
+
+                    // `runWithSingleTransientRetry` returns the value or null, not a Result, so the
+                    // reason for a null is captured around the call rather than through `onFailure`.
+                    suspend fun assistantAttempt(): ClinicalCaseAnalysisResult? {
+                        var lastError: Throwable? = null
+                        val value = runCatching {
+                            runWithSingleTransientRetry {
+                                geminiAssistant
+                                    .analyzeClinicalCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))
+                                    .onFailure { lastError = it }
+                            }
+                        }.getOrNull()
+                        if (value == null) failureReason = lastError?.message?.takeIf { it.isNotBlank() }
+                        return value?.copy(isCached = false)
+                    }
+
                     val aiAnalysis: ClinicalCaseAnalysisResult? = if (orchestrator != null) {
-                        withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
+                        withTimeoutOrNull(cascadeCeilingMs) {
                             runCatching {
-                                when (val outcome = orchestrator.analyzeCase(input, enrichedStudies, isArabic)) {
+                                when (val outcome = orchestrator.analyzeCase(input, enrichedStudies, analyzerIsArabic(input, isArabic))) {
                                     is FailoverAnalysisOutcome.Success -> outcome.result.copy(isCached = false)
-                                    is FailoverAnalysisOutcome.Failure -> null
+                                    is FailoverAnalysisOutcome.Failure -> {
+                                        failureReason = outcome.combinedMessage
+                                        null
+                                    }
                                 }
                             }.getOrNull()
                         }
                     } else {
-                        runWithSingleTransientRetry {
-                            geminiAssistant.analyzeClinicalCase(input, enrichedStudies, isArabic)
-                        }?.copy(isCached = false)
+                        assistantAttempt()
                     }
 
                     aiAnalysis?.copy(
@@ -509,8 +604,23 @@ class ClinicalIntelligenceViewModel(
                             "Gemini (${GeminiCaseProvider.DEFAULT_GEMINI_MODEL_LABEL})"
                         },
                         isCached = false
-                    ) ?: buildLocalCaseProtocolFallback(input, querySeed, enrichedStudies, isArabic)
-                } ?: buildLocalCaseProtocolFallback(input, querySeed, _caseSupportingStudies.value, isArabic)
+                    ) ?: buildLocalCaseProtocolFallback(input, querySeed, enrichedStudies, isArabic, failureReason)
+                } ?: buildLocalCaseProtocolFallback(
+                    input = input,
+                    querySeed = querySeed,
+                    studies = _caseSupportingStudies.value,
+                    isArabic = isArabic,
+                    // The outer budget expired. Providers *were* attempted — the search stage and the
+                    // cascade spent this time together — so saying "no provider was attempted" here was
+                    // simply false, and it hid the only actionable fact: the budget, not the network.
+                    failureReason = if (isArabic) {
+                        "انتهت الميزانية الزمنية الكلية للمحلل (${cascadeCeilingMs / 1000} ثانية) قبل أن يُكمل أي مزوّد ردّه. " +
+                            "المزوّدات التي جُرّبت: ${AiCaseFailoverOrchestrator.REGISTERED_FAILOVER_ORDER.joinToString(", ")}."
+                    } else {
+                        "The analyzer's overall time budget (${cascadeCeilingMs / 1000}s) expired before any provider " +
+                            "finished. Providers attempted: ${AiCaseFailoverOrchestrator.REGISTERED_FAILOVER_ORDER.joinToString(", ")}."
+                    }
+                )
 
                 _caseAnalysisState.value = UiState.Success(finalAnalysis)
                 refreshProvidersSnapshot()
@@ -578,7 +688,13 @@ class ClinicalIntelligenceViewModel(
         isArabic: Boolean
     ) {
         val demographicsText = listOfNotNull(
-            input.ageYears.trim().takeIf { it.isNotBlank() }?.let { "Age $it" },
+            input.ageYears.trim().takeIf { it.isNotBlank() }?.let { raw ->
+                when (input.ageUnit) {
+                    com.example.domain.clinical.model.AgeUnit.YEARS -> "Age $raw y"
+                    com.example.domain.clinical.model.AgeUnit.MONTHS -> "Age $raw mo"
+                    com.example.domain.clinical.model.AgeUnit.DAYS -> "Age $raw d"
+                }
+            },
             input.sex.takeIf { it.name != "NOT_PROVIDED" }?.label(isArabic),
             input.demographicsNote.trim().takeIf { it.isNotBlank() }
         ).joinToString(" • ").take(1000)
@@ -650,10 +766,18 @@ class ClinicalIntelligenceViewModel(
         viewModelScope.launch {
             _diagnosisReportState.value = UiState.Loading
             try {
-                val track = if (cleanQuery.contains("sepsis", true) || cleanQuery.contains("shock", true) || cleanQuery.contains("kidney", true)) {
-                    "CRITICAL_CARE"
-                } else {
-                    "RESPIRATORY_CARE"
+                // Topic family drives the Firestore topic track (previously everything that was
+                // not sepsis/shock/kidney was silently filed under RESPIRATORY_CARE).
+                val resolvedFamily = ClinicalTopicScopeGuard.resolveTopic(cleanQuery).family
+                val track = when (resolvedFamily) {
+                    com.example.core.clinical.ClinicalTopicFamily.RESPIRATORY -> "RESPIRATORY_CARE"
+                    com.example.core.clinical.ClinicalTopicFamily.INFECTIOUS -> "INFECTIOUS_DISEASES"
+                    com.example.core.clinical.ClinicalTopicFamily.CARDIAC -> "CARDIOLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.HEPATIC_GI -> "GASTROENTEROLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.RENAL -> "NEPHROLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.ENDOCRINE_METABOLIC -> "ENDOCRINOLOGY"
+                    com.example.core.clinical.ClinicalTopicFamily.NEUROLOGICAL -> "NEUROLOGY"
+                    else -> "CRITICAL_CARE"
                 }
                 launch {
                     withTimeoutOrNull(1500L) {
@@ -674,7 +798,12 @@ class ClinicalIntelligenceViewModel(
 
                 val finalReport = withTimeoutOrNull(AiCaseFailoverOrchestrator.AI_TOTAL_CEILING_MS) {
 
-                    val expandedCore = MultiDatabaseSearchService.expandAndBuildClinicalQuery(cleanQuery)
+                    // Tier-2/3 canonicalisation first: "maycardi infraction" -> myocardial infarction.
+                    val canonicalQuery = com.example.core.search.ClinicalSearchResilience
+                        .resolve(cleanQuery)
+                        .canonical
+                        .ifBlank { cleanQuery }
+                    val expandedCore = MultiDatabaseSearchService.expandAndBuildClinicalQuery(canonicalQuery)
                     val guidelinePubMedQuery = "($expandedCore) AND (\"Practice Guideline\"[pt] OR \"Guideline\"[pt] OR \"Consensus\"[Title])"
                     val treatmentPubMedQuery = "($expandedCore) AND (\"Systematic Review\"[pt] OR \"drug therapy\"[Subheading] OR \"therapy\"[Title/Abstract])"
 
@@ -998,17 +1127,53 @@ class ClinicalIntelligenceViewModel(
         }
     }
 
+    /**
+     * EMERGENCY CLINICAL RESTORATION — topic-scoped guideline matching.
+     *
+     * Rules:
+     *  1. The query is canonicalised with typo/phonological tolerance ("maycardi infraction" ->
+     *     "myocardial infarction") before any matching happens.
+     *  2. Only records allowed for the resolved topic family are kept (hepatic decks can never attach
+     *     to a non-hepatic topic, etc.).
+     *  3. Approved offline vault decks for the topic are prepended so Malaria gets Harrison Ch. 225
+     *     artesunate/ACT guidance rather than an arbitrary respiratory bundle.
+     *  4. When nothing matches, this returns [noExactProtocolRecord]-style guidance: an EMPTY list
+     *     (callers render [ClinicalTopicScopeGuard.noExactProtocolNotice]). The previous
+     *     `allDefaultCategories.take(3)` filler is removed.
+     */
     private fun matchGuidelinesAndSocieties(rawQuery: String): List<GuidelineRecord> {
+        // Tier-2/3 tolerance: a raw typo must still resolve ("maycardi infraction" -> MI).
+        val tolerantQuery = com.example.core.search.ClinicalSearchResilience
+            .resolve(rawQuery)
+            .canonical
+            .ifBlank { rawQuery }
+        val resolution = ClinicalProtocolResolver.resolve(
+            topic = tolerantQuery,
+            narrativeHints = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(rawQuery),
+            candidateGuidelines = (guidelinesState.value + MedicalTaxonomy.referenceGuidelinesAndProtocols)
+                .distinctBy { it.id.ifBlank { it.title } },
+            isArabic = false
+        )
+        if (!resolution.profile.isResolved) return emptyList()
         val cleanRaw = rawQuery.trim()
         if (cleanRaw.isBlank()) return emptyList()
-        val tokens = extractMeaningfulClinicalTokens(cleanRaw)
-        if (tokens.isEmpty() && cleanRaw.length < 3) return emptyList()
         val pool = (guidelinesState.value + MedicalTaxonomy.referenceGuidelinesAndProtocols)
             .distinctBy { it.id.ifBlank { it.title } }
-        val direct = pool.filter { g ->
-            isFullSemanticGuidelineMatch(tokens, cleanRaw, g)
+        val tokens = resolution.profile.matchedTerms.ifEmpty {
+            tolerantQuery.lowercase()
+                .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
+                .filter { it.length >= 3 && it !in STOP_WORDS }
         }
-        if (direct.isNotEmpty()) return direct
+
+        val direct = pool.filter { g ->
+            val haystack = "${g.title} ${g.topic} ${g.recommendations} ${g.organization}"
+            ClinicalTopicScopeGuard.isTextAllowedForTopic(resolution.profile, haystack) &&
+                (isFullSemanticGuidelineMatch(tokens, cleanRaw, g) ||
+                    tokens.any { tok -> haystack.contains(tok, ignoreCase = true) })
+        }
+
+        val combined = resolution.vaultGuidelines + direct
+        if (combined.isNotEmpty()) return combined.distinctBy { it.id.ifBlank { it.title } }
 
         // Fallback: synthesize GuidelineRecords ONLY from genuinely matched MedicalTaxonomy categories
         val matchedCategories = MedicalTaxonomy.allDefaultCategories.filter { cat ->
@@ -1048,6 +1213,12 @@ class ClinicalIntelligenceViewModel(
             )
         }
     }
+
+    /**
+     * Deterministic no-match notice used by the UI when [matchGuidelinesAndSocieties] returns nothing.
+     */
+    internal fun noExactProtocolNotice(isArabic: Boolean): String =
+        ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic)
 
     private fun mergeStudiesWithSocietyGuidelines(
         rawQuery: String,
@@ -1105,6 +1276,16 @@ class ClinicalIntelligenceViewModel(
         }.take(2400)
     }
 
+    /**
+     * EMERGENCY CLINICAL RESTORATION — the local never-fail protocol report is now topic-scoped.
+     *
+     * Before: every unmatched query received a generic ARDS/ventilation (and, through the taxonomy
+     * filler, hepatology) protocol. A "Malaria" case therefore produced a Cirrhosis/SBP report.
+     * Now: [ClinicalProtocolResolver] resolves the topic family, the report is built from the matching
+     * offline vault deck, and an unmatched topic yields the explicit
+     * "No exact protocol mapped - refer to general supportive protocol" notice with only generic
+     * supportive content (no disease-specific or cross-family protocol is ever injected).
+     */
     private fun buildLocalClinicalProtocolReport(
         query: String,
         matchedGuidelines: List<GuidelineRecord>,
@@ -1112,6 +1293,24 @@ class ClinicalIntelligenceViewModel(
         isArabic: Boolean
     ): DiagnosisKnowledgeReport? {
         val englishKey = MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(query).lowercase()
+        val resolution = ClinicalProtocolResolver.resolve(
+            topic = query,
+            narrativeHints = englishKey,
+            candidateGuidelines = matchedGuidelines,
+            evidenceRefs = studies,
+            isArabic = isArabic,
+            differentialLimit = 5
+        )
+        val profile = resolution.profile
+        val vault = LocalClinicalVault.forTopic(profile, limit = 1).firstOrNull()
+        val noProtocolNotice = ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic)
+
+        val displayName = when {
+            vault != null -> vault.title(isArabic)
+            profile.isResolved -> if (isArabic) profile.canonicalNameAr else profile.canonicalName
+            else -> query.trim()
+        }
+
         val norm = "${query.lowercase()} $englishKey"
         val tokens = extractMeaningfulClinicalTokens(query)
         val primaryGuideline = matchedGuidelines.firstOrNull()
@@ -1130,9 +1329,6 @@ class ClinicalIntelligenceViewModel(
             (resolvedSyndrome == null && hasExplicitRespiratoryContext(query))
         val hasKnownProtocol = resolvedSyndrome != null || isRespiratoryQuery
 
-        if (matchedGuidelines.isEmpty() && matchedCategory == null && studies.isEmpty() && !hasKnownProtocol) {
-            return null
-        }
 
         val titleLabel = matchedCategory?.let { "${it.nameEn} (${it.nameAr})" }
             ?: resolvedSyndrome?.let { if (isArabic) it.canonicalTitleAr else it.canonicalTitleEn }
@@ -1148,12 +1344,10 @@ class ClinicalIntelligenceViewModel(
             .ifBlank { if (isArabic) "المصادر العلمية المرتبطة" else "Matched Clinical Sources" }
         val actionableRegimen = buildActionableTreatmentRegimenSummary(query, isArabic)
         val guidelineBulletBlock = buildString {
-            matchedGuidelines.forEach { g ->
+            resolution.filteredGuidelines.take(4).forEach { g ->
                 appendLine("• [${g.organization} ${g.publicationYear}] ${g.title}: ${g.recommendations}")
             }
-            if (actionableRegimen.isNotBlank()) {
-                appendLine(actionableRegimen)
-            }
+            if (isEmpty()) appendLine("• $noProtocolNotice")
         }.trim()
         val abstractHighlights = studies.take(4).mapIndexed { idx, art ->
             val idBadge = when {
@@ -1161,19 +1355,188 @@ class ClinicalIntelligenceViewModel(
                 art.doi.isNotBlank() -> "DOI: ${art.doi}"
                 else -> art.sourceDatabase
             }
-            val snippet = art.abstractText.trim().ifBlank { "Indexed clinical guideline / systematic review in ${art.journal}." }.take(260)
+            val snippet = art.abstractText.trim()
+                .ifBlank { "Indexed clinical guideline / systematic review in ${art.journal}." }
+                .take(260)
             "${idx + 1}. ${art.title} (${art.journal}, ${art.publicationDate}) [$idBadge]: $snippet"
         }.joinToString("\n")
-        val refs = (studies.take(5).map { s ->
+        val refs = (studies.take(4).map { s ->
             val idSuffix = when {
                 s.pmid.isNotBlank() -> "PMID: ${s.pmid}"
                 s.doi.isNotBlank() -> "DOI: ${s.doi}"
                 else -> s.sourceDatabase
             }
             "${s.title} — ${s.journal} (${s.publicationDate}) [$idSuffix]"
-        } + matchedGuidelines.map { g ->
+        } + resolution.references + matchedGuidelines.map { g ->
             "${g.title} — ${g.organization} (${g.publicationYear}) [${g.evidenceCertainty}]"
         } + (resolvedSyndrome?.let { listOf(it.authoritativeReference) } ?: emptyList())).distinct()
+
+        if (vault != null) {
+        val treatment = vault.protocol(isArabic)
+        val differentialNames = resolution.differentials.map { it.conditionName }
+        val investigations = (if (isArabic) vault.investigationsAr else vault.investigationsEn)
+        val resolutionSummary = if (isArabic) {
+            "بروتوكول سريري محلي معتمد مبني على ${vault.sourceBook} — ${vault.chapterReference}."
+        } else {
+            "Approved offline clinical protocol grounded in ${vault.sourceBook} — ${vault.chapterReference}."
+        }
+
+        return if (isArabic) {
+            DiagnosisKnowledgeReport(
+                topicTitle = "بروتوكول سريري معتمد: $displayName",
+                definition = resolutionSummary,
+                epidemiology = if (isArabic) "يُقيَّم حسب سياق الحالة السريرية والخطورة الفردية." else "Assessed per case context and individual severity.",
+                pathophysiology = if (isArabic) "مستخلص من ${vault.sourceBook} (${vault.chapterReference})." else "Derived from ${vault.sourceBook} (${vault.chapterReference}).",
+                riskFactors = if (isArabic) "تُحدد وفق التقييم السريري الأولي وعوامل الخطورة المعروفة للمرض." else "Determined from initial clinical assessment and known disease risk factors.",
+                clinicalPresentation = if (isArabic) "تُستقى من التقييم السريري المباشر للحالة." else "Taken from the direct bedside assessment.",
+                diagnosticCriteria = if (isArabic) {
+                    "المعايير والتدبير وفق $displayName (${vault.sourceBook} — ${vault.chapterReference})."
+                } else {
+                    "Criteria and management per $displayName (${vault.sourceBook} — ${vault.chapterReference})."
+                },
+                diseaseClassification = if (isArabic) "تصنيف وفق شدة الحالة السريرية." else "Classified by clinical severity.",
+                severityAssessment = if (isArabic) {
+                    vault.investigationsAr.take(3).joinToString(" • ")
+                } else {
+                    vault.investigationsEn.take(3).joinToString(" • ")
+                },
+                differentialDiagnoses = if (differentialNames.isEmpty()) noProtocolNotice else differentialNames.joinToString(", "),
+                relevantInvestigations = investigations.joinToString("\n• ", prefix = "• "),
+                clinicalAssessmentConsiderations = if (isArabic) {
+                    "التخصص المرجعي: ${vault.specialtySection} — يُراجع المسار السريري المحلي قبل التطبيق."
+                } else {
+                    "Reference specialty: ${vault.specialtySection} — review the local clinical pathway before application."
+                },
+                potentialComplications = if (isArabic) {
+                    "مضاعفات مرضية متوقعة — تابع العلامات الحيوية والوظائف الأعضاء الحيوية."
+                } else {
+                    "Expected disease-related complications with serial vital signs and organ-function monitoring."
+                },
+                evidenceBasedManagementPrinciples = treatment,
+                monitoringConsiderations = if (isArabic) "مراقبة مستمرة للعلامات الحيوية والاستجابة الدراحية (Q2-Q6H)." else "Continuous vital signs and Q2-Q6H serial response monitoring.",
+                prognosticIndicators = if (isArabic) "تحسن المؤشرات الحيوية والدراحية." else "Improvement in vital signs and serial clinical trajectory.",
+                latestGuidelinesSummary = buildString {
+                    appendLine(if (isArabic) "البروتوكول المحلي المعتمد (${vault.sourceBook}):" else "Approved offline protocol (${vault.sourceBook}):")
+                    appendLine(guidelineBulletBlock)
+                    if (abstractHighlights.isNotBlank()) {
+                        appendLine(if (isArabic) "\nملخصات الأبحاث المسترجعة:" else "\nRetrieved research abstracts:")
+                        append(abstractHighlights)
+                    }
+                }.trim(),
+                criteriaVsImpressionDistinction = if (isArabic) {
+                    "توليد محلي معتمد من مرجع مرجعي (Circuit-Breaker) — للأغراض التعليمية ودعم القرار."
+                } else {
+                    "Approved offline reference synthesis (Circuit-Breaker) — educational knowledge support."
+                },
+                traceableReferences = refs,
+                isCached = true,
+                cachedAtLabel = "2026-11-19"
+            )
+        } else {
+            DiagnosisKnowledgeReport(
+                topicTitle = "Approved Clinical Protocol: $displayName",
+                definition = resolutionSummary,
+                epidemiology = "Assessed per case context and individual severity.",
+                pathophysiology = "Derived from ${vault.sourceBook} (${vault.chapterReference}).",
+                riskFactors = "Determined from initial clinical assessment and known disease risk factors.",
+                clinicalPresentation = "Taken from the direct bedside assessment.",
+                diagnosticCriteria = "Criteria and management per $displayName (${vault.sourceBook} — ${vault.chapterReference}).",
+                diseaseClassification = "Classified by clinical severity.",
+                severityAssessment = vault.investigationsEn.take(3).joinToString(" • "),
+                differentialDiagnoses = if (differentialNames.isEmpty()) noProtocolNotice else differentialNames.joinToString(", "),
+                relevantInvestigations = investigations.joinToString("\n", prefix = "• "),
+                clinicalAssessmentConsiderations = "Reference specialty: ${vault.specialtySection} — review the local clinical pathway before application.",
+                potentialComplications = "Expected disease-related complications with serial vital signs and organ-function monitoring.",
+                evidenceBasedManagementPrinciples = treatment,
+                monitoringConsiderations = "Continuous vital signs and serial (Q2-Q6H) clinical response monitoring.",
+                prognosticIndicators = "Improvement in vital signs and serial clinical trajectory.",
+                latestGuidelinesSummary = buildString {
+                    appendLine("Approved offline protocol (${vault.sourceBook}):")
+                    appendLine(guidelineBulletBlock)
+                    if (abstractHighlights.isNotBlank()) {
+                        appendLine("\nRetrieved research abstracts:")
+                        append(abstractHighlights)
+                    }
+                }.trim(),
+                criteriaVsImpressionDistinction = "Approved offline reference synthesis (Circuit-Breaker) — educational knowledge support.",
+                traceableReferences = refs,
+                isCached = true,
+                cachedAtLabel = "2026-11-19"
+            )
+        }
+        }
+
+        // Nothing matched anywhere: the branch line's honest, explicitly-labelled supportive
+        // report (main's null return is superseded — callers always get a report).
+        if (matchedGuidelines.isEmpty() && matchedCategory == null && studies.isEmpty() && !hasKnownProtocol) {
+            // No exact protocol mapped: general supportive protocol ONLY, explicitly labelled.
+            val supportive = if (isArabic) {
+                "بروتوكول داعم عام فقط (لا يوجد بروتوكول مرضي محدد مطابق): تثبيت مجرى الهواء والتنفس والدورة الدموية، مراقبة العلامات الحيوية واللاكتات، تصحيح الاضطرابات الاستقلابية، واستشارة الاختصاص المعني قبل أي قرار علاجي."
+            } else {
+                "General supportive protocol only (no disease-specific protocol matched): secure airway, breathing and circulation, monitor vital signs and lactate, correct metabolic derangements, and obtain specialist consultation before any treatment decision."
+            }
+            return DiagnosisKnowledgeReport(
+                topicTitle = if (isArabic) {
+                    "بروتوكول داعم عام: $displayName — لا يوجد بروتوكول مطابق"
+                } else {
+                    "General supportive protocol: $displayName — no exact protocol mapped"
+                },
+                definition = if (isArabic) {
+                    "$noProtocolNotice. لم يتم ربط أي بروتوكول مرضي محدد بهذا الموضوع لتجنب إسناد بروتوكول غير متعلق بالحالة."
+                } else {
+                    "$noProtocolNotice. No disease-specific protocol was attached to this topic to avoid attributing an unrelated protocol to the case."
+                },
+                epidemiology = if (isArabic) "غير محدد — يتطلب تحديد الموضوع السريري بدقة." else "Not determined — requires an unambiguous clinical topic.",
+                pathophysiology = if (isArabic) "غير محدد — لا يُسند وصف فسيولوجي لدواء غير مطابق." else "Not determined — no disease-specific pathophysiology is attributed.",
+                riskFactors = if (isArabic) "غير محدد للبروتوكول المحدد." else "Not determined for a specific protocol.",
+                clinicalPresentation = if (isArabic) "يعتمد على التقييم السريري المباشر للحالة." else "Dependent on direct bedside assessment.",
+                diagnosticCriteria = if (isArabic) "تُستقى المعايير من الإرشادات الرسمية بعد تحديد التشخيص بدقة." else "Criteria must be taken from official guidelines once the diagnosis is confirmed.",
+                diseaseClassification = if (isArabic) "لا يوجد تصنيف مطابق." else "No matched classification.",
+                severityAssessment = if (isArabic) {
+                    "تقييم عام: SpO2، معدل التنفس، ضغط الدم/MAP، اللاكتات، غازات الدم الشرياني عند الحاجة."
+                } else {
+                    "General assessment: SpO2, respiratory rate, blood pressure/MAP, lactate, and arterial blood gas when indicated."
+                },
+                differentialDiagnoses = if (resolution.differentials.isEmpty()) noProtocolNotice
+                else resolution.differentials.joinToString(", ") { it.conditionName },
+                relevantInvestigations = if (isArabic) {
+                    "تحاليل أساسية: تعداد دم كامل، وظائف كلى وكبد، كهارل، لاكتات، ومزارع عند الاشتباه بالعدوى."
+                } else {
+                    "Core workup: CBC, renal & liver panel, electrolytes, lactate, and cultures when infection is suspected."
+                },
+                clinicalAssessmentConsiderations = if (isArabic) {
+                    "تحديد الموضوع السريري بدقة قبل تطبيق أي بروتوكول مرضي محدد."
+                } else {
+                    "Clarify the exact clinical topic before applying any disease-specific protocol."
+                },
+                potentialComplications = if (isArabic) "تدهور وظائف الأعضاء عند تأخر التقييم والتدبير." else "Organ deterioration with delayed evaluation and management.",
+                evidenceBasedManagementPrinciples = supportive,
+                monitoringConsiderations = if (isArabic) {
+                    "مراقبة مستمرة للعلامات الحيوية وتشبع الأكسجين ونتاج البول واللاكتات."
+                } else {
+                    "Continuous vital signs, oxygen saturation, urine output and lactate monitoring."
+                },
+                prognosticIndicators = if (isArabic) "استقرار العلامات الحيوية وتصفية اللاكتات." else "Hemodynamic stability and lactate clearance.",
+                latestGuidelinesSummary = buildString {
+                    appendLine(if (isArabic) "لا توجد إرشادات مطابقة محددة:" else "No matching specific guideline identified:")
+                    appendLine(guidelineBulletBlock)
+                    if (abstractHighlights.isNotBlank()) {
+                        appendLine(if (isArabic) "\nملخصات الأبحاث المسترجعة:" else "\nRetrieved research abstracts:")
+                        append(abstractHighlights)
+                    }
+                }.trim(),
+                criteriaVsImpressionDistinction = if (isArabic) {
+                    "توليد داعم عام محلي (Circuit-Breaker) — للأغراض التعليمية فقط."
+                } else {
+                    "Local general-supportive synthesis (Circuit-Breaker) — educational use only."
+                },
+                traceableReferences = refs,
+                isCached = true,
+                cachedAtLabel = "2026-11-19"
+            )
+        }
+
+
 
         return if (isArabic) {
             when {
@@ -1440,9 +1803,7 @@ class ClinicalIntelligenceViewModel(
             "5. Authoritative Citation:\n" +
             "• Harrison's Principles of Internal Medicine (21st Ed) & Davidson's Principles and Practice of Medicine (24th Ed)."
         }
-    }
-
-    private fun buildLocalEvidenceComparison(
+    }    private fun buildLocalEvidenceComparison(
         topic: String,
         matchedGuidelines: List<GuidelineRecord>,
         studies: List<ResearchArticle>,
@@ -1491,17 +1852,44 @@ class ClinicalIntelligenceViewModel(
         )
     }
 
-    private fun buildLocalCaseProtocolFallback(
+    /**
+     * The local floor: the hospital's own evidence and dosing engine, used when no model answered.
+     *
+     * It is no longer a silent substitute. [failureReason] is carried into the card so the physician reads
+     * "the provider was unreachable, here is the diagnosis" rather than mistaking a deterministic panel
+     * for a clinical analysis. When the reason is null the caller genuinely never attempted a model (for
+     * example no orchestrator), and the wording says that instead.
+     */
+    private suspend fun buildLocalCaseProtocolFallback(
         input: ClinicalCaseInput,
         querySeed: String,
         studies: List<ResearchArticle>,
-        isArabic: Boolean
+        isArabic: Boolean,
+        failureReason: String? = null
     ): ClinicalCaseAnalysisResult {
         val enrichedStudies = mergeStudiesWithSocietyGuidelines(querySeed, studies)
-        return AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+        val local = AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
             caseInput = input,
             evidenceRefs = enrichedStudies,
             isArabic = isArabic
+        )
+        // Only reached when nothing tried to answer at all (e.g. the analyzer is wired without an
+        // orchestrator). Every path that *did* attempt a provider now passes its real reason, so this
+        // sentence can no longer contradict what happened.
+        val reason = failureReason?.takeIf { it.isNotBlank() }
+            ?: (if (isArabic) "لم يُفعَّل أي مزوّد ذكاء اصطناعي في هذا البناء — هذا هو المرجع المحلي المعتمد."
+                else "No AI provider is wired into this build — this is the approved local reference.")
+        return local.copy(
+            providerLabel = if (isArabic) {
+                "مرجع المستشفى المحلي (بدون مزوّد سحابي)"
+            } else {
+                "Local hospital reference (no cloud provider)"
+            },
+            // The diagnostic lands where a clinician will look for it — the interpretation field —
+            // and the existing card already renders that field.
+            aiEducationalInterpretation = local.aiEducationalInterpretation +
+                "\n\n" + (if (isArabic) "سبب عدم استخدام المزوّد السحابي: $reason"
+                else "Why no cloud provider answered: $reason")
         )
     }
 

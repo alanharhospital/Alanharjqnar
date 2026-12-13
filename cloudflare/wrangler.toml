@@ -1,0 +1,38 @@
+# Al-Anhar Clinical Gateway — LIVE worker configuration.
+#
+#   cd cloudflare && npx wrangler deploy
+#
+# ⚠️ The `name` field is load-bearing: it produces
+# `alanhar-ai-gatewaya.ammaralqhwi20.workers.dev`, the hostname compiled into the installed APK
+# (CloudflareWorkersAiProvider.DEFAULT_ENDPOINT). Deploying this file REPLACES the live script in
+# place — no app rebuild, no endpoint change.
+#
+# This is safe only because of what index.js became: it imports the FULL clinical engine and the
+# full simulator from ../cloudflare-worker/src (nine calculators, ventilation, Williams obstetrics,
+# Fouda pharmacology, the four-section assembly, 66+ assertions), adds the sub-millisecond /health
+# literal, the dark #0B132B simulator identity, and the pinned Artesunate 2.4 mg/kg fallback. The
+# workflow that deploys this file refuses to run if index.js is not wired to that engine, so a
+# future edit cannot silently downgrade every installed device. The older deploy-worker.yml (which
+# deployed cloudflare-worker/ directly under this same name) was retired so exactly one workflow
+# writes this worker name.
+
+name = "alanhar-ai-gatewaya"
+main = "index.js"
+compatibility_date = "2025-01-15"
+
+# Workers AI — the engine calls it through env.AI. Without this binding every POST falls back to
+# the pinned malaria protocol (see index.js), so the binding is what turns the gateway on.
+[ai]
+binding = "AI"
+
+# Same variables as cloudflare-worker/wrangler.toml: model and latency budget tunable without a
+# code change (a deploy is ~10 s). The `-fp8-fast` suffix is the only published id of the model —
+# the un-suffixed one returns 5007 "No such model" (verified against the account's own catalogue).
+[vars]
+MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+TIMEOUT_MS = "38000"
+
+# No KV, no D1, no Durable Objects, no secrets. The gateway is stateless and holds no patient data:
+# nothing is logged, nothing is stored, and the only outbound call is the model itself.
+[observability]
+enabled = true

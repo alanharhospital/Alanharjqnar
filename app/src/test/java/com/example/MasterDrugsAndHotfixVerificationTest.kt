@@ -195,7 +195,7 @@ class MasterDrugsAndHotfixVerificationTest {
     }
 
     @Test
-    fun level4Fallback_noHardcodedDrugsGuidelinesOrUnrelatedArdsStudies() {
+    fun level4Fallback_noHardcodedDrugsGuidelinesOrUnrelatedArdsStudies() = kotlinx.coroutines.test.runTest {
         val unrelatedArdsPaper = com.example.domain.model.ResearchArticle(
             articleKey = "ards_001",
             title = "Prone Positioning and PEEP Titration in Severe ARDS",

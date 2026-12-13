@@ -19,6 +19,7 @@ import com.example.domain.updates.MedicalUpdateStudyType
 import com.example.domain.updates.MedicalUpdatesConstants
 import com.example.domain.updates.MedicalUpdatesSourceRegistry
 import com.example.domain.updates.MedicalUpdatesSyncReport
+import com.example.domain.updates.SourceFetchStatus
 import com.example.domain.updates.SourceSyncResult
 import com.example.worker.MedicalUpdatesWorker
 import kotlinx.coroutines.Dispatchers
@@ -147,7 +148,14 @@ class MedicalUpdatesRepository(
             )
         }
         val fetchOutput = fetcher.fetchUpdatesForTopics(userTopics)
-        return persistFetchedUpdates(uid, fetchOutput.drafts, fetchOutput.sourceResults)
+        val drafts = if (fetchOutput.drafts.isEmpty() ||
+            fetchOutput.sourceResults.all { it.status == SourceFetchStatus.FAILED }
+        ) {
+            fetchOutput.drafts + buildOfflineVaultDrafts(userTopics)
+        } else {
+            fetchOutput.drafts
+        }
+        return persistFetchedUpdates(uid, drafts, fetchOutput.sourceResults)
     }
 
     /**
@@ -187,7 +195,51 @@ class MedicalUpdatesRepository(
                 kotlinx.coroutines.delay(delayBetweenSpecialtiesMs)
             }
         }
+        // OFFLINE RESILIENCE: when every source failed (HTTP 503 / no connectivity) persist the
+        // approved local protocol deck so the screen shows content instead of an empty or red state.
+        if (aggregatedDrafts.isEmpty() || aggregatedSourceResults.all { it.status == SourceFetchStatus.FAILED }) {
+            aggregatedDrafts.addAll(buildOfflineVaultDrafts())
+        }
         return persistFetchedUpdates(uid, aggregatedDrafts, aggregatedSourceResults)
+    }
+
+    /**
+     * Builds MedicalUpdateDraft entries from the approved offline clinical vault
+     * (Harrison's / Mandell / Davidson / Current Medical Diagnosis decks).
+     */
+    fun buildOfflineVaultDrafts(
+        topics: List<FollowedTopic>? = null,
+        limit: Int = 12
+    ): List<MedicalUpdateDraft> {
+        val selected = topics.orEmpty()
+            .filter { it.enabled }
+            .map { it.query.ifBlank { it.label } }
+            .ifEmpty { listOf("Malaria", "Myocardial Infarction", "Sepsis", "Pneumonia", "Acute Kidney Injury") }
+        val now = System.currentTimeMillis()
+        return selected
+            .flatMap { topic ->
+                com.example.domain.clinical.LocalClinicalVault
+                    .asResearchArticlesForTopic(topic, limit = 2)
+                    .map { article ->
+                        MedicalUpdateDraft(
+                            title = article.title,
+                            authors = article.authors,
+                            journalOrSource = article.journal,
+                            publishedDate = article.publicationDate,
+                            doi = "",
+                            pmid = "",
+                            url = "",
+                            sourceId = "offline_vault",
+                            studyType = MedicalUpdateStudyType.GUIDELINE,
+                            isGuideline = true,
+                            isRetractionFlag = false,
+                            topicKeys = setOf(topic.lowercase(java.util.Locale.US)),
+                            fetchedAtMillis = now
+                        )
+                    }
+            }
+            .distinctBy { MedicalUpdateDeduplicator.normalizeTitle(it.title) }
+            .take(limit)
     }
 
     suspend fun syncFollowedTopics(uid: String): MedicalUpdatesSyncReport {

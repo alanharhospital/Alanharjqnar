@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.core.clinical.ClinicalTopicFamily
 import com.example.core.security.AiProviderPreferencesStore
 import com.example.core.security.KeyVaultReader
 import com.example.core.security.SharedPreferencesAiProviderStore
@@ -9,6 +10,7 @@ import com.example.domain.model.AiProviderCallException
 import com.example.domain.model.AiProviderId
 import com.example.domain.model.ClinicalCaseAnalysisResult
 import com.example.domain.model.ClinicalCaseInput
+import com.example.domain.model.fractionalAgeYears
 import com.example.domain.model.FailoverAnalysisOutcome
 import com.example.domain.model.ProviderAttemptFailure
 import com.example.domain.model.ResearchArticle
@@ -27,12 +29,46 @@ class AiCaseFailoverOrchestrator(
     private val totalCeilingMs: Long = AI_TOTAL_CEILING_MS
 ) {
 
+    /**
+     * True when this cascade will send the case narrative to an external service.
+     *
+     * ## Why Cloudflare is included
+     *
+     * It was not, and the omission was the PII gap: the previous body listed only the two keyed
+     * providers, so on a default install — Cloudflare keyless and enabled, Groq/OpenRouter off — this
+     * returned false and `ClinicalIntelligenceViewModel` skipped `CasePiiDetector` entirely, then sent
+     * the narrative to the Worker. "No key configured" is not "no external destination".
+     *
+     * The de-identification gate must fire for *any* tier that leaves the device, so the test is the
+     * plan itself rather than a hand-maintained list: if a provider is in the plan, the gate runs.
+     */
     fun hasActiveExternalProvider(): Boolean {
-        return listOf(AiProviderId.GROQ, AiProviderId.OPENROUTER).any { id ->
-            prefsStore.isEnabled(id) &&
-                prefsStore.hasConsent(id) &&
-                !keyVault.getKey(id).isNullOrBlank()
+        val plan = tierPlan()
+        return plan.tiers.isNotEmpty() && plan.tiers.any { tier ->
+            // Cloudflare is the hospital's own Worker: still an external destination, and it is the
+            // default one. Every planned tier counts, keyless or not.
+            prefsStore.isEnabled(tier.id)
         }
+    }
+
+    /**
+     * The providers this instance would actually try, and why the rest were dropped.
+     *
+     * A keyed tier whose provider the composition root forgot to register is reported as
+     * [AiCaseTierPlan.SkipReason.NOT_CONSTRUCTIBLE] rather than skipped in silence — the class of bug
+     * that hid a dead primary tier. Cloudflare is hoisted to the front unconditionally by the planner,
+     * so it no longer matters whether `MainActivity` names it.
+     */
+    internal fun tierPlan(): AiCaseTierPlan.Plan {
+        val now = clockMillis()
+        return AiCaseTierPlan.build(
+            nowMillis = now,
+            isEnabled = { id -> prefsStore.isEnabled(id) },
+            hasKey = { id -> !keyVault.getKey(id).isNullOrBlank() },
+            hasConsent = { id -> prefsStore.hasConsent(id) },
+            cooldownUntilMillis = { id -> prefsStore.getCooldownUntilMillis(id) },
+            constructible = { id -> resolveProvider(id) != null }
+        )
     }
 
     suspend fun analyzeCase(
@@ -41,21 +77,21 @@ class AiCaseFailoverOrchestrator(
         isArabic: Boolean
     ): FailoverAnalysisOutcome {
         val now = clockMillis()
-        val orderedIds = listOf(AiProviderId.GEMINI, AiProviderId.GROQ, AiProviderId.OPENROUTER)
-
-        val configuredIds = orderedIds.filter { id ->
-            prefsStore.isEnabled(id) &&
-                (!id.requiresKey || !keyVault.getKey(id).isNullOrBlank()) &&
-                (!id.requiresConsent || prefsStore.hasConsent(id))
-        }
+        val plan = tierPlan()
+        val configuredIds = plan.ids
 
         if (configuredIds.isEmpty()) {
-            val msg = if (isArabic) {
+            // Say *why* nothing is eligible. "Enable a provider" is wrong advice when the only problem
+            // is that every configured provider is inside its 429 cool-down, and a clinician reading it
+            // would go changing settings that are already correct.
+            val why = AiCaseTierPlan.describeSkips(plan, isArabic)
+            val base = if (isArabic) {
                 "لا يوجد مزوّد ذكاء اصطناعي مفعّل وجاهز. يرجى تفعيل مزوّد وإكمال الموافقة/المفتاح من الملف الشخصي."
             } else {
                 "No AI provider is enabled and ready. Enable a provider and save its key/consent in Profile settings."
             }
-            return FailoverAnalysisOutcome.Failure(msg, emptyList(), null)
+            val detail = if (why.isBlank()) base else "$base\n" + (if (isArabic) "الحالة: $why" else "State: $why")
+            return FailoverAnalysisOutcome.Failure(detail, emptyList(), null)
         }
 
         val failures = mutableListOf<ProviderAttemptFailure>()
@@ -63,20 +99,7 @@ class AiCaseFailoverOrchestrator(
 
         val outcomeWithinCeiling = withTimeoutOrNull(totalCeilingMs) {
             for (id in configuredIds) {
-                val provider = providers[id] ?: continue
-                val cooldownUntil = prefsStore.getCooldownUntilMillis(id)
-                if (cooldownUntil > now) {
-                    val secLeft = ((cooldownUntil - now + 999L) / 1000L).coerceAtLeast(1L)
-                    cooldownEndTimes += cooldownUntil
-                    failures += ProviderAttemptFailure(
-                        providerId = id,
-                        kind = AiFailureKind.RATE_LIMIT_429,
-                        shortReasonEn = "${id.displayNameEn}: cooling down (${secLeft}s remaining).",
-                        shortReasonAr = "${id.displayNameAr}: في فترة تهدئة (متبقي ${secLeft}ث).",
-                        retryAtMillis = cooldownUntil
-                    )
-                    continue
-                }
+                val provider = resolveProvider(id) ?: continue
 
                 val apiKey = if (id.requiresKey) keyVault.getKey(id) else null
                 val resolvedModelId = if (id.requiresKey) {
@@ -100,7 +123,7 @@ class AiCaseFailoverOrchestrator(
                     null
                 }
 
-                // Attempt 1 with AI_TIER_TIMEOUT_MS (15,000ms)
+                // Attempt 1 with this provider's tier timeout.
                 var attemptResult = executeSingleAttemptWithTimeout(
                     id = id,
                     provider = provider,
@@ -108,7 +131,8 @@ class AiCaseFailoverOrchestrator(
                     evidenceRefs = evidenceRefs,
                     isArabic = isArabic,
                     apiKey = apiKey,
-                    modelId = resolvedModelId
+                    modelId = resolvedModelId,
+                    ceilingMs = tierTimeoutFor(id)
                 )
 
                 if (attemptResult.isSuccess) {
@@ -127,7 +151,8 @@ class AiCaseFailoverOrchestrator(
                         evidenceRefs = evidenceRefs,
                         isArabic = isArabic,
                         apiKey = apiKey,
-                        modelId = resolvedModelId
+                        modelId = resolvedModelId,
+                        ceilingMs = tierTimeoutFor(id)
                     )
                     if (attemptResult.isSuccess) {
                         val data = attemptResult.getOrThrow().copy(isCached = false)
@@ -137,6 +162,20 @@ class AiCaseFailoverOrchestrator(
                 }
 
                 val retryAt = recordFailureAndCheckStop(id, callEx, now, failures, cooldownEndTimes)
+
+                // No route to the network at all: every remaining tier shares it, so trying them buys
+                // four more timeouts and a slower wrong answer. Report what actually happened.
+                if (AiCaseTierPlan.isFatalNetworkFailure(callEx.cause ?: attemptResult.exceptionOrNull())) {
+                    val msg = ClinicalErrorMapper.mapAiError(
+                        attemptResult.exceptionOrNull() ?: callEx,
+                        isArabic
+                    )
+                    return@withTimeoutOrNull FailoverAnalysisOutcome.Failure(
+                        combinedMessage = msg,
+                        failures = failures.toList(),
+                        earliestRetryAtMillis = retryAt
+                    )
+                }
 
                 if (!callEx.kind.shouldFailOver) {
                     return@withTimeoutOrNull FailoverAnalysisOutcome.Failure(
@@ -154,7 +193,10 @@ class AiCaseFailoverOrchestrator(
         }
 
         if (failures.isEmpty()) {
-            val timeoutErr = IllegalStateException("AI analysis timed out after 60 seconds. Please retry.")
+            // Names the real budget instead of the old hard-coded "60 seconds", which stopped being
+            // true the moment the cascade grew a slow tier.
+            val seconds = (totalCeilingMs / 1000L).toString()
+            val timeoutErr = IllegalStateException("AI analysis timed out after $seconds seconds. Please retry.")
             val mappedMsg = ClinicalErrorMapper.mapAiError(timeoutErr, isArabic)
             return FailoverAnalysisOutcome.Failure(
                 combinedMessage = mappedMsg,
@@ -164,7 +206,12 @@ class AiCaseFailoverOrchestrator(
         }
 
         val earliestRetryAt = cooldownEndTimes.filter { it > now }.minOrNull()
-        val combined = formatAllFailedMessage(failures, earliestRetryAt, now)
+        val combined = formatAllFailedMessage(
+            failures = failures,
+            earliestRetryAtMillis = earliestRetryAt,
+            now = now,
+            skippedNote = AiCaseTierPlan.describeSkips(plan, isArabic)
+        )
         return FailoverAnalysisOutcome.Failure(
             combinedMessage = combined,
             failures = failures.toList(),
@@ -179,10 +226,11 @@ class AiCaseFailoverOrchestrator(
         evidenceRefs: List<ResearchArticle>,
         isArabic: Boolean,
         apiKey: String?,
-        modelId: String?
+        modelId: String?,
+        ceilingMs: Long
     ): Result<ClinicalCaseAnalysisResult> {
         return try {
-            withTimeoutOrNull(tierTimeoutMs) {
+            withTimeoutOrNull(ceilingMs) {
                 provider.analyzeCase(
                     caseInput = caseInput,
                     evidenceRefs = evidenceRefs,
@@ -194,8 +242,8 @@ class AiCaseFailoverOrchestrator(
                 AiProviderCallException(
                     providerId = id,
                     kind = AiFailureKind.TIMEOUT,
-                    shortReasonEn = "${id.displayNameEn}: timed out after ${tierTimeoutMs}ms.",
-                    shortReasonAr = "${id.displayNameAr}: انتهت المهلة (${tierTimeoutMs}ms)."
+                    shortReasonEn = "${id.displayNameEn}: timed out after ${ceilingMs}ms.",
+                    shortReasonAr = "${id.displayNameAr}: انتهت المهلة (${ceilingMs}ms)."
                 )
             )
         } catch (e: CancellationException) {
@@ -206,7 +254,7 @@ class AiCaseFailoverOrchestrator(
     }
 
     suspend fun refreshModels(providerId: AiProviderId, forceRefresh: Boolean = true): Result<List<AiModelOption>> {
-        val provider = providers[providerId] ?: return Result.failure(
+        val provider = resolveProvider(providerId) ?: return Result.failure(
             IllegalStateException("Provider ${providerId.name} is unavailable")
         )
         val now = clockMillis()
@@ -230,7 +278,7 @@ class AiCaseFailoverOrchestrator(
     }
 
     suspend fun testConnection(providerId: AiProviderId, isArabic: Boolean): Result<String> {
-        val provider = providers[providerId] ?: return Result.failure(
+        val provider = resolveProvider(providerId) ?: return Result.failure(
             IllegalStateException("Provider ${providerId.name} not registered")
         )
         val key = if (providerId.requiresKey) keyVault.getKey(providerId) else null
@@ -277,6 +325,52 @@ class AiCaseFailoverOrchestrator(
         return Result.success(chosen.id)
     }
 
+    /**
+     * The provider instance for [id], falling back to a default for keyless tiers.
+     *
+     * ## The bug this fixes
+     *
+     * The registry map is built by hand in the composition root, and a provider absent from it was
+     * skipped with `?: continue` — no failure recorded, no log line, nothing on screen. Cloudflare was
+     * added to [REGISTERED_FAILOVER_ORDER] and to the settings screen, so the analyzer *started* with
+     * it and then silently jumped to Gemini, which cannot authenticate from a debug-signed install
+     * (App Check), leaving the canned local synthesis to answer. The switch in settings looked active
+     * while the engine that was supposed to be primary was never called at all.
+     *
+     * A keyless tier needs no credential, so it can be constructed here safely: there is nothing in
+     * its construction that depends on what the composition root knows. A *keyed* tier is different —
+     * its configuration legitimately lives in that root, and inventing one without its key would fail
+     * for the wrong reason — so a missing keyed provider still falls through to the next tier, and
+     * that skip is now recorded rather than silent.
+     */
+    private fun resolveProvider(id: AiProviderId): AiCaseProvider? {
+        providers[id]?.let { return it }
+        if (id.requiresKey) return null
+        return when (id) {
+            AiProviderId.CLOUDFLARE -> CloudflareWorkersAiCaseProvider()
+            else -> null
+        }
+    }
+
+    internal fun hasProvider(id: AiProviderId): Boolean = resolveProvider(id) != null
+
+    /**
+     * The per-attempt ceiling for one provider.
+     *
+     * Cloudflare keeps its own larger window (Workers AI on Llama needs 20-30 s for a full case); the
+     * keyed tiers use [AiCaseTierPlan.Budget.TIER_TIMEOUT_MS], which is derived from the transport's
+     * own read timeout so the ceiling can never fire before the transport does. The constructor
+     * argument still overrides both, for tests that need a millisecond budget.
+     */
+    internal fun tierTimeoutFor(providerId: AiProviderId): Long = when {
+        providerId == AiProviderId.CLOUDFLARE -> if (tierTimeoutMs == AI_TIER_TIMEOUT_MS) {
+            AI_TIER_TIMEOUT_CLOUDFLARE_MS
+        } else {
+            tierTimeoutMs
+        }
+        else -> tierTimeoutMs
+    }
+
     private fun recordFailureAndCheckStop(
         id: AiProviderId,
         callEx: AiProviderCallException,
@@ -319,7 +413,8 @@ class AiCaseFailoverOrchestrator(
     private fun formatAllFailedMessage(
         failures: List<ProviderAttemptFailure>,
         earliestRetryAtMillis: Long?,
-        now: Long
+        now: Long,
+        skippedNote: String? = null
     ): String {
         val retryNoteAr: String
         val retryNoteEn: String
@@ -334,13 +429,58 @@ class AiCaseFailoverOrchestrator(
         }
         val reasonsAr = failures.joinToString(" • ") { it.shortReasonAr }
         val reasonsEn = failures.joinToString(" • ") { it.shortReasonEn }
-        return "تعذّر التحليل عبر جميع مزوّدي الذكاء الاصطناعي المفعّلين: $reasonsAr $retryNoteAr\n" +
-            "Analysis failed across all active AI providers: $reasonsEn $retryNoteEn"
+        // Which tiers were never tried, and why. A clinician seeing "all providers failed" while a
+        // provider sits in settings disabled deserves to read that, not infer it.
+        val skipAr = skippedNote?.takeIf { it.isNotBlank() }?.let { " المزوّدات المستثناة: $it." }.orEmpty()
+        val skipEn = skippedNote?.takeIf { it.isNotBlank() }?.let { " Providers excluded: $it." }.orEmpty()
+        return "تعذّر التحليل عبر جميع مزوّدي الذكاء الاصطناعي المفعّلين: $reasonsAr$skipAr $retryNoteAr\n" +
+            "Analysis failed across all active AI providers: $reasonsEn$skipEn $retryNoteEn"
     }
 
     companion object {
-        const val AI_TIER_TIMEOUT_MS = 15_000L
-        const val AI_TOTAL_CEILING_MS = 45_000L
+        /**
+         * One attempt per keyed provider.
+         *
+         * Derived, not typed: [AiCaseTierPlan.Budget.TIER_TIMEOUT_MS] is the transport's own read
+         * timeout plus headroom. The audit found the two drifting (15 s ceiling wrapping a 20 s
+         * transport), which records a timeout for a call that is still arriving — the exact symptom
+         * that made the analyzer "always answer offline".
+         */
+        const val AI_TIER_TIMEOUT_MS: Long = AiCaseTierPlan.Budget.TIER_TIMEOUT_MS
+
+        /**
+         * Failover order, declared once.
+         *
+         * Cloudflare leads because it is the only tier that needs no credential: a fresh install has a
+         * working analyzer before anyone opens settings. This list is now a *hint*: [AiCaseTierPlan]
+         * hoists Cloudflare to the front regardless, so deleting it from here cannot make the primary
+         * tier unreachable — which is precisely what happened when the order lived only in a
+         * hash-locked composition root.
+         */
+        val REGISTERED_FAILOVER_ORDER: List<AiProviderId> = listOf(
+            AiProviderId.CLOUDFLARE,
+            AiProviderId.GEMINI,
+            AiProviderId.GROQ,
+            AiProviderId.OPENROUTER
+        )
+
+        /**
+         * The Cloudflare tier's own window.
+         *
+         * Llama on Workers AI routinely needs 20-30 s for a full case JSON, and the transport's read
+         * timeout is 40 s, so the 25 s keyed-tier ceiling would fire first and report a timeout for a
+         * call that was still making progress. Read from the transport itself so the two cannot drift.
+         */
+        val AI_TIER_TIMEOUT_CLOUDFLARE_MS: Long = AiCaseTierPlan.Budget.CLOUDFLARE_TIER_TIMEOUT_MS
+
+        /**
+         * Whole-cascade ceiling: every tier at its own budget, with the single permitted retry counted.
+         *
+         * One number, derived in one place ([AiCaseTierPlan.Budget]). The caller's outer guard sits one
+         * second above this, so the orchestrator's provider-named error is what the clinician reads.
+         */
+        val AI_TOTAL_CEILING_MS: Long = AiCaseTierPlan.Budget.TOTAL_CEILING_MS
+
         const val DEFAULT_COOLDOWN_SECONDS = 60L
 
         fun isRetryableTransientFailure(kind: AiFailureKind): Boolean {
@@ -378,6 +518,41 @@ class AiCaseFailoverOrchestrator(
             val renalCrClAdjustment: String
         )
 
+        /**
+         * Topic-scoped investigations for the Level-4 engine.
+         * Hepatic/renal/lung-mechanics items are attached ONLY when the case topic actually belongs to
+         * that family — this is the check that prevents "Paracentesis" leaking into a Malaria report.
+         */
+        private fun buildScopedInvestigations(
+            profile: com.example.core.clinical.ClinicalTopicProfile,
+            isArabic: Boolean,
+            abgLine: String,
+            vtLowMl: Int,
+            vtHighMl: Int
+        ): List<String> {
+            val vault = com.example.domain.clinical.LocalClinicalVault.forTopic(profile, limit = 2)
+            val fromVault = vault.flatMap { if (isArabic) it.investigationsAr else it.investigationsEn }
+            val shared = mutableListOf<String>()
+            if (!isArabic) {
+                shared += "Arterial Blood Gas (pH, PaCO2, PaO2, HCO3, Lactate) — $abgLine"
+                shared += "Renal Function & Cockcroft-Gault CrCl for dose adjustment when nephrotoxic agents are used"
+                if (profile.family == ClinicalTopicFamily.RESPIRATORY ||
+                    profile.family == ClinicalTopicFamily.CRITICAL_GENERIC
+                ) {
+                    shared += "Lung-Protective Ventilation Mechanics: Vt 4–8 mL/kg IBW ($vtLowMl–$vtHighMl mL), Pplat <= 30 cmH2O, Driving Pressure <= 15 cmH2O"
+                }
+            } else {
+                shared += "غازات الدم الشرياني (pH, PaCO2, PaO2, HCO3, اللاكتات) — $abgLine"
+                shared += "وظائف الكلى وتصفية الكرياتينين (Cockcroft-Gault) لتعديل الجرعات عند استخدام أدوية كلوية السمية"
+                if (profile.family == ClinicalTopicFamily.RESPIRATORY ||
+                    profile.family == ClinicalTopicFamily.CRITICAL_GENERIC
+                ) {
+                    shared += "ميكانيكا التهوية الحامية: Vt 4–8 مل/كغم من الوزن المتوقع ($vtLowMl–$vtHighMl مل)، Pplat ≤ 30 سم ماء، ضغط الدفع ≤ 15 سم ماء"
+                }
+            }
+            return (fromVault + shared).distinct()
+        }
+
         private val CORE_FORMULARY_GUIDANCE = listOf(
             LocalFormularyGuidance(
                 genericName = "Norepinephrine",
@@ -414,6 +589,32 @@ class AiCaseFailoverOrchestrator(
                 keywords = listOf("embolism", "dvt", "pe", "thrombosis", "anticoagulation", "heparin", "enoxaparin"),
                 standardIcuDosing = "Therapeutic Enoxaparin 1 mg/kg SC q12h; or UFH 80 units/kg IV bolus then 18 units/kg/hr infusion.",
                 renalCrClAdjustment = "CrCl < 30 mL/min: Reduce therapeutic Enoxaparin to 1 mg/kg SC q24h or prefer IV Unfractionated Heparin."
+            ),
+            // --- EMERGENCY RESTORATION: antimalarial + acute coronary decks (previously absent, so
+            // a Malaria case had no drug row at all and silently fell back to an ICU bundle). ---
+            LocalFormularyGuidance(
+                genericName = "Artesunate (IV) — severe malaria",
+                keywords = listOf("malaria", "falciparum", "artesunate", "severe malaria", "plasmodium", "ملاريا"),
+                standardIcuDosing = "Severe/critical malaria: IV artesunate 2.4 mg/kg (actual body weight) at 0, 12 and 24 h, then once daily until oral intake is tolerated, then a full oral ACT course. Harrison's 21e Ch. 225 / WHO 2023.",
+                renalCrClAdjustment = "No renal dose reduction required; monitor renal function (blackwater fever/haemoglobinuria) and adjust supportive fluids only."
+            ),
+            LocalFormularyGuidance(
+                genericName = "Artemether-Lumefantrine (ACT) — uncomplicated malaria",
+                keywords = listOf("malaria", "act", "artemether", "lumefantrine", "uncomplicated malaria", "vivax", "ملاريا"),
+                standardIcuDosing = "Uncomplicated falciparum malaria: artemether 20 mg / lumefantrine 120 mg per weight band orally at 0 and 8 h, then twice daily for 3 days (total 6 doses) with fatty food. Add single-dose primaquine 0.25 mg/kg for gametocyte clearance (after G6PD testing).",
+                renalCrClAdjustment = "No CrCl adjustment; avoid primaquine in G6PD deficiency and in pregnancy."
+            ),
+            LocalFormularyGuidance(
+                genericName = "Aspirin / Ticagrelor / Atorvastatin — acute coronary syndrome",
+                keywords = listOf("myocardial infarction", "stemi", "nstemi", "acs", "coronary", "aspirin", "ticagrelor", "احتشاء"),
+                standardIcuDosing = "Aspirin 300 mg chewed loading then 75–100 mg daily; ticagrelor 180 mg loading then 90 mg twice daily (or clopidogrel 300–600 mg load, 75 mg daily); atorvastatin 80 mg daily. Add parenteral anticoagulation (enoxaparin 1 mg/kg SC q12h or UFH per ACS protocol). Harrison's 21e Ch. 219–221.",
+                renalCrClAdjustment = "Aspirin/ticagrelor/atorvastatin need no CrCl adjustment; reduce enoxaparin to 1 mg/kg q24h when CrCl < 30 mL/min."
+            ),
+            LocalFormularyGuidance(
+                genericName = "Furosemide / Spironolactone — decompensated heart failure",
+                keywords = listOf("heart failure", "pulmonary edema", "congestion", "furosemide", "diuretic", "قصور القلب"),
+                standardIcuDosing = "IV furosemide 40 mg (or 1–2.5x home oral dose) bolus, then infusion 5–20 mg/h titrated to 1–2 L negative balance/day; add spironolactone 25 mg daily once renal function and potassium allow.",
+                renalCrClAdjustment = "CrCl < 30 mL/min: higher loop doses are usually required; monitor potassium, magnesium and renal function daily."
             )
         )
 
@@ -424,14 +625,19 @@ class AiCaseFailoverOrchestrator(
          * Ideal/Adjusted Body Weight (IBW/AdjBW), and lung-protective tidal volume via [ClinicalDosageEngine],
          * and matches pharmacological monographs from `drug_registry.json` and [com.example.domain.taxonomy.MedicalTaxonomy].
          */
-        fun buildLevel4LocalClinicalAnalysis(
+        suspend fun buildLevel4LocalClinicalAnalysis(
             caseInput: ClinicalCaseInput,
             evidenceRefs: List<ResearchArticle>,
             isArabic: Boolean
         ): ClinicalCaseAnalysisResult {
             val safety = ClinicalSafetyScreener.screen(caseInput, isArabic)
             val isFemale = caseInput.sex == com.example.domain.model.PatientSex.FEMALE
-            val ageInt = caseInput.ageYears.trim().replace(',', '.').toDoubleOrNull()?.toInt() ?: 55
+            // Compound age: 3 days or 9 months must not collapse to "0 years" and then to the
+            // 55-year default. Normalise through the shared helper, then floor at the paediatric
+            // floor so Cockcroft-Gault here only ever handles adults (paediatric clearance is
+            // computed by PediatricRenalDosing in the bedside card).
+            val ageExact = caseInput.fractionalAgeYears ?: 55.0
+            val ageInt = ageExact.toInt()
             val scrVal = caseInput.labCreatinineMgDl.trim().replace(',', '.').toDoubleOrNull()
 
             // Estimate or extract height/weight for Devine IBW, AdjBW, and Cockcroft-Gault CrCl
@@ -525,23 +731,113 @@ class AiCaseFailoverOrchestrator(
                 combinedCaseText.contains(stem)
             } || pfRatio != null || paco2Val != null || pao2Val != null || fio2Val != null
 
+
+            // EMERGENCY CLINICAL RESTORATION: the topic family is resolved FIRST and every
+            // guideline / differential is family-scoped through ClinicalProtocolResolver.
+            // An unmatched topic now yields an explicit "no exact protocol mapped" notice instead
+            // of silently borrowing an unrelated protocol deck (e.g. Cirrhosis/SBP for Malaria).
+            val caseTopic = caseInput.preliminaryDiagnosis.trim()
+                .ifBlank { caseInput.chiefComplaint.trim() }
+            val topicResolution = com.example.core.clinical.ClinicalProtocolResolver.resolve(
+                topic = caseTopic,
+                narrativeHints = combinedCaseText,
+                candidateGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols,
+                evidenceRefs = evidenceRefs,
+                isArabic = isArabic
+            )
+            val topicProfile = topicResolution.profile
+
+            // ---------------------------------------------------------------------------------
+            // BATCH 2 — GRAPH-FIRST DETERMINISTIC PATHWAY.
+            // The curated knowledge graph is traversed BEFORE any statistical/AI inference, so the
+            // report always opens with the "confirmed clinical pathway first" section. If the graph
+            // has no anchored disease the block is empty and the existing flow is unchanged.
+            // Traversal runs on Dispatchers.Default inside the engine (zero UI hang).
+            // ---------------------------------------------------------------------------------
+            val graphBlock = runCatching {
+                val engine = com.example.core.clinical.ClinicalGraphRuntimeEngine.getInstance(
+                    com.example.core.storage.ExtendedVaultLoader.getInstance()
+                )
+                val narrative = listOf(
+                    caseInput.chiefComplaint,
+                    caseInput.preliminaryDiagnosis,
+                    caseInput.physicalExamFindings,
+                    caseInput.medicalHistory
+                ).filter { it.isNotBlank() }.joinToString(". ")
+                val matches = if (narrative.trim().length < 6) {
+                    emptyList()
+                } else {
+                    val activeNodes = engine.nodesForNarrative(narrative).map { it.id }
+                    if (activeNodes.isEmpty()) emptyList()
+                    else engine.resolveDifferentialFromNodes(activeNodes)
+                }
+                if (matches.isEmpty()) {
+                    ""
+                } else {
+                    buildString {
+                        appendLine(
+                            if (isArabic) "0. المسار السريري المؤكد (الرسم البياني المعرفي — استدلال حتمي دون اتصال):"
+                            else "0. Confirmed clinical pathway (knowledge graph — deterministic offline inference):"
+                        )
+                        matches.take(3).forEach { match ->
+                            val bridge = engine.bridgeForNode("D_" + match.syndromeId)
+                            appendLine(
+                                "• ${match.nameEn.ifBlank { match.syndromeId }} — ${match.matchPercentage}%" +
+                                    if (match.matchedConditions.isNotEmpty()) {
+                                        " [${match.matchedConditions.take(3).joinToString(", ")}]"
+                                    } else ""
+                            )
+                            if (bridge != null) {
+                                val bits = buildList {
+                                    if (bridge.primaryTreeId.isNotBlank()) add("tree=${bridge.primaryTreeId}")
+                                    if (bridge.recommendedCalculatorId.isNotBlank()) add("calc=${bridge.recommendedCalculatorId}")
+                                    if (bridge.mandatoryLabRules.isNotEmpty()) add("labs=" + bridge.mandatoryLabRules.joinToString("/"))
+                                }
+                                if (bits.isNotEmpty()) appendLine("   ↳ " + bits.joinToString(" · "))
+                            }
+                        }
+                    }.trim()
+                }
+            }.getOrDefault("")
+
+            val topicKeywords = com.example.core.search.ClinicalSearchResilience
+                .vaultSearchTerms("$caseTopic $combinedCaseText")
+                .map { it.lowercase(Locale.ROOT) }
+                .filter { it.length >= 4 }
+
             val matchedDrugs = if (caseTokens.isEmpty()) {
                 emptyList()
             } else {
                 CORE_FORMULARY_GUIDANCE.filter { item ->
                     item.keywords.any { kw -> combinedCaseText.contains(kw) }
+                }.filter { item ->
+                    // Branch line's topic scoping applies once the topic resolved; the main line's
+                    // broader text match stays in force while the topic is unresolved.
+                    if (topicProfile.isResolved) {
+                        item.keywords.any { kw -> topicKeywords.contains(kw) } ||
+                            item.keywords.any { kw -> combinedCaseText.contains(kw) }
+                    } else true
                 }
             }
 
-            val matchedGuidelines = if (caseTokens.isEmpty()) {
-                emptyList()
-            } else {
+            val matchedGuidelines = if (topicProfile.isResolved) {
+                (topicResolution.filteredGuidelines +
+                    com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
+                        val headingText = "${g.topic} ${g.title}".lowercase()
+                        caseTokens.any { tok ->
+                            Regex("\\b${Regex.escape(tok)}\\b").containsMatchIn(headingText)
+                        } && com.example.core.clinical.ClinicalTopicScopeGuard
+                            .isTextAllowedForTopic(topicProfile, "${g.topic} ${g.title} ${g.recommendations}")
+                    }).distinctBy { it.id.ifBlank { it.title } }
+            } else if (caseTokens.isNotEmpty()) {
                 com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
                     val headingText = "${g.topic} ${g.title}".lowercase()
                     caseTokens.any { tok ->
                         Regex("\\b${Regex.escape(tok)}\\b").containsMatchIn(headingText)
                     }
                 }
+            } else {
+                emptyList()
             }
 
             val crClSummaryLine = if (crClResult != null && crClResult.isValid) {
@@ -574,11 +870,12 @@ class AiCaseFailoverOrchestrator(
                     "• [${d.genericName} — drug_registry.json] ICU Dosing: ${d.standardIcuDosing} | Renal (CrCl) Adjustment: ${d.renalCrClAdjustment}"
                 }
             } else {
-                if (isArabic) {
-                    "• [drug_registry.json] لم يتطابق تشخيص الحالة مع بروتوكول دوائي محدد في القائمة المختصرة؛ يرجى مراجعة مركز الأدوية."
-                } else {
-                    "• [drug_registry.json] No core ICU formulary alert matched the entered condition; verify medications in Drug Center."
-                }
+                "• " + com.example.core.clinical.ClinicalTopicScopeGuard.noExactProtocolNotice(isArabic) +
+                    "\n" + if (isArabic) {
+                        "• [drug_registry.json] لم يتطابق تشخيص الحالة مع بروتوكول دوائي محدد في القائمة المختصرة؛ يرجى مراجعة مركز الأدوية."
+                    } else {
+                        "• [drug_registry.json] No core ICU formulary alert matched the entered condition; verify medications in Drug Center."
+                    }
             }
 
             val safetyFlagsBlock = if (safety.flags.isNotEmpty()) {
@@ -593,7 +890,10 @@ class AiCaseFailoverOrchestrator(
                 matchedGuidelines.take(3).joinToString("\n") { g ->
                     "• [${g.organization} ${g.publicationYear}] ${g.title}: ${g.recommendations}"
                 }
-            } else ""
+            } else {
+                "• [Topic Scope Guard] " + com.example.core.clinical.ClinicalTopicScopeGuard
+                    .noExactProtocolNotice(isArabic)
+            }
 
             val relevantEvidenceRefs = if (caseTokens.isEmpty() && !hasRespiratoryContext) {
                 emptyList()
@@ -615,11 +915,14 @@ class AiCaseFailoverOrchestrator(
 
             val resolvedSyndrome = com.example.core.search.MedicalSearchAccelerator.resolveMajorClinicalSyndrome(combinedCaseText)
 
-            val topicTitle = caseInput.preliminaryDiagnosis.trim().ifBlank {
-                resolvedSyndrome?.let { if (isArabic) it.canonicalTitleAr else it.canonicalTitleEn }
-                    ?: caseInput.chiefComplaint.trim().ifBlank {
-                        if (isArabic) "تحليل سريري ودوائي محلي (المستوى 4)" else "Level-4 Local Clinical & Pharmacological Synthesis"
-                    }
+            val topicTitle = when {
+                topicProfile.isResolved && topicProfile.canonicalName.isNotBlank() -> topicProfile.canonicalName
+                else -> caseInput.preliminaryDiagnosis.trim().ifBlank {
+                    resolvedSyndrome?.let { if (isArabic) it.canonicalTitleAr else it.canonicalTitleEn }
+                        ?: caseInput.chiefComplaint.trim().ifBlank {
+                            if (isArabic) "تحليل سريري ودوائي محلي (المستوى 4)" else "Level-4 Local Clinical & Pharmacological Synthesis"
+                        }
+                }
             }
 
             val publishedGuidelinesSummary = buildString {
@@ -636,9 +939,20 @@ class AiCaseFailoverOrchestrator(
 
             val interpretation = buildString {
                 appendLine(
-                    if (isArabic) "تحليل سريري ودوائي محلي متكامل (المستوى 4 - دون اتصال):"
-                    else "Level-4 Offline Clinical & Pharmacological Intelligence Synthesis:"
+                    // Says what this is: the hospital's own evidence and dosing engine, used because no
+                    // model answered. Not an "intelligence synthesis" that could be mistaken for one —
+                    // both labels are kept: main's banner, then the branch line's honest disclaimer.
+                    if (isArabic) {
+                        "تحليل سريري ودوائي محلي متكامل (المستوى 4 - دون اتصال):\nمرجع المستشفى المحلي — تعذّر وصول المحلل إلى المزوّد السحابي، وهذا ما تملكه المستشفى دون اتصال:"
+                    } else {
+                        "Level-4 Offline Clinical & Pharmacological Intelligence Synthesis:\nLocal hospital reference — the cloud provider was unreachable; this is what the hospital holds offline:"
+                    }
                 )
+                // Graph-first: the confirmed pathway is printed before any other inference.
+                if (graphBlock.isNotBlank()) {
+                    appendLine(graphBlock)
+                    appendLine()
+                }
                 appendLine("1. ABG & Vitals Linkage (ClinicalSafetyScreener): $abgInterpretationLine")
                 appendLine(safetyFlagsBlock)
                 appendLine("2. Anthropometric & Renal Clearance Engine (ClinicalDosageEngine): $crClSummaryLine")
@@ -653,7 +967,8 @@ class AiCaseFailoverOrchestrator(
                 }
             }.trim()
 
-            val refs = (matchedGuidelines.map { "${it.organization} (${it.publicationYear}): ${it.title}" } +
+            val refs = (topicResolution.references +
+                matchedGuidelines.map { "${it.organization} (${it.publicationYear}): ${it.title}" } +
                 (resolvedSyndrome?.let { listOf(it.authoritativeReference) } ?: emptyList()) +
                 matchedDrugs.map { "Al-Anhar Drug Registry (drug_registry.json): ${it.genericName} Monograph & Renal Protocol" } +
                 relevantEvidenceRefs.take(3).map { "${it.title} (${it.journal}, ${it.publicationDate})" }).distinct()
@@ -877,43 +1192,61 @@ class AiCaseFailoverOrchestrator(
             return ClinicalCaseAnalysisResult(
                 identifiedTopic = topicTitle,
                 availableInformationSummary = "${caseInput.buildDeidentifiedSummaryText(isArabic)}\n$abgInterpretationLine\n$crClSummaryLine".trim(),
-                establishedMedicalEvidence = establishedEvidenceText,
+                // Graph first (branch line) inside main's established-evidence text
+                // (safety flags + Harrison protocol + formulary block).
+                establishedMedicalEvidence = listOf(graphBlock, establishedEvidenceText)
+                    .filter { it.isNotBlank() }.joinToString("\n").trim(),
                 publishedGuidelinesSummary = publishedGuidelinesSummary,
                 researchFindingsSummary = studiesBlock,
                 aiEducationalInterpretation = interpretation,
-                missingInformation = buildList {
-                    if (scrVal == null) {
-                        add(
-                            com.example.domain.model.MissingInfoItem(
-                                fieldName = if (isArabic) "كرياتينين المصل (Serum Creatinine)" else "Serum Creatinine (mg/dL)",
-                                priority = com.example.domain.model.MissingPriority.IMPORTANT,
-                                whyItMatters = if (isArabic) "لحساب تصفية الكرياتينين (Cockcroft-Gault CrCl) وضبط جرعات الأدوية بدقة."
-                                else "Required for exact Cockcroft-Gault CrCl calculation and renal antimicrobial dosing adjustment."
+                missingInformation = (com.example.data.remote.ai.ClinicalReasoning
+                    .decisionBlockingGaps(caseInput, isArabic) + buildList {
+                        if (scrVal == null) {
+                            add(
+                                com.example.domain.model.MissingInfoItem(
+                                    fieldName = if (isArabic) "كرياتينين المصل (Serum Creatinine)" else "Serum Creatinine (mg/dL)",
+                                    priority = com.example.domain.model.MissingPriority.IMPORTANT,
+                                    whyItMatters = if (isArabic) "لحساب تصفية الكرياتينين (Cockcroft-Gault CrCl) وضبط جرعات الأدوية بدقة."
+                                    else "Required for exact Cockcroft-Gault CrCl calculation and renal antimicrobial dosing adjustment."
+                                )
                             )
-                        )
-                    }
-                    if (hasRespiratoryContext && (phVal == null || paco2Val == null)) {
-                        add(
-                            com.example.domain.model.MissingInfoItem(
-                                fieldName = if (isArabic) "غازات الدم الشرياني (ABG: pH, PaCO2, PaO2)" else "Arterial Blood Gas (pH, PaCO2, PaO2)",
-                                priority = com.example.domain.model.MissingPriority.ESSENTIAL,
-                                whyItMatters = if (isArabic) "لتقييم التوازن الحمضي القاعدي ونسبة PaO2/FiO2 وضبط تهوية الرئة الحامية."
-                                else "Essential to quantify acid-base status, PaO2/FiO2 ratio, and lung-protective ventilation targets."
+                        }
+                        if (hasRespiratoryContext && (phVal == null || paco2Val == null)) {
+                            add(
+                                com.example.domain.model.MissingInfoItem(
+                                    fieldName = if (isArabic) "غازات الدم الشرياني (ABG: pH, PaCO2, PaO2)" else "Arterial Blood Gas (pH, PaCO2, PaO2)",
+                                    priority = com.example.domain.model.MissingPriority.ESSENTIAL,
+                                    whyItMatters = if (isArabic) "لتقييم التوازن الحمضي القاعدي ونسبة PaO2/FiO2 وضبط تهوية الرئة الحامية."
+                                    else "Essential to quantify acid-base status, PaO2/FiO2 ratio, and lung-protective ventilation targets."
+                                )
                             )
-                        )
-                    }
-                },
+                        }
+                    }).distinctBy { it.fieldName },
                 assessmentChecklist = buildList {
                     add("Vitals & ABG Safety Screen: $abgInterpretationLine")
                     add("Dosing & Renal Engine: $crClSummaryLine")
+                    add("Verify high-alert ICU infusion pump rates (mcg/kg/min -> mL/hr) and renal CrCl thresholds in Drug Center.")
                     if (matchedDrugs.isNotEmpty()) {
                         add("Verify high-alert ICU dosing & renal CrCl thresholds in Drug Center.")
                     }
                 },
-                differentialDiagnoses = generatedDifferentials.take(5),
-                relevantInvestigations = targetedInvestigations,
+                // Union: main's ranked generated differentials + branch's graph-first deterministic
+                // pathway and resolver differentials — never empty when any source has content.
+                differentialDiagnoses = (generatedDifferentials +
+                    com.example.data.remote.ai.ClinicalReasoning
+                        .deterministicDifferential(caseInput, isArabic) +
+                    topicResolution.differentials)
+                    .distinctBy { it.conditionName }
+                    .take(5),
+                relevantInvestigations = ((topicResolution.differentials.firstOrNull()
+                    ?.evaluationInvestigations.orEmpty()
+                    .ifEmpty {
+                        com.example.data.remote.ai.ClinicalReasoning
+                            .investigationsFor(caseInput, isArabic)
+                            .map { if (isArabic) it.investigationAr else it.investigationEn }
+                    }) + targetedInvestigations).distinct(),
                 traceableReferences = refs,
-                providerLabel = "Level-4 Local Clinical & Pharmacological Engine (Offline Safety/Dosage Synthesis)",
+                providerLabel = "Local hospital reference (offline) — no AI provider reached",
                 isCached = true,
                 cachedAtLabel = com.example.core.i18n.HardenCacheStrings.defaultTimestampLabel()
             )
@@ -950,13 +1283,25 @@ class AiCaseFailoverOrchestrator(
                 .filter { it.length >= 4 && it !in LEVEL4_STOP_WORDS }
                 .distinct()
 
+            val paperResolution = com.example.core.clinical.ClinicalProtocolResolver.resolve(
+                topic = article.title,
+                narrativeHints = combinedText,
+                candidateGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols,
+                isArabic = isArabic
+            )
             val matchedDrugs = CORE_FORMULARY_GUIDANCE.filter { d ->
                 d.keywords.any { kw -> combinedText.contains(kw) }
+            }.filter {
+                // Branch line's resolution gate; the main line's text match applies unresolved.
+                !paperResolution.profile.isResolved || paperResolution.profile.matchedTerms.isNotEmpty()
             }
-            val matchedGuideline = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.firstOrNull { g ->
-                val heading = "${g.topic} ${g.title}".lowercase()
-                tokens.any { tok -> Regex("\\b${Regex.escape(tok)}\\b").containsMatchIn(heading) }
-            }
+            val matchedGuideline = paperResolution.filteredGuidelines.firstOrNull()
+                ?: com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.firstOrNull { g ->
+                    val heading = "${g.topic} ${g.title}".lowercase()
+                    tokens.any { tok -> Regex("\\b${Regex.escape(tok)}\\b").containsMatchIn(heading) }
+                }
+            val paperNoProtocolNotice = com.example.core.clinical.ClinicalTopicScopeGuard
+                .noExactProtocolNotice(isArabic)
 
             val sampleIbw = com.example.domain.dosage.ClinicalDosageEngine.calculateClinicalBodyWeights(170.0, 70.0, false)
             val sampleCrCl = com.example.domain.dosage.ClinicalDosageEngine.calculateCockcroftGaultCrCl(60, 70.0, 1.2, false)
@@ -976,7 +1321,7 @@ class AiCaseFailoverOrchestrator(
                     if (matchedGuideline != null) {
                         append("• المرجع المعياري المقارن (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
                     } else {
-                        append("• لا يوجد إرشاد محلي مطابق مباشرة لموضوع الدراسة في القائمة المخزنة.")
+                        append("• $paperNoProtocolNotice\n• لا يوجد إرشاد محلي مطابق مباشرة لموضوع الدراسة في القائمة المخزنة.")
                     }
                 }
             } else {
@@ -994,7 +1339,7 @@ class AiCaseFailoverOrchestrator(
                     if (matchedGuideline != null) {
                         append("• Society Guideline Correlation (MedicalTaxonomy): [${matchedGuideline.organization} ${matchedGuideline.publicationYear}] ${matchedGuideline.title}.")
                     } else {
-                        append("• No cached local guideline directly matched this paper topic.")
+                        append("• $paperNoProtocolNotice\n• No cached local guideline directly matched this paper topic.")
                     }
                 }
             }

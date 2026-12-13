@@ -24,6 +24,21 @@ enum class AiProviderId(
         displayNameEn = "Groq Free Tier",
         displayNameAr = "Groq المجاني"
     ),
+    /**
+     * The hospital Cloudflare Worker gateway.
+     *
+     * First-class and **keyless**: it needs no API key and no consent, because it is the hospital's own
+     * endpoint rather than a third-party account. `orderIndex = -1` puts it first, ahead of Gemini,
+     * which cannot authenticate from an installed APK (App Check).
+     */
+    CLOUDFLARE(
+        orderIndex = -1,
+        requiresKey = false,
+        requiresConsent = false,
+        baseUrl = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/",
+        displayNameEn = "Cloudflare Workers AI (Llama 3.3 70B free cloud)",
+        displayNameAr = "Cloudflare Workers AI (Llama 3.3 70B السحابي المجاني)"
+    ),
     OPENROUTER(
         orderIndex = 2,
         requiresKey = true,

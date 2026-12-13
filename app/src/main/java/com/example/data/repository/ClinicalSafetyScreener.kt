@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.domain.model.fractionalAgeYears
 import com.example.domain.model.ClinicalCaseInput
 import com.example.domain.model.SafetyAlertLevel
 import com.example.domain.model.SafetyFlag
@@ -24,8 +25,10 @@ object ClinicalSafetyScreener {
         }
 
         // 0. Non-blocking physiological plausibility checks (never invent lab reference ranges)
-        parseNumber(input.ageYears)?.let { age ->
-            if (age < 0.0 || age > 130.0) {
+        // Age is entered with a unit (years / months / days): validate the *normalised* value, not
+        // the raw number, so "400 days" is not flagged as a 400-year-old patient.
+        input.fractionalAgeYears?.let { age ->
+            if (age <= 0.0 || age > 130.0) {
                 warnRange("العمر", "Age", input.ageYears.trim(), "قيمة غير معتادة (المتوقع 0–130 سنة)", "Unusual age value (expected 0–130 years)")
             }
         }
@@ -236,6 +239,35 @@ object ClinicalSafetyScreener {
             )
         }
 
+        // 4. OBSTETRIC OVERRIDE (Sprint 6 §4). Runs last so it can overrule every numeric flag:
+        // a convulsing pregnant patient is an eclampsia regardless of what the other fields say.
+        val obstetric = com.example.domain.clinical.ObstetricEmergencyDetector.detect(
+            chiefComplaint = input.chiefComplaint,
+            history = input.medicalHistory,
+            isFemale = input.sex == com.example.domain.model.PatientSex.FEMALE,
+            pregnancyPositive = input.pregnancyStatus == com.example.domain.model.TriStateFinding.POSITIVE
+        )
+        if (obstetric != null) {
+            flags.add(
+                0,
+                SafetyFlag(
+                    "Obstetric emergency",
+                    if (isArabic) {
+                        com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_AR
+                    } else {
+                        com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_EN
+                    },
+                    if (isArabic) {
+                        "يُشتبه في ${obstetric.name}: ابدأ بروتوكول كبريتات المغنيسيوم واتصل بأخصائي التوليد فوراً."
+                    } else {
+                        "Suspected ${obstetric.name}: start the magnesium sulfate protocol and call " +
+                            "the senior obstetrician immediately."
+                    },
+                    SafetyAlertLevel.URGENT
+                )
+            )
+        }
+
         if (listOf("pneumothorax", "tension pneumothorax", "استرواح").any { combinedNarrative.contains(it) }) {
             flags.add(SafetyFlag("Chest Findings", "Pneumothorax", "Acute pneumothorax / tension pneumothorax detected on imaging/exam", SafetyAlertLevel.URGENT))
         }
@@ -257,16 +289,32 @@ object ClinicalSafetyScreener {
         val cautionFlags = flags.filter { it.level == SafetyAlertLevel.CAUTION }
 
         val overall = when {
+            obstetric != null -> SafetyAlertLevel.URGENT
             hasCriticalCardiacEmergency -> SafetyAlertLevel.URGENT
-            urgentFlags.isNotEmpty() -> SafetyAlertLevel.URGENT
-            cautionFlags.isNotEmpty() -> SafetyAlertLevel.CAUTION
+            flags.any { it.level == SafetyAlertLevel.URGENT } -> SafetyAlertLevel.URGENT
+            flags.any { it.level == SafetyAlertLevel.CAUTION } -> SafetyAlertLevel.CAUTION
             else -> SafetyAlertLevel.NORMAL
         }
 
         val urgentSummaryEn = urgentFlags.map { it.parameter }.distinct().joinToString(", ")
         val urgentSummaryAr = urgentFlags.map { it.parameter }.distinct().joinToString("، ")
 
-        val escalationMsg = when {
+        val escalationMsg = if (obstetric != null) {
+            val status = if (isArabic) {
+                com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_AR
+            } else {
+                com.example.domain.clinical.ObstetricEmergencyProtocol.STATUS_EN
+            }
+            "$status — " + if (isArabic) {
+                "4 غرام مغنيسيوم وريدياً خلال 15-20 دقيقة، ثم 1-2 غرام/ساعة، مع التحقق من انعكاس " +
+                    "الرضفة ومعدل التنفس > 16 وإدرار البول > 30 مل/س. الترياق: غلوكونات الكالسيوم 10%. " +
+                    "استدعِ أخصائي التوليد الآن."
+            } else {
+                "Magnesium sulfate 4 g IV over 15-20 min, then 1-2 g/hour, checking patellar reflex, " +
+                    "respiratory rate > 16/min and urine output > 30 mL/hour. Antidote: calcium " +
+                    "gluconate 10%. Call the senior obstetrician now."
+            }
+        } else when {
             hasCriticalCardiacEmergency -> if (isArabic) {
                 "إنذار طوارئ حرج: تأكيد احتشاء عضلة القلب الحاد (CRITICAL EMERGENCY: Acute STEMI / Myocardial Infarction Confirmed by ECG/Troponin) — يلزم التفعيل الفوري لقسطرة القلب الإسعافية (Door-to-Balloon <= 90 دقيقة) والبدء بجرعات الإسعاف الأولية دون تأخير."
             } else {
@@ -280,7 +328,7 @@ object ClinicalSafetyScreener {
             overall == SafetyAlertLevel.CAUTION -> if (isArabic) {
                 "تنبيه سريري: توجد قيم غير طبيعية تتطلب المتابعة والمطابقة السريرية المباشرة."
             } else {
-                "CLINICAL CAUTION: Abnormal physiological, laboratory, or imaging values detected. Correlate immediately at bedside."
+                "CLINICAL CAUTION: Abnormal physiological, laboratory, imaging, or respiratory values detected. Correlate immediately at bedside."
             }
             else -> if (isArabic) {
                 "لم يتم رصد مؤشر خطورة عاجل في القيم الرقمية المدخلة. الحقول الفارغة لا يتم فحصها تلقائياً."
