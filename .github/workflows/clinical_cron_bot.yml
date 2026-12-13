@@ -1,0 +1,166 @@
+# WHO clinical capsules → Cloudflare KV
+#
+# Weekly, unattended: crawl the seven WHO disease pages, have Gemini fill the hospital's
+# four-quadrant capsule schema, gate every clinical claim against the crawled text, and PUT
+# the result into Cloudflare KV. See scripts/autonomous_capsules_sync.py for the contract,
+# the evidence gate and the review status every capsule carries.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions → New repository
+# secret). Names only — values must never be committed, logged, or pasted into a PR:
+#   GEMINI_API_KEY · CF_ACCOUNT_ID · CF_KV_NAMESPACE_ID · CF_API_TOKEN
+# docs/REPORT_PR005.md holds the setup and the token-scoping walkthrough.
+#
+# Schedule note: GitHub cron is UTC. `0 21 * * 0` is Sunday 21:00 UTC = **Monday 00:00 in
+# Sanaa (UTC+3)**, i.e. the end of Sunday night. Do not "fix" it to 0 0 * * 1 without
+# deciding which of those two midnights you actually meant.
+
+name: Clinical capsules sync (WHO → KV)
+
+on:
+  schedule:
+    - cron: "0 21 * * 0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "live writes to Cloudflare KV; dry-run only writes the artifact"
+        type: choice
+        options: [dry-run, live]
+        default: dry-run
+      only:
+        description: "comma-separated disease keys (hypertension,diabetes,asthma,pneumonia,tuberculosis,malaria,cholera)"
+        type: string
+        default: ""
+      force:
+        description: "re-generate even if the WHO source is byte-identical to the last run"
+        type: boolean
+        default: false
+      extra_sources:
+        description: "additional dosing-bearing sources, space-separated slug=url pairs"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clinical-capsules
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  OUT_DIR: out/clinical_capsules
+
+jobs:
+  sync:
+    name: Crawl WHO → Gemini → KV
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          # The workflow file is the only place that pins this package set, so it is also the
+          # cache key: change the install lines and the cache rolls over with them.
+          cache: pip
+          cache-dependency-path: .github/workflows/clinical_cron_bot.yml
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install crawl4ai requests
+          # Requested by the runbook. The script itself talks to the Generative Language REST
+          # endpoint directly (the SDK is deprecated and adds ~90 MB to the runner), so a
+          # missing or yanked SDK must not fail the night's run.
+          python -m pip install google-generativeai \
+            || echo "::notice title=google-generativeai skipped::not needed at runtime; the script calls the REST endpoint with requests"
+
+      - name: Install Crawl4AI + Chromium
+        run: |
+          set -euo pipefail
+          crawl4ai-setup
+          playwright install --with-deps chromium
+
+      - name: Self-test the script (no network, no secrets)
+        run: python scripts/autonomous_capsules_sync.py --self-test
+
+      - name: Check that all four secrets are configured
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in GEMINI_API_KEY CF_ACCOUNT_ID CF_KV_NAMESPACE_ID CF_API_TOKEN; do
+            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            {
+              echo "### ❌ Missing repository secrets"
+              echo ""
+              echo "Add these under **Settings → Secrets and variables → Actions**:"
+              echo ""
+              for name in $missing; do echo "- \`$name\`"; done
+              echo ""
+              echo "Setup and token scoping: \`docs/REPORT_PR005.md\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Missing secrets::Not configured:$missing — see docs/REPORT_PR005.md"
+            exit 1
+          fi
+          echo "All four secrets are present (values are never printed)."
+
+      - name: Sync capsules
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          MODE: ${{ inputs.mode || 'live' }}
+          ONLY: ${{ inputs.only }}
+          FORCE: ${{ inputs.force }}
+          EXTRA_SOURCES: ${{ inputs.extra_sources }}
+        run: |
+          set -euo pipefail
+          args=(--out-dir "$OUT_DIR")
+          if [ "$MODE" = "dry-run" ]; then
+            args+=(--dry-run)
+            echo "::notice title=Dry run::no KV writes; the payloads are attached as artifacts"
+          fi
+          if [ -n "${ONLY:-}" ]; then args+=(--only "$ONLY"); fi
+          if [ "${FORCE:-false}" = "true" ]; then args+=(--force); fi
+          for pair in ${EXTRA_SOURCES:-}; do args+=(--extra-source "$pair"); done
+          echo "running: python scripts/autonomous_capsules_sync.py ${args[*]}"
+          python scripts/autonomous_capsules_sync.py "${args[@]}"
+
+      - name: Upload capsules (always, including on failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinical-capsules-${{ github.run_id }}
+          path: ${{ env.OUT_DIR }}
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: State the review status in the run summary
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "### What this run produced"
+            echo ""
+            echo "Capsules are uploaded as artifacts and, in \`live\` mode, written to KV under the"
+            echo "disease keys. Every payload carries \`review.status = AUTOMATED_UNREVIEWED\`:"
+            echo "model-extracted from WHO pages, quote-gated, **not approved by a clinician**."
+            echo ""
+            echo "A dosing quadrant that came back empty is the pipeline refusing to invent doses"
+            echo "from a fact sheet that states none — pass \`extra_sources\` to add a dosing-bearing"
+            echo "WHO guideline."
+          } >> "$GITHUB_STEP_SUMMARY"
