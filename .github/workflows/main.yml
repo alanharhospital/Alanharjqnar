@@ -315,9 +315,12 @@ jobs:
     # not in the code — which is how a red pipeline stops being read. The app is unaffected: it detects
     # the challenge and falls back once to the Worker hostname (see CloudflareWorkersAiProvider).
     #
-    # REMOVE THIS LINE once /health and the /v1 prefix are exempted from the challenge. At that point a
-    # non-200 from the official domain is a real regression and must fail the run.
-    continue-on-error: true
+    # Gated, not absent. The repository variable WAF_DOMAIN_EXEMPT is set to 'true' after
+    # `.github/workflows/waf-exception.yml` (PR-004) reports a 200 from /health without a challenge
+    # page. From that moment this job is fatal again — a non-200 from the official domain is then a
+    # real regression and must fail the run. Setting the variable back to anything else restores the
+    # tolerant behaviour, which is the honest state while the exemption does not exist.
+    continue-on-error: ${{ vars.WAF_DOMAIN_EXEMPT != 'true' }}
     env:
       BASE: https://ai.alanharhospital.com
     steps:
