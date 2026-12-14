@@ -28,7 +28,18 @@ binding = "AI"
 MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 TIMEOUT_MS = "38000"
 
-# No KV, no D1, no Durable Objects, no secrets. The gateway is stateless and holds no patient data:
-# nothing is logged, nothing is stored, and the only outbound call is the model itself.
+# No patient data, no logs, no secrets. The gateway itself is stateless: the only outbound call is the
+# model. Capsules are reference documents written by the pipeline (`toolbox/capsules/emit_fixtures.py`),
+# never anything a patient typed.
+#
+# The KV binding is deliberately COMMENTED OUT. `GET /capsules/{key}` exists in the code and answers
+# 503 (`capsule_store_unbound`) until a store is bound, which is the honest answer while no capsule has
+# been uploaded. Uncomment only after creating the namespace and uploading keys — a binding pointed at
+# a namespace that does not exist makes `wrangler deploy` fail, taking the chat path down with it.
+#
+# [[kv_namespaces]]
+# binding = "CAPSULES"
+# id = "<namespace id>"
+
 [observability]
 enabled = true

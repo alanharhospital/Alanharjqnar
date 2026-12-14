@@ -1837,6 +1837,20 @@ export async function handleRequest(request, options) {
     return handleAsk(request, opts);
   }
 
+  // The OpenAI-shaped door. `/chat/completions` without the `/v1` is accepted too: same resource, and a
+  // base URL with the prefix already stripped is a common client misconfiguration that must not read as
+  // "the gateway does not exist".
+  if (method === "POST" && (path === "/v1/chat/completions" || path === "/chat/completions")) {
+    return handleOpenAiChat(request, opts);
+  }
+
+  // Four-quadrant capsules, one document per disease key (PR-006).
+  // `/capsules` with no key is included on purpose: the path normaliser strips trailing slashes, and
+  // "you forgot the disease key" is a 400 that says so rather than a 404 that says "no such route".
+  if (method === "GET" && (path === "/capsules" || path.startsWith("/capsules/"))) {
+    return handleCapsule(path, opts);
+  }
+
   if (method === "GET") {
     return errorResponse(404, `مسار غير معروف: ${path}. الواجهة على / والمحطّة الصحية على /health.`, {
       simulator: "/",
@@ -1916,26 +1930,188 @@ export function dualEnvelope(answer, extra = {}) {
   };
 }
 
+/**
+ * The OpenAI `chat.completion` document, with the native fields kept alongside.
+ *
+ * `usage` is an estimate — four characters per token, the rule of thumb for English, floored at one —
+ * and it says so with `estimated: true`. Arabic runs closer to two characters per token, so this
+ * under-reports for the common case here, which is the safe direction for anything that meters by it.
+ */
+export function openAiCompletion(answer, extra = {}) {
+  const promptChars = Number(extra.prompt_chars) || 0;
+  const promptTokens = Math.max(1, Math.round(promptChars / 4));
+  const completionTokens = Math.max(1, Math.round(String(answer).length / 4));
+  const created = Math.floor((Number(extra.created_ms) || Date.now()) / 1000);
+
+  return {
+    id: `chatcmpl-${created.toString(36)}-${promptTokens}`,
+    object: "chat.completion",
+    created,
+    model: MODEL_LABEL,
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: answer },
+        finish_reason: extra.truncated ? "length" : "stop",
+      },
+    ],
+    usage: {
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      total_tokens: promptTokens + completionTokens,
+      estimated: true,
+    },
+    // Native aliases: the same answer, so a client written against `/ask` reads this door unchanged.
+    response: answer,
+    status: "success",
+    gateway: "al-anhar",
+    ...extra,
+  };
+}
+
+/** An OpenAI-shaped error that still carries `response`, for the same reason as [openAiCompletion]. */
+export function openAiError(status, message, extra = {}) {
+  return jsonResponse(
+    {
+      error: {
+        message,
+        type: status >= 500 ? "server_error" : "invalid_request_error",
+        code: extra.code || status,
+      },
+      response: message,
+      status: "error",
+      model: MODEL_LABEL,
+      ...extra,
+    },
+    status
+  );
+}
+
+/** Capsule keys are disease ids: lowercase, digits, dash and underscore (`malaria`, `severe_malaria`). */
+const CAPSULE_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+/**
+ * `GET /capsules/{key}` — the four-quadrant capsules (PR-006), served from KV.
+ *
+ * Three different failures used to collapse into one 404, and that was the bug worth naming: a client
+ * cannot tell "this disease has no capsule" from "the store was never bound" from "the path is wrong",
+ * and the app treats all three as "offline". So:
+ *
+ *   400 — the key is not a disease id (and, in particular, not a traversal attempt)
+ *   503 — the route exists but `env.CAPSULES` is not bound on this deploy (nothing uploaded yet)
+ *   404 — the store is bound and the key genuinely is not in it
+ *   200 — the stored document, passed through as stored
+ *
+ * The value is served verbatim rather than re-serialised: what the pipeline wrote is what the app gets,
+ * and a fixture that stops being valid JSON surfaces as `unparsed` instead of vanishing.
+ */
+async function handleCapsule(path, opts) {
+  const raw = path.slice("/capsules/".length);
+  let key;
+  try {
+    key = decodeURIComponent(raw);
+  } catch (e) {
+    return errorResponse(400, `مفتاح الكبسولة غير صالح: ${raw}.`, { code: "capsule_key_invalid" });
+  }
+
+  if (!key) {
+    return errorResponse(400, "مفتاح الكبسولة مفقود. المسار: /capsules/{disease_key} — مثال: /capsules/malaria", {
+      code: "capsule_key_missing",
+    });
+  }
+
+  if (!CAPSULE_KEY.test(key)) {
+    return errorResponse(400, `مفتاح الكبسولة غير صالح: ${raw}. الصيغة: حروف لاتينية صغيرة وأرقام و- و_ فقط.`, {
+      code: "capsule_key_invalid",
+      key: raw,
+    });
+  }
+
+  if (!opts.capsules || typeof opts.capsules.get !== "function") {
+    return errorResponse(
+      503,
+      "مسار الكبسولات موجود، لكن مخزنها غير مربوط بهذه النسخة من البوابة (env.CAPSULES مفقود) — لا توجد بيانات كبسولات مرفوعة بعد.",
+      {
+        code: "capsule_store_unbound",
+        hint: 'أضف في wrangler.toml: [[kv_namespaces]] binding = "CAPSULES" مع namespace id، ثم ارفع المفاتيح وأعد النشر.',
+        key,
+      }
+    );
+  }
+
+  let stored;
+  try {
+    stored = await opts.capsules.get(key, "text");
+  } catch (err) {
+    return errorResponse(502, `تعذّرت قراءة الكبسولة ${key}: ${(err && err.message) || "خطأ غير معروف"}`, {
+      code: "capsule_read_failed",
+      key,
+    });
+  }
+
+  if (stored == null) {
+    return errorResponse(404, `لا توجد كبسولة محفوظة للمفتاح ${key}.`, { code: "capsule_not_found", key });
+  }
+
+  try {
+    return jsonResponse(JSON.parse(stored), 200);
+  } catch (err) {
+    return jsonResponse({ key, raw: stored, status: "unparsed" }, 200);
+  }
+}
+
 async function handleAsk(request, opts) {
+  return answerQuestion(request, opts, "native");
+}
+
+/**
+ * `POST /v1/chat/completions` — the same consultation, behind the shape an OpenAI client expects.
+ *
+ * Why a second door instead of "make the app speak /ask": the app's tiers are interchangeable, and one
+ * of them (`OpenAiCompatibleAiProvider`, driven by `AiProviderId.CLOUDFLARE` with a `/v1` base) posts
+ * `{messages:[{role,content}]}` and reads `choices[0].message.content`. `POST /ask` and `POST /` stay
+ * exactly as they were — the links the hospital already shared keep working, and the deployed Worker
+ * gains the path the app actually calls rather than the app learning a second contract.
+ *
+ * The request is read by the same `extractQuestion` (last user message, or a bare `prompt`), so the
+ * clinical prompt, context layer, structure guard and truncation detector are all shared. Only the
+ * envelope differs.
+ */
+async function handleOpenAiChat(request, opts) {
+  return answerQuestion(request, opts, "openai");
+}
+
+/**
+ * A failure shaped to the door that was knocked on.
+ *
+ * The app reads `response` on error and shows it; an OpenAI client reads `error.message`. Emitting both
+ * costs four lines and removes a class of "the app says HTTP 405" reports where the body already had
+ * the sentence explaining what to do.
+ */
+function fail(shape, status, message, extra = {}) {
+  return shape === "openai" ? openAiError(status, message, extra) : errorResponse(status, message, extra);
+}
+
+async function answerQuestion(request, opts, shape = "native") {
   const started = Date.now();
 
   let payload;
   try {
     payload = await request.json();
   } catch (e) {
-    return errorResponse(400, 'النص المُرسل ليس JSON صالحاً. الصيغة المطلوبة: {"prompt": "..."}');
+    return fail(shape, 400, 'النص المُرسل ليس JSON صالحاً. الصيغة المطلوبة: {"prompt": "..."}');
   }
 
   const question = extractQuestion(payload);
   if (typeof question !== "string" || !question.trim()) {
-    return errorResponse(400, "الحقل prompt أو messages مطلوب وغير فارغ.");
+    return fail(shape, 400, "الحقل prompt أو messages مطلوب وغير فارغ.");
   }
   if (question.length > 20_000) {
-    return errorResponse(413, "السؤال أطول من الحد المسموح (20000 حرف).");
+    return fail(shape, 413, "السؤال أطول من الحد المسموح (20000 حرف).");
   }
 
   if (typeof opts.runModel !== "function") {
-    return errorResponse(503, 'مزوّد الاستدلال غير مربوط بهذه النسخة من البوابة (env.AI مفقود).', {
+    return fail(shape, 503, 'مزوّد الاستدلال غير مربوط بهذه النسخة من البوابة (env.AI مفقود).', {
       hint: 'أضف [ai] binding = "AI" في wrangler.toml ثم أعد النشر.',
     });
   }
@@ -1952,7 +2128,7 @@ async function handleAsk(request, opts) {
     );
   } catch (err) {
     const timedOut = err && err.code === "GATEWAY_TIMEOUT";
-    return errorResponse(
+    return fail(shape,
       timedOut ? 504 : 502,
       timedOut
         ? `انتهت مهلة التوليد (${Math.round(timeoutMs / 1000)} ثانية) قبل اكتمال الإجابة. أعد المحاولة أو اسأل عن جزء أضيق.`
@@ -1963,7 +2139,7 @@ async function handleAsk(request, opts) {
 
   const text = extractAiText(result).trim();
   if (!text) {
-    return errorResponse(502, "أعاد مزوّد الاستدلال نصاً فارغاً. أعد المحاولة.", {
+    return fail(shape, 502, "أعاد مزوّد الاستدلال نصاً فارغاً. أعد المحاولة.", {
       latency_ms: Date.now() - started,
     });
   }
@@ -1973,22 +2149,26 @@ async function handleAsk(request, opts) {
   const condition = detectCondition(question);
   const specialty = detectSpecialty(question);
 
-  return jsonResponse(
-    JSON.parse(
-      JSON.stringify(dualEnvelope(answer, {
-        truncated,
-        latency_ms: Date.now() - started,
-        condition: condition ? condition.id : null,
-        specialty: specialty || null,
-        specialty_label: specialtyLabel(specialty),
-        protocol_pinned: Boolean(condition && condition.protocol),
-        context_items: contextItems.length,
-        context_clipped:
-          contextItems.reduce((sum, i) => sum + i.text.length, 0) > CONTEXT_LIMIT + FILES_LIMIT,
-        references: referencesFor(question),
-      })
-    ))
-  );
+  const extra = {
+    truncated,
+    latency_ms: Date.now() - started,
+    condition: condition ? condition.id : null,
+    specialty: specialty || null,
+    specialty_label: specialtyLabel(specialty),
+    protocol_pinned: Boolean(condition && condition.protocol),
+    context_items: contextItems.length,
+    context_clipped:
+      contextItems.reduce((sum, i) => sum + i.text.length, 0) > CONTEXT_LIMIT + FILES_LIMIT,
+    references: referencesFor(question),
+  };
+
+  if (shape === "openai") {
+    return jsonResponse(
+      openAiCompletion(answer, { ...extra, prompt_chars: question.trim().length, created_ms: started })
+    );
+  }
+
+  return jsonResponse(JSON.parse(JSON.stringify(dualEnvelope(answer, extra))));
 }
 
 /** Rejects with a distinguishable error instead of leaving the request open until the runtime kills it. */

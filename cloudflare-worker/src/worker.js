@@ -7,6 +7,8 @@
  *
  * Bindings expected (see wrangler.toml):
  *   env.AI            — Workers AI, `[ai] binding = "AI"`
+ *   env.CAPSULES      — optional KV; `GET /capsules/{key}` serves from it. Absent is a 503 that says so,
+ *                       not a 404: "not uploaded yet" and "no such disease" are different answers.
  *   env.MODEL_ID      — optional; defaults to the Llama 3.3 70B id
  *   env.TIMEOUT_MS    — optional; defaults to 38 s, below the app's 40 s read timeout
  */
@@ -22,6 +24,8 @@ export default {
       simulatorHtml: SIMULATOR_HTML,
       modelId,
       timeoutMs: Number(env && env.TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+      // Optional: no KV binding means the capsule route answers 503 with the fix in the body.
+      capsules: env && env.CAPSULES,
       // The binding is absent in a local run, and `handleRequest` turns that into a 503 with a message
       // that names the fix rather than a stack trace.
       runModel: env && env.AI

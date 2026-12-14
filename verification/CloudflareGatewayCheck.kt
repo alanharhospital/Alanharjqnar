@@ -89,6 +89,29 @@ fun main() {
     check("cf.audit.preflight.official", preflight.contains("ENDPOINT:-https://ai.alanharhospital.com/"))
     check("cf.audit.preflight.no.legacy", !preflight.contains("workers.dev"))
 
+    // ------------------------------------- the Worker must serve the paths the app calls
+    // PR-007 pointed the app at /v1/chat/completions and /capsules/. On 2026-12-13 a live probe from a
+    // GitHub runner found the deployed Worker answering 405 and 404 for them: the app was right and the
+    // gateway was missing the routes. Reading the route table here is what keeps the two in step — a
+    // constant that nothing serves is a bug the compiler cannot see.
+    val gateway = java.io.File("cloudflare-worker/src/gateway.js").readText()
+    val chatPath = CloudflareWorkersAiProvider.CHAT_COMPLETIONS_ENDPOINT
+        .removePrefix(CloudflareWorkersAiProvider.OFFICIAL_DOMAIN)
+    val capsulePath = CloudflareWorkersAiProvider.CAPSULE_ENDPOINT_PREFIX
+        .removePrefix(CloudflareWorkersAiProvider.OFFICIAL_DOMAIN)
+    check("cf.worker.route.matches.app.chat", gateway.contains("\"$chatPath\""), chatPath)
+    check("cf.worker.route.matches.app.capsules", gateway.contains("\"$capsulePath\""), capsulePath)
+    check("cf.worker.route.chat.openai.envelope", gateway.contains("\"chat.completion\""))
+    check("cf.worker.route.chat.usage.flagged.estimate", gateway.contains("estimated: true"))
+    check("cf.worker.route.capsules.unbound.503", gateway.contains("capsule_store_unbound"))
+    check("cf.worker.route.capsules.not.found.404", gateway.contains("capsule_not_found"))
+    check("cf.worker.route.capsules.bad.key.400", gateway.contains("capsule_key_invalid"))
+    check("cf.worker.route.capsules.traversal.guard", gateway.contains("const CAPSULE_KEY = /^[a-z0-9]"))
+    // Backward compatibility is a requirement, not a courtesy: the hospital already shared these links.
+    check("cf.worker.route.legacy.ask.kept", gateway.contains("handleAsk("))
+    check("cf.worker.route.legacy.doors.kept",
+        gateway.contains("\"/ask\"") && gateway.contains("\"/api\""))
+
     // ---------------------------------------------------------------- response envelopes
     // Workers AI native shape.
     check("cf.parse.workers.native",

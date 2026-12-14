@@ -108,6 +108,19 @@ raise SystemExit(0 if ok == tot else 1)
 PY
 [ $? -ne 0 ] && FAIL=1
 
+echo "== WORKER GATEWAY (routes, envelopes, capsule store — pure, no account) =="
+# The gateway is executed here, not read. `cloudflare-worker/verify-gateway.mjs` imports handleRequest and
+# issues real Requests: the OpenAI door, the capsule route and the four failure codes around it, plus the
+# 66 clinical and envelope checks that came before. Node only — no wrangler, no miniflare, no network.
+if command -v node >/dev/null 2>&1; then
+  WOUT=$( (cd cloudflare-worker && node verify-gateway.mjs) 2>&1 )
+  echo "$WOUT" | grep -E "^FAIL " | sed 's/^/     /'
+  printf "  %-14s %s\n" "WORKER-GATEWAY" "$(echo "$WOUT" | tail -1 | sed 's/^ *//')"
+  echo "$WOUT" | grep -q "GATEWAY VERIFY PASSED" || FAIL=1
+else
+  printf "  %-14s %s\n" "WORKER-GATEWAY" "SKIPPED (no node on this machine)"
+fi
+
 echo "== KNOWLEDGE PIPELINE (Colab notebook + family parity) =="
 python3 verification/knowledge_pipeline_check.py || FAIL=1
 

@@ -110,8 +110,41 @@ try {
   bad(`GET /?json=true is not JSON: ${err.message}`);
 }
 
-// ---------------------------------------------------------------- POST with OpenAI messages
-// The Android client speaks chat-completions. If this shape is rejected the app reports a dead gateway.
+// ---------------------------------------------------------------- POST /v1/chat/completions
+// The path the app's OpenAI tier calls. On 2026-12-13 this answered 405 on the deployed Worker while the
+// app was already pointing here — so the live smoke test asks the question in the app's own shape.
+try {
+  const res = await fetch(`${base}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "ما جرعة الباراسيتامول لطفل 12 كغم؟" }] }),
+  });
+  const d = await res.json();
+  const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+  if (res.status !== 200) bad(`POST /v1/chat/completions returned HTTP ${res.status}`);
+  else if (!text || !text.length) bad("POST /v1/chat/completions returned no choices[0].message.content");
+  else if (d.object !== "chat.completion") bad(`POST /v1/chat/completions object=${d.object}`);
+  else if (text !== d.response) bad("POST /v1/chat/completions: choices[0] and .response disagree");
+  else ok(`POST /v1/chat/completions 200 — ${text.length} chars, OpenAI envelope consistent`);
+} catch (err) {
+  bad(`POST /v1/chat/completions failed: ${err.message}`);
+}
+
+// ---------------------------------------------------------------- GET /capsules/{key}
+// 200 or 503 are both "the route exists" (503 = no store bound yet); 404 or a challenge is not.
+try {
+  const res = await fetch(`${base}/capsules/malaria`, { headers: { Accept: "application/json" } });
+  const d = await res.json();
+  if (res.status === 200) ok(`GET /capsules/malaria 200 — served from KV (${(d.disease_key || "doc")})`);
+  else if (res.status === 503 && d.code === "capsule_store_unbound") {
+    ok("GET /capsules/malaria 503 capsule_store_unbound — route live, no store bound yet");
+  } else bad(`GET /capsules/malaria returned HTTP ${res.status} (${d.code || d.response || "no code"})`);
+} catch (err) {
+  bad(`GET /capsules/malaria failed: ${err.message}`);
+}
+
+// ---------------------------------------------------------------- POST / with messages (compat)
+// The older envelope must keep working: the simulator page and shared links post here.
 try {
   const res = await fetch(`${base}/`, {
     method: "POST",

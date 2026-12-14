@@ -948,6 +948,175 @@ await check("the model id a client sees is the deployable one, not a placeholder
   assert.equal(doc.calculators.length, 9, "the nine bedside calculators are advertised");
 });
 
+// --------------------------------------------------- the two doors the app actually calls (PR-008)
+// Everything above tests `/`, `/ask` and `/health`. The app's other tier posts OpenAI-shaped
+// `{messages:[…]}` to `/v1/chat/completions` and reads `choices[0].message.content`, and its capsule
+// reader calls `GET /capsules/{key}`. Both used to fall through to a 404/405, which is exactly what a
+// live probe found on 2026-12-13 — so both are now executable assertions, not comments.
+
+const postTo = (path, body) =>
+  new Request(`https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+
+const getTo = (path) =>
+  new Request(`https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev${path}`, { method: "GET" });
+
+const openAiBody = (prompt) => ({ messages: [{ role: "user", content: prompt }] });
+
+await check("POST /v1/chat/completions answers in the OpenAI shape", async () => {
+  const res = await handleRequest(postTo("/v1/chat/completions", openAiBody(MALARIA_Q)), opts());
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  assert.equal(doc.object, "chat.completion");
+  assert.match(doc.id, /^chatcmpl-/);
+  assert.equal(typeof doc.created, "number");
+  assert.equal(doc.choices.length, 1);
+  assert.equal(doc.choices[0].index, 0);
+  assert.equal(doc.choices[0].message.role, "assistant");
+  assert.ok(doc.choices[0].message.content.length > 100, "a real answer, not a stub");
+  assert.equal(doc.choices[0].finish_reason, doc.truncated ? "length" : "stop");
+  // The native alias is what the app's own extractor looks at first: same answer, both doors.
+  assert.equal(doc.response, doc.choices[0].message.content);
+  assert.equal(doc.status, "success");
+});
+
+await check("the OpenAI usage block is present and labelled an estimate", async () => {
+  const doc = await handleRequest(
+    postTo("/v1/chat/completions", openAiBody(MALARIA_Q)),
+    opts()
+  ).then((r) => r.json());
+  assert.ok(doc.usage.prompt_tokens >= 1);
+  assert.ok(doc.usage.completion_tokens >= 1);
+  assert.equal(doc.usage.total_tokens, doc.usage.prompt_tokens + doc.usage.completion_tokens);
+  assert.equal(doc.usage.estimated, true, "an estimate that does not say so is a lie with a number");
+});
+
+await check("the OpenAI door also accepts the app's native {prompt} envelope", async () => {
+  const res = await handleRequest(postTo("/v1/chat/completions", { prompt: MALARIA_Q }), opts());
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  assert.ok(doc.choices[0].message.content.length > 100);
+});
+
+await check("an empty or broken request gets 400 with an OpenAI error and a native sentence", async () => {
+  const empty = await handleRequest(postTo("/v1/chat/completions", {}), opts());
+  assert.equal(empty.status, 400);
+  const doc = await empty.json();
+  assert.equal(doc.error.type, "invalid_request_error");
+  assert.ok(doc.error.message.length > 0);
+  assert.equal(doc.response, doc.error.message, "the app reads `response`; it must carry the same text");
+
+  const broken = await handleRequest(postTo("/v1/chat/completions", "{nope"), opts());
+  assert.equal(broken.status, 400);
+});
+
+await check("a missing inference binding is 503 server_error on the OpenAI door, as on /ask", async () => {
+  const res = await handleRequest(postTo("/v1/chat/completions", openAiBody(MALARIA_Q)), {
+    simulatorHtml: "",
+  });
+  assert.equal(res.status, 503);
+  const doc = await res.json();
+  assert.equal(doc.error.type, "server_error");
+  assert.match(doc.error.message, /env\.AI/);
+});
+
+await check("the old doors still answer: POST / , POST /ask , POST /api", async () => {
+  for (const path of ["/", "/ask", "/api"]) {
+    const res = await handleRequest(postTo(path, { prompt: MALARIA_Q }), opts());
+    assert.equal(res.status, 200, `${path} must keep working for links already shared`);
+    const doc = await res.json();
+    assert.ok(doc.response.length > 100);
+  }
+});
+
+await check("GET /capsules/{key} without a KV binding says so: 503, not 404", async () => {
+  const res = await handleRequest(getTo("/capsules/malaria"), opts());
+  assert.equal(res.status, 503);
+  const doc = await res.json();
+  assert.equal(doc.code, "capsule_store_unbound");
+  assert.match(doc.response, /env\.CAPSULES/);
+  assert.ok(doc.hint.includes("wrangler.toml"), "the body names the fix, not just the fault");
+});
+
+const CAPSULE_DOC = {
+  disease_key: "malaria",
+  dosing: [{ drug: "artesunate", dose: "2.4 mg/kg" }],
+  warnings: ["تحقّق من الوزن قبل الجرعة"],
+};
+const fakeKv = (store) => ({
+  async get(key) {
+    return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+  },
+});
+
+await check("GET /capsules/{key} serves the stored document verbatim", async () => {
+  const stored = JSON.stringify(CAPSULE_DOC);
+  const res = await handleRequest(getTo("/capsules/malaria"), opts({ capsules: fakeKv({ malaria: stored }) }));
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.equal(text, stored, "stored bytes out: what the pipeline wrote is what the app gets");
+  assert.equal(JSON.parse(text).dosing[0].dose, "2.4 mg/kg");
+});
+
+await check("a bound store with no such key is 404 and names the key", async () => {
+  const res = await handleRequest(getTo("/capsules/dengue"), opts({ capsules: fakeKv({}) }));
+  assert.equal(res.status, 404);
+  const doc = await res.json();
+  assert.equal(doc.code, "capsule_not_found");
+  assert.equal(doc.key, "dengue");
+});
+
+await check("a key that is not a disease id is rejected before the store is touched", async () => {
+  let touched = false;
+  const spy = { async get() { touched = true; return null; } };
+  for (const path of ["/capsules/..%2f..%2fetc%2fpasswd", "/capsules/MALARIA", "/capsules/a b"]) {
+    const res = await handleRequest(getTo(path), opts({ capsules: spy }));
+    assert.equal(res.status, 400, `${path} must be 400`);
+    const doc = await res.json();
+    assert.equal(doc.code, "capsule_key_invalid");
+  }
+
+  // The path normaliser strips trailing slashes, so `/capsules/` arrives as `/capsules`: a forgotten key
+  // is its own answer (`capsule_key_missing`) rather than a 404 that reads like "no such route".
+  for (const path of ["/capsules", "/capsules/"]) {
+    const res = await handleRequest(getTo(path), opts({ capsules: spy }));
+    assert.equal(res.status, 400, `${path} must be 400`);
+    assert.equal((await res.json()).code, "capsule_key_missing");
+  }
+
+  assert.equal(touched, false, "no key, no store call: traversal must not reach KV");
+});
+
+await check("a store read that throws is 502, not a silent 404", async () => {
+  const broken = { async get() { throw new Error("KV unavailable"); } };
+  const res = await handleRequest(getTo("/capsules/malaria"), opts({ capsules: broken }));
+  assert.equal(res.status, 502);
+  const doc = await res.json();
+  assert.equal(doc.code, "capsule_read_failed");
+  assert.match(doc.response, /KV unavailable/);
+});
+
+await check("both new routes carry CORS, so a browser client is not blocked before the answer", async () => {
+  const chat = await handleRequest(postTo("/v1/chat/completions", openAiBody(MALARIA_Q)), opts());
+  const caps = await handleRequest(getTo("/capsules/malaria"), opts({ capsules: fakeKv({}) }));
+  assert.equal(chat.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(caps.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.match(chat.headers.get("Content-Type"), /application\/json/);
+});
+
+await check("the route table is closed: unknown paths still 404 and wrong methods still 405", async () => {
+  const unknown = await handleRequest(getTo("/v2/chat/completions"), opts());
+  assert.equal(unknown.status, 404);
+  const wrong = await handleRequest(postTo("/capsules/malaria", {}), opts());
+  assert.equal(wrong.status, 405, "POST to the capsule reader is still a method error");
+  const del = await handleRequest(new Request("https://x.dev/capsules/malaria", { method: "DELETE" }), opts());
+  assert.equal(del.status, 405);
+});
+
+
 console.log(`\n${failures.length === 0 ? "GATEWAY VERIFY PASSED" : "GATEWAY VERIFY FAILED"} (${passed} passed, ${failures.length} failed)`);
 if (failures.length) {
   failures.forEach((f) => console.error("  - " + f));
