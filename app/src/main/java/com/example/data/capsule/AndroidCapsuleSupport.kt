@@ -107,10 +107,17 @@ class OkHttpCapsuleTransport(
         const val USER_AGENT = "AlAnharClinicalCapsules/1.0 (Al-Anhar Specialized Hospital)"
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            // A capsule is ~10 KB; 12 s is generous and keeps the section responsive on a weak link.
-            .readTimeout(12, TimeUnit.SECONDS)
-            .callTimeout(15, TimeUnit.SECONDS)
+            // 8 s / 12 s / 15 s was sized for a capsule's few kilobytes on a link that works. On a cold
+            // 4G radio — the actual field case — the TLS handshake alone can consume most of 8 s, so the
+            // section reported "offline" for a device that was merely waking up (PR-009). The budgets
+            // now match the rest of the assistant: 30 s connect, 35 s read, and a call ceiling above
+            // both so the socket's own reason survives.
+            //
+            // The capsule is still a cache-first read: this only governs the *refresh*, and a failed
+            // refresh still serves the saved copy rather than blocking the reader.
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(35, TimeUnit.SECONDS)
+            .callTimeout(40, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }

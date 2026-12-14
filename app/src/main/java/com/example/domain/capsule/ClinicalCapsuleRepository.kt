@@ -48,7 +48,12 @@ sealed interface CapsuleLoad {
         val stale: Boolean,
         /** A refresh that failed while a usable copy existed. Never shown as a hard error. */
         val warning: CapsuleError? = null,
-        val notes: List<String> = emptyList()
+        val notes: List<String> = emptyList(),
+        /**
+         * True when this is the Worker's fallback (no published capsule reachable), not content that
+         * anybody published. The screen says so; the cache is left alone.
+         */
+        val provisional: Boolean = false
     ) : CapsuleLoad
 
     data class Unavailable(val error: CapsuleError, val detail: String = "") : CapsuleLoad
@@ -116,6 +121,26 @@ class ClinicalCapsuleRepository(
                     }
 
                     is CapsuleParse.Success -> {
+                        if (parsed.capsule.review.isProvisional) {
+                            // The Worker's fallback, not a published capsule. Two rules follow, and
+                            // both matter more than the document itself:
+                            //
+                            //  * a stale *real* capsule beats a fresh fallback, so the cache wins when
+                            //    it has one;
+                            //  * the fallback is never written to the cache, because a seven-day copy
+                            //    of "we could not reach the store" would outlive the outage and read
+                            //    as published content tomorrow.
+                            return cached?.copy(stale = true, warning = CapsuleError.PROVISIONAL)
+                                ?: CapsuleLoad.Ready(
+                                    capsule = parsed.capsule,
+                                    origin = CapsuleOrigin.NETWORK,
+                                    fetchedAtMillis = 0L,
+                                    stale = false,
+                                    warning = CapsuleError.PROVISIONAL,
+                                    notes = parsed.notes,
+                                    provisional = true
+                                )
+                        }
                         val fetchedAt = now()
                         // Only replace the cache once the new payload has provably parsed: a failed
                         // fetch must never destroy the copy that still works offline.

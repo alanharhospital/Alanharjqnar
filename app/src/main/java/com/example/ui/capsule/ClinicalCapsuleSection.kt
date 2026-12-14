@@ -215,6 +215,7 @@ fun ClinicalCapsuleSection(
 
                 current is CapsuleLoad.Ready -> {
                     CapsuleBadges(current, isArabic)
+                    if (current.provisional) ProvisionalNotice(isArabic)
                     CapsuleBody(
                         load = current,
                         isArabic = isArabic,
@@ -650,6 +651,36 @@ private fun CapsuleUnavailable(unavailable: CapsuleLoad.Unavailable, isArabic: B
     }
 }
 
+/**
+ * The one thing the reader must know about a fallback: nothing here was published, and nothing here is
+ * a dose.
+ *
+ * Styled as a warning rather than as part of the capsule, because the four quadrants below are real
+ * components with a real layout; a reader who skims must not mistake navigation text for a monograph.
+ */
+@Composable
+private fun ProvisionalNotice(isArabic: Boolean) {
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .background(PreprintAmberBg, RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = if (isArabic) {
+                "نسخة احتياطية مؤقتة: الكبسولة المنشورة غير متاحة الآن. لا تُؤخذ منها أي جرعة — " +
+                    "الجرعات في القسم الأول من الإجابة والبروتوكول المعتمد."
+            } else {
+                "Provisional fallback: the published capsule is unavailable right now. Take no dose from " +
+                    "this screen — doses live in Section 1 and the approved ward protocol."
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = DeepSlateText
+        )
+    }
+}
+
 /** One sentence per failure, because "error" is not a diagnosis. */
 private fun errorMessage(error: CapsuleError, isArabic: Boolean): String = when (error) {
     CapsuleError.OFFLINE -> if (isArabic) {
@@ -680,6 +711,11 @@ private fun errorMessage(error: CapsuleError, isArabic: Boolean): String = when 
     }
     CapsuleError.INCOMPLETE -> if (isArabic) "حمولة ناقصة من الخادم." else "The server returned an incomplete capsule."
     CapsuleError.INVALID_KEY -> if (isArabic) "مفتاح مرض غير صالح." else "Unknown disease key."
+    CapsuleError.PROVISIONAL -> if (isArabic) {
+        "نسخة احتياطية مؤقتة — لم تُنشر بعد صومعة لهذا المرض على الخادم."
+    } else {
+        "Provisional fallback — no capsule for this disease has been published by the server yet."
+    }
 }
 
 private fun staleMessage(load: CapsuleLoad.Ready, isArabic: Boolean): String {
@@ -690,6 +726,7 @@ private fun staleMessage(load: CapsuleLoad.Ready, isArabic: Boolean): String {
         CapsuleError.SERVER_ERROR -> if (isArabic) "خطأ خادم" else "server error"
         CapsuleError.MALFORMED, CapsuleError.INCOMPLETE -> if (isArabic) "ردّ غير صالح" else "invalid response"
         CapsuleError.UNSUPPORTED_SCHEMA -> if (isArabic) "إصدار غير مدعوم" else "unsupported schema"
+        CapsuleError.PROVISIONAL -> if (isArabic) "نسخة احتياطية" else "provisional fallback"
         CapsuleError.INVALID_KEY, null -> ""
     }
     val stamp = formatAge(load.fetchedAtMillis)

@@ -316,27 +316,27 @@ fun main() {
     val emptyStore = { FakeStore() }
     check(
         "load.404.unavailable",
-        (repo(emptyStore(), FakeTransport(CapsuleRawResponse(404, ""))).load("malaria") as? CapsuleLoad.Unavailable)
+        (repo(FakeStore(), FakeTransport(CapsuleRawResponse(404, ""))).load("malaria") as? CapsuleLoad.Unavailable)
             ?.error == CapsuleError.NOT_PUBLISHED
     )
     check(
         "load.challenge.unavailable",
-        (repo(emptyStore(), FakeTransport(CapsuleRawResponse(403, "<html>Just a moment...</html>"))).load("malaria") as? CapsuleLoad.Unavailable)
+        (repo(FakeStore(), FakeTransport(CapsuleRawResponse(403, "<html>Just a moment...</html>"))).load("malaria") as? CapsuleLoad.Unavailable)
             ?.error == CapsuleError.CHALLENGE
     )
     check(
         "load.garbage.unavailable",
-        (repo(emptyStore(), FakeTransport(CapsuleRawResponse(200, "not json at all"))).load("malaria") as? CapsuleLoad.Unavailable)
+        (repo(FakeStore(), FakeTransport(CapsuleRawResponse(200, "not json at all"))).load("malaria") as? CapsuleLoad.Unavailable)
             ?.error == CapsuleError.MALFORMED
     )
     check(
         "load.wrong.schema.unavailable",
-        (repo(emptyStore(), FakeTransport(CapsuleRawResponse(200, """{"schema_version":"v9"}"""))).load("malaria") as? CapsuleLoad.Unavailable)
+        (repo(FakeStore(), FakeTransport(CapsuleRawResponse(200, """{"schema_version":"v9"}"""))).load("malaria") as? CapsuleLoad.Unavailable)
             ?.error == CapsuleError.UNSUPPORTED_SCHEMA
     )
     check(
         "load.invalid.key.unavailable",
-        (repo(emptyStore(), FakeTransport(CapsuleRawResponse(200, malariaJson))).load("../etc/passwd") as? CapsuleLoad.Unavailable)
+        (repo(FakeStore(), FakeTransport(CapsuleRawResponse(200, malariaJson))).load("../etc/passwd") as? CapsuleLoad.Unavailable)
             ?.error == CapsuleError.INVALID_KEY
     )
 
@@ -357,7 +357,7 @@ fun main() {
     val throwing = object : CapsuleTransport {
         override fun get(url: String): CapsuleRawResponse = throw IllegalStateException("socket closed")
     }
-    val thrown = repo(emptyStore(), throwing).load("malaria")
+    val thrown = repo(FakeStore(), throwing).load("malaria")
     check("throwing.transport.is.offline", (thrown as? CapsuleLoad.Unavailable)?.error == CapsuleError.OFFLINE)
 
     // 10i. cached() never touches the network
@@ -423,6 +423,66 @@ fun main() {
     val repository = File("app/src/main/java/com/example/domain/capsule/ClinicalCapsuleRepository.kt").readText()
     check("purity.no.coroutines", !repository.contains("kotlinx.coroutines"))
     check("purity.no.room", !repository.contains("androidx.room"))
+
+    // ------------------------------------------- 13. the provisional fallback (PR-009)
+    // The Worker no longer answers 503 when no capsule is stored: it answers 200 with a document that
+    // says it is provisional, carries no dose and cites nothing it did not read. These checks are what
+    // make that safe on this side of the wire — the document parses, it is never mistaken for an
+    // approved capsule, and it never enters the seven-day cache.
+    val provisionalJson = fixture("provisional_malaria.json")
+    val provisional = capsuleOf(provisionalJson)
+    check("provisional.parses", provisional != null)
+    if (provisional != null) {
+        check("provisional.is.flagged", provisional.review.isProvisional)
+        check("provisional.not.approved", !provisional.review.isApproved)
+        check("provisional.key", provisional.key == "malaria")
+        check("provisional.family", provisional.family == CapsuleFamily.INFECTIOUS)
+        check("provisional.title.arabic", provisional.titleAr == "الملاريا")
+        check("provisional.no.doses", provisional.dosing.items.isEmpty())
+        check("provisional.dosing.not.sourced", !provisional.dosing.sourced)
+        check("provisional.dosing.explains.itself", provisional.dosing.emptyReason.contains("لا توجد جرعات"))
+        check("provisional.no.references", provisional.references.isEmpty())
+        check("provisional.no.sources", provisional.provenance.sources.isEmpty())
+        check("provisional.warns", provisional.warnings.items.any { it.severity == CapsuleSeverity.MAJOR })
+        check("provisional.not.empty", !provisional.isEmpty, "navigation text is still content")
+
+        // The document is served by the Worker, so it must be reachable through the same ladder the app
+        // uses: 200 → Received → parse → Ready(provisional), and never a hard error.
+        val store = FakeStore()
+        val load = repo(store, FakeTransport(CapsuleRawResponse(200, provisionalJson))).load("malaria")
+        check("provisional.loads.ready", load is CapsuleLoad.Ready)
+        val ready = load as? CapsuleLoad.Ready
+        check("provisional.ready.flagged", ready?.provisional == true)
+        check("provisional.ready.warns", ready?.warning == CapsuleError.PROVISIONAL)
+        check("provisional.ready.origin.network", ready?.origin == CapsuleOrigin.NETWORK)
+        // The one that would hurt tomorrow: a fallback cached for seven days outlives the outage.
+        check("provisional.never.cached", store.writes == 0, "${store.writes} write(s)")
+
+        // A stale real capsule beats a fresh fallback, and keeps its own content.
+        val realStore = FakeStore(mapOf("malaria" to staleCacheFor(malariaJson, clock() - 30 * day)))
+        val overFallback = repo(realStore, FakeTransport(CapsuleRawResponse(200, provisionalJson))).load("malaria")
+        val kept = overFallback as? CapsuleLoad.Ready
+        check("provisional.loses.to.stale.real", kept != null && !kept.provisional)
+        check("provisional.keeps.real.doses", kept?.capsule?.dosing?.items?.isNotEmpty() == true)
+        check("provisional.reports.warning", kept?.warning == CapsuleError.PROVISIONAL)
+
+        // And a challenge page or a 503 still degrade the way they did: the fallback is an improvement
+        // for a *live* Worker, not a reason to hide a blocked one.
+        val blocked = repo(FakeStore(), FakeTransport(CapsuleRawResponse(403, "<html>Just a moment...</html>")))
+            .load("malaria") as? CapsuleLoad.Unavailable
+        check("provisional.does.not.hide.challenge", blocked?.error == CapsuleError.CHALLENGE)
+        val still503 = repo(FakeStore(), FakeTransport(CapsuleRawResponse(503, "{\"code\":\"capsule_store_unbound\"}")))
+            .load("malaria") as? CapsuleLoad.Unavailable
+        check("legacy.503.still.classified", still503?.error == CapsuleError.SERVER_ERROR)
+    }
+
+    // The fixture must be the Worker's own output, not hand-written JSON. Regenerating it is a command
+    // in the repository, so the two sides cannot quietly diverge.
+    val workerSource = File("cloudflare-worker/src/gateway.js").readText()
+    check("provisional.worker.defines.fallback", workerSource.contains("export function provisionalCapsule"))
+    check("provisional.worker.never.503", !workerSource.contains("capsule_store_unbound"))
+    check("provisional.worker.marks.header", workerSource.contains("X-Capsule-Provisional"))
+    check("provisional.generator.present", File("toolbox/capsules/emit_provisional_fixture.mjs").exists())
 
     if (failures == 0) {
         println("CAPSULE READER CHECKS PASSED ($checks)")

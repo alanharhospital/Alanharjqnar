@@ -164,9 +164,19 @@ enum class AssistantEngineStatus(val emoji: String) {
  * Any failure — offline, 5xx, HTML instead of JSON, a redirect to a captive portal — returns null and
  * the caller keeps whatever state it had. It never fabricates READY: a green badge must be earned.
  */
+/**
+ * Budget for the one-shot `/health` probe that colours the badge.
+ *
+ * 15 s, raised from 7 s. The probe runs once on composition, over the same 4G link as everything else,
+ * and a 7 s budget put a healthy gateway on the wrong side of a cold radio: the badge went red before
+ * the first request had left the device, and stayed red until a question was asked. A health document
+ * is a few hundred bytes — anything still silent after 15 s is a real outage.
+ */
+const val PROBE_TIMEOUT_MS: Int = 15_000
+
 suspend fun probePrimaryGateway(
     healthUrl: String,
-    timeoutMs: Int = 7_000
+    timeoutMs: Int = PROBE_TIMEOUT_MS
 ): AssistantEngineStatus? = withContext(Dispatchers.IO) {
     var connection: java.net.HttpURLConnection? = null
     try {
@@ -367,6 +377,24 @@ class HospitalAssistantGateway(
      */
     private val perTierCeilingMs: Long = TIER_CEILING_MS,
     /**
+     * Ceiling for every tier after the primary one — Groq, whose transport read budget is 35 s.
+     *
+     * Separate from [perTierCeilingMs] because the two tiers are bounded by different things: the
+     * primary's own read timeout is 40 s (the Worker gives up server-side at 38 s), so its ceiling has
+     * to clear that or it becomes the real timeout. Groq's read timeout is 35 s, so 37 s is the
+     * smallest ceiling that lets its transport fire first and report the *reason* instead of the
+     * cascade reporting a bare ceiling.
+     */
+    private val fallbackCeilingMs: Long = FALLBACK_CEILING_MS,
+    /**
+     * Total wall clock the cascade may spend across all tiers.
+     *
+     * The tab's own copy promises the clinician "up to 40 seconds", so the budget is that promise and
+     * not a larger number. This is the bound that makes a higher per-tier ceiling safe: a hung tier
+     * cannot hand the screen a second 40 s window, because what the next tier gets is the remainder.
+     */
+    private val totalBudgetMs: Long = TOTAL_BUDGET_MS,
+    /**
      * Studies deposited in the app's research vault, for the current question.
      *
      * A lambda rather than a list: the screen owns the vault and re-queries per question, and the
@@ -375,6 +403,13 @@ class HospitalAssistantGateway(
      */
     private val researchVaultProvider: ((String) -> List<AssistantGroundingEnvelope.DepositedStudy>)? = null
 ) : AiRoutingGateway {
+
+    /** The ceiling that applies to one tier: its own, further limited by the time left on the clock. */
+    private fun ceilingFor(providerType: AiProviderType, startedAt: Long): Long {
+        val own = if (providerType == AiProviderType.CLOUDFLARE) perTierCeilingMs else fallbackCeilingMs
+        val remaining = totalBudgetMs - (System.currentTimeMillis() - startedAt)
+        return minOf(own, remaining)
+    }
 
     override val routeDescription: List<String>
         get() = buildList {
@@ -407,8 +442,15 @@ class HospitalAssistantGateway(
         // completion all produce the same outcome: advance immediately to the next tier. Nothing
         // here can throw at the caller, and no error dialog is ever shown for an AI failure.
         for (provider in networkProviders) {
+            // No point starting a tier with a budget too small to complete a request: that spends a
+            // request and then reports a ceiling failure it created itself.
+            val ceiling = ceilingFor(provider.providerType, started)
+            if (ceiling <= MIN_TIER_BUDGET_MS) {
+                logger("assistant budget exhausted before ${provider.providerType}; moving to offline")
+                break
+            }
             var tierError: Throwable? = null
-            val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
+            val attempt = kotlinx.coroutines.withTimeoutOrNull(ceiling) {
                 runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }
                     .onFailure { tierError = it }
                     .getOrNull()
@@ -422,9 +464,9 @@ class HospitalAssistantGateway(
                     latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
                 )
             }
-            val diagnosis = describeTierFailure(provider.providerType, tierError)
+            val diagnosis = describeTierFailure(provider.providerType, tierError, ceiling)
             logger(diagnosis)
-            lastFailure = shortFailure(provider.providerType, tierError)
+            lastFailure = shortFailure(provider.providerType, tierError, ceiling)
         }
 
         // Tier 3 — deterministic, offline, cannot fail. Tier two states the provider outage rather
@@ -454,8 +496,15 @@ class HospitalAssistantGateway(
         // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
         var lastFailure: String? = null
         for (provider in networkProviders) {
+            // No point starting a tier with a budget too small to complete a request: that spends a
+            // request and then reports a ceiling failure it created itself.
+            val ceiling = ceilingFor(provider.providerType, started)
+            if (ceiling <= MIN_TIER_BUDGET_MS) {
+                logger("assistant budget exhausted before ${provider.providerType}; moving to offline")
+                break
+            }
             var tierError: Throwable? = null
-            val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
+            val attempt = kotlinx.coroutines.withTimeoutOrNull(ceiling) {
                 runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }
                     .onFailure { tierError = it }
                     .getOrNull()
@@ -477,9 +526,9 @@ class HospitalAssistantGateway(
                     latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
                 )
             }
-            val diagnosis = describeTierFailure(provider.providerType, tierError)
+            val diagnosis = describeTierFailure(provider.providerType, tierError, ceiling)
             logger(diagnosis + " (unbound query)")
-            lastFailure = shortFailure(provider.providerType, tierError)
+            lastFailure = shortFailure(provider.providerType, tierError, ceiling)
         }
         return GroundedAnswer(
             text = TwoTierClinicalFormatter.compose(
@@ -510,17 +559,19 @@ class HospitalAssistantGateway(
      * provider, exception class and the head of the message are what distinguish a gateway outage,
      * a 4xx rejection, a TLS failure and a DNS failure.
      */
-    private fun shortFailure(providerType: AiProviderType, error: Throwable?): String {
-        if (error == null) return "$providerType: no response within ${perTierCeilingMs}ms"
+    private fun shortFailure(providerType: AiProviderType, error: Throwable?, ceilingMs: Long): String {
+        // A ceiling trip is a slow network, not a broken provider. Saying so in the clinician's own
+        // language is the difference between "the app is broken" and "it is still fetching".
+        if (error == null) return "$providerType: $SLOW_NETWORK_AR (${ceilingMs}ms)"
         val root = generateSequence(error) { it.cause }.last()
         val message = root.message?.replace('\n', ' ')?.take(160)?.trim().orEmpty()
         return "$providerType: ${root.javaClass.simpleName}: ${message.ifBlank { "no message" }}"
     }
 
-    private fun describeTierFailure(providerType: AiProviderType, error: Throwable?): String {
+    private fun describeTierFailure(providerType: AiProviderType, error: Throwable?, ceilingMs: Long): String {
         if (error == null) {
-            return "assistant tier $providerType did not answer within ${perTierCeilingMs}ms; " +
-                "advancing to the next tier"
+            return "assistant tier $providerType did not answer within ${ceilingMs}ms " +
+                "($SLOW_NETWORK_AR); advancing to the next tier"
         }
         val root = generateSequence(error) { it.cause }.last()
         val message = root.message?.replace('\n', ' ')?.take(300)?.trim().orEmpty()
@@ -642,7 +693,39 @@ class HospitalAssistantGateway(
          * bounded by the transport's own 40 s read timeout and the Worker's 38 s server-side timeout.
          * Those two govern a real generation; this ceiling governs how long a broken tier may stall.
          */
-        const val TIER_CEILING_MS: Long = 8_000L
+        /**
+         * Per-tier ceiling for the primary tier, in milliseconds.
+         *
+         * ## Why 8 s was wrong
+         *
+         * The previous value was 8 s, chosen so a hung *fallback* could not pin the screen. It was
+         * applied to every tier, including the primary — and the primary is a real generation,
+         * measured at 5.3–12.9 s on this account and bounded by the Worker's own 38 s server timeout.
+         * The app therefore cancelled healthy Cloudflare answers at 8 s and printed
+         * `CLOUDFLARE: no response within 8000ms`, then `GROQ: no response within 8000ms` as the
+         * cascade moved on. That is the field report this constant answers.
+         *
+         * A tier's ceiling must clear its own transport budget. The guard against a hung tier is
+         * [TOTAL_BUDGET_MS], not a small per-tier ceiling.
+         */
+        const val TIER_CEILING_MS: Long = 40_000L
+
+        /** Fallback tiers (Groq: 35 s read) get 2 s of slack above their own transport budget. */
+        const val FALLBACK_CEILING_MS: Long = 37_000L
+
+        /** The promise the tab makes to the clinician: the whole cascade fits inside it. */
+        const val TOTAL_BUDGET_MS: Long = 40_000L
+
+        /** Below this, starting another tier would only create the timeout it then reports. */
+        const val MIN_TIER_BUDGET_MS: Long = 3_000L
+
+        /**
+         * What a clinician reads when a tier runs out of time.
+         *
+         * The old text (`no response within 8000ms`) is a diagnostic for us and a dead end for them:
+         * it does not say whether anything is still happening.
+         */
+        const val SLOW_NETWORK_AR: String = "الشبكة بطيئة حالياً، جاري محاولة الجلب..."
     }
 }
 

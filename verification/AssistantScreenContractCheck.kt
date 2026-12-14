@@ -114,11 +114,17 @@ fun main() {
     check("screen.plain.single.section", plainSplit.size == 1, "sections=${plainSplit.size}")
     check("screen.plain.keeps.whole.text", plainSplit.getOrNull(0)?.body == plain)
 
-    // ---- E. The 8 s ceiling and the failure path that feeds the badge
+    // ---- E. The per-tier ceiling and the failure path that feeds the badge
+    //
+    // PR-009: the ceiling is no longer 8 s. At 8 s it cancelled real generations and produced
+    // `GROQ: no response within 8000ms` on devices whose network was merely slow, so the primary tier
+    // now gets its full read budget and the total budget (40 s, the screen's own promise) is what
+    // bounds the cascade.
     val ceiling = com.example.data.remote.ai.HospitalAssistantGateway.Companion.TIER_CEILING_MS
-    check("screen.ceiling.is.8000ms", ceiling == 8_000L, "ceiling=$ceiling")
-    check("screen.ceiling.within.screen.promise", ceiling in 5_000..20_000, "ceiling=$ceiling")
-    check("screen.ceiling.below.cloudflare.read.timeout", ceiling < 40_000L, "ceiling=$ceiling")
+    val budget = com.example.data.remote.ai.HospitalAssistantGateway.Companion.TOTAL_BUDGET_MS
+    check("screen.ceiling.clears.primary.read", ceiling >= 40_000L, "ceiling=$ceiling")
+    check("screen.budget.is.promise", budget == 40_000L, "budget=$budget")
+    check("screen.ceiling.within.budget", ceiling <= budget, "ceiling=$ceiling budget=$budget")
 
     // A Groq tier that trips the ceiling produces the owner's field line, and that line must be
     // shown in Section 2 verbatim while the badge goes RED with a *quotable* cause.

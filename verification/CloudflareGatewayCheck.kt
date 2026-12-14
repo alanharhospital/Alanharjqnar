@@ -103,8 +103,11 @@ fun main() {
     check("cf.worker.route.matches.app.capsules", gateway.contains("\"$capsulePath\""), capsulePath)
     check("cf.worker.route.chat.openai.envelope", gateway.contains("\"chat.completion\""))
     check("cf.worker.route.chat.usage.flagged.estimate", gateway.contains("estimated: true"))
-    check("cf.worker.route.capsules.unbound.503", gateway.contains("capsule_store_unbound"))
-    check("cf.worker.route.capsules.not.found.404", gateway.contains("capsule_not_found"))
+    // PR-009: an unbound or empty store answers 200 with a provisional capsule, never 5xx.
+    check("cf.worker.route.capsules.provisional", gateway.contains("export function provisionalCapsule"))
+    check("cf.worker.route.capsules.provisional.header", gateway.contains("X-Capsule-Provisional"))
+    check("cf.worker.route.capsules.no.503", !gateway.contains("capsule_store_unbound"))
+    check("cf.worker.route.capsules.no.404", !gateway.contains("capsule_not_found"))
     check("cf.worker.route.capsules.bad.key.400", gateway.contains("capsule_key_invalid"))
     check("cf.worker.route.capsules.traversal.guard", gateway.contains("const CAPSULE_KEY = /^[a-z0-9]"))
     // Backward compatibility is a requirement, not a courtesy: the hospital already shared these links.
@@ -291,14 +294,36 @@ fun main() {
     val localSections = TwoTierClinicalFormatter.split(localAnswer, isArabic = true)
     check("format.local.still.two", localSections.size == 2, "got ${localSections.size}")
 
-    // ---------------------------------------------------------------- fallback ceiling
-    check("cf.ceiling.within.screen.promise",
-        CloudflareTimeouts.ceilingWithinScreenPromise(
+    // ---------------------------------------------------------------- per-tier ceilings
+    // PR-009 reversed the 8 s decision, because the field evidence reversed it: the ceiling was applied
+    // to *every* tier, so it cancelled healthy Cloudflare generations (measured 5.3–12.9 s here, bounded
+    // by the Worker's own 38 s) and printed `GROQ: no response within 8000ms` as the cascade moved on.
+    // The guard against a hung tier is now the total budget, not a small per-tier ceiling.
+    check("cf.ceiling.clears.primary.read",
+        CloudflareTimeouts.ceilingClearsTransport(
             HospitalAssistantGateway.Companion.TIER_CEILING_MS,
-            CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS))
-    check("cf.ceiling.is.8s",
-        HospitalAssistantGateway.Companion.TIER_CEILING_MS == 8_000L,
-        "field failure was a 45 s stall; the ceiling is pinned at 8 s")
+            CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS),
+        "${HospitalAssistantGateway.Companion.TIER_CEILING_MS} vs ${CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS}")
+    check("cf.ceiling.is.primary.read",
+        HospitalAssistantGateway.Companion.TIER_CEILING_MS ==
+            CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS.toLong(),
+        "the tier's ceiling must not become the timeout the transport was configured to report")
+    check("cf.fallback.ceiling.above.groq.read",
+        CloudflareTimeouts.ceilingClearsTransport(
+            HospitalAssistantGateway.Companion.FALLBACK_CEILING_MS,
+            com.example.core.security.HospitalCredentials.GROQ_READ_TIMEOUT_MS),
+        "${HospitalAssistantGateway.Companion.FALLBACK_CEILING_MS} vs ${com.example.core.security.HospitalCredentials.GROQ_READ_TIMEOUT_MS}")
+    check("cf.total.budget.is.screen.promise",
+        HospitalAssistantGateway.Companion.TOTAL_BUDGET_MS == 40_000L,
+        "the tab tells the clinician 40 s; the cascade fits inside that")
+    check("cf.total.budget.bounds.tiers",
+        CloudflareTimeouts.budgetBoundsCascade(
+            HospitalAssistantGateway.Companion.TOTAL_BUDGET_MS,
+            HospitalAssistantGateway.Companion.TIER_CEILING_MS,
+            HospitalAssistantGateway.Companion.FALLBACK_CEILING_MS))
+    check("cf.slow.network.says.so",
+        HospitalAssistantGateway.Companion.SLOW_NETWORK_AR.contains("الشبكة بطيئة"),
+        "a ceiling trip must read as a slow network, not as a dead provider")
 
     // ---------------------------------------------------------------- badge cause attribution
     // The badge names Cloudflare. Quoting a Groq error under that heading sends the reader to the
@@ -400,6 +425,19 @@ object CloudflareTimeouts {
     fun ceilingAbove(ceilingMs: Long, readMs: Int): Boolean = ceilingMs > readMs
 
     /**
+     * A tier's ceiling must clear that tier's own transport budget.
+     *
+     * Replaces the old `ceiling in 5_000..20_000` rule, which encoded the 8 s decision PR-009 reversed:
+     * below the transport's read budget, the ceiling *is* the timeout, and the reason the socket would
+     * have reported is replaced by a bare "no response within Nms".
+     */
+    fun ceilingClearsTransport(ceilingMs: Long, readMs: Int): Boolean = ceilingMs >= readMs
+
+    /** The whole cascade must fit inside the promise the screen makes, including its own slack. */
+    fun budgetBoundsCascade(totalMs: Long, primaryMs: Long, fallbackMs: Long): Boolean =
+        totalMs >= primaryMs && totalMs <= 45_000L && fallbackMs in 1..totalMs
+
+    /**
      * A fallback tier may not hold the screen longer than the app's own promise.
      *
      * The field failure was `GROQ: no response within 45000ms` — 45 s sat above both the 40 s read
@@ -407,6 +445,10 @@ object CloudflareTimeouts {
      * up. The ceiling must stay under the read budget and under the 40 s the tab tells the clinician
      * to expect.
      */
+    @Deprecated(
+        "PR-009: a ceiling below the transport budget is the timeout, not a guard. Use ceilingClearsTransport.",
+        ReplaceWith("ceilingClearsTransport(ceilingMs, readMs)")
+    )
     fun ceilingWithinScreenPromise(ceilingMs: Long, readMs: Int): Boolean =
         ceilingMs in 5_000..20_000 && ceilingMs < readMs
 }

@@ -1032,13 +1032,44 @@ await check("the old doors still answer: POST / , POST /ask , POST /api", async 
   }
 });
 
-await check("GET /capsules/{key} without a KV binding says so: 503, not 404", async () => {
+await check("GET /capsules/{key} with no KV binding answers 200, never 503", async () => {
   const res = await handleRequest(getTo("/capsules/malaria"), opts());
-  assert.equal(res.status, 503);
+  assert.equal(res.status, 200, "a missing store is not a server error the clinician must read");
+  assert.equal(res.headers.get("x-capsule-provisional"), "true");
   const doc = await res.json();
-  assert.equal(doc.code, "capsule_store_unbound");
-  assert.match(doc.response, /env\.CAPSULES/);
-  assert.ok(doc.hint.includes("wrangler.toml"), "the body names the fix, not just the fault");
+  assert.equal(doc.status, "provisional_offline");
+  assert.equal(doc.provisional, true);
+  assert.equal(doc.schema_version, "alanhar.clinical_capsule/1", "the app refuses any other schema");
+  assert.equal(doc.review.status, "PROVISIONAL_OFFLINE");
+  assert.notEqual(doc.review.status, "CLINICIAN_APPROVED", "a fallback must never read as approved");
+});
+
+await check("the provisional capsule carries no dose and no invented citation", async () => {
+  const doc = await handleRequest(getTo("/capsules/cholera"), opts()).then((r) => r.json());
+  assert.deepEqual(doc.quadrant_2_dosing.items, [], "a fallback dose is worse than an error page");
+  assert.equal(doc.quadrant_2_dosing.sourced, false);
+  assert.match(doc.quadrant_2_dosing.note, /لا توجد جرعات/);
+  assert.deepEqual(doc.quadrant_4_references, [], "a citation we did not read is a fabricated source");
+  // Navigation instead: the reader is told where the answer actually lives.
+  assert.ok(doc.quadrant_1_monograph.management_outline.join(" ").includes("القسم الأول"));
+  assert.equal(doc.quadrant_3_warnings.items[0].severity, "major");
+});
+
+await check("the provisional title and family follow the published disease key", async () => {
+  const malaria = await handleRequest(getTo("/capsules/malaria"), opts()).then((r) => r.json());
+  assert.equal(malaria.title.ar, "الملاريا");
+  assert.equal(malaria.family, "INFECTIOUS");
+  const hypertension = await handleRequest(getTo("/capsules/hypertension"), opts()).then((r) => r.json());
+  assert.equal(hypertension.family, "CARDIAC");
+  const unknownKey = await handleRequest(getTo("/capsules/leptospirosis"), opts()).then((r) => r.json());
+  assert.equal(unknownKey.title.en, "leptospirosis", "an unknown key still gets an honest provisional doc");
+  assert.equal(unknownKey.family, "UNKNOWN");
+});
+
+await check("/health names the service, so a monitor knows who answered", async () => {
+  const doc = await handleRequest(new Request("https://x.dev/health"), opts()).then((r) => r.json());
+  assert.equal(doc.status, "ok");
+  assert.equal(doc.service, "alanhar-clinical-gateway");
 });
 
 const CAPSULE_DOC = {
@@ -1061,12 +1092,13 @@ await check("GET /capsules/{key} serves the stored document verbatim", async () 
   assert.equal(JSON.parse(text).dosing[0].dose, "2.4 mg/kg");
 });
 
-await check("a bound store with no such key is 404 and names the key", async () => {
+await check("a bound store with no such key still answers, provisionally", async () => {
   const res = await handleRequest(getTo("/capsules/dengue"), opts({ capsules: fakeKv({}) }));
-  assert.equal(res.status, 404);
+  assert.equal(res.status, 200);
   const doc = await res.json();
-  assert.equal(doc.code, "capsule_not_found");
+  assert.equal(doc.provisional, true);
   assert.equal(doc.key, "dengue");
+  assert.equal(doc.quadrant_2_dosing.items.length, 0);
 });
 
 await check("a key that is not a disease id is rejected before the store is touched", async () => {
@@ -1090,13 +1122,22 @@ await check("a key that is not a disease id is rejected before the store is touc
   assert.equal(touched, false, "no key, no store call: traversal must not reach KV");
 });
 
-await check("a store read that throws is 502, not a silent 404", async () => {
+await check("a store read that throws degrades to the provisional document, not a 5xx", async () => {
   const broken = { async get() { throw new Error("KV unavailable"); } };
   const res = await handleRequest(getTo("/capsules/malaria"), opts({ capsules: broken }));
-  assert.equal(res.status, 502);
+  assert.equal(res.status, 200, "a KV outage must not surface as a server error on the tablet");
   const doc = await res.json();
-  assert.equal(doc.code, "capsule_read_failed");
-  assert.match(doc.response, /KV unavailable/);
+  assert.equal(doc.status, "provisional_offline");
+  assert.equal(doc.quadrant_2_dosing.items.length, 0);
+});
+
+await check("a stored capsule still wins over the fallback", async () => {
+  const stored = JSON.stringify({ schema_version: "alanhar.clinical_capsule/1", key: "malaria", real: true });
+  const res = await handleRequest(getTo("/capsules/malaria"), opts({ capsules: fakeKv({ malaria: stored }) }));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-capsule-provisional"), null, "stored data is not provisional");
+  const doc = await res.json();
+  assert.equal(doc.real, true);
 });
 
 await check("both new routes carry CORS, so a browser client is not blocked before the answer", async () => {

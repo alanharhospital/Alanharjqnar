@@ -131,14 +131,17 @@ try {
 }
 
 // ---------------------------------------------------------------- GET /capsules/{key}
-// 200 or 503 are both "the route exists" (503 = no store bound yet); 404 or a challenge is not.
+// Since PR-009 a missing store is no longer an error the tablet has to render: the route answers 200
+// either with a stored capsule or with the provisional fallback, and the fallback must be marked.
 try {
   const res = await fetch(`${base}/capsules/malaria`, { headers: { Accept: "application/json" } });
   const d = await res.json();
-  if (res.status === 200) ok(`GET /capsules/malaria 200 — served from KV (${(d.disease_key || "doc")})`);
-  else if (res.status === 503 && d.code === "capsule_store_unbound") {
-    ok("GET /capsules/malaria 503 capsule_store_unbound — route live, no store bound yet");
-  } else bad(`GET /capsules/malaria returned HTTP ${res.status} (${d.code || d.response || "no code"})`);
+  const provisional = res.headers.get("x-capsule-provisional") === "true" || d.provisional === true;
+  if (res.status !== 200) bad(`GET /capsules/malaria returned HTTP ${res.status}`);
+  else if (provisional && (d.quadrant_2_dosing?.items?.length ?? 0) > 0) {
+    bad("provisional capsule carries doses — a fallback must never dose");
+  } else if (provisional) ok("GET /capsules/malaria 200 provisional — route live, no store bound yet");
+  else ok(`GET /capsules/malaria 200 — published capsule (${d.key || "doc"})`);
 } catch (err) {
   bad(`GET /capsules/malaria failed: ${err.message}`);
 }

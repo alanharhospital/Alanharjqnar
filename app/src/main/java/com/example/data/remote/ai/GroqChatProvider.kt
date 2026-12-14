@@ -14,15 +14,22 @@ import org.json.JSONObject
  * construction, so a key saved in the admin sheet takes effect without recreating the provider and
  * a revoked key stops being sent immediately.
  *
- * Everything is bounded: connect and read timeouts of 8 seconds, one attempt, no retry loop. A
- * retry belongs to the failover engine above this class, not inside it.
+ * Everything is bounded: 30 s to connect, 35 s to read, one attempt, no retry loop. A retry belongs to
+ * the failover engine above this class, not inside it.
+ *
+ * ## Why 8 s was wrong
+ *
+ * Both budgets were 8 s, which is below what a Groq completion needs on a congested Yemeni 4G link:
+ * the socket gave up mid-generation and the cascade reported the failure as a dead tier. The cascade's
+ * own ceiling (see `HospitalAssistantGateway.FALLBACK_CEILING_MS`) is what stops a hung tier — a
+ * transport timeout is the wrong tool for that job, because it cannot tell "slow" from "gone".
  */
 class GroqChatProvider(
     private val keyProvider: () -> String?,
     private val modelId: String = DEFAULT_MODEL,
     private val endpoint: String = "${AiProviderId.GROQ.baseUrl}/chat/completions",
-    private val connectTimeoutMs: Int = 8_000,
-    private val readTimeoutMs: Int = 8_000
+    private val connectTimeoutMs: Int = 30_000,
+    private val readTimeoutMs: Int = 35_000
 ) : AiCallableProvider {
 
     override val providerType: AiProviderType = AiProviderType.GROQ

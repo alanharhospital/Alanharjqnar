@@ -131,9 +131,20 @@ data class CapsuleReview(
 
     val isAutomated: Boolean get() = status.trim().uppercase() == STATUS_AUTOMATED
 
+    /**
+     * True for the Worker's fallback document (PR-009): the store was empty or unreachable, so this is
+     * navigation text with no doses and no sources — not a capsule anybody published.
+     *
+     * It has to be a first-class state rather than an "unapproved capsule", because the two call for
+     * different behaviour: an unapproved capsule is still *data* and may be cached, whereas a
+     * provisional one must never overwrite the seven-day cache with text that was never published.
+     */
+    val isProvisional: Boolean get() = status.trim().uppercase() == STATUS_PROVISIONAL
+
     companion object {
         const val STATUS_APPROVED = "CLINICIAN_APPROVED"
         const val STATUS_AUTOMATED = "AUTOMATED_UNREVIEWED"
+        const val STATUS_PROVISIONAL = "PROVISIONAL_OFFLINE"
     }
 }
 

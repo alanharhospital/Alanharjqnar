@@ -73,9 +73,17 @@ fun main() {
     val groq = GroqChatProvider(keyProvider = { "gsk_test" })
     check("groq.tier", groq.providerType == AiProviderType.GROQ)
     check("groq.model", GroqChatProvider.DEFAULT_MODEL == "llama-3.3-70b-versatile")
+    // PR-009: 7 s / 12 s expired mid-generation on congested 4G and reported the tier as dead.
     check("groq.timeout.from.spec",
-        HospitalCredentials.GROQ_CONNECT_TIMEOUT_MS == 7_000 &&
-            HospitalCredentials.GROQ_READ_TIMEOUT_MS == 12_000)
+        HospitalCredentials.GROQ_CONNECT_TIMEOUT_MS == 30_000 &&
+            HospitalCredentials.GROQ_READ_TIMEOUT_MS == 35_000,
+        "${HospitalCredentials.GROQ_CONNECT_TIMEOUT_MS}/${HospitalCredentials.GROQ_READ_TIMEOUT_MS}")
+    // The transport must give up before the cascade does, or the cascade's message replaces the
+    // socket's reason for the same event.
+    check("groq.timeout.under.fallback.ceiling",
+        HospitalCredentials.GROQ_READ_TIMEOUT_MS <
+            com.example.data.remote.ai.HospitalAssistantGateway.Companion.FALLBACK_CEILING_MS,
+        "${HospitalCredentials.GROQ_READ_TIMEOUT_MS} vs 37 s")
 
     // ---------------------------------------------------------------- §2 cascade order/latency
     val therapeutics = BedsideTherapeutics(
@@ -166,7 +174,11 @@ fun main() {
                 }
             }
         ),
-        perTierCeilingMs = 150L
+        perTierCeilingMs = 150L,
+        // This provider is a *fallback* tier, and since PR-009 the fallback ceiling is its own value:
+        // the primary's ceiling no longer governs it. The test asked the wrong knob and measured the
+        // 37 s default — an honest failure, kept here as the reason the parameter exists.
+        fallbackCeilingMs = 150L
     )
     val hangStart = System.currentTimeMillis()
     val hangAnswer = runBlocking { hanging.answer("q", therapeutics, false) }

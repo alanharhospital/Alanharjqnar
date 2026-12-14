@@ -108,5 +108,11 @@ enum class CapsuleError {
     INCOMPLETE,
 
     /** The caller asked for a key that is not a legal disease key. */
-    INVALID_KEY
+    INVALID_KEY,
+
+    /**
+     * The Worker answered 200 with its provisional document (PR-009): the route is alive, the store is
+     * empty. Not an error state for the reader — a warning attached to a usable screen.
+     */
+    PROVISIONAL
 }

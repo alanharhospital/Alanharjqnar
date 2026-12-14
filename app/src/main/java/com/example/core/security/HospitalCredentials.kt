@@ -39,8 +39,16 @@ object HospitalCredentials {
     /** Timeouts pinned by the production spec, per provider. */
     const val GEMINI_CONNECT_TIMEOUT_MS: Int = 8_000
     const val GEMINI_READ_TIMEOUT_MS: Int = 18_000
-    const val GROQ_CONNECT_TIMEOUT_MS: Int = 7_000
-    const val GROQ_READ_TIMEOUT_MS: Int = 12_000
+    /**
+     * Groq budgets, raised from 7 s / 12 s.
+     *
+     * The old pair assumed a Wi-Fi-grade link: on 4G in Sana'a a first-byte handshake alone can take
+     * several seconds, so the transport expired before the generation began and the clinician saw
+     * `GROQ: no response within ...`. 30 s connect / 35 s read sits under the cascade's 37 s fallback
+     * ceiling, so the socket reports its own reason before the ceiling fires.
+     */
+    const val GROQ_CONNECT_TIMEOUT_MS: Int = 30_000
+    const val GROQ_READ_TIMEOUT_MS: Int = 35_000
 
     /**
      * All provisioned keys, sanitised. A blank or placeholder constant is dropped rather than

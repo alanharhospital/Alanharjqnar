@@ -1800,6 +1800,8 @@ export async function handleRequest(request, options) {
   if (method === "GET" && path === "/health") {
     return jsonResponse({
       status: "ok",
+      // Named so a monitor can tell *which* service answered: "ok" alone is a shape, not an identity.
+      service: "alanhar-clinical-gateway",
       available: typeof opts.runModel === "function",
       model: MODEL_LABEL,
       modelId: opts.modelId || MODEL_ID,
@@ -1987,6 +1989,96 @@ export function openAiError(status, message, extra = {}) {
   );
 }
 
+/** Marks a body as the provisional fallback, for anything that cannot read the review status. */
+const PROVISIONAL_HEADERS = Object.freeze({ "X-Capsule-Provisional": "true" });
+
+/** Display names for the seven keys the weekly bot publishes. Unknown keys fall back to the raw key. */
+const CAPSULE_TITLES = Object.freeze({
+  hypertension: { en: "Hypertension", ar: "ارتفاع ضغط الدم", family: "CARDIAC" },
+  diabetes: { en: "Diabetes", ar: "الداء السكري", family: "ENDOCRINE_METABOLIC" },
+  asthma: { en: "Asthma", ar: "الربو", family: "RESPIRATORY" },
+  pneumonia: { en: "Pneumonia", ar: "الالتهاب الرئوي", family: "RESPIRATORY" },
+  tuberculosis: { en: "Tuberculosis", ar: "السل", family: "INFECTIOUS" },
+  malaria: { en: "Malaria", ar: "الملاريا", family: "INFECTIOUS" },
+  cholera: { en: "Cholera", ar: "الكوليرا", family: "INFECTIOUS" },
+});
+
+/**
+ * The document served when no capsule is stored — and the one thing it must never do.
+ *
+ * **It contains no dose.** Not a starting dose, not an alternative, not a "typical" one. A fallback
+ * that invents a number is worse than an error page, because it reads exactly like the real thing at
+ * the moment the real thing is unavailable. What it carries instead is navigation: where the answer
+ * lives on this device (Section 1 of the answer, the approved ward protocol) and a flat refusal to
+ * dose from a provisional copy.
+ *
+ * The other half of the contract is in the app: `ClinicalCapsuleRepository` refuses to write a
+ * provisional document to the seven-day cache, so a fallback can never become tomorrow's "published"
+ * capsule. That pairing is what makes this safe — see `verify-gateway.mjs` and `ClinicalCapsuleCheck`.
+ */
+export function provisionalCapsule(key, nowMs = Date.now()) {
+  const known = CAPSULE_TITLES[key] || { en: key, ar: key, family: "UNKNOWN" };
+  return {
+    schema_version: "alanhar.clinical_capsule/1",
+    // Read by the app first; `review.status` is what older builds see.
+    status: "provisional_offline",
+    provisional: true,
+    key,
+    title: { en: known.en, ar: known.ar },
+    family: known.family,
+    generated_at: new Date(nowMs).toISOString(),
+    quadrant_1_monograph: {
+      definition:
+        "نسخة احتياطية مؤقتة: الكبسولة المنشورة لهذا المرض غير متاحة الآن (لا يوجد مخزن كبسولات مربوط، أو لا يوجد مفتاح مطابق). " +
+        "هذا النص إرشاد تنقّل، وليس مدونة دوائية ولا بروتوكولاً معتمداً.",
+      diagnosis: ["تُقرأ معايير التشخيص من البروتوكول المعتمد في القسم الأول من الإجابة."],
+      management_outline: [
+        "الخطة العلاجية تُقرأ من البروتوكول المعتمد في القسم الأول.",
+        "لا تُؤخذ أي جرعة من هذه النسخة الاحتياطية.",
+      ],
+      key_points: [],
+      burden: "",
+    },
+    quadrant_2_dosing: {
+      // Empty on purpose, and `sourced: false` says so in a field the reader can see.
+      items: [],
+      sourced: false,
+      note: "لا توجد جرعات في النسخة الاحتياطية. الجرعات تُؤخذ فقط من كبسولة منشورة مُراجَعة أو من البروتوكول المعتمد.",
+    },
+    quadrant_3_warnings: {
+      items: [
+        {
+          topic: "نسخة احتياطية",
+          text: "هذه نسخة مؤقتة: البيانات المنشورة لهذا المرض غير متاحة الآن، ولا يجوز الاستناد إليها لقرار جرعة.",
+          severity: "major",
+          source_quote: "",
+          source_url: "",
+        },
+      ],
+      note: "تحقّق من المرجع المعتمد قبل أي قرار علاجي.",
+    },
+    // No references: a citation with an invented URL or digest is a fabricated source.
+    quadrant_4_references: [],
+    // The brief's flat fields, kept for clients written against them.
+    monograph: "دليل سريري مسجل محلياً (المراجع المعتمدة في القسم الأول)",
+    actions: "راجع البروتوكول السريري المعتمد في القسم الأول لمعايير التدبير.",
+    contraindications: "مراقبة وظائف الكلى والكبد والعلامات الحيوية بشكل دوري.",
+    references: "لم تُرفَق مراجع منسوخة بهذه النسخة الاحتياطية؛ راجع فهرس المراجع في القسم الأول.",
+    provenance: {
+      prompt_version: "provisional-offline",
+      model: "none",
+      sources: [],
+      source_fingerprint: "",
+    },
+    review: {
+      status: "PROVISIONAL_OFFLINE",
+      approved_by: "",
+      approved_at: "",
+      review_hint: "نسخة احتياطية لم يراجعها طبيب. لا تُعتمد كمرجع.",
+    },
+  };
+}
+
 /** Capsule keys are disease ids: lowercase, digits, dash and underscore (`malaria`, `severe_malaria`). */
 const CAPSULE_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
@@ -2027,37 +2119,35 @@ async function handleCapsule(path, opts) {
     });
   }
 
-  if (!opts.capsules || typeof opts.capsules.get !== "function") {
-    return errorResponse(
-      503,
-      "مسار الكبسولات موجود، لكن مخزنها غير مربوط بهذه النسخة من البوابة (env.CAPSULES مفقود) — لا توجد بيانات كبسولات مرفوعة بعد.",
-      {
-        code: "capsule_store_unbound",
-        hint: 'أضف في wrangler.toml: [[kv_namespaces]] binding = "CAPSULES" مع namespace id، ثم ارفع المفاتيح وأعد النشر.',
-        key,
-      }
-    );
+  // Nothing below this line is allowed to answer 5xx for a missing store.
+  //
+  // PR-008 answered 503 here, deliberately, so that "not uploaded yet" would not read as "no such
+  // disease". In the field that distinction cost more than it bought: the section showed a red server
+  // error on every device, because no capsule has been uploaded *at all* yet. A clinician on 4G does
+  // not need our taxonomy — they need the section to open and say what it knows. So the store is now
+  // an optimisation, and its absence falls back to [provisionalCapsule]: HTTP 200, schema-valid,
+  // explicitly marked provisional, carrying navigation instead of doses.
+  let stored = null;
+  if (opts.capsules && typeof opts.capsules.get === "function") {
+    try {
+      stored = await opts.capsules.get(key, "text");
+    } catch (err) {
+      // Logged, not returned: a KV outage degrades to the same provisional document as no KV at all.
+      console.warn("capsule KV read failed:", (err && err.message) || err);
+    }
   }
 
-  let stored;
-  try {
-    stored = await opts.capsules.get(key, "text");
-  } catch (err) {
-    return errorResponse(502, `تعذّرت قراءة الكبسولة ${key}: ${(err && err.message) || "خطأ غير معروف"}`, {
-      code: "capsule_read_failed",
-      key,
-    });
+  if (stored != null) {
+    try {
+      return jsonResponse(JSON.parse(stored), 200);
+    } catch (err) {
+      // A stored value that is no longer JSON is still evidence, but it is not a capsule: say so
+      // instead of passing 40 KB of garbage to a parser that will only reject it.
+      return jsonResponse({ key, raw: stored, status: "unparsed" }, 200, PROVISIONAL_HEADERS);
+    }
   }
 
-  if (stored == null) {
-    return errorResponse(404, `لا توجد كبسولة محفوظة للمفتاح ${key}.`, { code: "capsule_not_found", key });
-  }
-
-  try {
-    return jsonResponse(JSON.parse(stored), 200);
-  } catch (err) {
-    return jsonResponse({ key, raw: stored, status: "unparsed" }, 200);
-  }
+  return jsonResponse(provisionalCapsule(key), 200, PROVISIONAL_HEADERS);
 }
 
 async function handleAsk(request, opts) {

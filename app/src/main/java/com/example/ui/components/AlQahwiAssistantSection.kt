@@ -205,7 +205,7 @@ private fun AlQahwiAssistantContent(
     // --- Live gateway probe -------------------------------------------------------------------
     // On first composition the tab asks the gateway's `/health` once. A reachable, accepting gateway
     // turns the badge green immediately instead of waiting for the clinician to type a question and
-    // then wondering why a working service looked amber. The probe is bounded at 3 s, sends
+    // then wondering why a working service looked amber. The probe is bounded at 15 s, sends
     // `Accept: application/json`, and never invents READY: null means "unknown", and unknown keeps
     // the previous behaviour below.
     var probedStatus by remember { mutableStateOf<com.example.data.remote.ai.AssistantEngineStatus?>(null) }
