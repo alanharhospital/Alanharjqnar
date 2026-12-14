@@ -144,11 +144,27 @@ async function probeDomain() {
     // A capsule that has not been published yet answers 404 *without* a challenge once the skip
     // reaches this path; a 403 here means the exemption stopped at /v1/.
     { method: "GET", url: `https://${DOMAIN}/capsules/malaria`, expect: [200, 404] },
+    // The call the app actually makes, with the app's own single-field body. This is the row the
+    // PR-003 acceptance criterion names ("403 → 200 with 2.4"); probing GET only would let a skip
+    // rule that covers GET but not POST pass review.
+    {
+      method: "POST",
+      url: `https://${DOMAIN}/v1/chat/completions`,
+      expect: [200],
+      headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
+      body: JSON.stringify({ prompt: "probe: answer only with the number 2.4" }),
+      showBody: true,
+    },
   ];
   let blocked = false;
   for (const target of targets) {
     try {
-      const response = await fetch(target.url, { method: target.method, redirect: "manual" });
+      const response = await fetch(target.url, {
+        method: target.method,
+        redirect: "manual",
+        headers: target.headers,
+        body: target.body,
+      });
       const body = await response.text();
       const challenged =
         response.status === 403 && /just a moment|challenge-platform|cf-chl/i.test(body);
@@ -157,6 +173,11 @@ async function probeDomain() {
         `${ok ? "PASS" : "FAIL"}  ${target.method} ${target.url} -> ${response.status}` +
           (challenged ? " (Cloudflare challenge page)" : "")
       );
+      if (target.showBody) {
+        // The one place a body is worth printing: it is the proof that the model answered, not that
+        // a proxy returned 200 with an error envelope.
+        console.log(`      body: ${body.replace(/\s+/g, " ").slice(0, 160)}`);
+      }
       if (!ok) blocked = true;
     } catch (error) {
       console.log(`FAIL  ${target.method} ${target.url} -> ${error.message}`);
@@ -166,7 +187,7 @@ async function probeDomain() {
   console.log(
     blocked
       ? "\nThe official domain is still not usable from this network. Apply the rule, then re-run --verify."
-      : "\nThe official domain answers without a challenge. Once this holds from the phone's network too, remove the app's workers.dev fallback note and drop `continue-on-error` from probe-official-domain."
+      : "\nThe official domain answers without a challenge, including POST /v1/chat/completions.\nNext: set the repository variable WAF_DOMAIN_EXEMPT=true so probe-official-domain becomes fatal instead of tolerant."
   );
   return !blocked;
 }

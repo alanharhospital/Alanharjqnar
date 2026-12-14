@@ -109,3 +109,54 @@ node cloudflare/waf-exception.mjs --verify       # المطلوب: GET /health �
 
 ثم `WAF_DOMAIN_EXEMPT=true` في متغيّرات المستودع ليصير المسبار قاتلاً، وأعد تشغيل البناء: يجب أن
 يتحوّل صفّ المسبار إلى ✅، وعندها فقط يكون حذف البديل قراراً آمناً لا مقامرة.
+
+---
+
+## ٧. تنفيذ الاستثناء — ثلاث طرق، اختر أسرعها
+
+لا يمكن تنفيذ الكتابة من بيئة الوكيل: لا يوجد توكن Cloudflare فيها، **والشبكة محجوبة عن
+`api.cloudflare.com`** (`SSL_ERROR_SYSCALL`). هذا قيد بيئة، لا خطوة منسيّة. الطرق الثلاث أدناه تعمل
+من مكان تملك فيه الصلاحية.
+
+### أ. اللوحة — بلا توكن، دقيقة واحدة
+
+`dash.cloudflare.com` → نطاق **alanharhospital.com** → **Security → WAF → Custom rules → Create rule**
+
+- **Name:** `PR-004: exempt the clinical gateway API`
+- **Expression (Field = Custom filter expression):**
+
+```
+(http.host eq "ai.alanharhospital.com" and (http.request.uri.path eq "/health" or starts_with(http.request.uri.path, "/v1/") or starts_with(http.request.uri.path, "/capsules/")))
+```
+
+- **Action:** `Skip` → اختر: `All remaining custom rules` **و** `WAF Managed Rules` **و**
+  `Bot Fight Mode` **و** `Security Level` **و** `Rate limiting`.
+  *(تخطّي واحد فقط من هذه هو سبب النتيجة الشهيرة: «نجح السكربت والنطاق ما زال 403».)*
+- **Deploy** → ثم `curl -s https://ai.alanharhospital.com/health` من جهازك: يجب أن يعود JSON فيه
+  `"available"`، لا صفحة «Just a moment...».
+
+### ب. سكربت من جهازك — يكتب ويعيد الفحص في خطوة واحدة
+
+```bash
+export CLOUDFLARE_API_TOKEN=...        # Zone:Firewall Services:Edit + Zone:Zone:Read
+node cloudflare/waf-exception.mjs --apply --verify
+```
+
+يطبع الآن مسبارين حقيقيين: `GET /health`، و**`POST /v1/chat/completions`** بنفس جسم التطبيق
+(`{"prompt":…}`) — وهو الصفّ الذي يسمّيه معيار PR-003 («403 → 200 مع 2.4»).
+
+### ج. GitHub Actions — التوكن يبقى سرّاً في المستودع
+
+`Settings → Secrets → Actions` → أضف `CLOUDFLARE_WAF_TOKEN` (بصلاحية WAF للـzone فقط) →
+Actions → **Cloudflare WAF exception** → `mode: apply` → بعد النجاح `mode: verify`.
+
+### ثم الخطوة الأخيرة: المتغيّر
+
+`Settings → Secrets and variables → Actions → Variables` → **New repository variable**:
+
+```
+WAF_DOMAIN_EXEMPT = true
+```
+
+**لا تُضبط قبل نجاح `--verify`.** ضبطها الآن يجعل `probe-official-domain` قاتلاً والنطاق ما زال
+يردّ 403، أي أن كل بناء يصير أحمر بلا سبب في الكود — وهو عكس ما وُضع المتغيّر لأجله.
