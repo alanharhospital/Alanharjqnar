@@ -76,3 +76,40 @@ ALL VERIFICATION SUITES PASSED
 3. **الكبسولات 503 حتى تربط KV** — قرار متعمّد بدل 404 صامت، ومكتوب في جسم الرد مع `hint`.
 4. بوابة الرحلة الكاملة (التطبيق ← النطاق ← الـWorker) تُثبَت بعد النشر بمسبار `--verify`:
    الصفّ المطلوب `POST /v1/chat/completions → 200` بجسم يحوي الجواب.
+
+---
+
+## ٥. الدليل الحيّ بعد النشر (بعد كل ما سبق)
+
+**النشر:** `Deploy Clinical Gateway` → run `49190387880` ✅ — `npm ci` → ٧٩ فحصاً + ١١ فحص runtime →
+`wrangler deploy` → مسبار حيّ. `DEPLOYED https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev`
+(الحساب `b60aac30…`، والتوكن ٥٣ محرفاً لم تُطبَع قيمته).
+
+**المسبار الحيّ للـWorker:** `LIVE GATEWAY PASSED — 4/4 probes`، ومنه إجابات حقيقية:
+ملاريا 3283 محرفاً · تهوية 7148 · ما قبل الإرجاج 3853 (`MgSO₄ 4 غم ثم 1 غم/ساعة`) · RSBI 3637.
+
+**ثم `--verify` على النطاق الرسمي** (run `49190739770`، mode=verify، بلا توكن):
+
+| # | الطلب على `ai.alanharhospital.com` | الرد | الحكم |
+|---|---|---|---|
+| ١ | `GET /health` | **200** | `status:"ok"`, `available:true` |
+| ٢ | `GET /v1/chat/completions` | 404 | مقبول — المسار للـPOST |
+| ٣ | `GET /capsules/malaria` | **503** `capsule_store_unbound` | المسار حيّ، المخزن غير مربوط (متوقَّع) |
+| ٤ | `POST /v1/chat/completions` | **200** | `object:"chat.completion"` والجواب يحوي **2.4** |
+
+```
+POST https://ai.alanharhospital.com/v1/chat/completions -> 200
+body: {"id":"chatcmpl-tq0gxq-10","object":"chat.completion", … "choices":[{"index":0,
+       "message":{"role":"assistant","content":"[القسم الأول: التقييم السريري…]\n\n2.4\n\n…"}}]}
+```
+
+هذا هو معيار PR-003 بالنصّ: **403 ← 200 مع 2.4** — لكنه الآن يمرّ عبر البوابة كاملة (WAF + Worker + نموذج)،
+لا عبر صفحة تحدٍّ.
+
+## ٦. ما بقي لك (خطوتان)
+
+1. `Settings → Secrets and variables → Actions → Variables` → `WAF_DOMAIN_EXEMPT = true`
+   صار صحيحاً الآن: `/health` يردّ 200، فيصبح `probe-official-domain` قاتلاً كما صُمِّم.
+2. إن أردت الكبسولات فعلياً: أنشئ namespace، ارفع المفاتيح السبعة، أزل التعليق عن `[[kv_namespaces]]`
+   في `wrangler.toml`، ثم `Deploy Clinical Gateway`. حتى ذلك الحين 503 الواضح هو الجواب الصحيح —
+   وليس 404 صامتاً.
