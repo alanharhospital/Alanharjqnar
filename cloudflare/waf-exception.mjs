@@ -179,7 +179,9 @@ async function probeDomain() {
       if (target.showBody) {
         // The one place a body is worth printing: it is the proof that the model answered, not that
         // a proxy returned 200 with an error envelope.
-        console.log(`      body: ${body.replace(/\s+/g, " ").slice(0, 160)}`);
+        // 400, not 160: the POST row is the one that must show the *answer*, and a completion envelope
+        // spends its first 160 characters on metadata — the evidence would be cut off before the text.
+        console.log(`      body: ${body.replace(/\s+/g, " ").slice(0, 400)}`);
       }
       if (!ok) blocked = true;
     } catch (error) {

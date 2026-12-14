@@ -117,6 +117,16 @@ if command -v node >/dev/null 2>&1; then
   echo "$WOUT" | grep -E "^FAIL " | sed 's/^/     /'
   printf "  %-14s %s\n" "WORKER-GATEWAY" "$(echo "$WOUT" | tail -1 | sed 's/^ *//')"
   echo "$WOUT" | grep -q "GATEWAY VERIFY PASSED" || FAIL=1
+
+  # The account-side tooling is JavaScript too, and a syntax error there is discovered at the worst
+  # possible moment (mid-incident, holding a phone). `node --check` costs milliseconds.
+  for f in cloudflare/waf-exception.mjs cloudflare-worker/smoke-live.mjs cloudflare-worker/verify-gateway.mjs; do
+    if node --check "$f" 2>/dev/null; then
+      printf "  %-14s %s\n" "JS-SYNTAX" "$f OK"
+    else
+      printf "  %-14s %s\n" "JS-SYNTAX" "$f FAILED"; FAIL=1
+    fi
+  done
 else
   printf "  %-14s %s\n" "WORKER-GATEWAY" "SKIPPED (no node on this machine)"
 fi
