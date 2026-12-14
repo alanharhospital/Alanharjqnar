@@ -143,7 +143,10 @@ async function probeDomain() {
     { method: "GET", url: `https://${DOMAIN}/v1/chat/completions`, expect: [200, 405, 404, 422] },
     // A capsule that has not been published yet answers 404 *without* a challenge once the skip
     // reaches this path; a 403 here means the exemption stopped at /v1/.
-    { method: "GET", url: `https://${DOMAIN}/capsules/malaria`, expect: [200, 404] },
+    // 200 (a capsule is stored), 404 (store bound, disease unknown) and 503 (route live, no KV bound
+    // yet) all mean the same thing for *this* probe: the request reached the Worker instead of a
+    // challenge. A 403 here would be the WAF, and a 405 would mean the route is missing.
+    { method: "GET", url: `https://${DOMAIN}/capsules/malaria`, expect: [200, 404, 503], showBody: true },
     // The call the app actually makes, with the app's own single-field body. This is the row the
     // PR-003 acceptance criterion names ("403 → 200 with 2.4"); probing GET only would let a skip
     // rule that covers GET but not POST pass review.
