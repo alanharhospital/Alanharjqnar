@@ -17,7 +17,7 @@ enum class AiProviderId(
     val displayNameAr: String = ""
 ) {
     CLOUDFLARE(
-        -1, false, "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/",
+        -1, false, "https://ai.alanharhospital.com/v1",
         requiresConsent = false,
         displayNameEn = "Cloudflare Workers AI (Llama 3.3 70B free cloud)",
         displayNameAr = "Cloudflare Workers AI (Llama 3.3 70B السحابي المجاني)"

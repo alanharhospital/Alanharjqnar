@@ -35,7 +35,10 @@ enum class AiProviderId(
         orderIndex = -1,
         requiresKey = false,
         requiresConsent = false,
-        baseUrl = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/",
+        // `/v1`, so `"$baseUrl/chat/completions"` (OpenAiCompatibleAiProvider) resolves to
+        // https://ai.alanharhospital.com/v1/chat/completions. The bare domain is the gateway's root,
+        // which serves the native single-field contract, not the OpenAI one.
+        baseUrl = "https://ai.alanharhospital.com/v1",
         displayNameEn = "Cloudflare Workers AI (Llama 3.3 70B free cloud)",
         displayNameAr = "Cloudflare Workers AI (Llama 3.3 70B السحابي المجاني)"
     ),

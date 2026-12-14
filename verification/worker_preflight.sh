@@ -18,7 +18,7 @@
 # below mirrors that function's order so a passing probe means a working APK, not merely a 200.
 set -uo pipefail
 
-ENDPOINT=${ENDPOINT:-https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/}
+ENDPOINT=${ENDPOINT:-https://ai.alanharhospital.com/}
 TIMEOUT=${TIMEOUT:-40}
 PROMPT=${PROMPT:-'A 34-year-old man returns from West Africa with fever, rigors and confusion. Severe falciparum malaria is suspected. In one short paragraph: what confirms the diagnosis, and what is the first-line treatment with its dose? Reply in English.'}
 

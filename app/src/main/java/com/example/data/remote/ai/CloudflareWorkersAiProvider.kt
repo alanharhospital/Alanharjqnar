@@ -152,8 +152,39 @@ class CloudflareWorkersAiProvider(
         }
 
     companion object {
-        /** The active, field-tested gateway. */
-        const val DEFAULT_ENDPOINT = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/"
+        /**
+         * The hospital's official production domain — the only host this app sends AI traffic to.
+         *
+         * PR-007 removed the `*.workers.dev` address that used to live here. It had been kept as a
+         * fallback "until the WAF exemption lands", and that is precisely why it had to go: while a
+         * second, unblocked hostname existed, a Cloudflare challenge on the official domain was
+         * invisible — the app quietly answered from the other hostname and every probe looked green.
+         * One host, or the failure is a real failure.
+         */
+        const val OFFICIAL_DOMAIN = "https://ai.alanharhospital.com"
+
+        /**
+         * Base endpoint, trailing slash included: the Worker's own contract is `POST /` with a single
+         * `prompt` field, and [generate] posts exactly there.
+         */
+        const val DEFAULT_ENDPOINT = "$OFFICIAL_DOMAIN/"
+
+        /** `GET /health` — the badge probe and `verification/worker_preflight.sh` both use this. */
+        const val HEALTH_ENDPOINT = "$OFFICIAL_DOMAIN/health"
+
+        /**
+         * The OpenAI-shaped chat path.
+         *
+         * The gateway serves both shapes: this class posts the native `{"prompt": …}` envelope to
+         * [DEFAULT_ENDPOINT], while [com.example.domain.model.AiProviderId.CLOUDFLARE] carries a
+         * `/v1` base so that `OpenAiCompatibleAiProvider` builds `${baseUrl}/chat/completions` and
+         * lands on this exact URL. The composed string is asserted in
+         * `verification/CloudflareGatewayCheck.kt`, so the two cannot drift.
+         */
+        const val CHAT_COMPLETIONS_ENDPOINT = "$OFFICIAL_DOMAIN/v1/chat/completions"
+
+        /** Four-quadrant capsules (PR-006) live under this prefix; see `domain/capsule`. */
+        const val CAPSULE_ENDPOINT_PREFIX = "$OFFICIAL_DOMAIN/capsules/"
 
         /**
          * Transport budgets, published so callers can size their own ceilings above them.

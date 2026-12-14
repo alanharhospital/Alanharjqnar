@@ -210,8 +210,10 @@ private fun AlQahwiAssistantContent(
     // the previous behaviour below.
     var probedStatus by remember { mutableStateOf<com.example.data.remote.ai.AssistantEngineStatus?>(null) }
     LaunchedEffect(Unit) {
+        // The constant, not string concatenation: PR-007 moved the endpoint to the official domain,
+        // and a probe built by hand is how a badge ends up checking a host the app no longer uses.
         probedStatus = com.example.data.remote.ai.probePrimaryGateway(
-            com.example.data.remote.ai.CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health"
+            com.example.data.remote.ai.CloudflareWorkersAiProvider.HEALTH_ENDPOINT
         )
     }
 

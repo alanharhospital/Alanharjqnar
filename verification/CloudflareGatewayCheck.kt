@@ -21,10 +21,73 @@ fun main() {
     }
 
     // ---------------------------------------------------------------- endpoint contract
-    check("cf.endpoint.url",
-        CloudflareWorkersAiProvider.DEFAULT_ENDPOINT ==
-            "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/")
+    // PR-007: one host only. The legacy `*.workers.dev` address is gone on purpose — while it existed,
+    // a Cloudflare challenge on the official domain was masked by a silent fallback and every probe
+    // looked green.
+    check("cf.endpoint.official", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT == "https://ai.alanharhospital.com/")
     check("cf.endpoint.https", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.startsWith("https://"))
+    check("cf.domain.constant", CloudflareWorkersAiProvider.OFFICIAL_DOMAIN == "https://ai.alanharhospital.com")
+    check("cf.endpoint.trailing.slash", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.endsWith("/"))
+
+    // The three URLs the audit names, each built the way production builds it.
+    check("cf.health.url", CloudflareWorkersAiProvider.HEALTH_ENDPOINT == "https://ai.alanharhospital.com/health")
+    check(
+        "cf.health.composed.from.endpoint",
+        CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health" == CloudflareWorkersAiProvider.HEALTH_ENDPOINT
+    )
+    check(
+        "cf.chat.url",
+        CloudflareWorkersAiProvider.CHAT_COMPLETIONS_ENDPOINT == "https://ai.alanharhospital.com/v1/chat/completions"
+    )
+    // OpenAiCompatibleAiProvider builds `${providerId.baseUrl}/chat/completions`; the stub mirrors the
+    // production enum, so this asserts the composed production URL without dragging in Android models.
+    check(
+        "cf.chat.composed.from.provider.base",
+        "${com.example.domain.model.AiProviderId.CLOUDFLARE.baseUrl}/chat/completions" ==
+            CloudflareWorkersAiProvider.CHAT_COMPLETIONS_ENDPOINT,
+        com.example.domain.model.AiProviderId.CLOUDFLARE.baseUrl
+    )
+    check("cf.capsules.prefix", CloudflareWorkersAiProvider.CAPSULE_ENDPOINT_PREFIX == "https://ai.alanharhospital.com/capsules/")
+    check(
+        "cf.capsules.agrees.with.reader",
+        CloudflareWorkersAiProvider.CAPSULE_ENDPOINT_PREFIX ==
+            com.example.domain.capsule.CapsuleEndpoint.OFFICIAL_BASE + "/capsules/"
+    )
+    check(
+        "cf.capsules.malaria.url",
+        com.example.domain.capsule.CapsuleEndpoint.url("malaria") ==
+            CloudflareWorkersAiProvider.CAPSULE_ENDPOINT_PREFIX + "malaria"
+    )
+
+    // ------------------------------------------------------- no legacy host may remain in code
+    // Scanned as a string literal, not as text: the domain is named in prose comments on purpose
+    // (that is where the reason lives), but it must never appear inside a Kotlin string again.
+    fun walk(dir: java.io.File): List<java.io.File> =
+        dir.listFiles()?.flatMap { if (it.isDirectory) walk(it) else listOf(it) }.orEmpty()
+
+    val appSources = walk(java.io.File("app/src/main/java")).filter { it.name.endsWith(".kt") }
+    check("cf.audit.sources.found", appSources.size > 100, "${appSources.size} .kt files")
+    val legacyInCode = appSources.filter { file ->
+        file.readText().lineSequence().any { line ->
+            val code = line.substringBefore("//").substringBefore("/*")
+            code.contains("workers.dev") && code.contains("\"")
+        }
+    }.map { it.name }
+    check("cf.audit.no.legacy.host.in.code", legacyInCode.isEmpty(), legacyInCode.joinToString())
+    val legacyUrlLiterals = appSources.sumOf { file ->
+        Regex("\"https?://[^\"]*workers\\.dev[^\"]*\"").findAll(file.readText()).count()
+    }
+    check("cf.audit.no.legacy.url.literal", legacyUrlLiterals == 0, "$legacyUrlLiterals literal(s)")
+
+    // The harness stub must mirror production, or these assertions stop describing the app.
+    val stub = java.io.File("verification/shims/stubs/AiProviderIdStub.kt").readText()
+    check("cf.audit.stub.mirrors.production", !stub.contains("workers.dev"))
+    check("cf.audit.stub.official.base", stub.contains("https://ai.alanharhospital.com/v1"))
+
+    // The preflight tool is the one the doctor is told to run; it must probe the official domain.
+    val preflight = java.io.File("verification/worker_preflight.sh").readText()
+    check("cf.audit.preflight.official", preflight.contains("ENDPOINT:-https://ai.alanharhospital.com/"))
+    check("cf.audit.preflight.no.legacy", !preflight.contains("workers.dev"))
 
     // ---------------------------------------------------------------- response envelopes
     // Workers AI native shape.
