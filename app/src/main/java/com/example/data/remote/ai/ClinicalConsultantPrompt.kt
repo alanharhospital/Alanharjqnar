@@ -145,6 +145,28 @@ object ClinicalConsultantPrompt {
     }
 
     /**
+     * The rule that makes the question outrank any case context in the same prompt.
+     *
+     * ## The failure this answers
+     *
+     * With `PREECLAMPSIA` bound in the Case Analyzer, a meningitis question went out as one prompt
+     * whose first 2 KB described preeclampsia as "authoritative" and whose last line was the actual
+     * question. The model answered the loud part. The envelope is now demoted when it does not match
+     * the question (see `AssistantPromptBuilder.mentionsContext`), and this sentence states the rule
+     * even when it does match — so a mismatched block can never win on volume alone.
+     */
+    fun questionWinsRule(isArabic: Boolean): String = if (isArabic) {
+        "**قاعدة الحسم:** أجب عن سؤال الطبيب المذكور بعد هذا السطر. ما سبقه وصف لحالة قد تكون حالة " +
+            "أخرى؛ إن لم يكن السؤال عنها فتجاهله كلياً وأجب من المراجع. لا تُعِد تشخيص الحالة " +
+            "المذكورة أعلاه ولا جرعاتها إن لم يسأل الطبيب عنها، والأقسام الأربعة تُملأ من إجابة السؤال."
+    } else {
+        "**Tie-breaker:** answer the physician's question below this line. Everything above describes a " +
+            "case that may be a different one; if the question is not about it, ignore it entirely and " +
+            "answer from the references. Do not restate that case's diagnosis or doses unless asked, and " +
+            "fill the four sections from the question's answer."
+    }
+
+    /**
      * The language instruction that closes every prompt.
      *
      * This used to be a one-liner — "أجب بالعربية الطبية الفصيحة." — and because it was appended last

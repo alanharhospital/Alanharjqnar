@@ -44,6 +44,11 @@ import com.example.data.remote.ai.AssistantEngineStatus
 import com.example.data.remote.ai.GroundedAnswer
 import com.example.data.remote.ai.AnswerSource
 import com.example.data.remote.ai.TwoTierClinicalFormatter
+import com.example.data.remote.ai.AssistantPromptBuilder
+import com.example.data.remote.ai.ClinicalConsultantPrompt
+import com.example.domain.clinical.model.BedsideTherapeutics
+import com.example.domain.clinical.model.SupportiveProtocolStep
+import com.example.domain.clinical.model.TherapeuticsStatus
 import java.io.File
 
 private var failures = 0
@@ -145,6 +150,70 @@ fun main() {
     // The badge names Cloudflare, so a Groq cause must not be quoted under it (fixed in 3719453).
     check("screen.badge.does.not.quote.groq",
         com.example.data.remote.ai.gatewayFailureCause(failureLine) == null)
+
+    // ---- F. The question outranks a stale case envelope (PR-010)
+    //
+    // The field report: with an obstetrics case bound, a meningitis question came back as a
+    // preeclampsia answer — the envelope's first 2 KB said "authoritative" and named the syndrome
+    // before the question did. These checks pin the two halves of the fix: the envelope is demoted
+    // when it does not match, and the tie-breaker sentence is present either way.
+    val preeclampsia = BedsideTherapeutics(
+        syndromeId = "PREECLAMPSIA",
+        status = TherapeuticsStatus.BOUND,
+        cards = emptyList(),
+        patientCrCl = null,
+        supportiveProtocols = listOf(
+            SupportiveProtocolStep(
+                labelEn = "Magnesium sulfate loading 4 g IV",
+                labelAr = "تحميل كبريتات المغنيسيوم 4 غم وريدياً",
+                detailEn = "then 1 g/hour",
+                detailAr = "ثم 1 غم/ساعة"
+            )
+        )
+    )
+    val meningitis = "طفل 4 سنوات بحمى وتيبس رقبة، أشتبه بالتهاب السحايا الجرثومي. ما الجرعة الأولى؟"
+    val matched = "حامل 34 أسبوعاً، preeclampsia مع تشنج — ما جرعة كبريتات المغنيسيوم؟"
+
+    check("prompt.context.mismatch.detected",
+        !AssistantPromptBuilder.mentionsContext(meningitis, preeclampsia))
+    check("prompt.context.match.detected",
+        AssistantPromptBuilder.mentionsContext(matched, preeclampsia))
+
+    val mismatchedPrompt = AssistantPromptBuilder.build(meningitis, preeclampsia, true)
+    val matchedPrompt = AssistantPromptBuilder.build(matched, preeclampsia, true)
+    check("prompt.mismatch.demoted",
+        mismatchedPrompt.contains("advisory") && !mismatchedPrompt.contains("authoritative"),
+        "the envelope must not call itself authoritative for a different question")
+    check("prompt.match.authoritative",
+        matchedPrompt.contains("authoritative") && !matchedPrompt.contains("advisory"))
+    check("prompt.question.wins.stated", mismatchedPrompt.contains("قاعدة الحسم"))
+    check("prompt.question.wins.stated.when.matched", matchedPrompt.contains("قاعدة الحسم"))
+    check("prompt.mismatch.keeps.question", mismatchedPrompt.contains(meningitis))
+    check("prompt.mismatch.no.local.monograph",
+        mismatchedPrompt.contains(ClinicalConsultantPrompt.noLocalMonographNote(true)))
+    check("prompt.match.uses.local.reference",
+        matchedPrompt.contains(ClinicalConsultantPrompt.localReferenceNote(true)))
+
+    // Section 1 reads the same predicate: the bound cards are shown only when the question is about
+    // them. A structural check, because the gateway method is private and the fault it prevents was
+    // visual — preeclampsia cards printed above a meningitis answer.
+    val gatewaySource = java.io.File("app/src/main/java/com/example/data/remote/ai/AiRoutingGateway.kt").readText()
+    check("section1.gated.by.context.match",
+        gatewaySource.contains("takeIf { AssistantPromptBuilder.mentionsContext(question, it) }"))
+    check("legacy.builder.demotes.too",
+        gatewaySource.contains("SUPPLIED CASE CONTEXT (advisory"))
+
+    // The worker side of the same contract: a universal extractor, and the question echoed back so a
+    // caller can see what was answered.
+    val worker = java.io.File("cloudflare-worker/src/gateway.js").readText()
+    check("worker.extractor.universal",
+        worker.contains("QUESTION_FIELDS") && worker.contains("export function extractQuestion"))
+    for (field in listOf("prompt", "query", "input", "text", "q", "message", "content")) {
+        check("worker.extractor.field.$field", worker.contains("\"$field\""))
+    }
+    check("worker.extractor.messages", worker.contains("lastTurn(payload.messages, true)"))
+    check("worker.question.wins.rule", worker.contains("القاعدة الحاكمة"))
+    check("worker.echoes.question", worker.contains("question_echo"))
 
     // ---- F. Render site: the two source facts the splitter cannot prove on its own
     val renderSite = File("app/src/main/java/com/example/ui/components/AlQahwiAssistantSection.kt")

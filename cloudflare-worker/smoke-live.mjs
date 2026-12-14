@@ -164,6 +164,32 @@ try {
   bad(`POST messages failed: ${err.message}`);
 }
 
+// ---------------------------------------------------------------- a question that used to be ignored
+// The field report: a meningitis question came back as the bound obstetrics case. This asks the live
+// Worker a question that shares nothing with the simulator's fixtures and checks the answer is about
+// what was asked. It is the only probe here whose *subject* is asserted, not just its shape.
+try {
+  const res = await fetch(`${base}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
+    body: JSON.stringify({
+      query: "طفل 4 سنوات بحمى وتيبس رقبة، أشتبه بالتهاب السحايا الجرثومي. ما الجرعة الأولى؟",
+    }),
+  });
+  const d = await res.json();
+  const text = (d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || "";
+  const headings = ["القسم الأول", "القسم الثاني", "القسم الثالث", "القسم الرابع"].filter((h) => text.includes(`[${h}`));
+  if (res.status !== 200) bad(`meningitis query returned HTTP ${res.status}`);
+  else if (headings.length !== 4) bad(`meningitis query returned ${headings.length}/4 quadrants`);
+  else if (!/سحايا|meningitis|سيفترياكسون|ceftriaxone/i.test(text)) {
+    bad("meningitis query was answered without addressing meningitis");
+  } else if (/تسمم الحمل|preeclamp|eclampsia|مغنيسيوم|magnesium sulfate/i.test(text)) {
+    bad("meningitis query leaked an obstetrics case (preeclampsia/eclampsia)");
+  } else ok(`meningitis query 200 — ${text.length} chars, 4 quadrants, on-topic, no obstetrics leak`);
+} catch (err) {
+  bad(`meningitis query failed: ${err.message}`);
+}
+
 // ---------------------------------------------------------------- OPTIONS
 try {
   const res = await fetch(`${base}/`, { method: "OPTIONS" });

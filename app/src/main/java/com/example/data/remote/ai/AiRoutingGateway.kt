@@ -29,10 +29,18 @@ object GroundedCaseContext {
 
     fun build(therapeutics: BedsideTherapeutics?, isArabic: Boolean, question: String): String {
         val sb = StringBuilder()
-        sb.appendLine("=== SUPPLIED CASE CONTEXT (authoritative, offline) ===")
+        // Same rule as `AssistantPromptBuilder.build`: an envelope that does not match the question is
+        // offered as advice, not asserted as authority. This builder used to be worse still — it told
+        // the model to "reply with the refusal sentence" when the case did not cover the question, so a
+        // mismatched case produced a refusal instead of an answer.
+        val matched = AssistantPromptBuilder.mentionsContext(question, therapeutics)
+        sb.appendLine(
+            if (matched) "=== SUPPLIED CASE CONTEXT (authoritative, offline) ==="
+            else "=== SUPPLIED CASE CONTEXT (advisory — may belong to a different case) ==="
+        )
         if (therapeutics == null) {
             sb.appendLine("No syndrome has been bound to this case yet.")
-            sb.appendLine("If the question cannot be answered from that, reply with the refusal sentence.")
+            sb.appendLine(ClinicalConsultantPrompt.questionWinsRule(isArabic))
         } else {
             sb.appendLine("Syndrome: ${therapeutics.syndromeId}")
             val crcl = therapeutics.patientCrCl
@@ -597,7 +605,10 @@ class HospitalAssistantGateway(
         context: BedsideTherapeutics,
         isArabic: Boolean
     ): String = TwoTierClinicalFormatter.approvedSection(
-        therapeutics = context,
+        // Section 1 shows the bound formulary only when the question is about the bound case.
+        // Otherwise the reader saw preeclampsia cards above a meningitis answer — the same fault as
+        // the prompt, on the screen instead of in the prompt.
+        therapeutics = context.takeIf { AssistantPromptBuilder.mentionsContext(question, it) },
         vaultAnswer = OfflineGroundingComposer.compose(question, context, isArabic).text,
         isArabic = isArabic
     )
@@ -748,6 +759,67 @@ object AssistantPromptBuilder {
     val SYSTEM_CONTRACT: String get() = ClinicalConsultantPrompt.UNIVERSAL_EN
 
     /**
+     * Does this question actually mention the bound case?
+     *
+     * ## Why this exists
+     *
+     * The assistant tab inherits the syndrome bound in the Case Analyzer. That is right when the
+     * clinician asks about the case on screen, and wrong every other time: with `PREECLAMPSIA` bound,
+     * a question about bacterial meningitis was answered inside a preeclampsia envelope — magnesium
+     * sulfate, delivery, the lot — because the case block said "authoritative" and named the syndrome
+     * before the question did. On the device that reads as "the assistant ignores what I type and
+     * answers a stored obstetrics example".
+     *
+     * The test is lexical, not taxonomic: the **question** must contain one of the words that identify
+     * the envelope (the syndrome id, a bound drug name, a protocol step). This deliberately errs
+     * towards `false` — an unmatched case block is demoted to advisory rather than dropped, so a
+     * follow-up like "وما الجرعة؟" still carries its context, it just stops being called authoritative.
+     *
+     * Nothing here decides clinical content: it decides how loudly the envelope speaks.
+     */
+    fun mentionsContext(question: String, context: BedsideTherapeutics?): Boolean {
+        if (context == null || question.isBlank()) return false
+        val haystack = normaliseForMatch(question)
+        if (haystack.isBlank()) return false
+        return contextVocabulary(context).any { term ->
+            val needle = normaliseForMatch(term)
+            needle.length >= 5 && containsWord(haystack, needle)
+        }
+    }
+
+    /** The words that identify a bound envelope, in both languages where the model has them. */
+    fun contextVocabulary(context: BedsideTherapeutics?): List<String> {
+        if (context == null) return emptyList()
+        val words = LinkedHashSet<String>()
+        context.syndromeId.split('_', '-', ' ', '/').filter { it.length >= 5 }.forEach { words.add(it) }
+        context.cards.forEach { card ->
+            words.add(card.genericName)
+            if (card.tradeName.isNotBlank() && card.tradeName != card.genericName) words.add(card.tradeName)
+        }
+        context.supportiveProtocols.forEach { step ->
+            if (step.labelEn.isNotBlank()) words.add(step.labelEn)
+        }
+        return words.filter { it.isNotBlank() }
+    }
+
+    private fun normaliseForMatch(text: String): String =
+        text.lowercase()
+            .map { ch ->
+                when {
+                    // Arabic diacritics and tatweel are decoration: "السُّلّ" must match "السل".
+                    ch in '\u064B'..'\u0652' || ch == '\u0640' -> ' '
+                    ch.isLetterOrDigit() -> ch
+                    else -> ' '
+                }
+            }
+            .joinToString("")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+    private fun containsWord(haystack: String, needle: String): Boolean =
+        (" $haystack ").contains(" $needle ")
+
+    /**
      * Prompt for a question with no bound syndrome.
      *
      * This used to instruct the model to refuse unless a formulary card covered the question, which
@@ -765,7 +837,17 @@ object AssistantPromptBuilder {
     }
 
     fun build(question: String, context: BedsideTherapeutics, isArabic: Boolean): String = buildString {
-        appendLine("=== CASE CONTEXT (authoritative, offline) ===")
+        val matched = mentionsContext(question, context)
+        if (matched) {
+            appendLine("=== CASE CONTEXT (authoritative, offline) ===")
+        } else {
+            // Advisory, not authoritative. The question wins; the envelope is offered in case it helps.
+            appendLine("=== CASE CONTEXT (advisory — may belong to a different case) ===")
+            appendLine(
+                "This context describes ${context.syndromeId}. The question below may be about something " +
+                    "else entirely: if it is, ignore this block and answer the question from the references."
+            )
+        }
         appendLine("Syndrome: ${context.syndromeId}")
         context.patientCrCl?.let { crcl ->
             appendLine("Renal clearance: ${"%.1f".format(crcl)} mL/min")
@@ -789,9 +871,16 @@ object AssistantPromptBuilder {
         }
         appendLine("=== END CASE CONTEXT ===")
         appendLine()
+        // Stated for every request, matched or not: it is the rule that keeps a stale case from
+        // overwriting the question, and the model has to read it *after* the block it governs.
+        appendLine(ClinicalConsultantPrompt.questionWinsRule(isArabic))
+        appendLine()
         appendLine("Clinician question (${if (isArabic) "Arabic" else "English"}): $question")
         appendLine()
-        appendLine(ClinicalConsultantPrompt.localReferenceNote(isArabic))
+        appendLine(
+            if (matched) ClinicalConsultantPrompt.localReferenceNote(isArabic)
+            else ClinicalConsultantPrompt.noLocalMonographNote(isArabic)
+        )
     }
 }
 

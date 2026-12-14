@@ -122,6 +122,11 @@ export const SYSTEM_PROMPT = [
   "وسؤال عن مقياس أو معادلة أو جهاز تنفس هو سؤال سريري كامل الأهلية — **ممنوع** أن ترد عليه بأنه",
   "'خارج الخطة العلاجية' أو 'غير قابل للتطبيق'. هذا الرد نفسه خطأ طبي.",
   "",
+  "**القاعدة الحاكمة: أجب عن سؤال الطبيب المذكور في نهاية الطلب، لا عن حالة أخرى مذكورة فيه.** إذا مرّر",
+  "الطلب «سياق حالة» (Syndrome أو CASE CONTEXT أو أدوية حالة سابقة) وكان السؤال عن مرض أو عضو آخر،",
+  "فتجاهل سياق الحالة كلياً وأجب عن السؤال من الدستور المرجعي — لا تُعِد تشخيص الحالة القديمة ولا جرعاتها،",
+  "ولا تُعِد أي إجابة محفوظة أو مثال جاهز من هذا الدستور. الأقسام الأربعة تُملأ من إجابة السؤال نفسه.",
+  "",
   "الدستور المرجعي (اعتمد عليه واذكر الكتاب والفصل عند الاقتضاء):",
   "• Harrison's Principles of Internal Medicine و Davidson's — للباطنة العامة والحالات الحرجة.",
   "• Williams Obstetrics و Williams Gynecology — للنساء والتوليد. أولوية مطلقة لجرعات كبريتات",
@@ -1877,23 +1882,72 @@ export async function handleRequest(request, options) {
  * hospital's protocol.
  */
 export function extractQuestion(payload) {
-  if (typeof payload === "string") return payload;
+  if (typeof payload === "string") return payload.trim();
+  if (!payload || typeof payload !== "object") return "";
 
-  if (payload && Array.isArray(payload.messages)) {
-    for (let i = payload.messages.length - 1; i >= 0; i -= 1) {
-      const m = payload.messages[i];
-      if (!m || typeof m !== "object") continue;
-      const role = String(m.role || "").toLowerCase();
-      if (role && role !== "user") continue;
-      const content = typeof m.content === "string" ? m.content : contentToText(m.content);
-      if (typeof content === "string" && content.trim()) return content;
-    }
-    return "";
+  // Precedence, most specific first — and it is the *brief's* order, for a reason worth writing down:
+  //
+  //   1. `prompt` — a caller that sent this is speaking to this gateway directly, and it is the whole
+  //      question by definition.
+  //   2. `messages[last user]` — a real conversation. It outranks the single-field aliases below
+  //      because a client that sends both is sending a conversation plus a stale leftover, and
+  //      answering the leftover is exactly the "it ignored my question" failure this fixes.
+  //   3. `question`, `query`, `input`, `text`, `message`, `content`, `q` — one-field callers. A
+  //      Meningitis query in `query` used to be a 400.
+  const direct = questionFromField(payload, "prompt");
+  if (direct) return direct;
+
+  if (Array.isArray(payload.messages)) {
+    const fromUser = lastTurn(payload.messages, true);
+    if (fromUser) return fromUser;
+    // No user role at all: answer the last turn there is. A client that sent only an assistant message
+    // is continuing it, and "where is your question?" helps nobody at the bedside.
+    const anyTurn = lastTurn(payload.messages, false);
+    if (anyTurn) return anyTurn;
   }
 
-  if (payload && typeof payload === "object") {
-    const direct = payload.prompt ?? payload.question;
-    if (typeof direct === "string") return direct;
+  for (const field of QUESTION_FIELDS) {
+    if (field === "prompt") continue;
+    const text = questionFromField(payload, field);
+    if (text) return text;
+  }
+
+  return "";
+}
+
+/** One field, as a string or as `{content}` / `{text}` / OpenAI parts. */
+function questionFromField(payload, field) {
+  const value = payload[field];
+  const text = typeof value === "string" ? value : questionFromObject(value);
+  return typeof text === "string" && text.trim() ? text.trim() : "";
+}
+
+/**
+ * The fields that may hold the clinician's question.
+ *
+ * Exported because the 400 body names them: a caller who put the question somewhere we do not read
+ * should be told which fields we do read, rather than guessing.
+ */
+export const QUESTION_FIELDS = ["prompt", "question", "query", "input", "text", "message", "content", "q"];
+
+/** `{ content: "..." }`, `{ text: "..." }` or `{ content: [{type:"text",text:"..."}] }`. */
+function questionFromObject(value) {
+  if (!value || typeof value !== "object") return "";
+  if (typeof value.content === "string") return value.content;
+  if (typeof value.text === "string") return value.text;
+  const parts = contentToText(value.content);
+  return typeof parts === "string" ? parts : "";
+}
+
+/** The last `messages[]` turn, preferring the user's when [wantUser] is true. */
+function lastTurn(messages, wantUser) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (!m || typeof m !== "object") continue;
+    const role = String(m.role || "").toLowerCase();
+    if (wantUser && role && role !== "user") continue;
+    const content = typeof m.content === "string" ? m.content : contentToText(m.content);
+    if (typeof content === "string" && content.trim()) return content.trim();
   }
   return "";
 }
@@ -2194,7 +2248,12 @@ async function answerQuestion(request, opts, shape = "native") {
 
   const question = extractQuestion(payload);
   if (typeof question !== "string" || !question.trim()) {
-    return fail(shape, 400, "الحقل prompt أو messages مطلوب وغير فارغ.");
+    return fail(
+      shape,
+      400,
+      "لم أجد سؤالاً في الطلب. أرسله في أحد هذه الحقول: " + QUESTION_FIELDS.join(" · ") + " أو messages.",
+      { accepted_fields: QUESTION_FIELDS }
+    );
   }
   if (question.length > 20_000) {
     return fail(shape, 413, "السؤال أطول من الحد المسموح (20000 حرف).");
@@ -2241,6 +2300,9 @@ async function answerQuestion(request, opts, shape = "native") {
 
   const extra = {
     truncated,
+    // Echoed so a caller can see which text the gateway actually answered. It is the clinician's own
+    // words, cut to a line: without it, "did my prompt arrive?" is unanswerable from the response.
+    question_echo: question.trim().slice(0, 200),
     latency_ms: Date.now() - started,
     condition: condition ? condition.id : null,
     specialty: specialty || null,

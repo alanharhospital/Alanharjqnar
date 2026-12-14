@@ -1158,6 +1158,82 @@ await check("the route table is closed: unknown paths still 404 and wrong method
 });
 
 
+// --------------------------------------------- the question always arrives (PR-010)
+// A Meningitis request in `query` used to 400, and a bound obstetrics case in the prompt used to be
+// answered instead of the question. The extractor is now universal, the question is echoed back, and
+// every answer carries the four headings whatever the model returned.
+
+const MENINGITIS_Q =
+  "طفل 4 سنوات بحمى وتيبس رقبة، أشتبه بالتهاب السحايا الجرثومي. ما الجرعة الأولى؟";
+
+const echoOf = (body) =>
+  handleRequest(postTo("/v1/chat/completions", body), opts())
+    .then((r) => r.json())
+    .then((d) => d.question_echo || "");
+
+await check("the question is read from every field a caller might use", async () => {
+  const shapes = {
+    prompt: { prompt: MENINGITIS_Q },
+    question: { question: MENINGITIS_Q },
+    query: { query: MENINGITIS_Q },
+    input: { input: MENINGITIS_Q },
+    text: { text: MENINGITIS_Q },
+    q: { q: MENINGITIS_Q },
+    message: { message: { content: MENINGITIS_Q } },
+    content: { content: MENINGITIS_Q },
+    messages: { messages: [{ role: "user", content: MENINGITIS_Q }] },
+    "messages.parts": { messages: [{ role: "user", content: [{ type: "text", text: MENINGITIS_Q }] }] },
+    "messages.assistant.only": { messages: [{ role: "assistant", content: MENINGITIS_Q }] },
+  };
+  for (const [label, body] of Object.entries(shapes)) {
+    const echo = await echoOf(body);
+    assert.ok(echo.startsWith("طفل 4 سنوات"), `${label} did not reach the model: echo="${echo}"`);
+  }
+});
+
+await check("precedence: prompt beats a stale query, and messages beat query too", async () => {
+  const fromPrompt = await echoOf({ prompt: MENINGITIS_Q, query: "stale", messages: [{ role: "user", content: "stale" }] });
+  assert.ok(fromPrompt.startsWith("طفل 4"));
+  const fromMessages = await echoOf({ messages: [{ role: "user", content: MENINGITIS_Q }], query: "stale" });
+  assert.ok(fromMessages.startsWith("طفل 4"));
+});
+
+await check("a question-free request is told which fields are read", async () => {
+  const res = await handleRequest(postTo("/v1/chat/completions", { nothing: true }), opts());
+  assert.equal(res.status, 400);
+  const doc = await res.json();
+  assert.ok(Array.isArray(doc.accepted_fields) && doc.accepted_fields.includes("query"));
+  assert.match(doc.error.message, /prompt · question · query/);
+});
+
+await check("four quadrants are produced from a model reply that has none", async () => {
+  const oneParagraph = async () => ({ response: "فقرة واحدة بلا أي عنوان عن التهاب السحايا." });
+  for (const path of ["/ask", "/v1/chat/completions"]) {
+    const res = await handleRequest(postTo(path, { prompt: MENINGITIS_Q }), opts({ runModel: oneParagraph }));
+    assert.equal(res.status, 200);
+    const doc = await res.json();
+    const text = doc.response || doc.choices[0].message.content;
+    const headings = ["القسم الأول", "القسم الثاني", "القسم الثالث", "القسم الرابع"];
+    for (const h of headings) {
+      assert.ok(text.includes(`[${h}`), `${path} is missing ${h}`);
+    }
+    // The question's own words survive into the answer, not a stored example.
+    assert.ok(!/تسمم الحمل|preeclampsia|eclampsia/i.test(text), `${path} leaked an obstetrics case`);
+  }
+});
+
+await check("the answer echoes the question it answered, and stays short", async () => {
+  const doc = await handleRequest(postTo("/v1/chat/completions", { query: MENINGITIS_Q }), opts()).then((r) => r.json());
+  assert.ok(doc.question_echo.startsWith("طفل 4"));
+  assert.ok(doc.question_echo.length <= 200);
+});
+
+await check("the system constitution states that the question outranks a case block", async () => {
+  assert.match(SYSTEM_PROMPT, /القاعدة الحاكمة/);
+  assert.match(SYSTEM_PROMPT, /تجاهل سياق الحالة/);
+});
+
+
 console.log(`\n${failures.length === 0 ? "GATEWAY VERIFY PASSED" : "GATEWAY VERIFY FAILED"} (${passed} passed, ${failures.length} failed)`);
 if (failures.length) {
   failures.forEach((f) => console.error("  - " + f));
