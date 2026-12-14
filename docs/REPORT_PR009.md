@@ -100,3 +100,28 @@ ALL VERIFICATION SUITES PASSED
 `verify-gateway.mjs` · `smoke-live.mjs` · `verification/{ClinicalCapsuleCheck,CloudflareGatewayCheck,
 DualCascadeCheck,AssistantScreenContractCheck}.kt` ·
 `toolbox/capsules/emit_provisional_fixture.mjs` + `verification/fixtures/capsules/provisional_malaria.json`.
+
+---
+
+## ٧. الدليل الحيّ بعد النشر (2026-12-14)
+
+**نشر الـWorker:** `Deploy Clinical Gateway` → run `49210830795` ✅ — `GATEWAY VERIFY PASSED (83)` +
+`RUNTIME VERIFY PASSED (11)`، ثم `LIVE GATEWAY PASSED — 4/4` (ملاريا 3429 محرفاً · تهوية 6791 ·
+ما قبل الإرجاج 4336 · RSBI 3546).
+
+**بناء APK:** `Build & Publish Free APK` → run `49210828106` ✅، والوظيفتان خضراوان (Build + Probe).
+`APK SIZE GATE PASSED` — **36,966,916 بايت** من سقف 38,000,000 (97.3%، داخل هامش 3%)؛ حزمة
+الـartifact `Al-Anhar-Journal-APK` = 35,824,757 بايت. و`ALL VERIFICATION SUITES PASSED` +
+`GATE-HASHES 14/14` نُفِّذا في CI نفسه.
+
+**`--verify` على النطاق الرسمي** (mode=verify، بلا توكن) — الأربعة PASS:
+
+| الطلب | الرد | الدليل |
+|---|---|---|
+| `GET /health` | 200 | `status:"ok"` |
+| `GET /v1/chat/completions` | 404 | مقبول (المسار للـPOST) |
+| **`POST /v1/chat/completions`** | **200** | الجواب يحوي `2.4` |
+| **`GET /capsules/malaria`** | **200** | `{"status":"provisional_offline","provisional":true,…,"quadrant_2_dosing":{"items":[]…}}` |
+
+هذا هو العطل الثاني مغلقاً على النطاق الرسمي: **503 ← 200** بجسم مُعلَّم صراحةً كنسخة احتياطية، وبلا جرعة
+واحدة فيه.
