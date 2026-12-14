@@ -1,0 +1,88 @@
+{
+  "schema_version": "alanhar.clinical_capsule/1",
+  "key": "malaria",
+  "title": {
+    "en": "Malaria",
+    "ar": "الملاريا"
+  },
+  "family": "INFECTIOUS",
+  "generated_at": "2026-12-14T00:03:11Z",
+  "quadrant_1_monograph": {
+    "definition": "Malaria is a life-threatening disease caused by parasites transmitted through the bites of infected female Anopheles mosquitoes.",
+    "burden": "In 2024, there were an estimated 263 million cases of malaria worldwide and 597 000 malaria deaths.",
+    "diagnosis": [
+      "Parasitological confirmation before treatment where available",
+      "Early diagnosis prevents deaths and reduces transmission"
+    ],
+    "management_outline": [
+      "Artemisinin-based combination therapies for uncomplicated malaria",
+      "Injectable artesunate for severe malaria"
+    ],
+    "key_points": [
+      "Insecticide-treated nets and indoor residual spraying are the main vector-control measures",
+      "Pregnant women and children under five are at highest risk"
+    ]
+  },
+  "quadrant_2_dosing": {
+    "items": [
+      {
+        "drug": "Artesunate",
+        "indication": "Severe malaria",
+        "adult_dose": "2.4 mg/kg at 0, 12, 24 h, then once daily",
+        "paediatric_dose": "2.4 mg/kg at 0, 12, 24 h, then once daily",
+        "route": "IV / IM",
+        "duration": "until oral treatment is tolerated",
+        "source_quote": "injectable artesunate 2.4 mg/kg body weight given at 0, 12 and 24 hours, then once a day until oral treatment can be tolerated",
+        "source_url": "https://www.who.int/news-room/fact-sheets/detail/malaria"
+      }
+    ],
+    "sourced": true,
+    "note": ""
+  },
+  "quadrant_3_warnings": {
+    "items": [
+      {
+        "topic": "Severe malaria",
+        "text": "Requires injectable treatment rather than oral therapy",
+        "severity": "critical",
+        "source_quote": "Severe malaria should be treated with injectable artesunate 2.4 mg/kg body weight",
+        "source_url": "https://www.who.int/news-room/fact-sheets/detail/malaria"
+      },
+      {
+        "topic": "High-risk groups",
+        "text": "Pregnant women and children under five are at highest risk of severe disease",
+        "severity": "major",
+        "source_quote": "Pregnant women and children under five are at highest risk of severe disease",
+        "source_url": "https://www.who.int/news-room/fact-sheets/detail/malaria"
+      }
+    ],
+    "note": ""
+  },
+  "quadrant_4_references": [
+    {
+      "title": "WHO — Malaria",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/malaria",
+      "retrieved_at": "2026-12-14T00:03:11Z",
+      "sha256": "3d902f327e92bfffdfe08257c66b0da0e502535c01cc6d51ccef2c4ae4a4b829",
+      "kind": "who_fact_sheet"
+    }
+  ],
+  "provenance": {
+    "prompt_version": "who-capsule-v4",
+    "model": "gemini-2.5-flash",
+    "sources": [
+      {
+        "url": "https://www.who.int/news-room/fact-sheets/detail/malaria",
+        "characters": 915,
+        "sha256": "3d902f327e92bfffdfe08257c66b0da0e502535c01cc6d51ccef2c4ae4a4b829"
+      }
+    ],
+    "source_fingerprint": "9cbe48bd84a71823027c1a1c8a8eff0bee684fa506cfd0a51bd9fae4b82d0a53"
+  },
+  "review": {
+    "status": "AUTOMATED_UNREVIEWED",
+    "approved_by": null,
+    "approved_at": null,
+    "review_hint": "Automated WHO extraction. A named clinician must approve before clinical use."
+  }
+}

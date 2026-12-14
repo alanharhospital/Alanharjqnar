@@ -63,6 +63,9 @@ run "PREFLIGHT"    pf  com.example.verification.ClinicalPreflightCheckKt verific
 run "LABSCAN"     ls com.example.verification.LabScanReaderCheckKt verification/LabScanReaderCheck.kt
 # PR-004 — the MarkItDown decks produced by toolbox/markitdown, read back through the app's own parser.
 run "MD-INGEST"   md com.example.verification.MarkdownIngestCheckKt verification/MarkdownIngestCheck.kt
+# PR-006 — the four-quadrant capsule reader: JSON reader, schema gate, seven-day cacheDir envelope,
+# endpoint classification and the load algorithm, all executed against the bot's own fixtures.
+run "CAPSULE"     cp com.example.verification.ClinicalCapsuleCheckKt verification/ClinicalCapsuleCheck.kt
 run "FIREBASE"     fb  com.example.verification.FirebaseProviderCheckKt verification/FirebaseProviderCheck.kt verification/shims/firebase/FirebaseAiStub.kt verification/shims/firebase/FirebaseAi.kt verification/shims/firebase/BuildConfigShim.kt verification/shims/firebase/FirebaseAppShim.kt verification/shims/firebase/appcheck/FirebaseAppCheckShim.kt verification/shims/android/IntentShim.kt verification/shims/android/ResourcesShim.kt verification/shims/firebase/appcheck/debug/DebugAppCheckProviderFactory.kt verification/shims/firebase/appcheck/recaptcha/RecaptchaAppCheckProviderFactory.kt app/src/main/java/com/example/core/firebase/AppCheckHelper.kt app/src/main/java/com/example/data/remote/ai/AiFailoverEngine.kt app/src/main/java/com/example/data/remote/ai/FirebaseGeminiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantProviderChain.kt app/src/main/java/com/example/data/remote/ai/CloudflareWorkersAiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantGroundingEnvelope.kt app/src/main/java/com/example/data/remote/ai/ClinicalConsultantPrompt.kt app/src/main/java/com/example/data/remote/ai/GroqChatProvider.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt

@@ -56,6 +56,7 @@ import com.example.data.remote.ai.GroundedAnswer
 import com.example.data.remote.ai.OfflineAssistantComposer
 import com.example.data.remote.ai.OfflineClinicalRetrieval
 import com.example.domain.clinical.model.BedsideTherapeutics
+import com.example.ui.capsule.ClinicalCapsuleSection
 import com.example.ui.theme.HospitalIndigo
 import com.example.ui.theme.MedicalNavy
 import kotlinx.coroutines.Dispatchers
@@ -421,6 +422,14 @@ private fun AlQahwiAssistantContent(
     if (current != null) {
             AssistantAnswerCard(answer = current, isArabic = isArabic)
         }
+
+        // PR-006 — the four-quadrant WHO capsule for the disease the question names (or the one the
+        // reader picks). Offline-first from cacheDir; the section states its own provenance and never
+        // presents machine-extracted text as a reviewed protocol.
+        ClinicalCapsuleSection(
+            isArabic = isArabic,
+            suggestedText = question
+        )
 
         Text(
             text = if (isArabic) "أسئلة جاهزة:" else "Suggested:",

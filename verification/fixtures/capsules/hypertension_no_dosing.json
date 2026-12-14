@@ -1,0 +1,59 @@
+{
+  "schema_version": "alanhar.clinical_capsule/1",
+  "key": "hypertension",
+  "title": {
+    "en": "Hypertension",
+    "ar": "ارتفاع ضغط الدم"
+  },
+  "family": "CARDIAC",
+  "generated_at": "2026-12-14T00:03:11Z",
+  "quadrant_1_monograph": {
+    "definition": "Hypertension is a condition in which the blood vessels have persistently raised pressure, increasing the risk of heart, brain and kidney disease.",
+    "burden": "An estimated 1.3 billion adults aged 30-79 years worldwide have hypertension.",
+    "diagnosis": [
+      "Blood pressure measured on two different days"
+    ],
+    "management_outline": [
+      "Lifestyle measures and pharmacological treatment"
+    ],
+    "key_points": [
+      "Often symptomless"
+    ]
+  },
+  "quadrant_2_dosing": {
+    "items": [],
+    "sourced": false,
+    "note": "No dosing stated in the fetched WHO source."
+  },
+  "quadrant_3_warnings": {
+    "items": [],
+    "note": ""
+  },
+  "quadrant_4_references": [
+    {
+      "title": "WHO — Hypertension",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/hypertension",
+      "retrieved_at": "2026-12-14T00:03:11Z",
+      "sha256": "e310645a3b660f863ba7cb45503d68fbec09a31a63c26f75facda0dfc2d8f000",
+      "kind": "who_fact_sheet"
+    }
+  ],
+  "provenance": {
+    "prompt_version": "who-capsule-v4",
+    "model": "gemini-2.5-flash",
+    "sources": [
+      {
+        "url": "https://www.who.int/news-room/fact-sheets/detail/hypertension",
+        "characters": 521,
+        "sha256": "e310645a3b660f863ba7cb45503d68fbec09a31a63c26f75facda0dfc2d8f000"
+      }
+    ],
+    "source_fingerprint": "0ec032e92d448ccbd13c08d9ca4a15a3f5f23fcb80ff87b474c7ca580f8997a2"
+  },
+  "review": {
+    "status": "AUTOMATED_UNREVIEWED",
+    "approved_by": null,
+    "approved_at": null,
+    "review_hint": "Automated WHO extraction. A named clinician must approve before clinical use."
+  }
+}
