@@ -13,8 +13,8 @@
  * not the ordered architecture.
  *
  * What "exempt" means here, precisely: a **skip** rule in the zone's custom firewall ruleset that
- * matches only `ai.alanharhospital.com`, only `/health`, and only the `/v1/` prefix — the two paths the
- * app actually calls. Everything else on the domain keeps the challenge. That is a smaller hole than
+ * matches only `ai.alanharhospital.com`, only `/health`, the `/v1/` prefix and the `/capsules/` prefix —
+ * the three paths the app actually calls. Everything else on the domain keeps the challenge. That is a smaller hole than
  * turning on a page rule, a smaller hole than disabling Under Attack Mode, and it is reversible with
  * `--rollback`.
  *
@@ -35,9 +35,13 @@ const API = "https://api.cloudflare.com/client/v4";
 const DOMAIN = process.env.WAF_DOMAIN || "ai.alanharhospital.com";
 const ZONE_NAME = process.env.WAF_ZONE_NAME || "alanharhospital.com";
 const RULE_TAG = "PR-004";
+// PR-006 added `/capsules/`: the assistant's four-quadrant reader fetches
+// `GET /capsules/{disease}` from the app, so without this the reader would be answered with the
+// challenge page instead of a capsule — and it would look like a server bug from the phone.
 const EXPRESSION =
   `(http.host eq "${DOMAIN}" and ` +
-  `(http.request.uri.path eq "/health" or starts_with(http.request.uri.path, "/v1/")))`;
+  `(http.request.uri.path eq "/health" or starts_with(http.request.uri.path, "/v1/") ` +
+  `or starts_with(http.request.uri.path, "/capsules/")))`;
 
 /**
  * The skip payload.
@@ -62,7 +66,7 @@ function buildRule() {
     action: "skip",
     action_parameters: SKIP_PARAMETERS,
     expression: EXPRESSION,
-    description: `${RULE_TAG}: exempt the clinical gateway API (/health, /v1/) from the challenge`,
+    description: `${RULE_TAG}: exempt the clinical gateway API (/health, /v1/, /capsules/) from the challenge`,
     enabled: true,
   };
 }
@@ -137,6 +141,9 @@ async function probeDomain() {
   const targets = [
     { method: "GET", url: `https://${DOMAIN}/health`, expect: [200] },
     { method: "GET", url: `https://${DOMAIN}/v1/chat/completions`, expect: [200, 405, 404, 422] },
+    // A capsule that has not been published yet answers 404 *without* a challenge once the skip
+    // reaches this path; a 403 here means the exemption stopped at /v1/.
+    { method: "GET", url: `https://${DOMAIN}/capsules/malaria`, expect: [200, 404] },
   ];
   let blocked = false;
   for (const target of targets) {

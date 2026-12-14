@@ -260,6 +260,33 @@ result = subprocess.run(
 check("missing secrets exit 2 before any network", result.returncode == 2, f"exit {result.returncode}")
 check("missing secrets are named", all(name in result.stderr for name in module.REQUIRED_ENV))
 
+# ------------------------------------------------ fixtures must match what the bot emits today
+capsule_fixture = ROOT / "verification/fixtures/capsules/malaria.json"
+check("capsule fixture exists", capsule_fixture.is_file())
+if capsule_fixture.is_file():
+    committed = json.loads(capsule_fixture.read_text(encoding="utf-8"))
+    # Build the shape with the bot's own assembler (no generation, no gate): the question here is
+    # "does the committed fixture still carry every field build_payload emits", not "is it clinical".
+    shape = module.build_payload(
+        target=module.WHO_TARGETS["malaria"],
+        quadrants={
+            "quadrant_1_monograph": {},
+            "quadrant_2_dosing": {"items": [], "sourced": False, "note": ""},
+            "quadrant_3_warnings": {"items": [], "note": ""},
+        },
+        sources=[],
+        references=[],
+        model="m",
+        fingerprint="f",
+        generated_at="t",
+    )
+    check("capsule fixture keys match the payload builder", set(committed) == set(shape), f"{sorted(set(committed) ^ set(shape))}")
+    check("capsule fixture is unreviewed", committed.get("review", {}).get("status") == "AUTOMATED_UNREVIEWED")
+    check("capsule fixture carries provenance", "source_fingerprint" in committed.get("provenance", {}))
+    # The Kotlin reader refuses anything but this exact version string.
+    kotlin_model = (ROOT / "app/src/main/java/com/example/domain/capsule/ClinicalCapsule.kt").read_text(encoding="utf-8")
+    check("kotlin expects the same schema version", module.SCHEMA_VERSION in kotlin_model)
+
 self_test = subprocess.run(
     [sys.executable, str(SCRIPT), "--self-test"], capture_output=True, text=True, cwd=str(ROOT), timeout=180
 )
