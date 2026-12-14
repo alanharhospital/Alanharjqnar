@@ -224,10 +224,24 @@ async function main() {
     return 0;
   }
 
+  // Pure verification touches nothing but the domain.
+  //
+  // `--verify` used to list the ruleset before probing, which meant it needed a token to answer a
+  // question ("does the domain still challenge?") that has nothing to do with the account API. That
+  // put the check behind a credential the person who needs it usually does not have — the clinician
+  // or the sysadmin holding only a phone. Now the probe runs first and the ruleset only when asked
+  // for (`--ruleset`), so `--verify` is a true read-only smoke test.
+  if (verify && !apply && !rollback && !flag("--ruleset") && !flag("--show-ruleset")) {
+    return (await probeDomain()) ? 0 : 1;
+  }
+
+  // Everything past this line reads or writes the account, so it needs the credential. A probe does
+  // not, and saying so here (instead of at the top of main) is what makes --verify usable without one.
   if (!token()) {
     console.error(
       "CLOUDFLARE_API_TOKEN is not set.\n" +
         "  The token needs Zone:Firewall Services:Edit for " + ZONE_NAME + " (Edit, not Read).\n" +
+        "  Probing needs no token at all: node cloudflare/waf-exception.mjs --verify\n" +
         "  To see exactly what would be written without a token: node cloudflare/waf-exception.mjs --print"
     );
     return 2;

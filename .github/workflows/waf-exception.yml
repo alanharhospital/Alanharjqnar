@@ -57,7 +57,11 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # A probe reads only the public domain, so `verify` must not require a credential: the person
+      # who needs the answer most is the one holding nothing but a phone. Every other mode writes to
+      # the account and does need it.
       - name: Did the token arrive?
+        if: inputs.mode != 'verify'
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::error title=TOKEN::Neither CLOUDFLARE_WAF_TOKEN nor CLOUDFLARE_API_TOKEN is set. The token needs Zone:Firewall Services:Edit for alanharhospital.com."
@@ -86,7 +90,11 @@ jobs:
       - name: Probe the official domain
         run: |
           set -o pipefail
-          node cloudflare/waf-exception.mjs --verify 2>&1 | tee verify.log
+          # `|| echo`: the script exits 1 when the domain is still challenged, and the verdict below
+          # (a real curl of /health) is what decides this step — with `bash -e` the bare call would
+          # abort the step before the summary was written.
+          node cloudflare/waf-exception.mjs --verify 2>&1 | tee verify.log \
+            || echo "::warning title=VERIFY::the probe reported a failure above; reading it in the summary"
           CODE=$(curl -sS -o health.json -w '%{http_code}' --max-time 15 \
                    -H 'Accept: application/json' "https://$WAF_DOMAIN/health" || echo 000)
           BODY=$(head -c 200 health.json 2>/dev/null | tr -d '\n' | sed 's/%/%25/g')
