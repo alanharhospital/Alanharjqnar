@@ -95,6 +95,16 @@ jobs:
           # abort the step before the summary was written.
           node cloudflare/waf-exception.mjs --verify 2>&1 | tee verify.log \
             || echo "::warning title=VERIFY::the probe reported a failure above; reading it in the summary"
+
+          # One annotation per probe line.
+          #
+          # The job log is the obvious place for this and it is not always retrievable (archived
+          # logs, API rate limits, a viewer without the Actions permission). Annotations are part of
+          # the check-run and are readable by anything that can read the run — which is how a
+          # per-URL verdict reaches the person who asked for it.
+          while IFS= read -r line; do
+            [ -n "$line" ] && echo "::warning title=PROBE::$line"
+          done < verify.log
           CODE=$(curl -sS -o health.json -w '%{http_code}' --max-time 15 \
                    -H 'Accept: application/json' "https://$WAF_DOMAIN/health" || echo 000)
           BODY=$(head -c 200 health.json 2>/dev/null | tr -d '\n' | sed 's/%/%25/g')
