@@ -30,6 +30,23 @@ data class AiExecutionResult(
 interface AiCallableProvider {
     val providerType: AiProviderType
     suspend fun generate(prompt: String, systemPrompt: String?): Result<String>
+
+    /**
+     * Sends the physician's question **alone**, with no local grounding attached.
+     *
+     * ## Why this is a separate entry point rather than an empty prompt
+     *
+     * When the hospital has no approved evidence for a question, the honest request is the question
+     * itself — which is exactly what the web portal sends (`POST /ask` with `{"question": "…"}`). The
+     * gateway owns the clinical constitution and the four-section contract server-side, so a client
+     * that invents its own contract and its own evidence for a topic it has nothing approved about is
+     * adding noise, not grounding. This method exists so that decision is visible at the call site
+     * instead of being implied by a `prompt` that happens to contain nothing useful.
+     *
+     * The default keeps every other provider honest: a provider with only one shape sends the question
+     * with no system prompt, which is the same request minus the wrapper.
+     */
+    suspend fun generateFromCleanQuestion(question: String): Result<String> = generate(question, null)
 }
 
 class AiFailoverExhaustedException(

@@ -28,9 +28,28 @@ fun main() {
     // hostname, because a domain the owner can re-point is the only one worth pinning. The transport
     // and the cascade were restored to the official domain, so the guard is rewritten to enforce it —
     // keeping every assertion `main` added below.
+    // PR-017 — the POST path is now `/ask`, the path the web portal itself uses, and the app sends the
+    // portal's envelope. The old assertion pinned the OpenAI-shaped alias; both are served by one
+    // handler in the Worker (`POST_PATHS`), so the change costs no route — what it buys is that the app
+    // and the browser ask the gateway the same question in the same shape.
     check("cf.endpoint.official.domain",
-        CloudflareWorkersAiProvider.DEFAULT_ENDPOINT ==
-            "https://ai.alanharhospital.com/v1/chat/completions")
+        CloudflareWorkersAiProvider.DEFAULT_ENDPOINT == "https://ai.alanharhospital.com/ask")
+    check("cf.endpoint.is.ask.path", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.endsWith("/ask"))
+    check("cf.ask.endpoint.alias",
+        CloudflareWorkersAiProvider.ASK_ENDPOINT == CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
+    // The clean path's envelope is the portal's: one field, named `question`, and no `prompt` field at
+    // all — a wrapper would be the locally invented contract this change removes.
+    check("cf.clean.payload.question.field",
+        CloudflareWorkersAiProvider.cleanQuestionPayload("جرعة الملاريا").contains("\"question\""))
+    check("cf.clean.payload.no.prompt.field",
+        !CloudflareWorkersAiProvider.cleanQuestionPayload("جرعة الملاريا").contains("\"prompt\""))
+    check("cf.clean.payload.question.verbatim",
+        CloudflareWorkersAiProvider.cleanQuestionPayload("جرعة الملاريا").contains("جرعة الملاريا"))
+    // The grounded path keeps its single-string contract, and folds the system text in.
+    check("cf.grounded.payload.prompt.field",
+        CloudflareWorkersAiProvider.groundedPayload("body", "system").contains("\"prompt\""))
+    check("cf.grounded.payload.folds.system",
+        CloudflareWorkersAiProvider.groundedPayload("body", "system").contains("system"))
     check("cf.endpoint.https", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.startsWith("https://"))
     check("cf.endpoint.no.workers.dev.in.post",
         !CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.contains("workers.dev"))
@@ -354,6 +373,90 @@ fun main() {
     val bound = TwoTierClinicalFormatter.compose("مرجع", "تحليل", true, hasLocalMonograph = true)
     check("format.bound.section1", bound.contains(TwoTierClinicalFormatter.TIER_ONE_HEADER_AR))
     check("format.bound.splits.two", TwoTierClinicalFormatter.split(bound, true).size == 2)
+
+    // ------------------------------------------- prompt admission (PR-017, the reported defect)
+    //
+    // Reproduces the field report with the deck that caused it: ten pharmacy rows carrying the same
+    // generic keys (`جرعة`, `تعديل كلوي`, `قصور كلوي`) plus one personal-source grade. The question is
+    // the owner's own — «جرعة الملاريا» — and the assertion is that no inotrope/vasopressor row and no
+    // personal-source row may reach the prompt, while a genuinely matching row still does.
+    val deck = """
+        {
+          "bookTitle": "Pharmacy deck (test)",
+          "publisher": "test",
+          "family": "CRITICAL_GENERIC",
+          "entries": [
+            {
+              "id": "fouda_norepinephrine", "titleEn": "Norepinephrine infusion",
+              "titleAr": "نورإبينفرين", "chapterReference": "Ch. 1",
+              "topicKeys": ["جرعة", "تعديل كلوي", "قصور كلوي", "norepinephrine"],
+              "protocolEn": "0.05-0.5 mcg/kg/min titrated to MAP",
+              "protocolAr": "0.05-0.5 ميكروغرام/كغم/دقيقة",
+              "evidenceCertainty": "Fouda Clinical Pharmacology"
+            },
+            {
+              "id": "generic_norepi", "titleEn": "Norepinephrine", "titleAr": "نورإبينفرين",
+              "chapterReference": "Ch. 2", "topicKeys": ["جرعة", "norepinephrine", "نورإبينفرين"],
+              "protocolEn": "start 0.05 mcg/kg/min", "protocolAr": "ابدأ 0.05 ميكروغرام/كغم/دقيقة",
+              "evidenceCertainty": "GRADE A"
+            },
+            {
+              "id": "severe_malaria_row", "titleEn": "Severe malaria", "titleAr": "الملاريا الشديدة",
+              "chapterReference": "Ch. 3",
+              "topicKeys": ["malaria", "ملاريا", "artesunate", "الملاريا"],
+              "protocolEn": "IV artesunate 2.4 mg/kg at 0, 12, 24 h then daily",
+              "protocolAr": "أرتيسونات وريدي 2.4 مغم/كغم عند 0 و12 و24 ثم يومياً",
+              "evidenceCertainty": "GRADE A"
+            }
+          ]
+        }
+    """.trimIndent()
+
+    val pool = com.example.data.remote.ai.DynamicKnowledgeIngestion.parse(
+        mapOf("clinical_knowledge/pharmacy_deck.json" to deck)
+    )
+    check("grounding.pool.parses", pool.entries.size == 3, "entries=${pool.entries.size}")
+    AssistantGroundingEnvelope.installDynamicKnowledge(pool)
+
+    val malariaQuestion = "ما جرعة الأرتيسانيت في الملاريا الشديدة؟"
+    val dynIds = AssistantGroundingEnvelope.searchDynamicKnowledge(malariaQuestion).map { it.id }
+    check("grounding.dynamic.keeps.matching.row", dynIds.contains("severe_malaria_row"), "got $dynIds")
+    check("grounding.dynamic.drops.inotrope", !dynIds.contains("generic_norepi"), "got $dynIds")
+    check("grounding.dynamic.drops.informal.source", !dynIds.contains("fouda_norepinephrine"), "got $dynIds")
+
+    // The guards are separate, so each is asserted alone — a single end-to-end check would let one
+    // guard mask a hole in another.
+    val norepi = pool.entries.first { it.id == "generic_norepi" }
+    val malariaRow = pool.entries.first { it.id == "severe_malaria_row" }
+    val informal = pool.entries.first { it.id == "fouda_norepinephrine" }
+    check("grounding.guard.inotrope.is.shock.family", AssistantGroundingEnvelope.isShockFamily(norepi))
+    check("grounding.guard.informal.detected", AssistantGroundingEnvelope.isInformalSource(informal))
+    check("grounding.guard.malaria.not.shock.family",
+        !AssistantGroundingEnvelope.isShockFamily(malariaRow))
+    check("grounding.guard.shock.not.implied.by.malaria",
+        !AssistantGroundingEnvelope.impliesShock("جرعة الملاريا"))
+    check("grounding.guard.shock.implied.by.shock.question",
+        AssistantGroundingEnvelope.impliesShock("مريض في صدمة إنتانية مع هبوط ضغط"))
+    check("grounding.guard.inotrope.blocked.without.shock",
+        !AssistantGroundingEnvelope.admissible("جرعة الملاريا", norepi))
+    check("grounding.guard.inotrope.allowed.with.shock",
+        AssistantGroundingEnvelope.admissible("نورإبينفرين في الصدمة", norepi))
+    check("grounding.guard.informal.always.blocked",
+        !AssistantGroundingEnvelope.admissible("نورإبينفرين في الصدمة", informal))
+    check("grounding.guard.malaria.allowed",
+        AssistantGroundingEnvelope.admissible(malariaQuestion, malariaRow))
+    // The generic key alone is not a topic match: a question made only of task words scores nothing.
+    check("grounding.guard.generic.only.question.empty",
+        AssistantGroundingEnvelope.relevanceScore("جرعة", malariaRow) == 0.0)
+    check("grounding.guard.threshold.is.85", AssistantGroundingEnvelope.MIN_CONTEXT_SIMILARITY == 0.85)
+    // And the whole retrieval path is clean, not only the dynamic one.
+    check("grounding.retrieve.excludes.informal",
+        AssistantGroundingEnvelope.retrieve(malariaQuestion).none { it.id == "fouda_norepinephrine" })
+    // Restore the production state: the suite must not leave an injected deck behind.
+    AssistantGroundingEnvelope.installDynamicKnowledge(
+        com.example.data.remote.ai.DynamicKnowledgeIngestion.Pool()
+    )
+    check("grounding.pool.restored", AssistantGroundingEnvelope.dynamicKnowledge().isEmpty)
 
     if (failures == 0) println("\nCLOUDFLARE GATEWAY CHECKS PASSED") else {
         println("\nCLOUDFLARE GATEWAY FAILED ($failures)")

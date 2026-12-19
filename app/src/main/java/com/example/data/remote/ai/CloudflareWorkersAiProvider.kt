@@ -192,8 +192,7 @@ class CloudflareWorkersAiProvider(
             runCatching {
                 // One field, as specified by the gateway contract. The system contract is folded into
                 // the prompt rather than sent separately: the Worker reads `prompt` alone.
-                val combined = if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt"
-                val payload = JSONObject().put("prompt", combined).toString()
+                val payload = groundedPayload(prompt, systemPrompt)
 
                 lastUrlUsed = endpoint
                 val primary = runCatching { send(endpoint, payload) }
@@ -242,6 +241,35 @@ class CloudflareWorkersAiProvider(
             }
         }
 
+    /**
+     * The clean path: the physician's question, alone, in the portal's envelope.
+     *
+     * Used when the hospital holds no approved evidence for the question. Nothing is prepended and no
+     * local deck is spliced in, so the gateway answers from its own constitution exactly as it does for
+     * a browser — which is the behaviour the owner asked the app to match. A failure here is reported
+     * on the same fields the grounded path uses, so the cascade shows the real reason rather than a
+     * generic outage line.
+     */
+    override suspend fun generateFromCleanQuestion(question: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            if (question.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Cloudflare: empty question."))
+            }
+            runCatching {
+                val payload = cleanQuestionPayload(question)
+                lastUrlUsed = ASK_ENDPOINT
+                logger("Cloudflare clean-question request: POST $ASK_ENDPOINT")
+                send(ASK_ENDPOINT, payload)
+            }.onSuccess {
+                lastError = null
+                lastFailure = null
+            }.onFailure { e ->
+                lastError = "Cloudflare Error: ${describe(e)} @ ${lastUrlUsed ?: ASK_ENDPOINT}"
+                lastFailure = e
+                logger("Cloudflare clean-question tier failed: $lastError")
+            }
+        }
+
     companion object {
         /**
          * The hospital's official gateway domain — the production endpoint.
@@ -257,7 +285,41 @@ class CloudflareWorkersAiProvider(
          * 404 that reads as "gateway down". Both full URLs are therefore published as constants, and
          * [HEALTH_CHECK_URL] is what the badge probe reads.
          */
-        const val DEFAULT_ENDPOINT = "https://ai.alanharhospital.com/v1/chat/completions"
+        const val DEFAULT_ENDPOINT = "https://ai.alanharhospital.com/ask"
+
+        /**
+         * The web portal's own request contract — the same path the browser simulator posts to.
+         *
+         * `DEFAULT_ENDPOINT` is this constant. It moved from `/v1/chat/completions` to `/ask` because
+         * the owner's requirement is that the app and the portal ask the gateway the same question in
+         * the same envelope; both paths are served by the same handler (`POST_PATHS` in `gateway.js`),
+         * so nothing was given up — the app now names the path the hospital publishes.
+         */
+        const val ASK_ENDPOINT = DEFAULT_ENDPOINT
+
+        /** The field the portal sends for a bare question. */
+        const val QUESTION_FIELD = "question"
+
+        /**
+         * The bare-question envelope: exactly what the portal posts.
+         *
+         * Published as a function so the contract is assertable in a headless suite rather than only
+         * by reading the transport.
+         */
+        fun cleanQuestionPayload(question: String): String =
+            JSONObject().put(QUESTION_FIELD, question).toString()
+
+        /**
+         * The grounded envelope: one string, because the Worker reads `prompt` alone.
+         *
+         * The system contract is folded in rather than sent as a separate `system` field — the gateway
+         * owns its own constitution and ignores client system messages, so a second channel would be
+         * a promise this transport cannot keep.
+         */
+        fun groundedPayload(prompt: String, systemPrompt: String?): String {
+            val combined = if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt"
+            return JSONObject().put("prompt", combined).toString()
+        }
 
         /** The badge probe's endpoint. Separate constant, because the POST path is not a directory. */
         const val HEALTH_CHECK_URL = "https://ai.alanharhospital.com/health"
