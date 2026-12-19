@@ -142,7 +142,43 @@ $ ./verification/run_all_checks.sh
 ALL VERIFICATION SUITES PASSED
 ```
 
-النشر والبناء ومعرّفا التشغيل والحجم يُثبَّتون في التزام توثيق لاحق.
+### التشغيل الحيّ
+
+| التشغيل | النتيجة |
+|---|---|
+| `Deploy Clinical Gateway` **50509118318** | ✅ **LIVE GATEWAY PASSED — 6/6 probes passed live** · `GATEWAY VERIFY 95/95` · `RUNTIME VERIFY 11/11` |
+| `Build & Publish Free APK` **50508557080** | ✅ **35,768,615 بايت** (34.11 MiB) من سقف 38,000,000 |
+| `/v1/app-version` حيّ | `code 3` · `1.5.2` · `notes 160` · `POST 405` · `CORS *` |
+
+### حاجزان حيّان، وكلاهما **ليس في الشيفرة**
+
+**١) حصة Workers AI المجانية مستنفدة اليوم — `4006`:**
+
+```
+4006: you have used up your daily free allocation of 10,000 neurons, please upgrade …
+```
+
+كل المسبارات النصية الستة ردّت بهذا، والسجل يسمّيها `QUOTA` لا فشلاً. **أثر ذلك على الجناح:** الاستشارة
+النصية عبر البوابة تعمل اليوم ثم تتوقف حتى تجديد الحصة (منتصف الليل UTC) أو ترقية الخطة.
+
+**٢) ترخيص نموذج الرؤية غير مقبول — `5016`:**
+
+```
+5016: Prior to using this model, you must submit the prompt 'agree'.
+```
+
+هذه موافقة قانونية **لمرة واحدة** يملكها صاحب الحساب لا البوابة ولا سير العمل. لذلك:
+
+* البوابة ترد **503** برسالة تسمّي الخطوة والنموذج، **لا 502** (فحص مثبّت)؛
+* المسبار الحيّ يسجّل `LICENCE` كتحذير لا كفشل، فلا تُصبح كل تشغيلات النشر حمراء بسبب موافقة مؤجلة.
+
+الأمر الواحد الذي يفتح المسار:
+
+```
+POST https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/run/@cf/meta/llama-3.2-11b-vision-instruct
+Authorization: Bearer <CF_API_TOKEN>
+{"prompt": "agree"}
+```
 
 ---
 
