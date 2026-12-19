@@ -75,6 +75,8 @@ class VisionCaptureController internal constructor(
 
     private var pendingKind: VisionKind = VisionKind.LAB_TABLE
     private var appContext: Context? = null
+    /** The capture file the system camera wrote. Deleted only after the bytes have been read. */
+    private var captured: PhotoTarget? = null
     private var currentInput: () -> ClinicalCaseInput = { ClinicalCaseInput() }
     private var onApplied: (VisionBindResult) -> Unit = {}
     private var arabic: () -> Boolean = { true }
@@ -97,7 +99,12 @@ class VisionCaptureController internal constructor(
     }
 
     fun dismiss() {
-        if (!busy) phase = VisionCapturePhase.Idle
+        if (busy) return
+        // A capture file that never reached `ingest` (a refused launcher, a failed bind) must not stay
+        // in the cache: it is a photograph of a patient's report.
+        LabScanCapture.delete(captured)
+        captured = null
+        phase = VisionCapturePhase.Idle
     }
 
     fun clearAttachment() {
@@ -105,17 +112,22 @@ class VisionCaptureController internal constructor(
         attachmentLabel = null
     }
 
-    internal fun onCameraResult(captured: Boolean, target: PhotoTarget?) {
-        LabScanCapture.delete(target)
-        if (!captured) {
+    internal fun onCameraResult(taken: Boolean, target: PhotoTarget?) {
+        // The file is NOT deleted here. It is the only copy of the photograph, and the compressor has
+        // not read it yet — deleting it at this point made every capture fail. It is deleted in the
+        // `finally` of [ingest], or immediately when the clinician cancelled.
+        if (!taken) {
+            LabScanCapture.delete(target)
             phase = VisionCapturePhase.Idle
             return
         }
         val uri = target?.uri
         if (uri == null) {
+            LabScanCapture.delete(target)
             phase = VisionCapturePhase.Failed(pendingKind, failureText())
             return
         }
+        captured = target
         ingest(pendingKind, uri)
     }
 
@@ -168,6 +180,10 @@ class VisionCaptureController internal constructor(
                         phase = VisionCapturePhase.Failed(kind, failureText())
                 }
             } finally {
+                // The photograph is a patient document: once its bytes are in memory the scratch file
+                // goes, whether the read succeeded or not.
+                LabScanCapture.delete(captured)
+                captured = null
                 busy = false
             }
         }
