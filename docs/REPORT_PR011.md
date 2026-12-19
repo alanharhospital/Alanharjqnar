@@ -1,7 +1,8 @@
 # تقرير PR-011 — فحص التحديث داخل التطبيق (OTA) بلا أي وزن خارجي
 
-**الفرع:** `arena/133d409d-alanharjqnar` · **الأساس:** `90c581d`
-**الحزم:** `UPDATE` جديدة (48 فحصاً) · `WORKER-GATEWAY` 68/68 · `GATE-HASHES` 14/14
+**الفرع:** `arena/133d409d-alanharjqnar` · **الأساس:** `90c581d` · **الالتزام:** `0c923af`
+**الـAPK:** build `50497883742` ✅ · **35,414,502 بايت** (السقف 38,000,000 — متبقٍّ 2,585,498)
+**النشر:** deploy `50499069206` ✅ · **الحزم:** `UPDATE` (48) · `WORKER-GATEWAY` 68/68 · `GATE-HASHES` 14/14
 **Room:** `version = 3` — **لم يُمسّ** (هاشُ `JournalDatabase.kt` لم يتغيّر) · **سقف الحجم:** 38,000,000 بايت
 
 ---
@@ -101,7 +102,7 @@ $ node -e 'import("./cloudflare-worker/src/gateway.js").then(async m => { … })
 
 ---
 
-## ٥. أرقام التشغيل
+## ٥. أرقام التشغيل — بالمعرّفات، لا بالوعود
 
 ```
 $ ./verification/run_all_checks.sh
@@ -113,8 +114,31 @@ $ cd cloudflare-worker && node verify-gateway.mjs
 GATEWAY VERIFY PASSED (68 passed, 0 failed)
 ```
 
-**حجم الـAPK:** يُقاس بـ`verification/apk_size_gate.sh` على المخرَج الفعلي في تشغيل CI
-(`BUDGET_BYTES=38000000`)؛ الرقم يُثبَّت في التزام توثيق لاحق مع معرّف التشغيل ورابط التنزيل.
+### البناء — `Build & Publish Free APK` · run `50497883742` ✅
+
+`Build Al-Anhar Journal APK` نجح، و`Probe ai.alanharhospital.com` نجح.
+الـasset المنشور: **`Al-Anhar-Journal.apk` = 35,414,502 بايت** (`updated_at` = لحظة التشغيل)،
+أي **داخل السقف بـ2.59 MB فائض**، و`verification/apk_size_gate.sh` (سقف 38,000,000) مرّ على المخرَج نفسه.
+🔗 https://github.com/alanharhospital/Alanharjqnar/releases/latest/download/Al-Anhar-Journal.apk
+
+### النشر — `Deploy Clinical Gateway` · run `50499069206` ✅
+
+```
+GATEWAY: GATEWAY VERIFY PASSED (68 passed, 0 failed) / RUNTIME VERIFY PASSED (13 passed, 0 failed)
+LIVE: LIVE GATEWAY PASSED — 4/4 probes passed live
+UPDATE: /v1/app-version live — HTTP 200, code 2 (1.5.1), notes 86 chars,
+        url https://github.com/alanharhospital/Alanharjqnar/releases/latest/download/Al-Anhar-Journal.apk, POST 405
+```
+
+سطر `UPDATE` **ليس تجميلياً**: أُضيف فحص حيّ في `smoke-live.mjs` يقرأ العقد من الـWorker المنشور
+(200 · code صحيح · `release_notes` غير فارغة · `is_critical` منطقي · رابط `https` ينتهي بـ`.apk` ·
+CORS `*` · `POST` ⇒ 405) ويطبع نتيجة الفحص كـ`::notice` لأن سجل التشغيل لا يُقرأ من كل واجهة مراجعة،
+بينما الـannotations تبقى.
+
+**إفصاح:** تشغيل النشر الوسيط `50498882622` **فشل**، والسبب مسبار سريري حيّ (RSBI) أجاب فيه النموذج
+«لا يمكن حساب» بدل الحساب — أي تقلّب مخرَج نموذج لا علاقة له بهذا الـPR: الـWorker كان منشوراً،
+وفحص العقد `/v1/app-version` **لم يفشل في ذلك التشغيل أيضاً** (لا `::error` باسمه)، وأُعيد التشغيل
+فمرّ 4/4. أُبلغ بهذا لأن تشغيلاً أحمر لا يُدفن.
 
 ---
 

@@ -383,6 +383,35 @@ jobs:
             exit 1
           fi
 
+      - name: GET /v1/app-version
+        run: |
+          set -o pipefail
+          # PR-011: this is the document the installed app reads on every launch, and it is read from
+          # the OFFICIAL domain only. A 200 here proves the WAF skip covers the path; a 403 with
+          # "Just a moment" proves it does not — and the app would then read the challenge page as
+          # "no update", silently, forever.
+          CODE=$(curl -sS --max-time 15 -D ver.hdr -o ver.json -w '%{http_code}' \
+                   -H 'Accept: application/json' "$BASE/v1/app-version" || echo 000)
+          echo "HTTP $CODE"
+          echo "--- headers ---"; cat ver.hdr || true
+          echo "--- body ---"; head -c 600 ver.json || true; echo
+          VBODY=$(tr -d '\n' < ver.json | head -c 300 | sed 's/%/%25/g')
+          VSRV=$(grep -iE '^(server|cf-ray|content-type):' ver.hdr | tr -d '\r' | tr '\n' ' ')
+          echo "::warning title=APPVER-DETAIL::HTTP $CODE | $VSRV | body=$VBODY"
+          if [ "$CODE" != "200" ]; then
+            echo "| GET /v1/app-version | ❌ HTTP $CODE — the updater reads this as «no update» |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=APPVER::$BASE/v1/app-version returned HTTP $CODE — the in-app updater cannot see new builds through the official domain"
+            exit 1
+          fi
+          if grep -q '"latest_version_code"' ver.json && grep -q '"apk_download_url"' ver.json; then
+            echo "| GET /v1/app-version | ✅ 200, JSON with latest_version_code + apk_download_url |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=APPVER::200 — $(grep -o '"latest_version_name":"[^"]*"' ver.json || true)"
+          else
+            echo "| GET /v1/app-version | ❌ 200 but not the update document |" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=APPVER::200 without latest_version_code/apk_download_url — is this the gateway?"
+            exit 1
+          fi
+
       - name: POST /v1/chat/completions
         run: |
           set -o pipefail
