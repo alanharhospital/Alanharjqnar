@@ -1742,6 +1742,30 @@ await check("PR-016: /ask names the upstream that answered, and keeps the four-q
   assert.equal(body.truncated, false);
 });
 
+await check("PR-016: a metered upstream answers 429 with a wait, not a 502 with a shrug", async () => {
+  const limited = async () => {
+    const error = new Error("no upstream answered — groq: Groq HTTP 429: rate limit");
+    error.code = "UPSTREAM_UNAVAILABLE";
+    error.rateLimited = true;
+    error.retryAfterMs = 30_000;
+    throw error;
+  };
+  const res = await handleRequest(post({ prompt: MALARIA_Q }), opts({ runModel: limited }));
+  const body = await res.json();
+  assert.equal(res.status, 429, "the status says what the client must do");
+  assert.equal(body.rate_limited, true);
+  assert.equal(body.retry_after_ms, 30_000);
+  assert.match(body.response, /أعد المحاولة بعد 30 ثانية/);
+
+  const plain = async () => {
+    const error = new Error("no upstream answered — workers_ai: 5007");
+    error.code = "UPSTREAM_UNAVAILABLE";
+    throw error;
+  };
+  const other = await handleRequest(post({ prompt: MALARIA_Q }), opts({ runModel: plain }));
+  assert.equal(other.status, 502, "every other upstream failure keeps 502, not a fake 429");
+});
+
 await check("PR-016: an unattributed runner is not credited to anybody (no invented provider)", async () => {
   const body = await handleRequest(post({ prompt: MALARIA_Q }), opts()).then((r) => r.json());
   assert.equal("provider" in body, false, "the field is absent, not null-and-guessed");

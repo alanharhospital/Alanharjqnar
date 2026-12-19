@@ -192,7 +192,9 @@ export default {
       }
       const res = await engine(new Request(request.url, { method: "POST", headers: request.headers, body: raw }));
       if (res.status < 400) return res;
-      if (res.status >= 500) {
+      // 429 included: a metered upstream is an inference failure like any other, and the hospital's rule
+      // for its one protocol-pinned condition is that the dose goes out anyway — with the cause attached.
+      if (res.status >= 500 || res.status === 429) {
         // The provider failed (502/504) or no upstream was reachable (503). For the hospital's one
         // protocol-pinned condition the dose still goes out; every other question keeps the engine's
         // honest error instead of a malaria answer it never asked for.

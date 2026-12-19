@@ -47,6 +47,27 @@ function isQuota(body) {
   const text = String(body || "");
   return text.includes("4006") || text.includes("daily free allocation");
 }
+/**
+ * PR-016 — a metered provider, not a broken gateway.
+ *
+ * Groq's free tier meters tokens per minute (TPM 8000 on gpt-oss-120b, measured live on 2026-12-13), and
+ * this suite asks four clinical questions back to back — which is more than a free minute holds. A 429,
+ * or the pinned rescue that carries `upstream_error` naming one, is reported as a skip with the limit
+ * quoted, because failing here would blame the code for the plan the account is on.
+ */
+function isRateLimit(body) {
+  const text = typeof body === "string" ? body : JSON.stringify(body || {});
+  return (
+    (body && body.rate_limited === true) ||
+    /429|rate limit|TPM\)?: Limit/i.test(text)
+  );
+}
+function skipRateLimit(step, detail) {
+  quotaHits.push(step);
+  const limit = (String(detail || "").match(/on tokens per [a-z]+ \(TPM\): Limit \d+/i) || [])[0];
+  console.log(`SKIP ${step} — the free-metered upstream is out for this minute${limit ? ` (${limit})` : ""}`);
+  console.log(`::warning title=RATE-LIMIT::${step} — Groq meters per minute; not counted as a gateway failure.`);
+}
 function skipQuota(step) {
   quotaHits.push(step);
   console.log(`SKIP ${step} — Workers AI free daily allocation exhausted (4006)`);
@@ -165,6 +186,7 @@ try {
   try { d = JSON.parse(raw); } catch { /* reported below */ }
   const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
   if (res.status !== 200 && isQuota(raw)) skipQuota("POST messages");
+  else if (isRateLimit(body || raw)) skipRateLimit("POST messages", body && (body.upstream_error || body.response));
   else if (res.status !== 200) bad(`POST messages returned HTTP ${res.status}`);
   else if (!text || !text.length) bad("POST messages returned no choices[0].message.content");
   else if (text !== d.response) bad("POST messages: choices[0] and .response disagree");
@@ -198,6 +220,8 @@ try {
 
   if (res.status !== 200 && isQuota(raw)) {
     skipQuota("POST / (consultation)");
+  } else if (isRateLimit(body || raw)) {
+    skipRateLimit("POST / (consultation)", body && (body.upstream_error || body.response));
   } else if (res.status !== 200 || !body) {
     bad(`POST / returned HTTP ${res.status}: ${raw.slice(0, 200)}`);
   } else if (body.status !== "success" || typeof body.response !== "string") {

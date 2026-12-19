@@ -117,6 +117,10 @@ const out = [];
  * recorded as a *skip* — loudly, in the same summary — and every other failure still stops the run.
  */
 const quotaSkips = [];
+const isRateLimit = (body) => {
+  const text = typeof body === "string" ? body : JSON.stringify(body || {});
+  return (body && body.rate_limited === true) || /429|rate limit|TPM\)?: Limit/i.test(text);
+};
 const isQuota = (body) => {
   const text = String(body || "");
   return text.includes("4006") || text.includes("daily free allocation");
@@ -141,6 +145,13 @@ for (const probe of PROBES) {
 
   if (res.status !== 200 && isQuota(raw)) {
     skipForQuota(probe.id);
+    continue;
+  }
+  // PR-016 — a metered upstream is not a clinical regression. Groq's free tier allows ~1 consultation a
+  // minute at TPM 8000; this suite runs four in a row.
+  if (isRateLimit(d || raw)) {
+    console.log(`::warning title=RATE-LIMIT::${probe.id} — the free-metered upstream is out for this minute; not counted as a gateway failure.`);
+    out.push({ id: probe.id, ok: true, skipped: "rate-limit", ms, chars: 0, fourSections: false, missing: [], forbidden: [], overLimit: [] });
     continue;
   }
   if (res.status !== 200 || !d || typeof d.response !== "string") {

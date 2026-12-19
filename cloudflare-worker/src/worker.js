@@ -151,11 +151,13 @@ export function groqConfigured(env) {
 
 /** A Groq refusal, carrying the HTTP status so the caller can tell a rate limit from a bad request. */
 export class GroqUpstreamError extends Error {
-  constructor(message, { status = 0, retryable = false, code = null } = {}) {
+  constructor(message, { status = 0, retryable = false, code = null, retryAfterMs = null } = {}) {
     super(message);
     this.name = "GroqUpstreamError";
     this.status = status;
     this.retryable = retryable;
+    /** Groq's own `retry-after`, in milliseconds, when a 429 carried one. */
+    this.retryAfterMs = retryAfterMs;
     /** Groq's own machine code (`model_not_found`, `rate_limit_exceeded`, …) when the body carried one. */
     this.code = code;
   }
@@ -225,6 +227,7 @@ export async function runGroq(
   if (!response.ok) {
     const body = await response.text().catch(() => "");
     const code = groqErrorCode(body);
+    const retryAfter = Number(response.headers && response.headers.get ? response.headers.get("retry-after") : NaN);
     throw new GroqUpstreamError(
       // 400 characters, not 160: the live 429s of 2026-12-13 were cut mid-sentence at "on tokens per",
       // which hid whether the limit was per minute or per day — the one fact that decides what to do.
@@ -235,6 +238,7 @@ export async function runGroq(
         // answered by moving to the next id in the chain (see `runCompletion`).
         retryable: response.status === 429 || response.status >= 500,
         code,
+        retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : null,
       }
     );
   }
@@ -258,6 +262,8 @@ export async function runCompletion(
   { fetchImpl = fetch, timeoutMs = GROQ_TIMEOUT_MS, log = () => {} } = {}
 ) {
   const failures = [];
+  /** The provider's own refusals that carried a `retry-after`, kept for the caller's envelope. */
+  const rateLimits = [];
 
   if (groqConfigured(env)) {
     // One walk of the chain: a retired id and a per-model rate limit both move to the next id; anything
@@ -273,6 +279,7 @@ export async function runCompletion(
         const gone = err && (err.code === "model_not_found" || err.status === 404);
         const limited = err && (err.status === 429 || err.code === "rate_limit_exceeded");
         const detail = (err && err.message) || err;
+        if (err && err.retryAfterMs) rateLimits.push({ model: candidate, retryAfterMs: err.retryAfterMs });
         const tried = failures.length + 1;
         if ((gone || limited) && tried < groqChain.length) {
           failures.push(`groq:${candidate}: ${detail}`);
@@ -299,6 +306,12 @@ export async function runCompletion(
 
   const error = new Error(`no upstream answered — ${failures.join(" | ")}`);
   error.code = "UPSTREAM_UNAVAILABLE";
+  // The facts a clinician's client can act on, without parsing a sentence: was the refusal a quota, and
+  // how long did the provider itself say to wait. Groq's free tier is metered per minute (TPM 8000 on
+  // gpt-oss-120b, measured live on 2026-12-13), so "retry in 30 s" is a real instruction.
+  error.rateLimited = failures.some((f) => /429|rate limit/i.test(f));
+  const waits = rateLimits.map((r) => r.retryAfterMs).filter((v) => typeof v === "number" && v > 0);
+  error.retryAfterMs = waits.length ? Math.max(...waits) : null;
   throw error;
 }
 

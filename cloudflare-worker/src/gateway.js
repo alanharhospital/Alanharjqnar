@@ -2195,12 +2195,22 @@ async function handleAsk(request, opts) {
     );
   } catch (err) {
     const timedOut = err && err.code === "GATEWAY_TIMEOUT";
+    // PR-016 — a metered upstream is not a broken gateway. When both upstreams refused, saying "busy,
+    // retry in N seconds" is both true and actionable; the previous 502 quoted the providers' words and
+    // left the client with nothing to do. The status code stays honest: 429 means "ask again".
+    const rateLimited = Boolean(err && err.rateLimited);
     return errorResponse(
-      timedOut ? 504 : 502,
+      timedOut ? 504 : rateLimited ? 429 : 502,
       timedOut
         ? `انتهت مهلة التوليد (${Math.round(timeoutMs / 1000)} ثانية) قبل اكتمال الإجابة. أعد المحاولة أو اسأل عن جزء أضيق.`
-        : `تعذّر إكمال الاستدلال: ${(err && err.message) || "خطأ غير معروف"}`,
-      { latency_ms: Date.now() - started }
+        : rateLimited
+          ? "الخدمة مشغولة الآن: استُهلكت حصة الدقيقة لدى مزوّد الاستدلال. أعد المحاولة بعد " +
+            `${Math.max(5, Math.round(((err && err.retryAfterMs) || 30_000) / 1000))} ثانية.`
+          : `تعذّر إكمال الاستدلال: ${(err && err.message) || "خطأ غير معروف"}`,
+      {
+        latency_ms: Date.now() - started,
+        ...(rateLimited ? { retry_after_ms: (err && err.retryAfterMs) || null, rate_limited: true } : {}),
+      }
     );
   }
 
