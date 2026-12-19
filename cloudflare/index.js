@@ -110,6 +110,10 @@ export function healthDocument(env = {}) {
     modelFallbacks: fallbacks,
     groqConfigured: groqConfigured(env),
     groqModel: groqModels(env)[0],
+    // The engine reports `vision.available` from whether it was given a vision runner; this entry hands
+    // the engine's own worker the request, so the honest predicate here is "is the AI binding attached" —
+    // the same binding the engine builds `runVision` from.
+    runVision: env && env.AI ? () => {} : undefined,
   });
   return {
     ...engine,

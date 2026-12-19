@@ -226,7 +226,9 @@ export async function runGroq(
     const body = await response.text().catch(() => "");
     const code = groqErrorCode(body);
     throw new GroqUpstreamError(
-      `Groq HTTP ${response.status}${body ? `: ${redact(body.slice(0, 160), key)}` : ""}`,
+      // 400 characters, not 160: the live 429s of 2026-12-13 were cut mid-sentence at "on tokens per",
+      // which hid whether the limit was per minute or per day — the one fact that decides what to do.
+      `Groq HTTP ${response.status}${body ? `: ${redact(body.slice(0, 400), key)}` : ""}`,
       {
         status: response.status,
         // A retired id is not a failure of *this* model's service, so it is not retried here — it is
