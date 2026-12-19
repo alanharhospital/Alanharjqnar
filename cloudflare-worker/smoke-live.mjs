@@ -219,7 +219,12 @@ try {
     console.log(`     latency_ms (worker-reported): ${body.latency_ms}`);
 
     const missing = SECTIONS.filter((h) => !body.response.includes(h));
-    if (missing.length) bad(`missing sections: ${missing.join(" | ")}`);
+    if (missing.length) {
+      // The pinned-protocol rescue answers with the dose and no sections. When that happens the reason the
+      // provider failed is the only useful thing on the wire, so it is printed, not inferred.
+      const why = body.upstream_error ? ` — upstream said: ${String(body.upstream_error).slice(0, 300)}` : "";
+      bad(`missing sections: ${missing.join(" | ")}${why}`);
+    }
     else ok("all four mandated sections present");
 
     if (!/2\.4\s*ملغم\/كغم/.test(body.response)) bad("artesunate 2.4 mg/kg is not in the answer");

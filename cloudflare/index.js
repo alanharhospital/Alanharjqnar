@@ -51,6 +51,7 @@ import {
   dualEnvelope,
   extractQuestion,
   handleRequest,
+  healthDocument as engineHealthDocument,
   wantsJsonResponse,
 } from "../cloudflare-worker/src/gateway.js";
 // PR-016 — the same two-upstream router the engine's own worker uses. Imported, not copied: this
@@ -100,7 +101,20 @@ const json = (payload, status = 200) =>
  */
 export function healthDocument(env = {}) {
   const modelId = (env && env.MODEL_ID) || MODEL_ID;
+  const fallbacks = env && typeof env.MODEL_FALLBACKS === "string"
+    ? env.MODEL_FALLBACKS.split(",").map((m) => m.trim()).filter(Boolean)
+    : MODEL_FALLBACKS;
+  // The engine's document is a pure function of constants, so merging it keeps the sub-millisecond
+  // guarantee while removing a second, thinner truth: the first live deploy published an /health with no
+  // `modelFallbacks` and no `vision` block, and `smoke-live.mjs` — correctly — refused to call that healthy.
+  const engine = engineHealthDocument({
+    modelId,
+    modelFallbacks: fallbacks,
+    groqConfigured: groqConfigured(env),
+    groqModel: groqModels(env)[0],
+  });
   return {
+    ...engine,
     status: "ok",
     // Static by design: every deployment of this worker declares `[ai] binding = "AI"` in wrangler.toml,
     // so the binding is a property of the artifact, not of the request. The document must not do I/O
@@ -111,12 +125,6 @@ export function healthDocument(env = {}) {
     modelId: MODEL_ID,
     max_tokens: INFERENCE.max_tokens,
     inference: INFERENCE,
-    // PR-016 — which upstreams this deployment can reach. Reading a bound secret is not I/O, so the
-    // sub-millisecond guarantee holds; the document carries names and model ids, never a key.
-    upstream: {
-      groq: { configured: groqConfigured(env), model: groqModels(env)[0] },
-      workers_ai: { model: modelId },
-    },
     accepts: { prompt: true, messages: true },
     sections: SECTIONS,
     sectionsCalc: SECTIONS_CALC,
@@ -209,10 +217,15 @@ export default {
           }
           const condition = pinnedCondition(question);
           if (condition) {
+            // The provider's own words, already key-redacted by `runCompletion`, travel with the rescue.
+            // Without this the live failure of 2026-12-13 was indistinguishable from a healthy pinned
+            // answer: the dose was right and nothing said that Groq had refused, or why.
+            const upstreamError = await res.text().catch(() => "");
             return json(
               dualEnvelope(MALARIA_PROTOCOL_AR, {
                 condition: condition.id,
                 fallback: "pinned-protocol",
+                upstream_error: upstreamError.slice(0, 400),
               })
             );
           }
