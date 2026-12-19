@@ -320,7 +320,8 @@ class ClinicalInlineAiService(
     companion object {
         private const val TIER_TIMEOUT_MS = 10_000L
         private const val TOTAL_CEILING_MS = 30_000L
-        private const val DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+        // Retired by Groq on 2026-08-16 (404 model_not_found); the live production id is used instead.
+        private const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
         private const val DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
 
         private val CLINICAL_THRESHOLD_REGEX = Regex(

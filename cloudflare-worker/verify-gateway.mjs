@@ -51,6 +51,7 @@ import {
   localProtocolBlock,
   looksTruncated,
   normaliseContext,
+  normaliseRunnerOutcome,
   referencesFor,
 } from "./src/gateway.js";
 import {
@@ -71,6 +72,18 @@ import {
   validateImages,
 } from "./src/vision-clinical.js";
 import { SIMULATOR_HTML } from "./src/simulator.js";
+import {
+  GROQ_ENDPOINT,
+  GROQ_INFERENCE,
+  GROQ_MODEL,
+  GroqUpstreamError,
+  groqConfigured,
+  groqModels,
+  groqRequestBody,
+  groqText,
+  runCompletion,
+  runGroq,
+} from "./src/worker.js";
 
 /**
  * A browser's Accept header. Content negotiation now decides whether `GET /` is the page or the status
@@ -1435,6 +1448,398 @@ await check("the user message finally carries the headings the mandate promises"
   assert.ok(!prompt.user.includes(SECTIONS.four), "Section 4 stays server-built");
   const calc = buildPrompt("احسب RSBI");
   assert.ok(calc.user.includes(SECTIONS_CALC.one) || calc.user.includes(SECTIONS.one), "calculator routing still works");
+});
+
+// ================================================================ 23. PR-016 — the Groq upstream
+//
+// The worker now has two ways to answer, and the contract between them is that a Groq failure is a
+// *routing* event, never a failed consult: it must fall through to the hospital's own binding, the
+// answer must still name the upstream that produced it, and the key must never appear in a body, a
+// log, or an error string. Every test here runs offline with an injected `fetchImpl`.
+
+/** A fake `fetch` that records what it was sent and answers with the given status/body. */
+function fakeGroq({ status = 200, body = { choices: [{ message: { content: "جرعة الأرتيسونات 2.4 ملغم/كغم وريدياً" } }] }, throwThis = null } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    if (throwThis) throw throwThis;
+    const text = typeof body === "string" ? body : JSON.stringify(body);
+    return { ok: status >= 200 && status < 300, status, text: async () => text, json: async () => JSON.parse(text) };
+  };
+  return { calls, fetchImpl };
+}
+
+const GROQ_KEY = "gsk_verify_fake_key_do_not_print_0000000000";
+
+await check("PR-016: a Groq key is configured only when it is a non-blank string", () => {
+  assert.equal(groqConfigured(undefined), false, "no env at all");
+  assert.equal(groqConfigured({}), false, "no secret bound");
+  assert.equal(groqConfigured({ GROQ_API_KEY: "" }), false, "empty secret");
+  assert.equal(groqConfigured({ GROQ_API_KEY: "   " }), false, "whitespace-only secret is still unprovisioned");
+  assert.equal(groqConfigured({ GROQ_API_KEY: GROQ_KEY }), true, "a real secret");
+});
+
+await check("PR-016: the Groq request is OpenAI-compatible and uses the mandated sampling pair", async () => {
+  const { calls, fetchImpl } = fakeGroq();
+  const out = await runGroq(
+    { GROQ_API_KEY: GROQ_KEY },
+    { messages: [{ role: "system", content: "system" }, { role: "user", content: "سؤال" }] },
+    { fetchImpl, timeoutMs: 5_000 }
+  );
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, GROQ_ENDPOINT);
+  assert.equal(calls[0].url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.headers.authorization, `Bearer ${GROQ_KEY}`, "the secret travels in the header only");
+  assert.ok(calls[0].init.signal, "every upstream call carries an abort budget");
+
+  const sent = JSON.parse(calls[0].init.body);
+  assert.equal(sent.model, GROQ_MODEL, "the pinned Groq model");
+  assert.equal(sent.model, "openai/gpt-oss-120b");
+  assert.equal(sent.temperature, 0.25, "the clinical sampling pair");
+  assert.equal(sent.top_p, 0.9);
+  assert.equal(sent.max_tokens, INFERENCE.max_tokens, "the truncation fix, shared with Workers AI");
+  assert.deepEqual(sent.messages.map((m) => m.role), ["system", "user"], "the constitution still arrives first");
+  assert.equal(sent.messages[1].content, "سؤال");
+
+  assert.equal(sent.reasoning_effort, "low", "GPT-OSS is a reasoning model; low effort keeps the sections");
+  assert.equal(out.provider, "groq");
+  assert.equal(out.model, GROQ_MODEL);
+  assert.match(out.result.response, /الأرتيسونات/, "the completion is unwrapped for the assembler");
+});
+
+await check("PR-016: one sampling pair, not two — GROQ_INFERENCE mirrors the Workers AI tier", () => {
+  assert.equal(GROQ_INFERENCE.temperature, INFERENCE.temperature);
+  assert.equal(GROQ_INFERENCE.top_p, INFERENCE.top_p);
+  assert.equal(GROQ_INFERENCE.max_tokens, INFERENCE.max_tokens);
+  assert.ok(Object.isFrozen(GROQ_INFERENCE), "the numbers cannot be mutated per request");
+});
+
+await check("PR-016: an unconfigured key is a refusal, not a request with an empty bearer", async () => {
+  const { calls, fetchImpl } = fakeGroq();
+  await assert.rejects(
+    () => runGroq({}, { messages: [{ role: "user", content: "x" }] }, { fetchImpl }),
+    (err) => err instanceof GroqUpstreamError && /not configured/.test(err.message)
+  );
+  assert.equal(calls.length, 0, "nothing may leave the worker without a key");
+});
+
+await check("PR-016: a retired model id costs one retry, not every consultation", async () => {
+  // The live failure this chain exists for: Groq answered 404 `model_not_found` for the Llama 70B it had
+  // retired, and the whole gateway fell through to Workers AI — which was out of neurons (4006). One
+  // extra request would have answered the clinician.
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body.model);
+    if (body.model === "openai/gpt-oss-120b") {
+      return {
+        ok: false,
+        status: 404,
+        text: async () => JSON.stringify({ error: { code: "model_not_found", message: "does not exist" } }),
+        json: async () => ({}),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => "{}",
+      json: async () => ({ choices: [{ message: { content: "الخطة: أرتيسونات 2.4 ملغم/كغم" } }] }),
+    };
+  };
+  const out = await runCompletion(
+    { GROQ_API_KEY: GROQ_KEY },
+    { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
+    { fetchImpl }
+  );
+  assert.deepEqual(calls, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], "the chain is walked in order");
+  assert.equal(out.provider, "groq");
+  assert.equal(out.model, "openai/gpt-oss-20b", "the answer names the model that actually wrote it");
+});
+
+await check("PR-016: a 429 walks the chain once, then falls back — and the cause survives", async () => {
+  // The second live deploy hit exactly this: 429 `rate_limit_exceeded` on gpt-oss-120b. Groq meters per
+  // model, so one attempt on the sibling is worth making; a chain longer than that would just burn the
+  // request budget against a key that is out of quota.
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(JSON.parse(init.body).model);
+    return {
+      ok: false,
+      status: 429,
+      text: async () => JSON.stringify({ error: { code: "rate_limit_exceeded", message: "tokens per minute" } }),
+      json: async () => ({}),
+    };
+  };
+  const out = await runCompletion(
+    { GROQ_API_KEY: GROQ_KEY, AI: { run: async () => ({ response: "من Workers AI" }) } },
+    { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
+    { fetchImpl }
+  );
+  assert.deepEqual(calls, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], "one walk of the chain, then the fallback");
+  assert.equal(out.provider, "workers_ai");
+
+  // With no Workers AI binding the error must quote the Groq cause, not a generic failure.
+  await assert.rejects(
+    () => runCompletion(
+      { GROQ_API_KEY: GROQ_KEY },
+      { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
+      { fetchImpl: async (url, init) => {
+        calls.push(JSON.parse(init.body).model);
+        return { ok: false, status: 429, text: async () => "rate limit", json: async () => ({}) };
+      } }
+    ),
+    (err) => err.code === "UPSTREAM_UNAVAILABLE" && /groq:/.test(err.message) && /429/.test(err.message)
+  );
+});
+
+await check("PR-016: an operator can pin the Groq model without a code change", async () => {
+  assert.deepEqual(groqModels({}), ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+  assert.deepEqual(groqModels({ GROQ_MODEL: "openai/gpt-oss-20b" }), ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
+  assert.deepEqual(groqModels({ GROQ_MODEL: "qwen/qwen3.8-27b" }), ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+  assert.equal(groqModels({ GROQ_MODEL: "   " })[0], "openai/gpt-oss-120b", "a blank override is not an override");
+  assert.deepEqual(groqModels({ GROQ_MODEL: "openai/gpt-oss-120b" }), ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], "no duplicate");
+});
+
+await check("PR-016: reasoning_effort is sent only to the models Groq documents it for", () => {
+  assert.equal(groqRequestBody("openai/gpt-oss-120b", []).reasoning_effort, "low");
+  assert.equal(groqRequestBody("qwen/qwen3.8-27b", []).reasoning_effort, "low");
+  assert.equal("reasoning_effort" in groqRequestBody("llama-3.1-8b-instant", []), false);
+  assert.equal(groqRequestBody("openai/gpt-oss-120b", []).max_tokens, 2048);
+});
+
+await check("PR-016: the retired Llama id is not anywhere in the deployed path", () => {
+  const source = readFileSync(new URL("./src/worker.js", import.meta.url), "utf8")
+    + readFileSync(new URL("./src/gateway.js", import.meta.url), "utf8");
+  assert.ok(!/"llama-3\.3-70b-versatile"/.test(source), "a retired id may be mentioned in prose, never sent");
+});
+
+await check("PR-016: a provider that echoes the key cannot put it in an error message", async () => {
+  const { fetchImpl } = fakeGroq({ status: 401, body: `invalid api key: ${GROQ_KEY}` });
+  let message = "";
+  await assert.rejects(
+    () => runGroq({ GROQ_API_KEY: GROQ_KEY }, { messages: [] }, { fetchImpl }),
+    (err) => {
+      message = err.message;
+      assert.equal(err.status, 401);
+      assert.equal(err.retryable, false, "a rejected key is not retried");
+      return true;
+    }
+  );
+  assert.ok(!message.includes(GROQ_KEY), "the secret must be redacted from the upstream body");
+  assert.match(message, /\[redacted\]/);
+});
+
+await check("PR-016: 429 and 5xx are marked retryable, a transport failure is retryable and key-free", async () => {
+  const limited = fakeGroq({ status: 429, body: "rate limit exceeded" });
+  await assert.rejects(
+    () => runGroq({ GROQ_API_KEY: GROQ_KEY }, { messages: [] }, { fetchImpl: limited.fetchImpl }),
+    (err) => err instanceof GroqUpstreamError && err.status === 429 && err.retryable === true
+  );
+
+  const down = fakeGroq({ throwThis: new Error(`socket hung up on ${GROQ_KEY}`) });
+  await assert.rejects(
+    () => runGroq({ GROQ_API_KEY: GROQ_KEY }, { messages: [] }, { fetchImpl: down.fetchImpl }),
+    (err) => err.retryable === true && !err.message.includes(GROQ_KEY) && /transport failed/.test(err.message)
+  );
+
+  const empty = fakeGroq({ body: { choices: [] } });
+  await assert.rejects(
+    () => runGroq({ GROQ_API_KEY: GROQ_KEY }, { messages: [] }, { fetchImpl: empty.fetchImpl }),
+    (err) => err.retryable === true && /empty completion/.test(err.message)
+  );
+});
+
+await check("PR-016: an empty or malformed completion is never treated as an answer", () => {
+  assert.equal(groqText(null), "");
+  assert.equal(groqText({}), "");
+  assert.equal(groqText({ choices: [] }), "");
+  assert.equal(groqText({ choices: [{}] }), "");
+  assert.equal(groqText({ choices: [{ message: { content: "   " } }] }), "");
+  assert.equal(groqText({ choices: [{ message: { content: " جواب " } }] }), "جواب", "trimmed, not altered");
+});
+
+await check("PR-016: Groq answers first and Workers AI is not called at all", async () => {
+  const { calls, fetchImpl } = fakeGroq();
+  const aiCalls = [];
+  const env = { GROQ_API_KEY: GROQ_KEY, AI: { run: async (model) => { aiCalls.push(model); return { response: "من Workers AI" }; } } };
+  const out = await runCompletion(
+    env,
+    { messages: [{ role: "user", content: "x" }], models: [MODEL_ID, ...MODEL_FALLBACKS], inference: {} },
+    { fetchImpl }
+  );
+  assert.equal(out.provider, "groq");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(aiCalls, [], "a healthy Groq must not cost a Workers AI neuron");
+});
+
+await check("PR-016: a Groq 429 falls back to Workers AI, and the answer says who wrote it", async () => {
+  const { fetchImpl } = fakeGroq({ status: 429, body: "rate limit" });
+  const aiCalls = [];
+  const env = { GROQ_API_KEY: GROQ_KEY, AI: { run: async (model) => { aiCalls.push(model); return { response: "خطة بديلة" }; } } };
+  const out = await runCompletion(
+    env,
+    { messages: [{ role: "user", content: "x" }], models: [MODEL_ID, ...MODEL_FALLBACKS], inference: {} },
+    { fetchImpl }
+  );
+  assert.equal(out.provider, "workers_ai");
+  assert.equal(out.model, MODEL_ID);
+  assert.equal(out.result.response, "خطة بديلة");
+  assert.deepEqual(aiCalls, [MODEL_ID], "the primary Workers AI model, once");
+});
+
+await check("PR-016: with no Groq key the worker behaves exactly as it did before PR-016", async () => {
+  const { calls, fetchImpl } = fakeGroq();
+  const aiCalls = [];
+  const env = { AI: { run: async (model) => { aiCalls.push(model); return { response: "من Workers AI" }; } } };
+  const out = await runCompletion(
+    env,
+    { messages: [{ role: "user", content: "x" }], models: [MODEL_ID, ...MODEL_FALLBACKS], inference: {} },
+    { fetchImpl }
+  );
+  assert.equal(out.provider, "workers_ai");
+  assert.deepEqual(aiCalls, [MODEL_ID]);
+  assert.equal(calls.length, 0, "an unprovisioned deployment must not touch api.groq.com");
+});
+
+await check("PR-016: when both upstreams fail the error names both, in order, and leaks nothing", async () => {
+  const { fetchImpl } = fakeGroq({ status: 503, body: "upstream down" });
+  await assert.rejects(
+    () =>
+      runCompletion(
+        { GROQ_API_KEY: GROQ_KEY, AI: { run: async () => { throw new Error("Workers AI: 3040 internal error"); } } },
+        { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
+        { fetchImpl }
+      ),
+    (err) => {
+      assert.equal(err.code, "UPSTREAM_UNAVAILABLE");
+      assert.match(err.message, /groq: Groq HTTP 503/, "the first cause survives");
+      assert.match(err.message, /workers_ai: Workers AI: 3040/, "and the second");
+      assert.ok(!err.message.includes(GROQ_KEY), "no secret in the final error either");
+      return true;
+    }
+  );
+});
+
+await check("PR-016: with neither a key nor a binding the failure is explicit, not a silent empty answer", async () => {
+  await assert.rejects(
+    () => runCompletion({}, { messages: [], models: [MODEL_ID], inference: {} }, { fetchImpl: async () => { throw new Error("must not be called"); } }),
+    (err) => err.code === "UPSTREAM_UNAVAILABLE" && /AI binding is not attached/.test(err.message)
+  );
+});
+
+await check("PR-016: /ask names the upstream that answered, and keeps the four-quadrant contract", async () => {
+  const groqRunner = async () => ({ result: { response: MALARIA_BODY }, provider: "groq", model: GROQ_MODEL });
+  const body = await handleRequest(post({ prompt: MALARIA_Q }), opts({ runModel: groqRunner })).then((r) => r.json());
+
+  assert.equal(body.provider, "groq");
+  assert.equal(body.upstream_model, GROQ_MODEL);
+  assert.equal(body.model, MODEL_LABEL, "the public model label is unchanged for the clients");
+  for (const heading of SECTION_ORDER) {
+    assert.ok(body.response.includes(heading), `section survives: ${heading}`);
+  }
+  assert.equal(body.truncated, false);
+});
+
+await check("PR-016: a metered upstream answers 429 with a wait, not a 502 with a shrug", async () => {
+  const limited = async () => {
+    const error = new Error("no upstream answered — groq: Groq HTTP 429: rate limit");
+    error.code = "UPSTREAM_UNAVAILABLE";
+    error.rateLimited = true;
+    error.retryAfterMs = 30_000;
+    throw error;
+  };
+  const res = await handleRequest(post({ prompt: MALARIA_Q }), opts({ runModel: limited }));
+  const body = await res.json();
+  assert.equal(res.status, 429, "the status says what the client must do");
+  assert.equal(body.rate_limited, true);
+  assert.equal(body.retry_after_ms, 30_000);
+  assert.match(body.response, /أعد المحاولة بعد 30 ثانية/);
+
+  const plain = async () => {
+    const error = new Error("no upstream answered — workers_ai: 5007");
+    error.code = "UPSTREAM_UNAVAILABLE";
+    throw error;
+  };
+  const other = await handleRequest(post({ prompt: MALARIA_Q }), opts({ runModel: plain }));
+  assert.equal(other.status, 502, "every other upstream failure keeps 502, not a fake 429");
+});
+
+await check("PR-016: an unattributed runner is not credited to anybody (no invented provider)", async () => {
+  const body = await handleRequest(post({ prompt: MALARIA_Q }), opts()).then((r) => r.json());
+  assert.equal("provider" in body, false, "the field is absent, not null-and-guessed");
+  assert.equal(body.model, MODEL_LABEL);
+});
+
+await check("PR-016: normaliseRunnerOutcome accepts both shapes and never mutates the result", async () => {
+  const raw = { response: "نص" };
+  assert.deepEqual(normaliseRunnerOutcome(raw), { result: raw, provider: null, model: null });
+  const attributed = normaliseRunnerOutcome({ result: raw, provider: "groq", model: "m", extra: 1 });
+  assert.equal(attributed.result, raw);
+  assert.equal(attributed.provider, "groq");
+  const partial = normaliseRunnerOutcome({ result: raw, provider: "" });
+  assert.deepEqual(partial, { result: raw, provider: null, model: null }, "a blank provider is not a provider");
+});
+
+await check("PR-016: /health publishes which upstreams this deployment can reach, without a secret", async () => {
+  const wired = await handleRequest(new Request("https://x.dev/health"), opts({ groqConfigured: true, groqModel: GROQ_MODEL })).then((r) => r.json());
+  assert.equal(wired.upstream.groq.configured, true);
+  assert.equal(wired.upstream.groq.model, GROQ_MODEL);
+  assert.equal(wired.upstream.workers_ai.model, MODEL_ID);
+
+  const bare = await handleRequest(new Request("https://x.dev/health"), opts()).then((r) => r.json());
+  assert.equal(bare.upstream.groq.configured, false, "an unset deployment says so");
+  // A runner that names no Groq model must not have one invented for it: production passes
+  // `groqModel: GROQ_MODEL` on every deployment, so a null here means "this caller never wired one".
+  assert.equal(bare.upstream.groq.model, null, "no model is claimed that the caller never named");
+
+  const text = JSON.stringify(wired);
+  assert.ok(!/gsk_/.test(text), "/health must never carry key material");
+  assert.ok(!text.includes("authorization") && !text.includes("Bearer"), "and never a header");
+});
+
+await check("PR-016: worker.js routes through runCompletion, and the key is read from env only", () => {
+  const source = readFileSync(new URL("./src/worker.js", import.meta.url), "utf8");
+  assert.ok(/env\.GROQ_API_KEY/.test(source), "the secret comes from the environment");
+  assert.ok(!/gsk_[A-Za-z0-9]/.test(source), "no key literal in the source");
+  assert.ok(/runCompletion\(/.test(source), "the fetch path uses the two-upstream router");
+  assert.ok(/groqConfigured:\s*groqConfigured\(env\)/.test(source), "/health learns the placement from the same predicate");
+});
+
+// ================================================================ 24. PR-016 — the Android composition root
+//
+// The gateway can be perfect and still never be reached. `AiCaseTierPlan` declared CLOUDFLARE first while
+// `MainActivity` registered only GEMINI/GROQ/OPENROUTER: the tier survived (the orchestrator builds a
+// keyless provider on demand) but the composition root misreported its own cascade, and every resolution
+// allocated a throwaway provider instead of the shared one. That is a wiring fact, not a clinical rule, and
+// the only way to keep it true is to read the composition root itself. No Android toolchain needed.
+
+const APP_ROOT = new URL("../app/src/main/java/com/example/", import.meta.url);
+const readApp = (rel) => readFileSync(new URL(rel, APP_ROOT), "utf8");
+
+await check("PR-016: MainActivity registers the Cloudflare provider in the analyzer's map", () => {
+  const main = readApp("MainActivity.kt");
+  assert.ok(
+    /AiProviderId\.CLOUDFLARE\s+to\s+CloudflareWorkersAiCaseProvider\(/.test(main),
+    "CloudflareWorkersAiCaseProvider must be in the orchestrator's providers map"
+  );
+  assert.match(main, /import com\.example\.data\.repository\.CloudflareWorkersAiCaseProvider/);
+});
+
+await check("PR-016: the registered map and the declared tier order name the same providers", () => {
+  const main = readApp("MainActivity.kt");
+  const planSrc = readApp("data/repository/AiCaseTierPlan.kt");
+
+  const mapBlock = main.slice(main.indexOf("AiCaseFailoverOrchestrator("), main.indexOf("keyVault = aiKeyVault"));
+  const registered = [...mapBlock.matchAll(/AiProviderId\.([A-Z_]+)\s+to\s+/g)].map((m) => m[1]);
+
+  const orderBlock = planSrc.slice(planSrc.indexOf("val DEFAULT_ORDER"), planSrc.indexOf("fun build("));
+  const declared = [...orderBlock.matchAll(/AiProviderId\.([A-Z_]+)/g)].map((m) => m[1]);
+
+  assert.deepEqual([...registered].sort(), [...declared].sort(), "map and plan must agree, or a tier is dead weight");
+  assert.equal(declared[0], "CLOUDFLARE", "the keyless hospital gateway leads the plan");
+  assert.equal(registered[0], "CLOUDFLARE", "and it leads the wiring too");
 });
 
 console.log(`\n${failures.length === 0 ? "GATEWAY VERIFY PASSED" : "GATEWAY VERIFY FAILED"} (${passed} passed, ${failures.length} failed)`);

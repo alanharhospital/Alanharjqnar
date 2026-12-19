@@ -16,7 +16,7 @@
  */
 import { readFileSync } from "node:fs";
 import worker, { extractQuestion, healthDocument, dualEnvelope } from "./index.js";
-import { SECTIONS } from "../cloudflare-worker/src/gateway.js";
+import { MODEL_ID, SECTIONS } from "../cloudflare-worker/src/gateway.js";
 
 const results = [];
 const check = (name, cond, detail = "") => {
@@ -67,8 +67,11 @@ for (const key of ["one", "two", "three", "four"]) {
   check(`health.sections.${key}`, healthBody.sections && healthBody.sections[key] === SECTIONS[key],
     healthBody.sections ? healthBody.sections[key] : "missing");
 }
+// PR-015 raised the sampling to 0.25 / 0.9 (2048 tokens); this assertion was still pinned to the old 0.2
+// and would have failed against the engine it is meant to be guarding.
 check("health.inference.params",
-  healthBody.inference && healthBody.inference.max_tokens === 2048 && healthBody.inference.temperature === 0.2,
+  healthBody.inference && healthBody.inference.max_tokens === 2048 && healthBody.inference.temperature === 0.25
+    && healthBody.inference.top_p === 0.9,
   JSON.stringify(healthBody.inference));
 check("health.specialties", Array.isArray(healthBody.specialties) && healthBody.specialties.length >= 6,
   String(healthBody.specialties && healthBody.specialties.length));
@@ -162,6 +165,36 @@ check("inference.failure.other.keeps.error", otherFailure.status === 502, String
 check("exports.healthDocument", typeof healthDocument === "function");
 check("exports.dualEnvelope", typeof dualEnvelope === "function" &&
   dualEnvelope("x").choices[0].message.content === "x");
+
+// ---------------------------------------------------------------- PR-016: two upstreams, in the entry that runs
+//
+// The live worker name runs *this* file, not `cloudflare-worker/src/worker.js`. A Groq wiring that lived
+// only in the latter would be a wiring no clinician ever reached — which is exactly what the first deploy
+// of this PR showed: the live /health carried no `upstream` block. These checks read the entry itself.
+
+const indexSource = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+
+check("upstream.declared.in.health",
+  Boolean(healthBody.upstream && healthBody.upstream.groq && healthBody.upstream.workers_ai),
+  JSON.stringify(healthBody.upstream));
+check("upstream.workers.ai.model", healthBody.upstream && healthBody.upstream.workers_ai.model === MODEL_ID,
+  healthBody.upstream && healthBody.upstream.workers_ai.model);
+check("upstream.groq.model", healthBody.upstream && healthBody.upstream.groq.model === "openai/gpt-oss-120b",
+  healthBody.upstream && healthBody.upstream.groq.model);
+check("upstream.groq.unprovisioned.here", healthBody.upstream && healthBody.upstream.groq.configured === false,
+  "no GROQ_API_KEY is bound in this harness");
+check("upstream.reports.binding",
+  healthDocument({ GROQ_API_KEY: "gsk_edge_fake_000" }).upstream.groq.configured === true,
+  "a bound secret must be reported as configured");
+check("upstream.blank.secret.is.unconfigured",
+  healthDocument({ GROQ_API_KEY: "   " }).upstream.groq.configured === false);
+check("upstream.no.secret.in.health",
+  !/gsk_|Bearer|authorization/i.test(JSON.stringify(healthDocument({ GROQ_API_KEY: "gsk_edge_fake_000" }))),
+  "the document names upstreams, never credentials");
+check("upstream.router.is.imported",
+  /runCompletion/.test(indexSource) && /from "\.\.\/cloudflare-worker\/src\/worker\.js"/.test(indexSource),
+  "the entry must use the engine's router, not a second implementation");
+check("upstream.no.key.literal", !/gsk_[A-Za-z0-9]{8}/.test(indexSource));
 
 // ---------------------------------------------------------------- report
 const failed = results.filter((r) => !r.cond);

@@ -105,7 +105,9 @@ class GroqChatProvider(
 
     companion object {
         /** Stable free-tier model. Changing it is a one-line edit, not a dependency change. */
-        const val DEFAULT_MODEL = "llama-3.3-70b-versatile"
+        // Groq shut llama-3.3-70b-versatile down for free and developer keys on 2026-08-16; a request that
+        // names it now returns 404 model_not_found. openai/gpt-oss-120b is the replacement Groq itself names.
+        const val DEFAULT_MODEL = "openai/gpt-oss-120b"
     }
 }
 

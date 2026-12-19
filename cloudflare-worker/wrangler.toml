@@ -31,7 +31,16 @@ MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct"
 TIMEOUT_MS = "38000"
 
-# No KV, no D1, no Durable Objects, no secrets. The gateway is stateless and holds no patient data:
-# nothing is logged, nothing is stored, and the only outbound call is the model itself.
+# PR-016 — one secret, and only one: the Groq key the worker uses as its *first* upstream, with the AI
+# binding above kept as the fallback (no key required). It is never in this file:
+#
+#   npx wrangler secret put GROQ_API_KEY     # paste once; never commit it
+#   npx wrangler secret list                 # confirm the name exists (values are never returned)
+#
+# Without the secret the worker still answers — entirely from Workers AI — and `/health` reports
+# `upstream.groq.configured: false`, so a missing key is visible instead of silent.
+#
+# No KV, no D1, no Durable Objects. The gateway is stateless and holds no patient data: nothing is
+# logged, nothing is stored, and the only outbound calls are the two model upstreams.
 [observability]
 enabled = true

@@ -208,6 +208,86 @@ async function main() {
     assert.equal(res.status, 400);
   });
 
+  // --- PR-016: Groq as the first upstream, inside the real runtime -------------------------------
+  //
+  // `outboundService` stands in for api.groq.com, so the *Worker's own* fetch path, header assembly,
+  // timeout and envelope attribution execute in workerd exactly as deployed. The secret is a fake
+  // string and is only ever asserted as "present", never printed.
+  const GROQ_FAKE_KEY = "gsk_runtime_fake_key_000000000000000000";
+  const groqRequests = [];
+  const groqBody = [
+    "[القسم الأول: التقييم السريري والتشخيص التفريقي الشامل]",
+    "**التقييم:** ملاريا منجلية شديدة مع اضطراب وعي — Harrison 22e, Chapter 224.",
+    "",
+    "[القسم الثاني: الخطة العلاجية والجرعات الحسابية الدقيقة]",
+    "**العلاج:** أرتيسونات وريدية 2.4 ملغم/كغم عند 0 و12 و24 ساعة (WHO 2015).",
+    "",
+    "[القسم الثالث: الاستقصاءات وترشيد الفحوصات الطبية ومنع الهدر]",
+    "**التحريات:** لطاخة دموية وRDT؛ لا حاجة لغاز دم شرياني بلا علامات ضائقة.",
+  ].join("\n");
+
+  const groqMf = new Miniflare({
+    modules: true,
+    modulesRules: [{ type: "ESModule", include: ["**/*.js", "**/*.mjs"] }],
+    scriptPath: HARNESS_FILE,
+    modulesRoot: ".",
+    compatibilityDate: "2025-01-15",
+    compatibilityFlags: ["nodejs_compat"],
+    bindings: {
+      MODEL_ID: "@cf/meta/llama-3.3-70b-instruct",
+      TIMEOUT_MS: "38000",
+      GROQ_API_KEY: GROQ_FAKE_KEY,
+    },
+    outboundService: async (request) => {
+      groqRequests.push({ url: request.url, headers: request.headers, body: await request.text() });
+      return new Response(JSON.stringify({ choices: [{ message: { content: groqBody } }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+
+  await check("PR-016: the deployed worker answers through Groq when the secret is bound", async () => {
+    const res = await groqMf.dispatchFetch(url("/"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ prompt: "مريض 34 سنة، ملاريا منجلية شديدة. ما الخط الأول وجرعته؟" }),
+    });
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.status, "success");
+    assert.equal(body.provider, "groq", "the response names the upstream that answered");
+    assert.equal(body.upstream_model, "openai/gpt-oss-120b");
+    assert.equal(body.model, "llama-3.3-70b-instruct", "the public label stays as the clients know it");
+    assert.equal(body.truncated, false);
+    for (const h of headings.slice(0, 3)) assert.ok(body.response.includes(h), "sections survive the Groq path");
+    assert.match(body.response, /2\.4\s*ملغم\/كغم/);
+
+    assert.equal(groqRequests.length, 1, "exactly one upstream call, and it went to Groq");
+    assert.ok(groqRequests[0].url.startsWith("https://api.groq.com/openai/v1/chat/completions"), groqRequests[0].url);
+    assert.ok(!groqRequests[0].url.includes("workers.dev"), "no workers.dev in the outbound path");
+    const sent = JSON.parse(groqRequests[0].body);
+    assert.equal(sent.model, "openai/gpt-oss-120b");
+    assert.equal(sent.temperature, 0.25);
+    assert.equal(sent.top_p, 0.9);
+    assert.equal(sent.max_tokens, 2048);
+    assert.equal(sent.reasoning_effort, "low", "a reasoning model must not spend the whole budget thinking");
+    assert.equal(sent.messages[0].role, "system", "the clinical constitution leads");
+  });
+
+  await check("PR-016: the secret travels as a bearer header and appears in no response body", async () => {
+    assert.equal(groqRequests[0].headers.get("authorization"), `Bearer ${GROQ_FAKE_KEY}`);
+    const health = await groqMf.dispatchFetch(url("/health")).then((r) => r.json());
+    assert.equal(health.upstream.groq.configured, true);
+    assert.equal(health.upstream.groq.model, "openai/gpt-oss-120b");
+    assert.equal(health.upstream.workers_ai.model, "@cf/meta/llama-3.3-70b-instruct");
+    const text = JSON.stringify(health);
+    assert.ok(!text.includes(GROQ_FAKE_KEY), "/health must not leak the secret");
+    assert.ok(!text.includes("api.groq.com/openai"), "/health names the upstream, not the endpoint");
+  });
+
+  await groqMf.dispose();
+
   await mf.dispose();
   try { unlinkSync(new URL(HARNESS_FILE, import.meta.url)); } catch { /* already gone */ }
 

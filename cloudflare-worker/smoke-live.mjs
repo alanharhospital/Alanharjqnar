@@ -47,6 +47,27 @@ function isQuota(body) {
   const text = String(body || "");
   return text.includes("4006") || text.includes("daily free allocation");
 }
+/**
+ * PR-016 — a metered provider, not a broken gateway.
+ *
+ * Groq's free tier meters tokens per minute (TPM 8000 on gpt-oss-120b, measured live on 2026-12-13), and
+ * this suite asks four clinical questions back to back — which is more than a free minute holds. A 429,
+ * or the pinned rescue that carries `upstream_error` naming one, is reported as a skip with the limit
+ * quoted, because failing here would blame the code for the plan the account is on.
+ */
+function isRateLimit(body) {
+  const text = typeof body === "string" ? body : JSON.stringify(body || {});
+  return (
+    (body && body.rate_limited === true) ||
+    /"rate_limited"\s*:\s*true|429|rate limit|TPM\)?: Limit/i.test(text)
+  );
+}
+function skipRateLimit(step, detail) {
+  quotaHits.push(step);
+  const limit = (String(detail || "").match(/on tokens per [a-z]+ \(TPM\): Limit \d+/i) || [])[0];
+  console.log(`SKIP ${step} — the free-metered upstream is out for this minute${limit ? ` (${limit})` : ""}`);
+  console.log(`::warning title=RATE-LIMIT::${step} — Groq meters per minute; not counted as a gateway failure.`);
+}
 function skipQuota(step) {
   quotaHits.push(step);
   console.log(`SKIP ${step} — Workers AI free daily allocation exhausted (4006)`);
@@ -98,6 +119,16 @@ try {
       bad(`model fallback chain is ${JSON.stringify(chain)}`);
     } else {
       ok(`fallback chain: ${chain.join(" → ")}`);
+    }
+    // PR-016 — which upstreams this deployment can actually reach. "Configured: false" is reported as a
+    // warning, not a failure: an unprovisioned secret still leaves a working worker on Workers AI.
+    const up = body.upstream;
+    if (!up || !up.groq || !up.workers_ai) {
+      bad("/health does not publish the upstream block (PR-016)");
+    } else if (up.groq.configured === true) {
+      ok(`upstreams: groq ${up.groq.model} → workers_ai ${up.workers_ai.model}`);
+    } else {
+      console.log(`     NOTE groq is not configured on this deployment; every answer comes from ${up.workers_ai.model}`);
     }
   }
 } catch (err) {
@@ -155,6 +186,7 @@ try {
   try { d = JSON.parse(raw); } catch { /* reported below */ }
   const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
   if (res.status !== 200 && isQuota(raw)) skipQuota("POST messages");
+  else if (isRateLimit(d || raw)) skipRateLimit("POST messages", d && (d.upstream_error || d.response));
   else if (res.status !== 200) bad(`POST messages returned HTTP ${res.status}`);
   else if (!text || !text.length) bad("POST messages returned no choices[0].message.content");
   else if (text !== d.response) bad("POST messages: choices[0] and .response disagree");
@@ -188,16 +220,35 @@ try {
 
   if (res.status !== 200 && isQuota(raw)) {
     skipQuota("POST / (consultation)");
+  } else if (isRateLimit(body || raw)) {
+    skipRateLimit("POST / (consultation)", body && (body.upstream_error || body.response));
   } else if (res.status !== 200 || !body) {
     bad(`POST / returned HTTP ${res.status}: ${raw.slice(0, 200)}`);
   } else if (body.status !== "success" || typeof body.response !== "string") {
     bad(`POST / envelope is wrong: ${raw.slice(0, 200)}`);
   } else {
-    ok(`POST / 200 in ${ms} ms — ${body.response.length} chars, model ${body.model}, truncated=${body.truncated}`);
+    ok(
+      `POST / 200 in ${ms} ms — ${body.response.length} chars, model ${body.model}, ` +
+        `upstream ${body.provider ? `${body.provider}/${body.upstream_model}` : "unattributed"}, truncated=${body.truncated}`
+    );
+    // PR-016 — the answer must name its upstream when the worker ran through the two-upstream router.
+    if (body.provider && !["groq", "workers_ai"].includes(body.provider)) {
+      bad(`unknown upstream reported: ${body.provider}`);
+    } else if (body.provider === "groq" && !/^openai\/gpt-oss-(120|20)b$/.test(body.upstream_model || "")) {
+      // Groq retired the Llama 70B on 2026-08-16; only the gpt-oss pair is served to a free key.
+      bad(`groq answered with ${body.upstream_model}, expected openai/gpt-oss-120b`);
+    } else if (body.provider) {
+      ok(`answered by ${body.provider} (${body.upstream_model})`);
+    }
     console.log(`     latency_ms (worker-reported): ${body.latency_ms}`);
 
     const missing = SECTIONS.filter((h) => !body.response.includes(h));
-    if (missing.length) bad(`missing sections: ${missing.join(" | ")}`);
+    if (missing.length) {
+      // The pinned-protocol rescue answers with the dose and no sections. When that happens the reason the
+      // provider failed is the only useful thing on the wire, so it is printed, not inferred.
+      const why = body.upstream_error ? ` — upstream said: ${String(body.upstream_error).slice(0, 300)}` : "";
+      bad(`missing sections: ${missing.join(" | ")}${why}`);
+    }
     else ok("all four mandated sections present");
 
     if (!/2\.4\s*ملغم\/كغم/.test(body.response)) bad("artesunate 2.4 mg/kg is not in the answer");

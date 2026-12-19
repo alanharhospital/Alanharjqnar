@@ -117,6 +117,10 @@ const out = [];
  * recorded as a *skip* — loudly, in the same summary — and every other failure still stops the run.
  */
 const quotaSkips = [];
+const isRateLimit = (body) => {
+  const text = typeof body === "string" ? body : JSON.stringify(body || {});
+  return (body && body.rate_limited === true) || /"rate_limited"\s*:\s*true|429|rate limit|TPM\)?: Limit/i.test(text);
+};
 const isQuota = (body) => {
   const text = String(body || "");
   return text.includes("4006") || text.includes("daily free allocation");
@@ -143,13 +147,23 @@ for (const probe of PROBES) {
     skipForQuota(probe.id);
     continue;
   }
+  // PR-016 — a metered upstream is not a clinical regression. Groq's free tier allows ~1 consultation a
+  // minute at TPM 8000; this suite runs four in a row.
+  if (isRateLimit(d || raw)) {
+    console.log(`::warning title=RATE-LIMIT::${probe.id} — the free-metered upstream is out for this minute; not counted as a gateway failure.`);
+    out.push({ id: probe.id, ok: true, skipped: "rate-limit", ms, chars: 0, fourSections: false, missing: [], forbidden: [], overLimit: [] });
+    continue;
+  }
   if (res.status !== 200 || !d || typeof d.response !== "string") {
     console.log(`::error title=EVIDENCE::${probe.id} POST ${res.status}: ${raw.slice(0, 300)}`);
     process.exit(1);
   }
 
   const r = d.response;
-  const headings = r.includes(SECTIONS_CALC[0]) ? SECTIONS_CALC : SECTIONS;
+  // Which contract does this answer claim? One mention of the calculator heading is not a claim — a
+  // clinical answer may quote it. Two or more is. (The 2026-12-13 live run scored a correct malaria
+  // answer as `sections=false` on the strength of a single quoted heading.)
+  const headings = SECTIONS_CALC.filter((h) => r.includes(h)).length >= 2 ? SECTIONS_CALC : SECTIONS;
   const fourSections = headings.every((h) => r.includes(h));
   // `must` entries may be a string, a RegExp, or an array of alternatives (any-of).
   const satisfies = (item) =>

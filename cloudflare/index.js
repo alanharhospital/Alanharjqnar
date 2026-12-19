@@ -39,8 +39,8 @@ import {
   BRAND,
   CALCULATORS,
   CONDITIONS,
-  DEFAULT_TIMEOUT_MS,
   INFERENCE,
+  MODEL_FALLBACKS,
   MODEL_ID,
   MODEL_LABEL,
   SECTIONS,
@@ -49,9 +49,13 @@ import {
   detectCondition,
   dualEnvelope,
   extractQuestion,
-  handleRequest,
+  healthDocument as engineHealthDocument,
   wantsJsonResponse,
 } from "../cloudflare-worker/src/gateway.js";
+// PR-016 — the same two-upstream router the engine's own worker uses. Imported, not copied: this
+// entry is what the live worker name actually runs, so a Groq wiring that existed only in
+// `cloudflare-worker/src/worker.js` would be a wiring that never reached a clinician.
+import engineWorker, { groqConfigured, groqModels } from "../cloudflare-worker/src/worker.js";
 
 // The public surface the contract tests import. One engine, one envelope, one question extractor.
 export { dualEnvelope, extractQuestion, wantsJsonResponse as wantsJson };
@@ -93,8 +97,26 @@ const json = (payload, status = 200) =>
  * `max_tokens`, and the gateway's `inference` / `sections` / `specialties` that the simulator badge,
  * the Android probe and `smoke-live.mjs` read.
  */
-export function healthDocument() {
+export function healthDocument(env = {}) {
+  const modelId = (env && env.MODEL_ID) || MODEL_ID;
+  const fallbacks = env && typeof env.MODEL_FALLBACKS === "string"
+    ? env.MODEL_FALLBACKS.split(",").map((m) => m.trim()).filter(Boolean)
+    : MODEL_FALLBACKS;
+  // The engine's document is a pure function of constants, so merging it keeps the sub-millisecond
+  // guarantee while removing a second, thinner truth: the first live deploy published an /health with no
+  // `modelFallbacks` and no `vision` block, and `smoke-live.mjs` — correctly — refused to call that healthy.
+  const engine = engineHealthDocument({
+    modelId,
+    modelFallbacks: fallbacks,
+    groqConfigured: groqConfigured(env),
+    groqModel: groqModels(env)[0],
+    // The engine reports `vision.available` from whether it was given a vision runner; this entry hands
+    // the engine's own worker the request, so the honest predicate here is "is the AI binding attached" —
+    // the same binding the engine builds `runVision` from.
+    runVision: env && env.AI ? () => {} : undefined,
+  });
   return {
+    ...engine,
     status: "ok",
     // Static by design: every deployment of this worker declares `[ai] binding = "AI"` in wrangler.toml,
     // so the binding is a property of the artifact, not of the request. The document must not do I/O
@@ -126,92 +148,87 @@ function pinnedCondition(question) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const method = (request.method || "GET").toUpperCase();
     if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
-    // Static literal, no binding, no await: this is the path that must answer in milliseconds.
-    if (method === "GET" && path === "/health") return json(healthDocument());
+    // The one path this file owns: a literal document, merged from the engine's, that answers in
+    // microseconds and never touches a binding. Everything else is the engine's own worker.
+    if (method === "GET" && path === "/health") return json(healthDocument(env));
 
-    const modelId = (env && env.MODEL_ID) || MODEL_ID;
-    const runModel =
-      env && env.AI && typeof env.AI.run === "function"
-        ? ({ prompt, system }) =>
-            env.AI.run(modelId, {
-              messages: [
-                { role: "system", content: system },
-                { role: "user", content: prompt },
-              ],
-              max_tokens: INFERENCE.max_tokens,
-              temperature: INFERENCE.temperature,
-            })
-        : undefined;
-
-    const opts = {
-      simulatorHtml: SIMULATOR_HTML,
-      modelId,
-      timeoutMs: Number(env && env.TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
-      runModel,
-    };
+    // PR-016 — one implementation, not two. This entry used to build its own single-model `runModel`,
+    // which meant no Groq, no model fallback chain and no vision path on the hostname every installed
+    // APK calls. The engine's worker already builds all three (runModel, runVision, the two-upstream
+    // router), so it runs here unmodified; this file adds only what the live name has always added —
+    // the pinned Artesunate rescue when inference fails on the hospital's one protocol-pinned condition.
+    const engine = (req) => engineWorker.fetch(req, env, ctx);
 
     if (method === "POST" && (path === "/" || path === "/api" || path === "/ask")) {
-      // Read the body once and replay it: the engine parses the request itself, and the pinned
-      // fallback below needs the same bytes when the provider fails.
+      // Read the body once and replay it: the engine parses the request itself, and the rescue below
+      // needs the same bytes when the provider fails.
       const raw = await request.text();
 
-      if (runModel) {
-        const res = await handleRequest(
-          new Request(request.url, { method: "POST", headers: request.headers, body: raw }),
-          opts
-        );
-        if (res.status < 400) return res;
-        if (res.status >= 500) {
-          // The provider failed (502/504) or the binding vanished (503). For the hospital's one
-          // protocol-pinned condition the dose still goes out; every other question keeps the
-          // engine's honest error instead of a malaria answer it never asked for.
-          let question = "";
-          try {
-            question = extractQuestion(JSON.parse(raw)) || "";
-          } catch {
-            return res; // the engine already answered 400/413 — nothing to rescue
-          }
-          const condition = pinnedCondition(question);
-          if (condition) {
-            return json(
-              dualEnvelope(MALARIA_PROTOCOL_AR, {
-                condition: condition.id,
-                fallback: "pinned-protocol",
-              })
-            );
-          }
+      // No upstream at all (local run, no Workers AI binding, no Groq secret): the edge contract — the
+      // pinned severe-malaria protocol answers unconditionally, in the dual envelope the app reads.
+      // With an upstream present the engine answers, and only a *pinned-condition* failure is rescued.
+      if (!(Boolean(env && env.AI) || groqConfigured(env))) {
+        let payload;
+        try {
+          payload = JSON.parse(raw);
+        } catch {
+          return json({ response: "الحمولة ليست JSON صالحاً.", status: "error" }, 400);
         }
-        return res;
+        const asked = extractQuestion(payload);
+        if (typeof asked !== "string" || !asked.trim()) {
+          return json({ response: "الحقل prompt أو messages مطلوب وغير فارغ.", status: "error" }, 400);
+        }
+        const pinned = pinnedCondition(asked.trim());
+        return json(
+          dualEnvelope(MALARIA_PROTOCOL_AR, { condition: pinned ? pinned.id : null })
+        );
       }
-
-      // No binding at all (local run, or Workers AI removed): the edge contract — the pinned
-      // severe-malaria protocol answers, in the dual envelope the app reads.
-      let payload;
-      try {
-        payload = JSON.parse(raw);
-      } catch {
-        return json({ response: "الحمولة ليست JSON صالحاً.", status: "error" }, 400);
+      const res = await engine(new Request(request.url, { method: "POST", headers: request.headers, body: raw }));
+      if (res.status < 400) return res;
+      // 429 included: a metered upstream is an inference failure like any other, and the hospital's rule
+      // for its one protocol-pinned condition is that the dose goes out anyway — with the cause attached.
+      if (res.status >= 500 || res.status === 429) {
+        // The provider failed (502/504) or no upstream was reachable (503). For the hospital's one
+        // protocol-pinned condition the dose still goes out; every other question keeps the engine's
+        // honest error instead of a malaria answer it never asked for.
+        let question = "";
+        try {
+          question = extractQuestion(JSON.parse(raw)) || "";
+        } catch {
+          return res; // the engine already answered 400/413 — nothing to rescue
+        }
+        const condition = pinnedCondition(question);
+        if (condition) {
+          // The provider's own words, already key-redacted by `runCompletion`, travel with the rescue.
+          // Without this the live failures of 2026-12-13 were indistinguishable from a healthy pinned
+          // answer: the dose was right and nothing said that Groq had refused, or why.
+          const upstreamError = await res.text().catch(() => "");
+          const cause = (() => {
+            try { return JSON.parse(upstreamError) || {}; } catch { return {}; }
+          })();
+          return json(
+            dualEnvelope(MALARIA_PROTOCOL_AR, {
+              condition: condition.id,
+              fallback: "pinned-protocol",
+              upstream_error: String(upstreamError).slice(0, 600),
+              // Lifted, not buried: a client that reads only the top level still learns that the delay is
+              // a quota and how long the provider asked for.
+              ...(cause.rate_limited ? { rate_limited: true, retry_after_ms: cause.retry_after_ms ?? null } : {}),
+            })
+          );
+        }
       }
-      const question = extractQuestion(payload);
-      if (typeof question !== "string" || !question.trim()) {
-        return json({ response: "الحقل prompt أو messages مطلوب وغير فارغ.", status: "error" }, 400);
-      }
-      const condition = pinnedCondition(question.trim());
-      return json(
-        dualEnvelope(MALARIA_PROTOCOL_AR, {
-          condition: condition ? condition.id : null,
-        })
-      );
+      return res;
     }
 
-    // Everything else — the simulator page, content negotiation, favicon, 404/405 — is the engine's.
-    return handleRequest(request, opts);
+    // The simulator page, content negotiation, /v1/*, the vision route, 404/405 — the engine's.
+    return engine(request);
   },
 };
