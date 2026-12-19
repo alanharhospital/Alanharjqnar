@@ -1,0 +1,32 @@
+{
+  "capsule_id": "PEDS_ASTHMA_SBC_2024",
+  "reference_title": "Single Breath Counting for Diagnosis and Prediction of Severity of Acute Asthma Exacerbation in Children, PubMed Guideline, 2022",
+  "specialty": "Pediatrics",
+  "evidence_level": "International Consensus",
+  "sections": {
+    "monograph_local": "في حالات الانفجار الحاد للربو لدى الأطفال الذين تتراوح أعمارهم بين 6-12 سنة، يُستخدم اختبار العدّ بالأنفاس الواحدة (SBC) كأداة تشخيصية وتنبؤية. يتم إجراء SBC قبل بدء العلاج وبعد ساعة من بدء العلاج وفقاً لتوجيهات GINA 2017. إذا كان قيمة SBC أقل من أو يساوي 23، يُشير ذلك إلى انقطاع حاد أو خطر حياة، ويجب اعتبار الحالة شديدة. الخطوة الأولى هي تقييم الأعراض، قياس PEF، وتطبيق بروتوكول العلاج الأولي: \n1. الأكسجين حتى SpO2 ≥ 94٪. \n2. nebulized albuterol 2.5 mg/5 mL (أو 0.15 mg/kg إذا كان الوزن < 10 kg) كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات حسب الحاجة. \n3. nebulized ipratropium 0.5 mg/5 mL كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات. \n4. steroid systemique: prednisone 1 mg/kg PO (أقصى 60 mg) أو methylprednisolone 1 mg/kg IV (أقصى 60 mg). \n5. مراقبة مستمرة للـ PEF، SBC، SpO2، ومعدل التنفس. \n6. إذا استمر الانفجار أو تدهورت الأعراض، يُنصح بالتحويل إلى وحدة العناية المركزة، وإجراء intubation إذا لزم الأمر، واستخدام epinephrine 0.01 mg/kg IV إذا ظهرت علامات نقص الأكسجة أو صعوبة التنفس الشديدة.",
+    "clinical_dosages": "• albuterol (salbutamol) nebulization: 2.5 mg/5 mL (≈0.15 mg/kg) كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات حسب الحاجة. \n• ipratropium bromide nebulization: 0.5 mg/5 mL كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات. \n• prednisone PO: 1 mg/kg (أقصى 60 mg) مرة واحدة يوميًا. \n• methylprednisolone IV: 1 mg/kg (أقصى 60 mg) مرة واحدة يوميًا. \nلا حاجة لتعديل الجرعات في القصور الكلوي المعتدل لأن هذه الأدوية لا تُعتمد على الإزالة الكلوية بشكل كبير.",
+    "critical_warnings": "العلامات الحمراء القاتلة: صعوبة التنفس الشديدة، صرخة، صعوبة التحدث، صرخة صرعية، انخفاض SpO2 < 90٪، تغيرات في الوعي، أو علامات نقص الأكسجة. \nموانع الاستعمال المطلقة: تحسس للبيوتيرول أو الأيرودين، مرض قلبى حاد (مثل فشل القلب أو اضطراب نظم القلب)، أو استخدام مستمر للميثيلين الأزرق. \nتدابير الحالات الإسعافية العاجلة: إعطاء epinephrine 0.01 mg/kg IV، intubation وventilation، استشارة وحدة العناية المركزة، ومراقبة مستمرة للضغط الدموي، SpO2، ومعدل التنفس.",
+    "evidence_mesh": {
+      "MeSH_Terms": [
+        "Asthma",
+        "Single Breath Counting",
+        "Pediatric",
+        "Acute Exacerbation",
+        "Spirometry",
+        "Albuterol",
+        "Ipratropium",
+        "Prednisone",
+        "Methylprednisolone"
+      ],
+      "Official_Guideline_URL": "https://pubmed.ncbi.nlm.nih.gov/35648308/",
+      "Verification_Sources": [
+        "GINA 2017 Global Strategy for Asthma Management and Prevention",
+        "WHO Global Strategy for Asthma 2020",
+        "NICE Guideline NG80: Asthma in Children 2019",
+        "KDIGO 2021 Guidelines on Renal Considerations in Pediatric Patients",
+        "FDA Drug Safety Communications for Albuterol and Ipratropium"
+      ]
+    }
+  }
+}

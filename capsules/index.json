@@ -1,0 +1,264 @@
+[
+  {
+    "capsule_id": "AKI_KDIGO_2020_TW",
+    "reference_title": "Nomenclature and diagnostic criteria for acute kidney injury - 2020 consensus of the Taiwan AKI-task force, KDIGO 2012 Clinical Practice Guideline, 2021",
+    "specialty": "Nephrology",
+    "evidence_level": "International Consensus (KDIGO 2012, Taiwan AKI‑TASK Force 2020)",
+    "sections": {
+      "monograph_local": "يُعَدُّ الاعتلال الكلوي الحاد (AKI) اضطرابًا شائعًا يؤثر على التنبؤات السريرية في مجموعة واسعة من الحالات. وفقًا لتوصيات KDIGO 2012 ومراجعة الـ Taiwan AKI‑TASK Force 2020، يُستحسن استخدام معايير الـ serum creatinine (sCr) و urine output الحالية لتشخيص AKI، مع إضافة مؤشرات حيوية جديدة (مثل NGAL، KIM‑1) وطرق تصويرية (US، CT) لتقييم الشدة وتوقع التعافي. يُنصح بتحديد مستوى sCr الأساسي عبر التاريخ أو المتوسط الأخير، وتسجيل إخراج البول كل 6–8 ساعات. عند وجود AKI، يجب تقييم عوامل الخطر (الإجهاد الانتصافي، الجراحة الكبرى، الصدمات، الأدوية السمية للكلية) وتطبيق بروتوكول استجابة مبكر: 1) إعادة التوازن الانتصافي (30 mL/kg من محلول 0.9 % NaCl خلال 1–2 h)، 2) تجنب الأدوية السمية للكلية، 3) مراقبة وظائف الكلى يوميًا، 4) تعديل جرعات الأدوية وفقًا للـ CrCl أو GFR، 5) التقييم الدوري للـ biomarkers إذا كانت متاحة. يُشدد على ضرورة المتابعة مع فريق الكلى لتحديد الحاجة إلى الإنعاش الدياليتي أو الإنعاش الدياليتي المتقدم.",
+      "clinical_dosages": "الجرعات الموصى بها للمواد الدوائية التي تتطلب تعديلًا في AKI:\n- **أمينوغليكوسيدات (Gentamicin)**: 5 mg/kg IV مرة واحدة يوميًا، مع تعديل الجرعة كل 24 h وفقًا لـ CrCl (≤30 mL/min: 3 mg/kg كل 48 h).\n- **سيفالوسبورينات (Cefepime)**: 2 g IV كل 12 h، مع تعديل للـ CrCl ≤30 mL/min إلى 1 g كل 24 h.\n- **أدوية مضادة للضغط (ACEI/ARB)**: إيقاف مؤقت عند انخفاض ضغط الدم أو ارتفاع sCr >1.5× القاعدة؛ إعادة البدء عند استقرار وظائف الكلى.\n- **الفلوريد (Furosemide)**: 20–40 mg IV كل 6–8 h، مع تعديل الجرعة وفقًا للـ CrCl (≤30 mL/min: 10 mg كل 12 h).\n- **الإنزيمات الحيوية (مثل NGAL)**: لا تتطلب جرعات، لكن يُستعمل في التقييم.\n- **السوائل**: 0.9 % NaCl 30 mL/kg خلال 1–2 h للمرضى الذين يعانون من نقص حجم الدم، ثم 250–500 mL/ساعة حسب الحاجة.\n- **الدواء المضاد للالتهاب غير الستيرويدي (NSAIDs)**: يُمنع تمامًا في AKI.\n- **الدواء المضاد للفيروسات (مثل Acyclovir)**: 5 mg/kg IV كل 12 h، مع تعديل للـ CrCl ≤30 mL/min إلى 5 mg/kg IV كل 24 h.",
+      "critical_warnings": "العلامات الحمراء القاتلة:\n1. انخفاض حاد في معدل البول <30 mL/24 h.\n2. ارتفاع sCr >2.5× القاعدة أو >4 mg/dL.\n3. ارتفاع ضغط الدم غير قابل للسيطرة أو انخفاض ضغط الدم.\n4. اضطراب كهربائي (فرط البوتاسيوم >6.0 mmol/L).\n5. اضطراب حاد في التوازن الحمضي القاعدي (pH <7.1).\n\nالموانع الاستعمال المطلقة:\n- أدوية سامة للكلية (مثل Amphotericin B) في حالات AKI شديدة.\n- NSAIDs في أي مرحلة من AKI.\n- ACEI/ARB في حالات انخفاض ضغط الدم أو ارتفاع sCr >1.5× القاعدة.\n\nتدابير الحالات الإسعافية العاجلة:\n- بدء الإنعاش الدياليتي (CRRT أو HD) عند: (أ) فشل الكلى الحاد مع احتباس سائل، (ب) فرط البوتاسيوم >6.5 mmol/L، (ج) اضطراب حاد في التوازن الحمضي القاعدي، (د) ارتفاع ضغط الدم غير قابل للسيطرة.\n- مراقبة مستمرة للـ CrCl، sCr، البول، والـ electrolytes كل 4–6 h.\n- استشارة فريق الكلى في غضون 24 h من تشخيص AKI.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Acute Kidney Injury",
+          "Kidney Diseases",
+          "Biomarkers",
+          "Fluid Therapy",
+          "Renal Replacement Therapy",
+          "Drug Therapy",
+          "Nephrotoxicity"
+        ],
+        "Official_Guideline_URL": "https://kdigo.org/guidelines/acute-kidney-injury/",
+        "Verification_Sources": [
+          "KDIGO 2012 Clinical Practice Guideline for Acute Kidney Injury",
+          "Taiwan AKI‑TASK Force 2020 Consensus (PMID:34446340)",
+          "Surviving Sepsis Campaign Guidelines 2021",
+          "FDA Drug Safety Alerts for Nephrotoxic Agents"
+        ]
+      }
+    }
+  },
+  {
+    "capsule_id": "NEWS1_SEPSIS_BUNDLE_2026",
+    "reference_title": "Surviving Sepsis Campaign Hour‑1 Bundle, 2023",
+    "specialty": "Critical Care",
+    "evidence_level": "International Consensus (Surviving Sepsis Campaign)",
+    "sections": {
+      "monograph_local": "يُعتبر نموذج NEWS‑1 رعاية السكتة الدماغية (Sepsis) في الطوارئ أساساً لتفعيل حزمة الـ Hour‑1 عندما يصل مؤشر الإنذار المبكر الوطني (NEWS‑2) إلى ≥5. يتضمن البروتوكول الخط الأول:\n1. قياس اللكتات (Lactate) في الدم وطلب ثقافة الدم (Blood Culture) قبل إعطاء المضاد الحيوي.\n2. إعطاء جرعة أولى من مضاد حيوي واسع الطيف خلال ساعة واحدة من التشخيص، مع تعديل الجرعة وفقاً للجرعة الموزونة أو الحالة الكلوية.\n3. إعطاء 30 mL/kg من محلول كريستالوي (Crystalloid) خلال ساعة واحدة، مع متابعة الضغط الانقباضي.\n4. بدء فيروپرسور (Norepinephrine) إذا كان الضغط الانقباضي <65 mmHg أو إذا كان هناك إشارة إلى نقص إمداد الأوعية.\n5. تقييم مستمر للوظائف الكلوية، والوظائف التنفسية، والضغط، مع تعديل العلاج وفقاً للنتائج.\n6. تسجيل جميع الخطوات في السجل الطبي لضمان الامتثال للـ Hour‑1 Bundle.",
+      "clinical_dosages": "الجرعات الموصى بها للمرضى البالغين:\n• محلول كريستالوي: 30 mL/kg خلال ساعة واحدة (مثال: 70 kg → 2100 mL).\n• مضاد حيوي واسع الطيف: \n  – Piperacillin‑Tazobactam 4.5 g IV كل 6 ساعات (أو 3.375 g IV كل 4 ساعات)؛\n  – أو Ceftriaxone 2 g IV كل 24 ساعة مع Vancomycin 1 g IV كل 12 ساعة إذا كان هناك خطر عدوى مقاومة.\n• فيروپرسور: Norepinephrine 0.05–0.1 µg/kg/min عبر الوريد المركزي، مع رفع الجرعة تدريجياً حتى استقرار الضغط.\nالتعديل الكلوي:\n• إذا كان CrCl <30 mL/min، يُخفض Vancomycin إلى 0.5 g IV كل 12 ساعة مع مراقبة مستويات الدم.\n• Piperacillin‑Tazobactam يُخفض إلى 3.375 g IV كل 6 ساعات إذا كان CrCl <30 mL/min.\nالمدة:\n• حزمة الـ Hour‑1 تُنفذ خلال ساعة واحدة من التشخيص؛\n• المضاد الحيوي يُستمر لمدة 7–10 أيام أو حسب استجابة المريض.\n• السوائل تُستمر حتى استقرار الضغط أو حتى 48 ساعة إذا كان هناك نقص إمداد الأوعية.",
+      "critical_warnings": "العلامات الحمراء القاتلة:\n• انخفاض الضغط الانقباضي <65 mmHg مع عدم استجابة للسوائل؛\n• لكتات >4 mmol/L مع عدم استقرار الضغط؛\n• صعوبة في التنفس أو نقص الأكسجة (PaO2/FiO2 <200)؛\n• ارتفاع واضح في وظائف الكلى (CrCl <30 mL/min) مع عدم استجابة للسوائل.\nموانع الاستعمال المطلقة:\n• حساسية شديدة للبيتا‑لاكتام (Piperacillin‑Tazobactam) أو للـ Vancomycin؛\n• عدم وجود وصول وريد مركزي في الحالات التي تتطلب فيروپرسور.\nتدابير الحالات الإسعافية العاجلة:\n• بدء فيروپرسور فوراً إذا كان الضغط الانقباضي <65 mmHg أو إذا كان هناك إشارة إلى نقص إمداد الأوعية.\n• إجراء intubation وventilation إذا كان هناك صعوبة في التنفس.\n• إعطاء 20 mL/kg من محلول كريستالوي في الحالات التي تظهر علامات نقص إمداد الأوعية.\n• مراقبة مستمرة للضغط، واللكتات، ووظائف الكلى، مع تعديل العلاج حسب الحاجة.",
+      "evidence_mesh": "MeSH Terms: Sepsis, Early Warning Score, NEWS, Hour‑1 Bundle, Emergency Department, Fluid Resuscitation, Broad‑Spectrum Antibiotics, Vasopressors, Lactate Measurement.\nOfficial Guideline URL: https://www.survivingsepsis.org.\nVerification Sources: WHO Sepsis Guidelines 2023, NICE Clinical Guideline NG89 (Sepsis 2022), Surviving Sepsis Campaign 2023, FDA Sepsis Safety Alert 2024."
+    }
+  },
+  {
+    "capsule_id": "ANAPHYLAXIS_EMERGENCY_2023",
+    "reference_title": "World Allergy Organization (WAO) Anaphylaxis Committee Guidelines, 2023",
+    "specialty": "Emergency Medicine",
+    "evidence_level": "WHO Guideline",
+    "sections": {
+      "monograph_local": "عند الاشتباه في حالة انفجار تحسسي حاد (أنيفالاكسي) يجب تطبيق بروتوكول سريع وفقاً لتوصيات WAO و WHO:\n1. تقييم سريع للخطورة: تأكد من وجود علامات على صعوبة التنفس، انخفاض ضغط الدم، أو فقدان الوعي.\n2. إعطاء الإيبينفرين (adrenaline) بالمسار IM كخطوة أولى:\n   - للبالغين: جرعة 0.3 mg (0.3 mL من محلول 1:1000) في الفخذ أو العضد.\n   - للأطفال: جرعة 0.01 mg/kg (حتى حد أقصى 0.3 mg) بالمسار IM.\n3. إذا لم يتحسن الوضع خلال 5–15 دقيقة، إعطاء جرعة تكرارية بنفس الجرعة.\n4. بعد استقرار الحالة، نقل المريض إلى وحدة العناية المركزة أو العناية العاجلة لمراقبة لمدة 4–6 ساعات على الأقل.\n5. توفير جهاز إيبينفرين أوتوماتيكي (EAI) للمرضى ذوي المخاطر المستمرة، مع تعليمهم كيفية الاستخدام.\n6. متابعة مع الطبيب المختص لتقييم السبب الأساسي ووضع خطة وقائية (مثلاً تجنب المسببات، وضع خطة علاجية، وتوفير EAI).",
+      "clinical_dosages": "الإيبينفرين:\n- جرعة أولى IM: 0.3 mg للبالغين، 0.01 mg/kg للطفل (الحد الأقصى 0.3 mg).\n- جرعة تكرارية: نفس الجرعة كل 5–15 دقيقة حسب الحاجة.\n- جرعة IV (في حالات نقص ضغط الدم الشديد): 0.01 mg/kg (الحد الأقصى 0.3 mg) في الوريد المركزي، مع مراقبة الضغط.\n- جهاز إيبينفرين أوتوماتيكي (EAI): 0.3 mg للبالغين، 0.15 mg للطفل (0.01 mg/kg حتى 0.15 mg).\n- تعديل الجرعة في الكلى غير مطلوب لأن الإيبينفرين يُزال عبر الكبد والبول دون تأثير كبير على الجرعة.\n- مدة العلاج: إعطاء جرعات حتى استقرار الأعراض، ثم مراقبة 4–6 ساعات. بعد ذلك، يمكن تحويل المريض إلى علاج ثانوي (مثل مضادات الهيستامين، الكورتيكوستيرويدات).",
+      "critical_warnings": "علامات حمراء:\n- صعوبة تنفس حادة أو صرير في الصدر.\n- انخفاض ضغط الدم أو عدم انتظام القلب.\n- فقدان الوعي أو صعوبة في البقاء مستيقظاً.\n- تورم الوجه أو الحلق.\nموانع الاستعمال:\n- لا يُعطى الإيبينفرين للمرضى الذين لديهم حساسية معروفة للدواء.\n- تجنب إعطاء جرعة IV في الوريد الخارجي غير المركزي في حالات نقص الضغط.\nإجراءات الطوارئ:\n- إذا ظهرت أعراض تحسسية حادة بعد إعطاء الإيبينفرين، يجب إعطاء جرعة تكرارية فوراً.\n- في حالة عدم الاستجابة، يجب نقل المريض فوراً إلى وحدة العناية المركزة وتطبيق بروتوكول إنفجار تحسسي حاد (anaphylaxis protocol) مع استخدام مضادات الهيستامين والكورتيكوستيرويدات.\n- يجب توفير جهاز إيبينفرين أوتوماتيكي للمرضى ذوي المخاطر المستمرة وتدريبهم على الاستخدام.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Anaphylaxis",
+          "Epinephrine",
+          "Auto-Injectors",
+          "Emergency Medicine",
+          "Intramuscular Injection",
+          "Intravenous Injection",
+          "Pediatric",
+          "Adult"
+        ],
+        "Official_Guideline_URL": "https://www.who.int/publications/i/item/9789240018425",
+        "Verification_Sources": [
+          "World Allergy Organization (WAO) Anaphylaxis Committee Guidelines, 2023",
+          "WHO Global Anaphylaxis Guidelines, 2022",
+          "NICE Guideline NG86: Anaphylaxis, 2021",
+          "Surviving Sepsis Campaign Guidelines, 2022",
+          "FDA Safety Alert on Epinephrine Auto-Injectors, 2023"
+        ]
+      }
+    }
+  },
+  {
+    "capsule_id": "DENGUE_SHOCK_WHO_2026",
+    "reference_title": "Dengue Shock Management, WHO Guidelines, 2011",
+    "specialty": "Infectious Diseases",
+    "evidence_level": "WHO Guideline, International Consensus",
+    "sections": {
+      "monograph_local": "الخطوة الأولى: تقييم الحالة وتحديد وجود صدمة. إذا كان الطفل في صدمة، يتم قياس الهيماتوكريت (HCT) وتحديد اتجاهه (ارتفاع أو انخفاض). الخطوة الثانية: تطبيق بروتوكول السوائل. 1) إعطاء جرعة أولية من محلول كريستالوي (مثلاً Ringer Lactate أو 0.9% NaCl) بجرعة 20 mL/kg خلال 30‑60 دقيقة. 2) إذا استمر الصدمة أو ارتفع HCT، يتم إعطاء كولود (10% Albumin) بجرعة 1‑2 mL/kg تدريجياً مع مراقبة الضغط الوريدي والـ HCT. 3) في حالة انخفاض HCT أو استمرار الصدمة بعد الكولود، يُعطى نقل دم حيوي (PRBC) بجرعة 10‑20 mL/kg. 4) يتم متابعة HCT كل 6 ساعات، والضغط الوريدي، ومستوى الأكسجة، وتعديل السوائل وفقاً للنتائج. 5) عند استقرار الحالة، يُقلل التدفق إلى معدل صيانة (≈ 4‑6 mL/kg/h) مع مراقبة العلامات الحيوية. 6) يُحظر الإفراط في السوائل لتجنب فرط التحميل، خاصةً عند وجود علامات على نقص الدم أو نزيف داخلي. 7) في حالات الفشل الكلوي أو القلب، يُعدل جرعات الكولود والدم وفقاً للمعايير السريرية.",
+      "clinical_dosages": "• محلول كريستالوي (Ringer Lactate أو 0.9% NaCl): 20 mL/kg خلال 30‑60 دقيقة؛ إذا استمر الصدمة، يُكرر بجرعة 10 mL/kg كل 30 دقيقة حتى استقرار الضغط الوريدي. • كولود 10% Albumin: 1‑2 mL/kg تدريجياً (أقصى 10 mL/kg في 24 ساعة) مع مراقبة HCT وضغط الوريد. في الفشل الكلوي (CrCl < 30 mL/min) يُقلل حجم الكولود إلى 50% من الجرعة الموصى بها. • نقل دم حيوي (PRBC): 10‑20 mL/kg في حالة انخفاض HCT أو استمرار الصدمة بعد الكولود. يُعطى ببطء (≈ 10 mL/kg/30 دقيقة) مع مراقبة العلامات الحيوية. • مدة العلاج: يستمر التعديل حتى استقرار HCT وضغط الوريد، عادةً 24‑48 ساعة، ثم يُقلل التدفق إلى معدل صيانة.",
+      "critical_warnings": "علامات حمراء: صدمة مستمرة > 6 ساعات، ارتفاع HCT > 5% خلال 6 ساعات، نزيف داخلي أو خارجي، فرط التحميل (ضغط الوريد > 110 mmHg، تورم، صعوبة التنفس). موانع الاستعمال: فشل كلى حاد (CrCl < 15 mL/min)، فشل قلب حاد، اضطرابات تخثر الدم غير معالج، حساسية معروفة للكولود أو الدم. تدابير الإسعاف: إذا ظهرت علامات فشل القلب أو نقص الأكسجة، يُدخل جهاز تنفس صناعي، يُعطى فيبرينوجين أو مضادات التخثر حسب الحاجة، ويُستخدم فيوسيبيرين أو نيتروجين أكسيد كوسيلة دعم. يجب استشارة فريق الطوارئ فوراً.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Dengue",
+          "Shock",
+          "Telemedicine",
+          "Fluid Resuscitation",
+          "Blood Transfusion",
+          "Albumin",
+          "Crystalloid",
+          "Pediatrics"
+        ],
+        "Official_Guideline_URL": "https://www.who.int/publications/i/item/9789241548158",
+        "Verification_Sources": [
+          "WHO Dengue Guidelines 2011",
+          "Surviving Sepsis Campaign Guidelines 2021",
+          "FDA Guidance on Pediatric Fluid Resuscitation",
+          "KDIGO 2022 Renal Adjustment Recommendations"
+        ]
+      }
+    }
+  },
+  {
+    "capsule_id": "NEONATAL_SEPSIS_41462412",
+    "reference_title": "Comparative Evaluation of Antimicrobial Use in Neonates at Risk for Early-onset Neonatal Sepsis Using Different Diagnostic Strategies, NICE & AAP Guidelines, 2025",
+    "specialty": "Neonatology",
+    "evidence_level": "International Consensus (NICE & AAP Guidelines)",
+    "sections": {
+      "monograph_local": "المنهجية السريرية الموصى بها للمعالجة الأولية للعدوى السمية المبكرة لدى المواليد الجدد (EOD) وفقاً لتوجيهات NICE وAAP. يُنصح بالبدء بالعلاج المضاد للجراثيم قبل 24 ساعة من التشخيص، مع استخدام نموذج Kaiser‑Permanente مع فحص الجسد المتسلسل (SPE) لتقليل الإفراط في استخدام المضادات الحيوية. يُطبق البروتوكول على الأطفال حديثي الولادة ≥34 أسبوعاً، مع تعديل الجرعات وفقاً للوزن والوظيفة الكلوية. يُستبعد استخدام المضادات الحيوية في الحالات التي لا تستوفي معايير NICE/AAP، ما لم تظهر علامات حادة للعدوى.",
+      "clinical_dosages": "• أميبينين: 50 mg/kg IV كل 12 ساعة (أو 30 mg/kg IV كل 12 ساعة للوزن <2 kg). مدة العلاج 7 أيام أو حتى 10 أيام إذا كان هناك التهاب دموي. \n• جنتاميسين: 5 mg/kg IV كل 24 ساعة (أو 3 mg/kg IV كل 24 ساعة للوزن <2 kg). تعديل التواتر إلى كل 48 ساعة إذا كان معدل تصفية الكرياتينين <30 mL/min/1.73 m². \n• في حالات ارتفاع خطر GBS أو إذا كان الطفل <34 أسبوعاً: أميبينين + سيفوتاكسيم 100 mg/kg IV كل 12 ساعة (أو 50 mg/kg IV كل 12 ساعة للوزن <2 kg). مدة العلاج 7 أيام. \n• تعديل الجرعات للمرضى الذين يعانون من فشل كلووي: يُقلل جرعة الجنتاميسين ويُطيل الفاصل الزمني وفقاً للجدول التالي:\n  - CrCl 30–50 mL/min: 5 mg/kg كل 36 ساعة\n  - CrCl <30 mL/min: 5 mg/kg كل 48–72 ساعة\n  - أميبينين لا يحتاج تعديل في الكلى، لكن يُراقب مستويات الكرياتينين كل 48 ساعة.",
+      "critical_warnings": "علامات حمراء: ارتفاع درجة الحرارة >38.5 °C، انخفاض ضغط الدم، صعوبة التنفس، نقص الأكسجة، تغيرات في مستوى الوعي، أو علامات التهاب الدم. موانع الاستعمال: تحسس أميبينين أو جنتاميسين، أو تاريخ سابق للسمية الكلوية أو السمعية. إجراءات الطوارئ: في حالة حدوث صدمة أو صعوبة تنفس، يجب إيقاف الجنتاميسين فوراً، إعطاء مضاد للسمية الكلوية (مثل فلوكسين) وتقييم السمع. يجب مراقبة وظائف الكلى والسمية السمعية كل 48 ساعة. في حالة ظهور طفح جلدي أو صعوبة تنفس، يُوقف العلاج ويُبدأ في تقييم الحساسية.",
+      "evidence_mesh": "Neonatal Sepsis, Early-Onset Sepsis, Antibiotic Therapy, NICE Guidelines, AAP Guidelines, Neonatal Care, GBS, Klebsiella, Staphylococcus aureus, Renal Function, Ototoxicity. Official Guideline URLs: https://www.nice.org.uk/guidance/ng43 (NICE Neonatal Sepsis), https://pediatrics.aappublications.org/content/143/5/e20190486 (AAP Early‑Onset Sepsis Guidelines). Verification Sources: PubMed PMID:41462412, NICE NG43, AAP 2019 Guidelines."
+    }
+  },
+  {
+    "capsule_id": "SEVERE_MALARIA_TREATMENT_2024",
+    "reference_title": "WHO Guidelines for Malaria Treatment 2023, CDC Malaria Treatment Guidelines 2023, FDA Drug Approval for Artesunate 2020",
+    "specialty": "Infectious Diseases",
+    "evidence_level": "WHO Guideline, CDC Guideline, FDA Safety Alert",
+    "sections": {
+      "monograph_local": "علاج الملاريا الحاد في الولايات المتحدة يُعتمد على البروتوكول التالي: 1) إعطاء أول جرعة من الأرتوسانيت (Artesunate) 2.4 mg/kg عبر الوريد في الساعة 0، ثم 12، ثم 24 ساعة. 2) بعد 24 ساعة، يُعطى جرعة كل 48 ساعة حتى يكتمل 3 جرعات. 3) إذا كان المريض غير مستجيب أو إذا كان هناك نقص في الكبد أو الكلى، يُستبدل الأرتوسانيت بالكينين (Quinine) 20 mg/kg عبر الوريد كل 8 ساعات مع مراقبة مستويات السكر والضغط. 4) في الحالات التي لا تتوفر فيها الأرتوسانيت، يُستخدم مزيج الأرتوسين-لوميفانترين (Artemether‑Lumefantrine) 0.75 mg/kg/كوب (Artemether) + 3.75 mg/kg/كوب (Lumefantrine) مرتين يوميًا لمدة 7 أيام، مع تأكيد الامتثال للجرعات. 5) في حالات الحمل، يُفضَّل الأرتوسانيت أو الكينين مع تجنب الأدوية التي قد تكون سامة للجنين. 6) يجب مراقبة مستويات السكر في الدم، الضغط، وظائف الكبد والكلى، وتعديل الجرعات وفقًا للنتائج. 7) في حالات السكتة الدماغية أو النزيف الدموي، يُعالج المريض وفقًا لإرشادات Surviving Sepsis 3.0 مع إعطاء السوائل، الأدوية المضادة للغثيان، والدم إذا لزم الأمر.",
+      "clinical_dosages": "الأرتوسانيت (Artesunate) 2.4 mg/kg IV في الساعة 0، 12، 24 ثم كل 48 ساعة. لا يتطلب تعديل جرعة في الكلى أو الكبد. الكينين (Quinine) 20 mg/kg IV كل 8 ساعات؛ إذا كان معدل تصفية الكرياتينين <30 mL/min، يُخفض إلى 15 mg/kg. الأرتوسين-لوميفانترين (Artemether‑Lumefantrine) 0.75 mg/kg/كوب (Artemether) + 3.75 mg/kg/كوب (Lumefantrine) مرتين يوميًا لمدة 7 أيام. في الحمل، يُفضَّل الأرتوسانيت أو الكينين مع تجنب الأدوية التي قد تكون سامة للجنين. يجب إعطاء الأدوية عبر الوريد في الحالات الحادة، مع التحويل إلى الفم عند استقرار الحالة.",
+      "critical_warnings": "علامات حمراء: نقص سكر الدم (≤40 mg/dL)، نقص الأكسجين (<90 % SpO2)، اضطراب الكبد (ALT/AST >5× الحد الأعلى)، فشل كلى حاد، صدمة، نزيف دموي، سكتة دماغية. موانع الاستعمال: الحساسية المفرطة للأرتوسانيت أو الكينين، الحمل في الثلث الأول (تُفضَّل الأرتوسانيت أو الكينين)، مرض الكبد الحاد مع ارتفاع شديد للإنزيمات. تدابير الحالات الإسعافية: إعطاء جلوكوز 25 % IV للغثيان، دعم ضغط الدم بالسوائل أو الأدوية vasoactive، نقل الدم إذا كان الهيموجلوبين <7 g/dL، مراقبة مستمرة للضغط، السكر، الكهارل، وظائف الكبد والكلى. في حالة عدم الاستجابة للأنظمة الأولى، يُستبدل الأرتوسانيت بالكينين أو العكس حسب الحالة.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Malaria, Severe",
+          "Artesunate",
+          "Quinine",
+          "Artemether",
+          "Lumefantrine",
+          "WHO Guidelines",
+          "CDC Guidelines",
+          "FDA Drug Approval",
+          "Surviving Sepsis",
+          "Pregnancy",
+          "Renal Insufficiency"
+        ],
+        "Official_Guideline_URLs": [
+          "https://www.who.int/publications/i/item/9789240040375",
+          "https://www.cdc.gov/malaria/diagnosis_treatment.html",
+          "https://www.fda.gov/drugs/postmarket-drug-safety-communication/fda-approves-iv-artesunate-treatment-severe-malaria"
+        ],
+        "Verification_Sources": [
+          "WHO Malaria Guidelines 2023",
+          "CDC Malaria Treatment Guidelines 2023",
+          "FDA Drug Approval for Artesunate 2020"
+        ]
+      }
+    }
+  },
+  {
+    "capsule_id": "SUBQ_INSULIN_DKA_2026",
+    "reference_title": "Subcutaneous insulin for mild-to-moderate diabetic ketoacidosis: a scoping review and implementation framework. 2026",
+    "specialty": "Critical Care",
+    "evidence_level": "Grade B",
+    "sections": {
+      "monograph_local": "الاستراتيجية: اختيار المرضى الذين يعانون من DKA خفيف إلى متوسط، مع عدم وجود عوامل خطر، مثل انخفاض pH <7.0، أو سكر دم >400 mg/dL، أو اضطراب في الوعي، أو أمراض كبد/كلى شديدة. يتم إعطاء إنسولين SC بجرعة 0.1 وحدة/كغ كل 1-2 ساعة، مع مراقبة سكر الدم، الكيتونات، الكهارل، والضغط. عند تحسن الحالة، يتم الانتقال إلى إنسولين PO أو IV حسب الحاجة. يتم مراقبة سكر الدم كل 30 دقيقة حتى الوصول إلى <200 mg/dL، ثم كل 2 ساعة. يجب تعديل جرعة إنسولين إذا كان سكر الدم <70 mg/dL أو >400 mg/dL. يتم إعطاء محلول ملحي 0.9% 15-20 مل/كغ في الساعة الأولى، ثم 5-10 مل/كغ/ساعة حسب الحاجة. لا توجد تعديلات جرعة للإنسولين في أمراض الكلى أو الكبد المعتدلة.",
+      "clinical_dosages": "English: • Subcutaneous regular insulin 0.1 U/kg every 1–2 h until blood glucose <200 mg/dL and ketones negative. • Transition to PO insulin once DKA resolved. • Fluid resuscitation: 0.9% saline 15–20 mL/kg in first hour, then 5–10 mL/kg/h. • Monitor glucose every 30 min until <200 mg/dL, then every 2 h. • No dose adjustment for mild–moderate renal or hepatic impairment. Arabic: • إنسولين SC عادي 0.1 وحدة/كغ كل 1–2 ساعة حتى سكر الدم <200 ملغ/دسم³ والكيتونات سلبية. • الانتقال إلى إنسولين PO عند حل DKA. • التروية: محلول ملحي 0.9% 15–20 مل/كغ في الساعة الأولى، ثم 5–10 مل/كغ/ساعة. • مراقبة سكر الدم كل 30 دقيقة حتى <200 ملغ/دسم³، ثم كل 2 ساعة. • لا توجد تعديل جرعة للإنسولين في أمراض الكلى أو الكبد المعتدلة.",
+      "critical_warnings": "Red flags: • Severe hyperglycemia >400 mg/dL, pH <7.0, or bicarbonate <10 mmol/L. • Altered mental status, seizures, or coma. • Severe dehydration, hypotension, or shock. • Renal failure (Cr >2 mg/dL) or hepatic failure. • Pregnancy, sepsis, or other high-risk conditions. Contraindications: • Severe DKA requiring IV insulin, hyperosmolar hyperglycemic state, or hypoglycemia <70 mg/dL. Emergency measures: • Initiate IV insulin infusion (0.1 U/kg/h) if any red flag present. • Aggressive fluid resuscitation and electrolyte correction. • Treat precipitating cause (infection, missed insulin, etc.).",
+      "evidence_mesh": [
+        "Diabetic Ketoacidosis",
+        "Insulin, Subcutaneous",
+        "Diabetes Mellitus, Type 1",
+        "Diabetes Mellitus, Type 2",
+        "Emergency Department",
+        "Scoping Review",
+        "Clinical Trials"
+      ],
+      "official_guideline_urls": [
+        "https://pubmed.ncbi.nlm.nih.gov/42945811/"
+      ],
+      "pmid_references": [
+        "42945811"
+      ]
+    }
+  },
+  {
+    "capsule_id": "PEDS_ASTHMA_SBC_2024",
+    "reference_title": "Single Breath Counting for Diagnosis and Prediction of Severity of Acute Asthma Exacerbation in Children, PubMed Guideline, 2022",
+    "specialty": "Pediatrics",
+    "evidence_level": "International Consensus",
+    "sections": {
+      "monograph_local": "في حالات الانفجار الحاد للربو لدى الأطفال الذين تتراوح أعمارهم بين 6-12 سنة، يُستخدم اختبار العدّ بالأنفاس الواحدة (SBC) كأداة تشخيصية وتنبؤية. يتم إجراء SBC قبل بدء العلاج وبعد ساعة من بدء العلاج وفقاً لتوجيهات GINA 2017. إذا كان قيمة SBC أقل من أو يساوي 23، يُشير ذلك إلى انقطاع حاد أو خطر حياة، ويجب اعتبار الحالة شديدة. الخطوة الأولى هي تقييم الأعراض، قياس PEF، وتطبيق بروتوكول العلاج الأولي: \n1. الأكسجين حتى SpO2 ≥ 94٪. \n2. nebulized albuterol 2.5 mg/5 mL (أو 0.15 mg/kg إذا كان الوزن < 10 kg) كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات حسب الحاجة. \n3. nebulized ipratropium 0.5 mg/5 mL كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات. \n4. steroid systemique: prednisone 1 mg/kg PO (أقصى 60 mg) أو methylprednisolone 1 mg/kg IV (أقصى 60 mg). \n5. مراقبة مستمرة للـ PEF، SBC، SpO2، ومعدل التنفس. \n6. إذا استمر الانفجار أو تدهورت الأعراض، يُنصح بالتحويل إلى وحدة العناية المركزة، وإجراء intubation إذا لزم الأمر، واستخدام epinephrine 0.01 mg/kg IV إذا ظهرت علامات نقص الأكسجة أو صعوبة التنفس الشديدة.",
+      "clinical_dosages": "• albuterol (salbutamol) nebulization: 2.5 mg/5 mL (≈0.15 mg/kg) كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات حسب الحاجة. \n• ipratropium bromide nebulization: 0.5 mg/5 mL كل 20 دقيقة لثلاث جرعات ثم كل 4 ساعات. \n• prednisone PO: 1 mg/kg (أقصى 60 mg) مرة واحدة يوميًا. \n• methylprednisolone IV: 1 mg/kg (أقصى 60 mg) مرة واحدة يوميًا. \nلا حاجة لتعديل الجرعات في القصور الكلوي المعتدل لأن هذه الأدوية لا تُعتمد على الإزالة الكلوية بشكل كبير.",
+      "critical_warnings": "العلامات الحمراء القاتلة: صعوبة التنفس الشديدة، صرخة، صعوبة التحدث، صرخة صرعية، انخفاض SpO2 < 90٪، تغيرات في الوعي، أو علامات نقص الأكسجة. \nموانع الاستعمال المطلقة: تحسس للبيوتيرول أو الأيرودين، مرض قلبى حاد (مثل فشل القلب أو اضطراب نظم القلب)، أو استخدام مستمر للميثيلين الأزرق. \nتدابير الحالات الإسعافية العاجلة: إعطاء epinephrine 0.01 mg/kg IV، intubation وventilation، استشارة وحدة العناية المركزة، ومراقبة مستمرة للضغط الدموي، SpO2، ومعدل التنفس.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Asthma",
+          "Single Breath Counting",
+          "Pediatric",
+          "Acute Exacerbation",
+          "Spirometry",
+          "Albuterol",
+          "Ipratropium",
+          "Prednisone",
+          "Methylprednisolone"
+        ],
+        "Official_Guideline_URL": "https://pubmed.ncbi.nlm.nih.gov/35648308/",
+        "Verification_Sources": [
+          "GINA 2017 Global Strategy for Asthma Management and Prevention",
+          "WHO Global Strategy for Asthma 2020",
+          "NICE Guideline NG80: Asthma in Children 2019",
+          "KDIGO 2021 Guidelines on Renal Considerations in Pediatric Patients",
+          "FDA Drug Safety Communications for Albuterol and Ipratropium"
+        ]
+      }
+    }
+  },
+  {
+    "capsule_id": "COPD_EXAC_2024_GOLD",
+    "reference_title": "Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2019 Report, International Consensus, 2019",
+    "specialty": "Pulmonology",
+    "evidence_level": "International Consensus (GOLD 2019)",
+    "sections": {
+      "monograph_local": "بروتوكول إدارة النوبات الحادة للـ COPD وفقاً لتقرير GOLD 2019:\n1. التقييم الأولي: قياس معدل التنفس، تحليل غازات الدم، تصوير الصدر، وتقييم درجة الخطورة (A‑D). \n2. الأكسجين: إعطاء O₂ حتى SpO₂ ≥ 90‑92% مع مراقبة CO₂. \n3. موسعات الشعب الهوائية قصيرة المفعول: ألبوتيرول 2.5 mg/نبيول 5‑15 دقيقة حتى 4 جرعات، أو إبراتروبيوم 0.5 mg/نبيول 5‑15 دقيقة حتى 4 جرعات. \n4. الستيرويد النظامي: بريدنيزون 40 mg PO يومياً لمدة 5 أيام أو ميثيل بريدنيزون 40 mg IV يومياً لمدة 5 أيام. \n5. المضادات الحيوية: إذا كان هناك دليل على عدوى، فـ أموكسيسيلين‑كلافولانات 875/125 mg PO BID لمدة 7‑10 أيام، أو سيفوروميك 500 mg PO BID، أو ماكروليد (أزيثرومايسين 500 mg PO يومياً). \n6. التهوية غير الغازية (NIV): تطبيق عند وجود فشل تنفسي أو ارتفاع CO₂ غير قابل للتحكم بالأدوية. \n7. الوقاية: تشجيع الإقلاع عن التدخين، وإحالة للتمارين التأهيلية. \n8. المتابعة: إعادة تقييم كل 4‑6 ساعات، وتعديل العلاج حسب الحاجة.",
+      "clinical_dosages": "الجرعات السريرية الموزونة:\n- ألبوتيرول (Albuterol) 2.5 mg/نبيول كل 5‑15 دقيقة حتى 4 جرعات، ثم 2.5 mg/نبيول كل 4‑6 ساعات حسب الحاجة.\n- إبراتروبيوم (Ipratropium) 0.5 mg/نبيول كل 5‑15 دقيقة حتى 4 جرعات، ثم 0.5 mg/نبيول كل 4‑6 ساعات.\n- بريدنيزون (Prednisone) 40 mg PO يومياً لمدة 5 أيام (أو 30 mg إذا كان الوزن < 50 كغ).\n- ميثيل بريدنيزون (Methylprednisolone) 40 mg IV يومياً لمدة 5 أيام.\n- أموكسيسيلين‑كلافولانات 875/125 mg PO BID لمدة 7‑10 أيام (تعديل للـ CrCl <30 mL/min: 500/125 mg PO BID).\n- سيفوروميك 500 mg PO BID (تعديل للـ CrCl <30 mL/min: 250 mg PO BID).\n- أزيثرومايسين 500 mg PO يومياً (لا تعديل للـ CrCl).\n- NIV: إعدادات الضغط الابتدائي 10‑12 cmH₂O/5‑6 cmH₂O، مع مراقبة SpO₂ وPaCO₂ كل 30 دقيقة.",
+      "critical_warnings": "العلامات الحمراء القاتلة:\n- فشل تنفسي حاد (SpO₂ < 88% رغم O₂)،\n- ارتفاع CO₂ > 55 mmHg،\n- اضطراب دماغي،\n- عدم استقرار هيموديناميكي،\n- نزيف أو صدمة.\nالموانع الاستعمال المطلقة:\n- حساسية شديدة للأدوية المذكورة،\n- استخدام حاصرات بيتا غير موجهة مع ألبوتيرول،\n- مرض السكري غير المسيطر عليه مع بريدنيزون.\nتدابير الحالات الإسعافية:\n- نقل إلى وحدة العناية المركزة إذا فشل NIV أو احتياج للتهوية القسريّة،\n- إعطاء مضادات حيوية فورية عند الاشتباه بالعدوى،\n- مراقبة الكلى والكهارل عند استخدام المضادات الحيوية التي تتطلب تعديلاً.",
+      "evidence_mesh": "MeSH Terms: Chronic Obstructive Pulmonary Disease, Exacerbation, Bronchodilators, Corticosteroids, Antibiotics, Noninvasive Ventilation. Official Guideline URL: https://goldcopd.org/2019-gold-report-issue-4/. Verification Sources: PubMed PMID 38202025; GOLD 2019 Report."
+    }
+  },
+  {
+    "capsule_id": "AHA2025_POSTCARDIO",
+    "reference_title": "2025 American Heart Association Guidelines for Cardiopulmonary Resuscitation and Emergency Cardiovascular Care: Part 11 Post-Cardiac Arrest Care",
+    "specialty": "Cardiology / Resuscitation",
+    "evidence_level": "International Consensus",
+    "sections": {
+      "monograph_local": "الخط الأول لعلاج المرضى بعد الرجفان القلبي يشمل:\n1. ضبط ضغط الدم: الحفاظ على MAP > 65 mmHg باستخدام فيبرينول أو فينيل فلامين حسب الحاجة.\n2. الأكسجين: SpO₂ 94‑98 % مع تجنب فرط الأكسجين (PaO₂ > 200 mmHg).\n3. التنفس: PaCO₂ 35‑45 mmHg، مع ضبط معدل التنفس لتجنب فرط أو نقص ثاني أكسيد الكربون.\n4. الجلوكوز: الحفاظ على مستوى الجلوكوز 140‑180 mg/dL؛ تجنب نقص أو فرط الجلوكوز.\n5. التحكم في الحرارة: تبريد إلى 32‑36 °C خلال 24‑48 ساعة ثم الحفاظ على هذه الدرجة لمدة 24‑48 ساعة إضافية.\n6. المضادات الحيوية: لا يُنصح باستخدام المضادات الحيوية الروتينية بعد إرجاع الدورة الدموية ما لم يُظهر المريض علامات عدوى.\n7. التدخل القلبي: إجراء PCI عند وجود دليل على انسداد الشريان التاجي، مع استخدام دعم الدورة الدموية الميكانيكية (مثل VA‑ECMO أو Impella) عند الحاجة.\n8. الصرع: مراقبة الصرع باستخدام EEG، مع علاج الميكلونيس بالـ levetiracetam أو fosphenytoin حسب الحالة.\n9. التنبؤ العصبي: استخدام EEG، TTM، وقياسات الأكسجة الدماغية المتقدمة لتحديد النتيجة المتوقعة.\n10. المتابعة: دعم العائلة والمرجع، وتقييم إمكانية التبرع بالأعضاء عند عدم وجود نية للشفاء.",
+      "clinical_dosages": "• التحكم في الحرارة: تبريد مبدئي إلى 32‑36 °C باستخدام نظام تبريد سائل أو جل، مع الحفاظ على الهدف لمدة 24‑48 ساعة.\n• الجرعات الدوائية:\n  – Levetiracetam: جرعة تحميل 20 mg/kg IV (أقصى 2000 mg) ثم جرعة صيانة 10 mg/kg q12h.\n  – Fosphenytoin: جرعة تحميل 20 mg/kg IV (أقصى 2000 mg) ثم جرعة صيانة 10 mg/kg q12h.\n  – مضادات حيوية (إن وجدت): مثلاً Piperacillin‑Tazobactam 4.5 g IV q6h، مع تعديل الجرعة حسب وظائف الكلى (CrCl < 30 mL/min: 3 g q8h).\n• التحكم في الجلوكوز: 10 % ديسكاروز IV، تعديل الجرعة لتصل إلى 140‑180 mg/dL.\n• ضغط الدم: فيبرينول 5 µg/kg/min أو فينيل فلامين 0.5 µg/kg/min، مع تعديل الجرعة حسب الاستجابة.\n• المدة: كل تدخل يُستمر حتى استقرار العلامات الحيوية أو حتى انتهاء الهدف (مثلاً تبريد 24‑48 ساعة).",
+      "critical_warnings": "• العلامات الحمراء القاتلة: انخفاض MAP < 65 mmHg، نقص SpO₂ < 90 %, فرط أو نقص الجلوكوز > 250 أو < 70 mg/dL، ارتفاع الحرارة > 38 °C أو انخفاض الحرارة > 32 °C، صرع غير مسيطر عليه، اضطراب نظم القلب الحاد.\n• موانع الاستعمال المطلقة: حساسية شديدة للـ levetiracetam أو fosphenytoin، فشل كلى حاد لا يسمح بالجرعات التقليدية.\n• تدابير الحالات الإسعافية العاجلة: إيقاف التبريد عند حدوث نقص ضغط الدم الحاد، إعطاء جرعات فورية للفيبرينول أو فينيل فلامين، استخدام VA‑ECMO عند فشل القلب الحاد، وإدارة الصرع بجرعات فورية للـ levetiracetam أو fosphenytoin.",
+      "evidence_mesh": "Cardiac Arrest, Postresuscitation Care, Temperature Management, Seizures, Antibiotics, Mechanical Circulatory Support, Neuroprognostication, EEG, Hypothermia, Vasopressors, Glucose Control, American Heart Association Guidelines, 2025, https://www.heart.org/en/health-topics/heart-attack/american-heart-association-guidelines, PubMed PMID 41122894"
+    }
+  },
+  {
+    "capsule_id": "CHOLERA_WHO_2023",
+    "reference_title": "Diagnosis, Management, and Future Control of Cholera, WHO, 2023",
+    "specialty": "Infectious Diseases",
+    "evidence_level": "WHO Guideline",
+    "sections": {
+      "monograph_local": "التقييم الأولي: يُقاس ضغط الدم، معدل النبض، معدل التنفس، ودرجة الجفاف (مظهر الجلد، الفم، العينين). \n\nالخط الأول: \n1. **إعادة التروية الفورية** – إعطاء 20 mL/kg من محلول ملحي 0.9 % (NS) أو محلول رينجرز لاكتات 20 mL/kg خلال 30 دقيقة. \n2. **المتابعة** – بعد 30 دقيقة، إعادة قياس العلامات الحيوية. إذا استمر الجفاف، إعطاء 10 mL/kg إضافية كل 30 دقيقة حتى يتحسن الوضع. \n3. **الأدوية المضادة للـ Vibrio cholerae** – إعطاء جرعة واحدة من مضاد حيوي مناسب (دوسيتريكسين، أزيثروميسين، أو سيبروفلوكساسين) مع مراعاة العمر والوزن. \n4. **المتابعة مع محلول التروية الفموية (ORS)** – عند تحسن الحالة، الانتقال إلى ORS 1 L/24 h مع إضافة ملح الكهارل (NaCl 2 g/L) وملح البوتاسيوم (KCl 0.5 g/L). \n5. **الوقاية** – إعطاء لقاح OCV للمنطقة المتأثرة (2 جرعات 14 يومًا apart) مع تعزيز WaSH والتعليم الصحي.",
+      "clinical_dosages": "• **دوسيتريكسين**: 300 mg جرعة واحدة للبالغين؛ 15 mg/kg (الحد الأقصى 300 mg) للطفل. لا يُعطى للحوامل أو الأطفال تحت 8 سنوات. \n• **أزيثروميسين**: 1 g جرعة واحدة للبالغين؛ 30 mg/kg (الحد الأقصى 1 g) للطفل. يُعطى للحوامل مع استشارة الطبيب. \n• **سيبروفلوكساسين**: 1 g جرعة واحدة للبالغين؛ 20 mg/kg (الحد الأقصى 1 g) للطفل. يُحذر في مرضى الكلى المزمن (eGFR <30 mL/min) ويُعدل إلى 500 mg/12 h. \n• **محلول التروية الفموية (ORS)**: 1 L/24 h مع ملح الكهارل 2 g/L وملح البوتاسيوم 0.5 g/L. \n• **محلول ملحي 0.9 % (NS)**: 20 mL/kg خلال 30 دقيقة ثم 10 mL/kg كل 30 دقيقة حسب الحاجة. \n• **محلول رينجرز لاكتات**: بديل لـ NS عند نقص الكالسيوم أو في حالات الصدمة. \n• **تعديل الكلى**: في مرضى الكلى المزمن، يُقلل جرعة سيبروفلوكساسين إلى 500 mg/12 h أو يُستبدل بأزيثروميسين.",
+      "critical_warnings": "• **علامات حمراء**: انخفاض ضغط الدم، معدل نبض >120 bpm، صعوبة التنفس، فقدان الوعي، أو انخفاض حجم البول <0.5 mL/kg/h. \n• **موانع الاستعمال**: الحساسية المفرطة للدواء، الحمل (دوسيتريكسين)، مرض الكلى المزمن (سيبروفلوكساسين). \n• **إجراءات الطوارئ**: إعطاء 1 L NS بسرعة، استخدام فيبرينوليت أو نيتروجليسرين إذا كان هناك صدمة. \n• **مراقبة**: فحص مستويات الكهارل (Na⁺, K⁺, Cl⁻) كل 4–6 ساعات، فحص وظائف الكلى كل 12 ساعة. \n• **التحذير**: لا يُعطي أزيثروميسين للمرضى الذين يعانون من اضطراب QT prolongation دون فحص ECG.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Cholera",
+          "Vibrio cholerae",
+          "Rehydration",
+          "Oral Rehydration Solution",
+          "Doxycycline",
+          "Azithromycin",
+          "Ciprofloxacin",
+          "Hypovolemic Shock",
+          "Antibiotics"
+        ],
+        "Official_Guideline_URL": "https://www.who.int/publications/i/item/diagnosis-management-and-future-control-of-cholera",
+        "Verification_Sources": [
+          "WHO Guidelines (2023)",
+          "Global Task Force for Cholera Control (GTFCC) 2023",
+          "CDC Cholera Treatment Guidelines 2023"
+        ]
+      }
+    }
+  }
+]

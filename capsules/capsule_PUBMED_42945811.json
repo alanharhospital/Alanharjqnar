@@ -1,0 +1,26 @@
+{
+  "capsule_id": "SUBQ_INSULIN_DKA_2026",
+  "reference_title": "Subcutaneous insulin for mild-to-moderate diabetic ketoacidosis: a scoping review and implementation framework. 2026",
+  "specialty": "Critical Care",
+  "evidence_level": "Grade B",
+  "sections": {
+    "monograph_local": "الاستراتيجية: اختيار المرضى الذين يعانون من DKA خفيف إلى متوسط، مع عدم وجود عوامل خطر، مثل انخفاض pH <7.0، أو سكر دم >400 mg/dL، أو اضطراب في الوعي، أو أمراض كبد/كلى شديدة. يتم إعطاء إنسولين SC بجرعة 0.1 وحدة/كغ كل 1-2 ساعة، مع مراقبة سكر الدم، الكيتونات، الكهارل، والضغط. عند تحسن الحالة، يتم الانتقال إلى إنسولين PO أو IV حسب الحاجة. يتم مراقبة سكر الدم كل 30 دقيقة حتى الوصول إلى <200 mg/dL، ثم كل 2 ساعة. يجب تعديل جرعة إنسولين إذا كان سكر الدم <70 mg/dL أو >400 mg/dL. يتم إعطاء محلول ملحي 0.9% 15-20 مل/كغ في الساعة الأولى، ثم 5-10 مل/كغ/ساعة حسب الحاجة. لا توجد تعديلات جرعة للإنسولين في أمراض الكلى أو الكبد المعتدلة.",
+    "clinical_dosages": "English: • Subcutaneous regular insulin 0.1 U/kg every 1–2 h until blood glucose <200 mg/dL and ketones negative. • Transition to PO insulin once DKA resolved. • Fluid resuscitation: 0.9% saline 15–20 mL/kg in first hour, then 5–10 mL/kg/h. • Monitor glucose every 30 min until <200 mg/dL, then every 2 h. • No dose adjustment for mild–moderate renal or hepatic impairment. Arabic: • إنسولين SC عادي 0.1 وحدة/كغ كل 1–2 ساعة حتى سكر الدم <200 ملغ/دسم³ والكيتونات سلبية. • الانتقال إلى إنسولين PO عند حل DKA. • التروية: محلول ملحي 0.9% 15–20 مل/كغ في الساعة الأولى، ثم 5–10 مل/كغ/ساعة. • مراقبة سكر الدم كل 30 دقيقة حتى <200 ملغ/دسم³، ثم كل 2 ساعة. • لا توجد تعديل جرعة للإنسولين في أمراض الكلى أو الكبد المعتدلة.",
+    "critical_warnings": "Red flags: • Severe hyperglycemia >400 mg/dL, pH <7.0, or bicarbonate <10 mmol/L. • Altered mental status, seizures, or coma. • Severe dehydration, hypotension, or shock. • Renal failure (Cr >2 mg/dL) or hepatic failure. • Pregnancy, sepsis, or other high-risk conditions. Contraindications: • Severe DKA requiring IV insulin, hyperosmolar hyperglycemic state, or hypoglycemia <70 mg/dL. Emergency measures: • Initiate IV insulin infusion (0.1 U/kg/h) if any red flag present. • Aggressive fluid resuscitation and electrolyte correction. • Treat precipitating cause (infection, missed insulin, etc.).",
+    "evidence_mesh": [
+      "Diabetic Ketoacidosis",
+      "Insulin, Subcutaneous",
+      "Diabetes Mellitus, Type 1",
+      "Diabetes Mellitus, Type 2",
+      "Emergency Department",
+      "Scoping Review",
+      "Clinical Trials"
+    ],
+    "official_guideline_urls": [
+      "https://pubmed.ncbi.nlm.nih.gov/42945811/"
+    ],
+    "pmid_references": [
+      "42945811"
+    ]
+  }
+}

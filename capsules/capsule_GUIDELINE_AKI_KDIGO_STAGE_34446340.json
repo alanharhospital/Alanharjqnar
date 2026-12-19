@@ -1,0 +1,29 @@
+{
+  "capsule_id": "AKI_KDIGO_2020_TW",
+  "reference_title": "Nomenclature and diagnostic criteria for acute kidney injury - 2020 consensus of the Taiwan AKI-task force, KDIGO 2012 Clinical Practice Guideline, 2021",
+  "specialty": "Nephrology",
+  "evidence_level": "International Consensus (KDIGO 2012, Taiwan AKI‑TASK Force 2020)",
+  "sections": {
+    "monograph_local": "يُعَدُّ الاعتلال الكلوي الحاد (AKI) اضطرابًا شائعًا يؤثر على التنبؤات السريرية في مجموعة واسعة من الحالات. وفقًا لتوصيات KDIGO 2012 ومراجعة الـ Taiwan AKI‑TASK Force 2020، يُستحسن استخدام معايير الـ serum creatinine (sCr) و urine output الحالية لتشخيص AKI، مع إضافة مؤشرات حيوية جديدة (مثل NGAL، KIM‑1) وطرق تصويرية (US، CT) لتقييم الشدة وتوقع التعافي. يُنصح بتحديد مستوى sCr الأساسي عبر التاريخ أو المتوسط الأخير، وتسجيل إخراج البول كل 6–8 ساعات. عند وجود AKI، يجب تقييم عوامل الخطر (الإجهاد الانتصافي، الجراحة الكبرى، الصدمات، الأدوية السمية للكلية) وتطبيق بروتوكول استجابة مبكر: 1) إعادة التوازن الانتصافي (30 mL/kg من محلول 0.9 % NaCl خلال 1–2 h)، 2) تجنب الأدوية السمية للكلية، 3) مراقبة وظائف الكلى يوميًا، 4) تعديل جرعات الأدوية وفقًا للـ CrCl أو GFR، 5) التقييم الدوري للـ biomarkers إذا كانت متاحة. يُشدد على ضرورة المتابعة مع فريق الكلى لتحديد الحاجة إلى الإنعاش الدياليتي أو الإنعاش الدياليتي المتقدم.",
+    "clinical_dosages": "الجرعات الموصى بها للمواد الدوائية التي تتطلب تعديلًا في AKI:\n- **أمينوغليكوسيدات (Gentamicin)**: 5 mg/kg IV مرة واحدة يوميًا، مع تعديل الجرعة كل 24 h وفقًا لـ CrCl (≤30 mL/min: 3 mg/kg كل 48 h).\n- **سيفالوسبورينات (Cefepime)**: 2 g IV كل 12 h، مع تعديل للـ CrCl ≤30 mL/min إلى 1 g كل 24 h.\n- **أدوية مضادة للضغط (ACEI/ARB)**: إيقاف مؤقت عند انخفاض ضغط الدم أو ارتفاع sCr >1.5× القاعدة؛ إعادة البدء عند استقرار وظائف الكلى.\n- **الفلوريد (Furosemide)**: 20–40 mg IV كل 6–8 h، مع تعديل الجرعة وفقًا للـ CrCl (≤30 mL/min: 10 mg كل 12 h).\n- **الإنزيمات الحيوية (مثل NGAL)**: لا تتطلب جرعات، لكن يُستعمل في التقييم.\n- **السوائل**: 0.9 % NaCl 30 mL/kg خلال 1–2 h للمرضى الذين يعانون من نقص حجم الدم، ثم 250–500 mL/ساعة حسب الحاجة.\n- **الدواء المضاد للالتهاب غير الستيرويدي (NSAIDs)**: يُمنع تمامًا في AKI.\n- **الدواء المضاد للفيروسات (مثل Acyclovir)**: 5 mg/kg IV كل 12 h، مع تعديل للـ CrCl ≤30 mL/min إلى 5 mg/kg IV كل 24 h.",
+    "critical_warnings": "العلامات الحمراء القاتلة:\n1. انخفاض حاد في معدل البول <30 mL/24 h.\n2. ارتفاع sCr >2.5× القاعدة أو >4 mg/dL.\n3. ارتفاع ضغط الدم غير قابل للسيطرة أو انخفاض ضغط الدم.\n4. اضطراب كهربائي (فرط البوتاسيوم >6.0 mmol/L).\n5. اضطراب حاد في التوازن الحمضي القاعدي (pH <7.1).\n\nالموانع الاستعمال المطلقة:\n- أدوية سامة للكلية (مثل Amphotericin B) في حالات AKI شديدة.\n- NSAIDs في أي مرحلة من AKI.\n- ACEI/ARB في حالات انخفاض ضغط الدم أو ارتفاع sCr >1.5× القاعدة.\n\nتدابير الحالات الإسعافية العاجلة:\n- بدء الإنعاش الدياليتي (CRRT أو HD) عند: (أ) فشل الكلى الحاد مع احتباس سائل، (ب) فرط البوتاسيوم >6.5 mmol/L، (ج) اضطراب حاد في التوازن الحمضي القاعدي، (د) ارتفاع ضغط الدم غير قابل للسيطرة.\n- مراقبة مستمرة للـ CrCl، sCr، البول، والـ electrolytes كل 4–6 h.\n- استشارة فريق الكلى في غضون 24 h من تشخيص AKI.",
+    "evidence_mesh": {
+      "MeSH_Terms": [
+        "Acute Kidney Injury",
+        "Kidney Diseases",
+        "Biomarkers",
+        "Fluid Therapy",
+        "Renal Replacement Therapy",
+        "Drug Therapy",
+        "Nephrotoxicity"
+      ],
+      "Official_Guideline_URL": "https://kdigo.org/guidelines/acute-kidney-injury/",
+      "Verification_Sources": [
+        "KDIGO 2012 Clinical Practice Guideline for Acute Kidney Injury",
+        "Taiwan AKI‑TASK Force 2020 Consensus (PMID:34446340)",
+        "Surviving Sepsis Campaign Guidelines 2021",
+        "FDA Drug Safety Alerts for Nephrotoxic Agents"
+      ]
+    }
+  }
+}

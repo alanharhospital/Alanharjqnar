@@ -1,0 +1,36 @@
+{
+  "capsule_id": "SEVERE_MALARIA_TREATMENT_2024",
+  "reference_title": "WHO Guidelines for Malaria Treatment 2023, CDC Malaria Treatment Guidelines 2023, FDA Drug Approval for Artesunate 2020",
+  "specialty": "Infectious Diseases",
+  "evidence_level": "WHO Guideline, CDC Guideline, FDA Safety Alert",
+  "sections": {
+    "monograph_local": "علاج الملاريا الحاد في الولايات المتحدة يُعتمد على البروتوكول التالي: 1) إعطاء أول جرعة من الأرتوسانيت (Artesunate) 2.4 mg/kg عبر الوريد في الساعة 0، ثم 12، ثم 24 ساعة. 2) بعد 24 ساعة، يُعطى جرعة كل 48 ساعة حتى يكتمل 3 جرعات. 3) إذا كان المريض غير مستجيب أو إذا كان هناك نقص في الكبد أو الكلى، يُستبدل الأرتوسانيت بالكينين (Quinine) 20 mg/kg عبر الوريد كل 8 ساعات مع مراقبة مستويات السكر والضغط. 4) في الحالات التي لا تتوفر فيها الأرتوسانيت، يُستخدم مزيج الأرتوسين-لوميفانترين (Artemether‑Lumefantrine) 0.75 mg/kg/كوب (Artemether) + 3.75 mg/kg/كوب (Lumefantrine) مرتين يوميًا لمدة 7 أيام، مع تأكيد الامتثال للجرعات. 5) في حالات الحمل، يُفضَّل الأرتوسانيت أو الكينين مع تجنب الأدوية التي قد تكون سامة للجنين. 6) يجب مراقبة مستويات السكر في الدم، الضغط، وظائف الكبد والكلى، وتعديل الجرعات وفقًا للنتائج. 7) في حالات السكتة الدماغية أو النزيف الدموي، يُعالج المريض وفقًا لإرشادات Surviving Sepsis 3.0 مع إعطاء السوائل، الأدوية المضادة للغثيان، والدم إذا لزم الأمر.",
+    "clinical_dosages": "الأرتوسانيت (Artesunate) 2.4 mg/kg IV في الساعة 0، 12، 24 ثم كل 48 ساعة. لا يتطلب تعديل جرعة في الكلى أو الكبد. الكينين (Quinine) 20 mg/kg IV كل 8 ساعات؛ إذا كان معدل تصفية الكرياتينين <30 mL/min، يُخفض إلى 15 mg/kg. الأرتوسين-لوميفانترين (Artemether‑Lumefantrine) 0.75 mg/kg/كوب (Artemether) + 3.75 mg/kg/كوب (Lumefantrine) مرتين يوميًا لمدة 7 أيام. في الحمل، يُفضَّل الأرتوسانيت أو الكينين مع تجنب الأدوية التي قد تكون سامة للجنين. يجب إعطاء الأدوية عبر الوريد في الحالات الحادة، مع التحويل إلى الفم عند استقرار الحالة.",
+    "critical_warnings": "علامات حمراء: نقص سكر الدم (≤40 mg/dL)، نقص الأكسجين (<90 % SpO2)، اضطراب الكبد (ALT/AST >5× الحد الأعلى)، فشل كلى حاد، صدمة، نزيف دموي، سكتة دماغية. موانع الاستعمال: الحساسية المفرطة للأرتوسانيت أو الكينين، الحمل في الثلث الأول (تُفضَّل الأرتوسانيت أو الكينين)، مرض الكبد الحاد مع ارتفاع شديد للإنزيمات. تدابير الحالات الإسعافية: إعطاء جلوكوز 25 % IV للغثيان، دعم ضغط الدم بالسوائل أو الأدوية vasoactive، نقل الدم إذا كان الهيموجلوبين <7 g/dL، مراقبة مستمرة للضغط، السكر، الكهارل، وظائف الكبد والكلى. في حالة عدم الاستجابة للأنظمة الأولى، يُستبدل الأرتوسانيت بالكينين أو العكس حسب الحالة.",
+    "evidence_mesh": {
+      "MeSH_Terms": [
+        "Malaria, Severe",
+        "Artesunate",
+        "Quinine",
+        "Artemether",
+        "Lumefantrine",
+        "WHO Guidelines",
+        "CDC Guidelines",
+        "FDA Drug Approval",
+        "Surviving Sepsis",
+        "Pregnancy",
+        "Renal Insufficiency"
+      ],
+      "Official_Guideline_URLs": [
+        "https://www.who.int/publications/i/item/9789240040375",
+        "https://www.cdc.gov/malaria/diagnosis_treatment.html",
+        "https://www.fda.gov/drugs/postmarket-drug-safety-communication/fda-approves-iv-artesunate-treatment-severe-malaria"
+      ],
+      "Verification_Sources": [
+        "WHO Malaria Guidelines 2023",
+        "CDC Malaria Treatment Guidelines 2023",
+        "FDA Drug Approval for Artesunate 2020"
+      ]
+    }
+  }
+}
