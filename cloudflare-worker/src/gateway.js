@@ -84,8 +84,10 @@ export const MODEL_LABEL = "llama-3.3-70b-instruct";
  * Inference parameters.
  *
  * `max_tokens: 2048` is the truncation fix: the field was previously produced at a smaller default
- * budget, which cut an answer mid-phrase ("أرتيسونات: يمكن أن يُست…"). `temperature: 0.2` keeps a dosing
- * answer repeatable — at 0.7 the same question returned 2.4 mg/kg and 2.0 mg/kg on consecutive runs.
+ * budget, which cut an answer mid-phrase ("أرتيسونات: يمكن أن يُست…"). A low temperature keeps a dosing
+ * answer repeatable — at 0.7 the same question returned 2.4 mg/kg and 2.0 mg/kg on consecutive runs —
+ * and PR-015 settled it at 0.25 (with top_p 0.9): repeatable enough for a dose, fluent enough for the
+ * Arabic to read as reasoning rather than as a list.
  */
 export const INFERENCE = Object.freeze({
   max_tokens: 2048,

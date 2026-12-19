@@ -98,7 +98,9 @@ async function main() {
   await check("/health reports the specialty map from the real runtime", async () => {
     const health = await mf.dispatchFetch(url("/health")).then((r) => r.json());
     assert.equal(health.inference.max_tokens, 2048);
-    assert.equal(health.inference.temperature, 0.2);
+    // PR-015 — the deployed shape, asserted from the real runtime rather than from a constant.
+    assert.equal(health.inference.temperature, 0.25);
+    assert.equal(health.inference.top_p, 0.9);
     assert.equal(health.specialties.length, 8, "six clinical + obstetrics + pharmacology");
     assert.ok(health.conditions >= 20, `expected the obstetrics/pharmacology conditions too, got ${health.conditions}`);
   });
