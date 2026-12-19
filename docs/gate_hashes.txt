@@ -24,7 +24,11 @@
 #   AndroidManifest.xml         this branch's REQUEST_INSTALL_PACKAGES (PR-011) plus `main`'s OCR
 #                               meta-data: two additions from two lineages, both intended.
 #   MainActivity.kt             this branch's UpdateGate(isArabic) (PR-011); `main`'s edits to the same
-#                               file are kept.
+#                               file are kept. **Re-pinned by PR-016** for one deliberate change: the
+#                               analyzer's providers map now registers
+#                               `AiProviderId.CLOUDFLARE to CloudflareWorkersAiCaseProvider()`. Nothing
+#                               else in the file moved; the new hash is the record of that single line.
+#                               Room is untouched by it (`version = 3`), and the APK budget is unchanged.
 #   GeminiScientificAssistant.kt `main`'s provider work; this branch never touched it.
 #
 # Room is deliberately in this list and did not move: JournalDatabase.kt stays at `version = 3` through a
@@ -38,7 +42,7 @@ d6d4631366ce166c2b97d7ebffc018fecd81ed8dc70c51e993ae3da2ea087b2e  firestore.rule
 f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5  gradle.properties
 de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/java/com/example/core/i18n/AppStrings.kt
 2896d0fc2de397f7128136d66e4c3fd11f2a35a83baa15cd1cffbaede090a803  app/src/main/java/com/example/data/local/PreferencesManager.kt
-58febb01a3450322660d6f1d357bf167c25dacf7d7af3a2eb42f39cdeded627b  app/src/main/java/com/example/MainActivity.kt
+1c92085b5401248ee3f720f3b15fe37ced86f4b8ed2eddc784a274ab3bf8683e  app/src/main/java/com/example/MainActivity.kt
 364dfad2496c4a688abeff00d75efe5522f1fe3fb5dd60fa5fe204e01e84442c  app/src/main/java/com/example/core/firebase/AuthManager.kt
 7693be977b92b4b5d629cc0d3485b6a9723db36e974c7f514dddbadf4d26e632  app/src/main/java/com/example/data/repository/GeminiScientificAssistant.kt
 a81cf38bef3ace2dd05840a09f90bd7e2c382e7d62388b8adabb59dc9a944de3  app/src/main/java/com/example/data/remote/AcademicNetworkClients.kt

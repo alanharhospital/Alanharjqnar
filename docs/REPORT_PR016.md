@@ -1,0 +1,118 @@
+# PR-016 — Groq على الخادم، والبوابة داخل محلّل الحالات
+
+> **الحالة:** مكتمل الكود والفحوص المحلية. **غير مُتحقَّق حياً:** لا شبكة إلى `api.groq.com` ولا إلى
+> `ai.alanharhospital.com` من بيئة التنفيذ، فلا يُدّعى أن المفتاح صالح ولا أن البوابة المنشورة تغيّرت.
+
+## ١. المشكلتان اللتان تحلّهما هذه الدفعة
+
+من `docs/FORENSIC_KEYS_AND_PROVIDERS.md`:
+
+1. **المفتاح كان داخل الـAPK.** `BuildInjectedKeys.kt:19` يُحقَن وقت البناء من GitHub Secrets
+   (`main.yml:94-106`)، فأي حزمة منشورة تحمل `GROQ_API_KEY` قابلاً للاستخراج.
+2. **خريطة المحلّل لا تسجّل البوابة.** `AiCaseTierPlan.DEFAULT_ORDER` يبدأ بـ`CLOUDFLARE`، لكن
+   `MainActivity.kt` كان يبني خريطة `GEMINI/GROQ/OPENROUTER` فقط.
+
+   **تصحيح ذاتي أثناء التنفيذ (يُسجَّل لا يُخفى):** تقرير التدقيق قال إن CLOUDFLARE «تُسقَط كـ
+   `NOT_CONSTRUCTIBLE`» وإن المحلّل «يبدأ من Firebase». عند الإصلاح تبيّن أن هذا **مبالغ فيه**:
+   `AiCaseFailoverOrchestrator.resolveProvider` (س346-353) يبني `CloudflareWorkersAiCaseProvider` عند
+   الطلب لأي مزوّد بلا مفتاح، وCLOUDFLARE مُهيّأ افتراضياً (`ApiKeyVault.kt:357`). فالطبقة كانت تعمل،
+   والعيب الفعلي: (أ) المضيف لا يصف سلسلته — وهو أول ما يقرأه المراجع، (ب) نسخة جديدة تُخصَّص لكل حلّ
+   بدل النسخة المشتركة التي يحمل `lastFailure` الحقيقي. صُحّح التقرير الأصلي
+   (`docs/FORENSIC_KEYS_AND_PROVIDERS.md`) بنص ظاهر، ولم يُحذف.
+
+## ٢. ما نُفِّذ
+
+### أ. الخادم — مزوّدان بترتيب معلن
+
+`cloudflare-worker/src/worker.js`:
+
+| العنصر | القيمة | لماذا |
+|---|---|---|
+| `GROQ_ENDPOINT` | `https://api.groq.com/openai/v1/chat/completions` | واجهة OpenAI المتوافقة |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | نفس العائلة السريرية المعتمدة في PR-015 |
+| `GROQ_INFERENCE` | `2048 / 0.25 / 0.90` | يقرأ `INFERENCE` نفسها، فلا معايرتان |
+| `GROQ_TIMEOUT_MS` | `22_000` | داخل نافذة الطلب 38 ثانية، ويترك ~16 ثانية للاحتياطي |
+
+- `groqConfigured(env)` — المفتاح `env.GROQ_API_KEY` فقط؛ فراغ أو مسافات = «غير مُهيّأ»، لا خطأ.
+- `runGroq(...)` — يبني الطلب، ويحوّل كل فشل إلى `GroqUpstreamError` يحمل `status` و`retryable`،
+  و**يقنّع المفتاح** من أي رسالة يعيدها المزوّد (`redact`).
+- `runCompletion(...)` — Groq أولاً؛ عند أي فشل يُكمل إلى `runWithModelFallback` (Workers AI)
+  بنفس المنطق القديم. إن فشل الاثنان فالخطأ يحمل **السببين بالترتيب** لا سبب الاحتياطي وحده.
+- `wrangler.toml` — لا `[vars]` للمفتاح؛ التعليمات: `npx wrangler secret put GROQ_API_KEY`.
+
+### ب. التغليف — شفافية بلا كسر عميل
+
+`cloudflare-worker/src/gateway.js`:
+
+- `normaliseRunnerOutcome(value)` تقبل الشكل القديم (نتيجة خام) والشكل الجديد
+  (`{ result, provider, model }`)، فلا يتغيّر أي مستدعٍ قائم.
+- `POST /` و`/v1/chat/completions` تحمل `provider` و`upstream_model` **فقط** عندما يكون المزوّد معروفاً
+  — لا ادعاء بالنيابة عن مستدعٍ لم يُسمِّ أحداً. الحقل `model` يبقى `llama-3.3-70b-instruct`.
+- `/health` ينشر `upstream: { groq: { configured, model }, workers_ai: { model } }`
+  — أسماء وموديلات، بلا مفاتيح ولا رؤوس.
+
+### ج. الهاتف — التسجيل المفقود
+
+`MainActivity.kt` س226-234:
+
+```kotlin
+providers = mapOf(
+    AiProviderId.CLOUDFLARE to CloudflareWorkersAiCaseProvider(),
+    AiProviderId.GEMINI to GeminiCaseProvider(geminiAssistant),
+    AiProviderId.GROQ to OpenAiCompatibleAiProvider(AiProviderId.GROQ),
+    AiProviderId.OPENROUTER to OpenAiCompatibleAiProvider(AiProviderId.OPENROUTER)
+)
+```
+
+الآن الطبقة الأولى في الخطة هي الطبقة الأولى في الخريطة، والنسخة المشتركة هي التي تُستعمل: لا بناء
+عند الطلب، ولا سلسلة يصفها المضيف على غير حقيقتها. والفحص §24 في `verify-gateway.mjs` يقرأ الملفين
+ويفشل إن اختلفت الخريطة عن `DEFAULT_ORDER` أو إن سبقت البوابة غيرها.
+
+### د. الثوابت
+
+- **Room `version = 3`** لم يُمسّ؛ هاش `JournalDatabase.kt` لم يتغيّر.
+- **APK < 38.00 MB** لم يُمسّ (لا اعتمادية جديدة؛ `npm install` للتطوير فقط).
+- **`gate_hashes.txt`** أُعيد تثبيت `MainActivity.kt` وحده (`58febb0…` → `1c92085…`) مع تعليل السطر
+  داخل الملف، والمسح الآن **14/14 OK**.
+
+## ٣. الفحوص
+
+| السويتة | العدد | الحالة |
+|---|---|---|
+| `node verify-gateway.mjs` | 119 فحصاً (منها 19 لـPR-016) | PASS |
+| `node verify-runtime.mjs` (workerd + Miniflare) | 13 فحصاً (منها 2 لـPR-016) | PASS |
+| `node simulate-board.mjs` | مراجعة الأربعة أرباع | PASS |
+| `node --check` على `gateway.js` و`worker.js` و`smoke-live.mjs` | — | OK |
+| بوابة الهاشات | 14/14 | OK |
+
+ما تُثبته فحوص PR-016 بالضبط:
+
+1. الطلب إلى Groq: العنوان، `POST`، `Authorization: Bearer …`، الموديل، `0.25 / 0.90 / 2048`،
+   ووصول الدستور كأول رسالة `system`.
+2. **صفر تسريب:** مزوّد يردّ 401 ويُعيد المفتاح في جسمه ⇒ الرسالة تحتوي `[redacted]` ولا تحتوي المفتاح؛
+   وكذلك خطأ النقل والخطأ النهائي عند فشل المزوّدين.
+3. مفتاح غائب ⇒ رفض بلا أي طلب خارجي (لا `Bearer` فارغ).
+4. 429 و5xx وإجابة فارغة ⇒ `retryable`، ثم إكمال إلى Workers AI.
+5. **بلا مفتاح، السلوك مطابق تماماً لِما قبل PR-016** (Workers AI أولاً ووحيداً، ولا اتصال بـGroq).
+6. `provider` يظهر عند معرفته ويغيب عند عدمها، وعناوين الأقسام الأربعة تبقى بالترتيب على مسار Groq.
+7. `/health` يقول `configured: false` عند غياب السرّ ولا يسرّب شيئاً.
+8. في workerd: الترويسة `bearer` تصل، والجسم لا يحمل المفتاح، والردّ `provider: "groq"` مع
+   `upstream_model`، والصفحة والفحوص القديمة كلها كما كانت.
+9. `MainActivity` تُسجّل CLOUDFLARE، وخريطتها تطابق `AiCaseTierPlan.DEFAULT_ORDER` عنصراً بعنصر.
+
+## ٤. ما لم يُثبت (تصريح لا ادّعاء)
+
+- **صلاحية المفتاح على `api.groq.com`.** الحقل `configured` يعني «موجود»، لا «صالح». يثبته
+  `node smoke-live.mjs` بعد النشر، وهو يطبع `answered by groq (llama-3.3-70b-versatile)` أو ينبّه.
+- **أن السرّ مُنشَر فعلاً على Worker `ai.alanharhospital.com`.** لا صلاحية `wrangler` في هذه البيئة.
+  الأمر: `npx wrangler secret list` يجب أن يُظهر `GROQ_API_KEY`.
+- **زمن الاستجابة الحقيقي** لـ22 ثانية على Groq؛ الرقم مبني على السقف المسجَّل (7+12 ثانية للنقل)
+  في التدقيق، لا على قياس جديد.
+
+## ٥. الخطوات التالية (ليست في هذه الدفعة)
+
+1. `npx wrangler secret put GROQ_API_KEY` ثم `secret list` على العامل المنشور.
+2. `node cloudflare-worker/smoke-live.mjs` — يجب أن يطبع مزوّداً معروفاً لكل إجابة.
+3. **تدوير** مفتاح Groq المزروع في الـAPK المنشور، ثم حذف خطوة الحقن من `main.yml`
+   (`BuildInjectedKeys.kt`) بعد أن ينتقل دور المساعد على الجهاز إلى البوابة.
+4. تدوير `CF_API_TOKEN` و`GEMINI_API_KEY` كما ورد في التدقيق (مرّا نصاً في محادثة سابقة).

@@ -99,6 +99,16 @@ try {
     } else {
       ok(`fallback chain: ${chain.join(" → ")}`);
     }
+    // PR-016 — which upstreams this deployment can actually reach. "Configured: false" is reported as a
+    // warning, not a failure: an unprovisioned secret still leaves a working worker on Workers AI.
+    const up = body.upstream;
+    if (!up || !up.groq || !up.workers_ai) {
+      bad("/health does not publish the upstream block (PR-016)");
+    } else if (up.groq.configured === true) {
+      ok(`upstreams: groq ${up.groq.model} → workers_ai ${up.workers_ai.model}`);
+    } else {
+      console.log(`     NOTE groq is not configured on this deployment; every answer comes from ${up.workers_ai.model}`);
+    }
   }
 } catch (err) {
   bad(`/health unreachable: ${err.message}`);
@@ -193,7 +203,18 @@ try {
   } else if (body.status !== "success" || typeof body.response !== "string") {
     bad(`POST / envelope is wrong: ${raw.slice(0, 200)}`);
   } else {
-    ok(`POST / 200 in ${ms} ms — ${body.response.length} chars, model ${body.model}, truncated=${body.truncated}`);
+    ok(
+      `POST / 200 in ${ms} ms — ${body.response.length} chars, model ${body.model}, ` +
+        `upstream ${body.provider ? `${body.provider}/${body.upstream_model}` : "unattributed"}, truncated=${body.truncated}`
+    );
+    // PR-016 — the answer must name its upstream when the worker ran through the two-upstream router.
+    if (body.provider && !["groq", "workers_ai"].includes(body.provider)) {
+      bad(`unknown upstream reported: ${body.provider}`);
+    } else if (body.provider === "groq" && body.upstream_model !== "llama-3.3-70b-versatile") {
+      bad(`groq answered with ${body.upstream_model}, expected llama-3.3-70b-versatile`);
+    } else if (body.provider) {
+      ok(`answered by ${body.provider} (${body.upstream_model})`);
+    }
     console.log(`     latency_ms (worker-reported): ${body.latency_ms}`);
 
     const missing = SECTIONS.filter((h) => !body.response.includes(h));

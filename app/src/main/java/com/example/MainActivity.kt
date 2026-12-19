@@ -90,6 +90,7 @@ import com.example.data.repository.ClinicalReportPdfExporter
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiCaseProvider
 import com.example.data.repository.GeminiScientificAssistant
+import com.example.data.repository.CloudflareWorkersAiCaseProvider
 import com.example.data.repository.OpenAiCompatibleAiProvider
 import com.example.domain.model.AiProviderId
 import com.example.domain.model.ResearchArticle
@@ -223,7 +224,15 @@ private fun AuthenticatedJournalShell(
     val aiPrefsStore = remember(appContext) { SharedPreferencesAiProviderStore(appContext) }
     val aiFailoverOrchestrator = remember(geminiAssistant, aiKeyVault, aiPrefsStore) {
         AiCaseFailoverOrchestrator(
+            // PR-016 — the hospital's own gateway is registered here, keyless, as the analyzer's first
+            // tier. It was already reachable: `AiCaseFailoverOrchestrator.resolveProvider` builds a
+            // throwaway Cloudflare provider on demand for any keyless id the composition root forgot, so
+            // the declared order held — but the map here was the one place a reviewer looked, and it named
+            // every keyed provider and not the keyless primary. Registering it makes the composition root
+            // state the truth, gives the analyzer one shared instance (whose lastFailure is the gateway's
+            // real one) instead of one per resolution, and is now asserted by verify-gateway.mjs §24.
             providers = mapOf(
+                AiProviderId.CLOUDFLARE to CloudflareWorkersAiCaseProvider(),
                 AiProviderId.GEMINI to GeminiCaseProvider(geminiAssistant),
                 AiProviderId.GROQ to OpenAiCompatibleAiProvider(AiProviderId.GROQ),
                 AiProviderId.OPENROUTER to OpenAiCompatibleAiProvider(AiProviderId.OPENROUTER)

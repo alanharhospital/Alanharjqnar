@@ -1877,6 +1877,15 @@ export function healthDocument(opts = {}) {
     // PR-015 — the whole chain, so "which model answers if the 70B is busy?" is a question the running
     // service can answer instead of a fact buried in a deploy log.
     modelFallbacks: opts.modelFallbacks || MODEL_FALLBACKS,
+    // PR-016 — which upstreams this deployment can reach, by name and model, never by secret. A
+    // reviewer can therefore answer "is Groq wired here?" from the running service.
+    upstream: {
+      groq: {
+        configured: opts.groqConfigured === true,
+        model: opts.groqModel || null,
+      },
+      workers_ai: { model: opts.modelId || MODEL_ID },
+    },
     brand: BRAND.title,
     inference: INFERENCE,
     sections: SECTIONS,
@@ -2091,6 +2100,25 @@ function contentToText(content) {
 }
 
 /**
+ * The generator answered — with what, and through which upstream (PR-016).
+ *
+ * A runner may return a raw Workers AI result (every existing caller, every test) or an attributed
+ * outcome `{ result, provider, model }` once a second upstream exists. Both are accepted here, so the
+ * envelope can name the provider without any caller having to change shape, and an unattributed result
+ * still reports the hospital's own gateway rather than inventing a name.
+ */
+export function normaliseRunnerOutcome(value) {
+  if (value && typeof value === "object" && Object.prototype.hasOwnProperty.call(value, "result")) {
+    return {
+      result: value.result,
+      provider: typeof value.provider === "string" && value.provider ? value.provider : null,
+      model: typeof value.model === "string" && value.model ? value.model : null,
+    };
+  }
+  return { result: value, provider: null, model: null };
+}
+
+/**
  * The response envelope, readable by both kinds of client.
  *
  * `response` is the raw answer the web simulator and this gateway's own tests read. `choices[0].message
@@ -2159,9 +2187,9 @@ async function handleAsk(request, opts) {
   const prompt = buildPrompt(question.trim(), contextItems);
   const timeoutMs = Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS;
 
-  let result;
+  let outcome;
   try {
-    result = await withTimeout(
+    outcome = await withTimeout(
       opts.runModel({ prompt: prompt.user, system: prompt.system, question: question.trim() }),
       timeoutMs
     );
@@ -2176,6 +2204,7 @@ async function handleAsk(request, opts) {
     );
   }
 
+  const { result, provider, model: upstreamModel } = normaliseRunnerOutcome(outcome);
   const rawText = extractAiText(result).trim();
   if (!rawText) {
     return errorResponse(502, "أعاد مزوّد الاستدلال نصاً فارغاً. أعد المحاولة.", {
@@ -2204,6 +2233,9 @@ async function handleAsk(request, opts) {
       JSON.stringify(dualEnvelope(answer, {
         truncated,
         latency_ms: Date.now() - started,
+        // PR-016 — which upstream actually answered. Absent for an unattributed runner, so the field
+        // can never claim a provider nobody used.
+        ...(provider ? { provider, upstream_model: upstreamModel } : {}),
         condition: condition ? condition.id : null,
         specialty: specialty || null,
         specialty_label: specialtyLabel(specialty),
