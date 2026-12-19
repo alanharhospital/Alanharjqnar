@@ -51,13 +51,24 @@
 
 ## 6. جدول التحقق
 
+البناء النهائي: **`50553971106`** (commit `07327c0`) — `✓ Build Al-Anhar Journal APK in 11m03s`.
+
 | الفحص | النتيجة |
 |---|---|
-| `VISION-STRUCT` (جديد) | يُشغَّل في CI مع بقية الحزمة |
+| `ALL VERIFICATION SUITES PASSED` | ✅ (يشمل `VISION-STRUCT` بـ83 تأكيداً) |
+| `GATE-HASHES` | `14/14 OK` |
+| `PREFLIGHT` | `CLINICAL PREFLIGHT PASSED` |
+| `GATEWAY-PURE` | `PASSED` (125/125) |
 | `LABSCAN`، `VISION`، `UPDATE` | بلا تغيير في العقد؛ أُضيف فقط ربط النسخة 1.6.0 |
-| `GATEWAY-PURE` | 125/125 (محلياً) |
-| `SHA-256 GATE FILES` | 14/14 (محلياً) — `app/build.gradle.kts` أعيد تثبيته وحده |
-| `API AUDIT` | PASSED (محلياً) |
+| `API AUDIT` | `PASSED` |
+| حجم APK | **36,994,703 بايت** (35.3 MiB) — تحت سقف 38MB بهامش 2.6% |
+| الأثر المنشور | `Al-Anhar-Journal.apk` على وسم `latest` |
+
+## 6.1 ثلاثة عيوب أُمسكت قبل الشحن (وأُصلحت في نفس الـPR)
+
+1. **حذف ملف التصوير قبل قراءته.** `onCameraResult` كان يحذف ملف `FileProvider` قبل أن يفتحه الضاغط، فكان كل تصوير ينتهي بـ«تعذّرت قراءة الصورة». صار الحذف في `finally` بعد قراءة البايتات (نفس دورة حياة `LabScanController`).
+2. **إسناد نتيجة `writeField` القابلة للعدم** في `applyImaging` — أمسكها المُصرِّف في أول بناء: `assignment type mismatch: ClinicalCaseInput?`.
+3. **فحص توصيل يقرأ التعليقات.** `wiring.assistant.no.scroll` كان يفشل لأن تعليقاً في الملف يذكر `Modifier.verticalScroll` شارحاً سبب منعه. الفحص الآن يجرّد سطور التعليق قبل البحث.
 
 ## 7. ما لم يتغيّر بقصد
 
