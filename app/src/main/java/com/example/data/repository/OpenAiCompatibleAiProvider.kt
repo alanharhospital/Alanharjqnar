@@ -116,6 +116,54 @@ class OpenAiCompatibleAiProvider(
         }
     }
 
+    suspend fun generateTextCompletion(
+        systemPrompt: String,
+        userPrompt: String,
+        apiKey: String?,
+        modelId: String?,
+        temperature: Double = 0.25,
+        maxTokens: Int = 950
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey?.trim().orEmpty()
+        if (cleanKey.isEmpty()) {
+            return@withContext Result.failure(
+                AiProviderCallException(
+                    providerId = providerId,
+                    kind = AiFailureKind.INVALID_KEY_401_403,
+                    shortReasonEn = "${providerId.displayNameEn}: API key missing.",
+                    shortReasonAr = "${providerId.displayNameAr}: مفتاح API غير موجود."
+                )
+            )
+        }
+        val cleanModel = modelId?.trim().orEmpty()
+        if (cleanModel.isEmpty()) {
+            return@withContext Result.failure(
+                AiProviderCallException(
+                    providerId = providerId,
+                    kind = AiFailureKind.CONTENT_OR_VALIDATION,
+                    shortReasonEn = "${providerId.displayNameEn}: no model selected or fetched.",
+                    shortReasonAr = "${providerId.displayNameAr}: لم يتم جلب أو اختيار نموذج متاح."
+                )
+            )
+        }
+
+        val payload = JSONObject()
+            .put("model", cleanModel)
+            .put("temperature", temperature)
+            .put("max_tokens", maxTokens)
+            .put(
+                "messages",
+                JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", userPrompt))
+            )
+
+        runCatching {
+            val responseBody = executePostJson("${providerId.baseUrl}/chat/completions", cleanKey, payload)
+            extractAssistantMessageContent(responseBody)
+        }
+    }
+
     override suspend fun fetchAvailableModels(apiKey: String): Result<List<AiModelOption>> =
         withContext(Dispatchers.IO) {
             val cleanKey = apiKey.trim()

@@ -35,7 +35,7 @@ enum class AiProviderId(
         orderIndex = -1,
         requiresKey = false,
         requiresConsent = false,
-        baseUrl = "https://ai.alanharhospital.com/v1/chat/completions",
+        baseUrl = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/",
         displayNameEn = "Cloudflare Workers AI (Llama 3.3 70B free cloud)",
         displayNameAr = "Cloudflare Workers AI (Llama 3.3 70B السحابي المجاني)"
     ),

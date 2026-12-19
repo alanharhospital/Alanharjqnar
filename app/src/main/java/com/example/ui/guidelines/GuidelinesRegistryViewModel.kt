@@ -162,7 +162,9 @@ class GuidelinesRegistryViewModel(
             current.copy(
                 query = query,
                 filteredRecords = filtered,
-                shownCount = filtered.size
+                shownCount = filtered.size,
+                liveGuidelines = emptyList(),
+                liveSearchError = null
             )
         }
         evaluateLiveGuidelineSearch(query = query, localMatchCount = matchedCount)
@@ -480,12 +482,12 @@ class GuidelinesRegistryViewModel(
         trimmedQuery: String,
         registryRecords: List<SourceRegistryRecord> = emptyList()
     ): List<ResearchArticle> {
-        val clean = trimmedQuery.trim().ifBlank { "Mechanical Ventilation & ARDS" }
+        val clean = trimmedQuery.trim()
+        if (clean.isBlank()) return emptyList()
         val english = com.example.data.remote.MultiDatabaseSearchService.translateArabicToEnglishClinicalTerms(clean)
         val tokens = "$clean $english".lowercase()
             .split(Regex("[^a-z0-9\\u0600-\\u06FF]+"))
             .filter { it.length >= 2 }
-
         val matchedRefGuidelines = com.example.domain.taxonomy.MedicalTaxonomy.referenceGuidelinesAndProtocols.filter { g ->
             g.topic.contains(clean, ignoreCase = true) ||
                 g.title.contains(clean, ignoreCase = true) ||
@@ -495,7 +497,13 @@ class GuidelinesRegistryViewModel(
                         g.title.contains(tok, ignoreCase = true) ||
                         g.recommendations.contains(tok, ignoreCase = true) ||
                         g.organization.contains(tok, ignoreCase = true)
-                }
+                } ||
+                // Fuzzy tolerance for typos — main's zero-noise engine, OR-ed with the exact match.
+                com.example.core.search.ClinicalZeroNoiseSearchEngine.isRelevantTextMatch(
+                    query = clean,
+                    primaryFields = listOf(g.topic, g.title, g.organization),
+                    maxEdits = 1
+                )
         }.filter { g ->
             // Anti cross-family leak: only guidelines of the resolved topic family may attach.
             val scopeProfile = com.example.core.clinical.ClinicalTopicScopeGuard.resolveTopic(clean)
@@ -506,6 +514,7 @@ class GuidelinesRegistryViewModel(
                 )
         }
         // No filler decks and no invented society labels: an unmatched topic yields no cards.
+        if (matchedRefGuidelines.isEmpty()) return emptyList()
 
         val societyTags = registryRecords.take(6).map { it.nameEn.ifBlank { it.id } }
 
@@ -741,6 +750,7 @@ class GuidelinesRegistryViewModel(
                         "${g.title} ${g.topic}"
                     )
             }
+            if (matchedRefGuidelines.isEmpty()) return emptyList()
 
             // No invented society list: when the registry has no match we simply show none.
             val societyTags = registryRecords.take(6).map { it.nameEn.ifBlank { it.id } }

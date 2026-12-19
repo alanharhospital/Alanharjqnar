@@ -125,6 +125,10 @@ dependencies {
   implementation(libs.googleid)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.androidx.browser)
+  // PR-004: on-device OCR for the Case Analyzer camera. The model lives in Google Play Services and
+  // is fetched on first use (the app already requires Play Services for Credential Manager), so the
+  // APK does not grow by the bundled model's ~4 MB. Nothing is uploaded: recognition runs on device.
+  implementation(libs.play.services.mlkit.text.recognition)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)

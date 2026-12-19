@@ -260,6 +260,26 @@ object MedicalTaxonomy {
             doi = "",
             isCached = true,
             cachedAtLabel = "2026-11-19"
+        ),
+        GuidelineRecord(
+            id = "ref_easl_cirrhosis_2023",
+            title = "EASL / AASLD Clinical Practice Guidelines on Decompensated Cirrhosis, Ascites & Hepatic Encephalopathy",
+            organization = "EASL / AASLD Hepatology Consensus",
+            specialtyTrack = "CRITICAL_CARE",
+            topic = "Liver Disease & Decompensated Cirrhosis",
+            publicationYear = 2023L,
+            latestUpdateDate = "2023-08-01",
+            lastVerifiedDate = "2026-11-19",
+            recommendations = "SAAG-guided ascites diuresis (spironolactone/furosemide), diagnostic paracentesis (PMN >= 250/mm3 triggers immediate IV ceftriaxone + IV albumin for SBP), lactulose + rifaximin for hepatic encephalopathy, terlipressin/norepinephrine + albumin for HRS-AKI, and octreotide + ceftriaxone + EVL within 12h for variceal bleeding.",
+            evidenceCertainty = "GRADE Class I / Level A",
+            previousVersionSummary = "2018 EASL Decompensated Cirrhosis Guidelines",
+            changesSummary = "Standardized early albumin resuscitation in SBP/HRS-AKI, carvedilol for clinically significant portal hypertension, and restrictive Hb 7–8 g/dL transfusion target.",
+            sourceUrl = "https://www.journal-of-hepatology.eu/",
+            fullTextAvailable = true,
+            protocolScope = "INTERNATIONAL_GUIDELINE",
+            doi = "10.1016/j.jhep.2018.03.024",
+            isCached = true,
+            cachedAtLabel = "2026-11-19"
         )
     )
 

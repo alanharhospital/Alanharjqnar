@@ -62,6 +62,13 @@ run "PREFLIGHT"    pf  com.example.verification.ClinicalPreflightCheckKt verific
 # Pure Kotlin, so "should this clinician be interrupted" and "may this URL be installed" are answered on
 # every build rather than on a device.
 run "UPDATE"      up  com.example.verification.UpdateCheckerCheckKt verification/UpdateCheckerCheck.kt app/src/main/java/com/example/domain/updates/AppUpdateManifest.kt
+# PR-004 (from main, preserved by PR-013's merge) — the Case Analyzer's scan reader: catalog, unit
+# conversions, parser, binder. Pure Kotlin, executed here because the Compose screen that hosts the
+# camera button cannot be compiled headlessly.
+run "LABSCAN"     ls com.example.verification.LabScanReaderCheckKt verification/LabScanReaderCheck.kt
+# PR-004 (from main) — the MarkItDown decks produced by toolbox/markitdown, read back through the app's
+# own parser.
+run "MD-INGEST"   md com.example.verification.MarkdownIngestCheckKt verification/MarkdownIngestCheck.kt
 run "FIREBASE"     fb  com.example.verification.FirebaseProviderCheckKt verification/FirebaseProviderCheck.kt verification/shims/firebase/FirebaseAiStub.kt verification/shims/firebase/FirebaseAi.kt verification/shims/firebase/BuildConfigShim.kt verification/shims/firebase/FirebaseAppShim.kt verification/shims/firebase/appcheck/FirebaseAppCheckShim.kt verification/shims/android/IntentShim.kt verification/shims/android/ResourcesShim.kt verification/shims/firebase/appcheck/debug/DebugAppCheckProviderFactory.kt verification/shims/firebase/appcheck/recaptcha/RecaptchaAppCheckProviderFactory.kt app/src/main/java/com/example/core/firebase/AppCheckHelper.kt app/src/main/java/com/example/data/remote/ai/AiFailoverEngine.kt app/src/main/java/com/example/data/remote/ai/FirebaseGeminiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantProviderChain.kt app/src/main/java/com/example/data/remote/ai/CloudflareWorkersAiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantGroundingEnvelope.kt app/src/main/java/com/example/data/remote/ai/ClinicalConsultantPrompt.kt app/src/main/java/com/example/data/remote/ai/GroqChatProvider.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt
@@ -103,6 +110,12 @@ print(f"  GATE-HASHES    {ok}/{tot} OK")
 raise SystemExit(0 if ok == tot else 1)
 PY
 [ $? -ne 0 ] && FAIL=1
+
+echo "== KNOWLEDGE PIPELINE (Colab notebook + family parity) =="
+python3 verification/knowledge_pipeline_check.py || FAIL=1
+
+echo "== AUTONOMOUS WHO SYNC (workflow + script + evidence gate) =="
+python3 verification/autonomous_sync_check.py || FAIL=1
 echo
 [ $FAIL -eq 0 ] && echo "ALL VERIFICATION SUITES PASSED" || echo "SOME SUITES FAILED"
 exit $FAIL

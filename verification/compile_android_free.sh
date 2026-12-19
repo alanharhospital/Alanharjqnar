@@ -67,6 +67,7 @@ rm -rf "$OUT"
   $A/domain/clinical/LocalClinicalVault.kt \
   $A/domain/clinical/ObstetricEmergency.kt \
   $A/domain/clinical/model/*.kt \
+  $A/domain/labs/*.kt \
   $A/core/registration/ClinicianRegistration.kt \
   $A/core/registration/ClinicianRegistrationStore.kt \
   $A/data/remote/LiveLiteratureSearch.kt \

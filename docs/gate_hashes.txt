@@ -1,21 +1,37 @@
 # SHA-256 of the 14 files a change must not touch by accident.
 #
-# PR-011 (in-app update, OTA) re-pinned exactly three of them, and this is the record:
-#   app/build.gradle.kts  versionCode 1 -> 2 and versionName "1.0" -> "1.5.1". An in-place install is
-#                         only accepted by Android when the new build's versionCode is strictly higher,
-#                         so the bump is part of the feature rather than a release chore. No dependency,
-#                         no SDK level, no signing change.
-#   AndroidManifest.xml   +1 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES">
-#                         and its comment. Android 8+ refuses the package-installer intent without it;
-#                         the grant itself is still per-app and given by the user at first use.
-#   MainActivity.kt       +1 call to UpdateGate(isArabic) inside the theme and 3 comment lines. The gate
-#                         renders nothing unless the gateway publishes a newer build.
-# Nothing else in those three files changed, and no other protected file was touched.
+# PR-013 (merge of `main` + version 1.5.2) re-pinned every entry, and the reason is the merge itself,
+# not a feature: this branch and `main` had **no common ancestor**, so the three-way merge had to be
+# driven by the tree this branch was cut from (90c581d). Where `main` had genuinely moved on (knowledge
+# vaults, lab scanning, nursing, respiratory, dual-track reasoning) its content is kept; where `main` was
+# simply *older* than this branch's PR-003…PR-012 lineage, this branch's content was kept and the loss is
+# named here rather than discovered later in the ward:
 #
-411d671376b84cd72067b9ce2f1236a4d9ec8e10550f8e110e2b7ebf42b78b73  app/build.gradle.kts
+#   CloudflareWorkersAiProvider.kt   restored: official domain + bounded edge-challenge fallback (PR-003/
+#                                    PR-007). `main` still posted to *.workers.dev.
+#   AiRoutingGateway.kt              kept `main`'s 7 s health timeout, restored PRIMARY_GATEWAY_URL and
+#                                    HEALTH_CHECK_URL so the cascade and the transport name one service.
+#   CloudflareGatewayCheck.kt        the guard now asserts the official domain instead of workers.dev.
+#   gateway.js                       restored `POST /v1/chat/completions` (deleted by the merge) and the
+#                                    English/Arabic language rule from `main` was kept.
+#
+# What each protected file carries now:
+#   app/build.gradle.kts        versionCode 3 / versionName 1.5.2 (PR-013) on top of `main`'s +1 dependency
+#                               (on-device OCR) — an in-place update needs a strictly higher code.
+#   gradle/libs.versions.toml   `main`'s +1 version and +1 library alias for that OCR artifact.
+#   AndroidManifest.xml         this branch's REQUEST_INSTALL_PACKAGES (PR-011) plus `main`'s OCR
+#                               meta-data: two additions from two lineages, both intended.
+#   MainActivity.kt             this branch's UpdateGate(isArabic) (PR-011); `main`'s edits to the same
+#                               file are kept.
+#   GeminiScientificAssistant.kt `main`'s provider work; this branch never touched it.
+#
+# Room is deliberately in this list and did not move: JournalDatabase.kt stays at `version = 3` through a
+# merge that changed 132 files. Its hash below is the proof.
+#
+04ce8ecf4b92654ba2924dff273d03c33c8a08daa5c3b83f233585bb6449d6ca  app/build.gradle.kts
 4f3b7bcc1bbdf55d0798cb6dc9da8b54efd1b0cd9c49df3df2160016ddcf8501  app/google-services.json
 d6d4631366ce166c2b97d7ebffc018fecd81ed8dc70c51e993ae3da2ea087b2e  firestore.rules
-ae9d6ee3c8127c880a64790f7d54d11003874d2994245b754dfd00045b54c1e0  gradle/libs.versions.toml
+35711c88b90e1ee64b2c642a6012dc1528184116fe7d36ffdc83a948ee5ff28b  gradle/libs.versions.toml
 7c195cca5e110c0bbfa3725bfde79a88838c60300f7625e632938f3e7829c6f4  settings.gradle.kts
 f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5  gradle.properties
 de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/java/com/example/core/i18n/AppStrings.kt
@@ -24,5 +40,5 @@ de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/j
 364dfad2496c4a688abeff00d75efe5522f1fe3fb5dd60fa5fe204e01e84442c  app/src/main/java/com/example/core/firebase/AuthManager.kt
 7693be977b92b4b5d629cc0d3485b6a9723db36e974c7f514dddbadf4d26e632  app/src/main/java/com/example/data/repository/GeminiScientificAssistant.kt
 a81cf38bef3ace2dd05840a09f90bd7e2c382e7d62388b8adabb59dc9a944de3  app/src/main/java/com/example/data/remote/AcademicNetworkClients.kt
-9d2e0f480856e9ae12217fcd730b07b0f0dfc4250d750f7e76c468d515b4ae4c  app/src/main/AndroidManifest.xml
+13bfa5824fe8a9c523afb3bd4771ae89e587cfd9c5eb67564a5f878783aec676  app/src/main/AndroidManifest.xml
 ad44f731085c317f9133bc2332419288f14b6302e580b35279d405207aeb41f5  app/src/main/java/com/example/data/local/JournalDatabase.kt

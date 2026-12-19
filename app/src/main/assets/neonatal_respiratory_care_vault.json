@@ -1,0 +1,79 @@
+{
+  "vault": "Manual of Neonatal Respiratory Care Vault",
+  "reference": "Manual of Neonatal Respiratory Care (5th Ed - 2022, Donn & Sinha)",
+  "source_channel": "https://t.me/bookalqahwi2028/66",
+  "topics": [
+    {
+      "id": "neo_rds_lisa",
+      "disease_ar": "متلازمة الضائقة التنفسية وعلاج السورفاكتانت بتقنية LISA",
+      "disease_en": "Neonatal RDS & LISA/MIST Surfactant Protocol",
+      "chapter": "Surfactant Replacement and Non-Invasive Support",
+      "page": "pp. 210-238",
+      "clinical_pearls": "تطبيق CPAP مبكر (6-8 cmH2O) من غرفة الولادة. إعطاء السورفاكتانت عبر LISA بقثطار دقيق يمنع أذية الرئة بالتنبيب للمتنفسين تلقائياً.",
+      "investigations": [
+        "Chest X-Ray: مظهر الزجاج المطحون وتفرعات قصبية",
+        "غازات الدم CBG/ABG لمراقبة الحماض ونقص الأكسجة",
+        "مراقبة متواصلة لتشبع الأكسجين SpO2 (90-94%)"
+      ],
+      "management": [
+        "CPAP 6-8 cmH2O فوراً لكل خديج < 30 أسبوعاً",
+        "إعطاء السورفاكتانت إذا تجاوز FiO2 > 0.30 عبر تقنية LISA",
+        "Poractant alfa بجرعة 200 mg/kg (2.5 mL/kg)",
+        "إذا لزم التنبيب: Volume Guarantee 4.0-4.5 mL/kg وزمن شهيق Ti 0.30-0.34s"
+      ],
+      "red_flags": [
+        "استرواح صدري موتر مفاجئ مع بطء قلب",
+        "نزف رئوي صاعق بعد السورفاكتانت نتيجة هبوط المقاومة",
+        "فشل LISA وتثبيط الجهد التنفسي المستوجب للتنبيب الفوري"
+      ]
+    },
+    {
+      "id": "neo_pphn_ino",
+      "disease_ar": "ارتفاع الضغط الرئوي المستمر للوليد وأكسيد النيتريك PPHN",
+      "disease_en": "Persistent Pulmonary Hypertension of the Newborn (PPHN)",
+      "chapter": "Pathophysiology and Management of PPHN",
+      "page": "pp. 415-442",
+      "clinical_pearls": "فارق التأكسج بين اليد اليمنى والقدمين > 10% (Pre/Post-ductal SpO2 diff) يؤكد التحويلة اليمينية اليسارية وبقاء المقاومة الرئوية مرتفعة.",
+      "investigations": [
+        "إيكو قلب فوري لتأكيد اتجاه التحويلة وقياس الضغط الرئوي",
+        "مقارنة SpO2 باليد اليمنى والقدمين متزامناً",
+        "حساب مشعر الأكسجة OI = (MAP x FiO2 x 100) / PaO2"
+      ],
+      "management": [
+        "استهداف PaO2 بين 55-80 mmHg وتشبع قبلي 91-95%",
+        "أكسيد النيتريك iNO بجرعة 20 ppm إذا كان مشعر الأكسجة OI ≥ 20",
+        "دعم البطين الأيمن بـ Milrinone لخفض المقاومة الرئوية و Norepinephrine للضغط",
+        "التحضير لـ ECMO إذا تجاوز OI > 40"
+      ],
+      "red_flags": [
+        "أزمات PPHN الصاعقة عند الشفط أو التنبيه",
+        "عدم الاستجابة لـ iNO وتدهور مشعر الأكسجة",
+        "قصور البطين الأيمن الحاد وهبوط التروية الجهازية"
+      ]
+    },
+    {
+      "id": "neo_bpd_dart",
+      "disease_ar": "خلل التنسج القصبي الرئوي وبروتوكول DART للستيرويد",
+      "disease_en": "BPD & DART Protocol Corticosteroids",
+      "chapter": "Chronic Lung Disease of Prematurity",
+      "page": "pp. 520-545",
+      "clinical_pearls": "استمرار الحاجة للدعم التنفسي عند عمر رحم 36 أسبوعاً. بروتوكول DART مخصص للمعتمدين على المنفسة لتسريع الفطام وتقليل الالتهاب.",
+      "investigations": [
+        "Chest X-Ray: تبدلات كيسية وتليف مع فرط تمدد أسناخ",
+        "إيكو قلب دوري لنفي فرط الضغط الرئوي المزمن",
+        "مراقبة الوزن وتأمين مدخول طاقة 120-140 kcal/kg/day"
+      ],
+      "management": [
+        "استهداف SpO2 بين 91-95% لمنع تضيق الأوعية الرئوية",
+        "بروتوكول DART ديكساميثازون (إجمالي 0.89 mg/kg على 10 أيام):",
+        "0.15 mg/kg/day (3 أيام)، ثم 0.10 (3 أيام)، ثم 0.05 (يومين)، ثم 0.02 (يومين)",
+        "مدرات بحذر: Hydrochlorothiazide + Spironolactone للحمل السائلي"
+      ],
+      "red_flags": [
+        "ارتفاع ضغط رئوي شديد يؤدي لفشل قلب أيمن",
+        "ارتفاع ضغط الدم الجهازي أو السكر من الستيرويد",
+        "نوبات تشنج القصبات ونقص الأكسجة الحاد BPD Spells"
+      ]
+    }
+  ]
+}

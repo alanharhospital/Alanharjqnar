@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.LocalAppStrings
 import com.example.data.local.NursingHandoverStore
+import com.example.ui.components.NoExtractImeContainer
+import com.example.ui.components.consumeAncestorWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,7 +63,9 @@ fun NursingHubScreen(
 
     BackHandler { onBack() }
 
+    NoExtractImeContainer {
     Scaffold(
+        modifier = Modifier.consumeAncestorWindowInsets(),
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -137,6 +142,13 @@ fun NursingHubScreen(
                     icon = { Icon(Icons.Filled.FactCheck, contentDescription = null) },
                     modifier = Modifier.testTag("nursing_tab_scales")
                 )
+                Tab(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    text = { Text(copy.tabCarePlans) },
+                    icon = { Icon(Icons.Filled.MenuBook, contentDescription = null) },
+                    modifier = Modifier.testTag("nursing_tab_care_plans")
+                )
             }
 
             Card(
@@ -169,9 +181,11 @@ fun NursingHubScreen(
                     0 -> SbarHandoverTab(copy = copy, isArabic = isArabic, store = handoverStore)
                     1 -> FluidBalanceAndIvTab(copy = copy)
                     2 -> ClinicalDosageAndRenalTab(copy = copy)
-                    else -> NursingScalesTab(copy = copy, isArabic = isArabic)
+                    3 -> NursingScalesTab(copy = copy, isArabic = isArabic)
+                    else -> NursingCarePlansTab(copy = copy, isArabic = isArabic)
                 }
             }
         }
+    }
     }
 }

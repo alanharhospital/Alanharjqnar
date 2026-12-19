@@ -160,13 +160,13 @@ enum class AssistantEngineStatus(val emoji: String) {
  *
  * ## Why it cannot hang or lie
  *
- * Bounded at [timeoutMs] (3 s by default: a health document is a few hundred bytes, not a generation).
+ * Bounded at [timeoutMs] (7 s by default: tolerates VPN latency; a health document is a few hundred bytes, not a generation).
  * Any failure — offline, 5xx, HTML instead of JSON, a redirect to a captive portal — returns null and
  * the caller keeps whatever state it had. It never fabricates READY: a green badge must be earned.
  */
 suspend fun probePrimaryGateway(
     healthUrl: String,
-    timeoutMs: Int = 3_000
+    timeoutMs: Int = 7_000
 ): AssistantEngineStatus? = withContext(Dispatchers.IO) {
     var connection: java.net.HttpURLConnection? = null
     try {
@@ -645,12 +645,15 @@ class HospitalAssistantGateway(
         const val TIER_CEILING_MS: Long = 8_000L
 
         /**
-         * The hospital's official gateway, named where the cascade is defined (PR-003).
+         * The hospital's official gateway, named where the cascade is defined (PR-003, restored by
+         * PR-013's merge).
          *
-         * These are the same two URLs [CloudflareWorkersAiProvider] publishes, restated here as the
-         * cascade's own contract so nothing in this file has to know how a transport is built. The
-         * pair is deliberately **not** derivable from one another: `/v1/chat/completions` is a leaf,
-         * so `<base> + "health"` would give `/v1/chat/completions/health`.
+         * `main`'s branch predates PR-003 and had dropped these two constants while the transport still
+         * published them; the merge kept the branch's newer 7-second health timeout and restored this
+         * pair, because the cascade and the transport must name the same service or the app probes one
+         * host and posts to another. The pair is deliberately **not** derivable from one another:
+         * `/v1/chat/completions` is a leaf, so `<base> + "health"` would give
+         * `/v1/chat/completions/health`.
          */
         const val PRIMARY_GATEWAY_URL = "https://ai.alanharhospital.com/v1/chat/completions"
         const val HEALTH_CHECK_URL = "https://ai.alanharhospital.com/health"
