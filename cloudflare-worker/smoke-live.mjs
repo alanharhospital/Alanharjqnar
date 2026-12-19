@@ -80,10 +80,24 @@ try {
     );
     if (res.headers.get("access-control-allow-origin") !== "*") bad("/health is missing CORS *");
     else ok("/health carries Access-Control-Allow-Origin: *");
-    if (body.inference.max_tokens !== 2048 || body.inference.temperature !== 0.2) {
-      bad(`inference parameters drifted: ${JSON.stringify(body.inference)}`);
+    // PR-015 — 2048 tokens, 0.25, top_p 0.9. Pinned here as well as in the offline suite, because the
+    // deployed worker is the only place a *silent* config regression would reach a clinician.
+    const inf = body.inference || {};
+    if (inf.max_tokens !== 2048 || inf.temperature !== 0.25 || inf.top_p !== 0.9) {
+      bad(`inference parameters drifted: ${JSON.stringify(inf)}`);
     } else {
-      ok("inference parameters are 2048 / 0.2");
+      ok("inference parameters are 2048 / 0.25 / 0.9");
+    }
+    if (!/^@cf\/meta\/llama-3\.3-70b-instruct-fp8-fast$/.test(body.modelId || "")) {
+      bad(`primary model is ${body.modelId}, expected the 70B fp8`);
+    } else {
+      ok(`primary model is ${body.modelId}`);
+    }
+    const chain = body.modelFallbacks || [];
+    if (chain.length < 1 || chain[0] !== "@cf/meta/llama-3.1-70b-instruct") {
+      bad(`model fallback chain is ${JSON.stringify(chain)}`);
+    } else {
+      ok(`fallback chain: ${chain.join(" → ")}`);
     }
   }
 } catch (err) {
