@@ -1,0 +1,27 @@
+{
+  "capsule_id": "PPH_BUNDLE_2024",
+  "reference_title": "Postpartum Hemorrhage: WHO Guidelines for Management, 2017",
+  "specialty": "Obstetrics",
+  "evidence_level": "WHO Guideline, International Consensus",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد لخطة \"الاستجابة الأولى للـ PPH\" يتضمن: 1) أدوية مفرطة التقلص (Uterotonics) مثل الأوكسيتوسين 10 وحدة دولية (IU) بالحقن الوريدي أو الحقن العضلي، الميسوبروستول 800–1000 ميكروغرام (mcg) عن طريق الفم أو تحت اللسان، والكاربوبروست 0.25 ملغ بالحقن العضلي؛ 2) محلول كريستاليد متساوي الأسم (Isotonic Crystalloid) 1–2 لتر بالحقن الوريدي؛ 3) حمض الترانكساميك 1 جرام بالحقن الوريدي خلال 10 دقائق، مع إمكانية تكرار جرعة واحدة إذا استمر النزيف؛ 4) مسح الرحم (Uterine Massage) كل 5 دقائق حتى يوقف النزيف. \n\nلـ \"الاستجابة للـ PPH المقاوم\" تشمل: 1) ضغط أوريوني أو ضغط عضلي (Aortic or Bimanual Uterine Compression)؛ 2) قميص مضاد للصدمة غير الهوائي (Non‑Pneumatic Antishock Garment)؛ 3) طقم كيس البالون داخل الرحم (Intrauterine Balloon Tamponade) مع ملء الكيس بمحلول ملحي 1–2 لتر أو ماء دافئ، مع إبقاء الضغط لمدة 30–60 دقيقة. \n\nالمبادرات الداعمة تشمل التوعية، التدريب، العمل الجماعي، التواصل، واستخدام أفضل الممارسات السريرية.",
+    "clinical_dosages": "الأوكسيتوسين: 10 IU بالحقن الوريدي (IV) أو العضلي (IM)؛ الميسوبروستول: 800–1000 mcg عن طريق الفم أو تحت اللسان؛ الكاربوبروست: 0.25 mg بالحقن العضلي (IM)؛ حمض الترانكساميك: 1 g بالحقن الوريدي (IV) خلال 10 دقائق، مع إمكانية تكرار جرعة واحدة إذا استمر النزيف؛ محلول كريستاليد متساوي الأسم: 1–2 لتر بالحقن الوريدي (IV) خلال 30–60 دقيقة. لا توجد تعديلات ضرورية في القصور الكلوي للمواد المذكورة، مع مراعاة تجنب الجرعات العالية في حالات الكلى المتقدمة (مثلاً تجنب الكاربوبروست إذا كان الكلى غير صالحة).",
+    "critical_warnings": "العلامات الحمراء القاتلة: النزيف المستمر > 1000 مل في 24 ساعة، انخفاض ضغط الدم، صدمة، انقطاع الرحم. موانع الاستعمال المطلقة: حساسية للأوكسيتوسين أو الميسوبروستول، تاريخ نزيف دماغي أو جلطة دموية. تدابير الحالات الإسعافية العاجلة: إعطاء الأوكسيتوسين IV بسرعة، بدء حمض الترانكساميك فوراً، استخدام القميص المضاد للصدمة، واستدعاء فريق الجراحة للقيام بالضغط العضلي أو الكيس البالون داخل الرحم. يجب مراقبة ضغط الدم، معدل القلب، ومستوى الأكسجين باستمرار.",
+    "evidence_mesh": {
+      "MeSH_Terms": [
+        "Postpartum Hemorrhage",
+        "Uterotonics",
+        "Tranexamic Acid",
+        "Intrauterine Balloon Tamponade",
+        "WHO Guidelines",
+        "Non‑Pneumatic Antishock Garment"
+      ],
+      "Official_Guideline_URL": "https://www.who.int/publications/i/item/9789241548155",
+      "Verification_Sources": [
+        "WHO Postpartum Hemorrhage Management Guidelines, 2017",
+        "GRADE Evidence-to-Decision Framework, 2017",
+        "International Journal of Gynecology & Obstetrics, 2019 (PPH_BALLOON_TAMPONADE, PMID:31709527)"
+      ]
+    }
+  }
+}

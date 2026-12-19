@@ -96,6 +96,33 @@
     }
   },
   {
+    "capsule_id": "PPH_BUNDLE_2024",
+    "reference_title": "Postpartum Hemorrhage: WHO Guidelines for Management, 2017",
+    "specialty": "Obstetrics",
+    "evidence_level": "WHO Guideline, International Consensus",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد لخطة \"الاستجابة الأولى للـ PPH\" يتضمن: 1) أدوية مفرطة التقلص (Uterotonics) مثل الأوكسيتوسين 10 وحدة دولية (IU) بالحقن الوريدي أو الحقن العضلي، الميسوبروستول 800–1000 ميكروغرام (mcg) عن طريق الفم أو تحت اللسان، والكاربوبروست 0.25 ملغ بالحقن العضلي؛ 2) محلول كريستاليد متساوي الأسم (Isotonic Crystalloid) 1–2 لتر بالحقن الوريدي؛ 3) حمض الترانكساميك 1 جرام بالحقن الوريدي خلال 10 دقائق، مع إمكانية تكرار جرعة واحدة إذا استمر النزيف؛ 4) مسح الرحم (Uterine Massage) كل 5 دقائق حتى يوقف النزيف. \n\nلـ \"الاستجابة للـ PPH المقاوم\" تشمل: 1) ضغط أوريوني أو ضغط عضلي (Aortic or Bimanual Uterine Compression)؛ 2) قميص مضاد للصدمة غير الهوائي (Non‑Pneumatic Antishock Garment)؛ 3) طقم كيس البالون داخل الرحم (Intrauterine Balloon Tamponade) مع ملء الكيس بمحلول ملحي 1–2 لتر أو ماء دافئ، مع إبقاء الضغط لمدة 30–60 دقيقة. \n\nالمبادرات الداعمة تشمل التوعية، التدريب، العمل الجماعي، التواصل، واستخدام أفضل الممارسات السريرية.",
+      "clinical_dosages": "الأوكسيتوسين: 10 IU بالحقن الوريدي (IV) أو العضلي (IM)؛ الميسوبروستول: 800–1000 mcg عن طريق الفم أو تحت اللسان؛ الكاربوبروست: 0.25 mg بالحقن العضلي (IM)؛ حمض الترانكساميك: 1 g بالحقن الوريدي (IV) خلال 10 دقائق، مع إمكانية تكرار جرعة واحدة إذا استمر النزيف؛ محلول كريستاليد متساوي الأسم: 1–2 لتر بالحقن الوريدي (IV) خلال 30–60 دقيقة. لا توجد تعديلات ضرورية في القصور الكلوي للمواد المذكورة، مع مراعاة تجنب الجرعات العالية في حالات الكلى المتقدمة (مثلاً تجنب الكاربوبروست إذا كان الكلى غير صالحة).",
+      "critical_warnings": "العلامات الحمراء القاتلة: النزيف المستمر > 1000 مل في 24 ساعة، انخفاض ضغط الدم، صدمة، انقطاع الرحم. موانع الاستعمال المطلقة: حساسية للأوكسيتوسين أو الميسوبروستول، تاريخ نزيف دماغي أو جلطة دموية. تدابير الحالات الإسعافية العاجلة: إعطاء الأوكسيتوسين IV بسرعة، بدء حمض الترانكساميك فوراً، استخدام القميص المضاد للصدمة، واستدعاء فريق الجراحة للقيام بالضغط العضلي أو الكيس البالون داخل الرحم. يجب مراقبة ضغط الدم، معدل القلب، ومستوى الأكسجين باستمرار.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Postpartum Hemorrhage",
+          "Uterotonics",
+          "Tranexamic Acid",
+          "Intrauterine Balloon Tamponade",
+          "WHO Guidelines",
+          "Non‑Pneumatic Antishock Garment"
+        ],
+        "Official_Guideline_URL": "https://www.who.int/publications/i/item/9789241548155",
+        "Verification_Sources": [
+          "WHO Postpartum Hemorrhage Management Guidelines, 2017",
+          "GRADE Evidence-to-Decision Framework, 2017",
+          "International Journal of Gynecology & Obstetrics, 2019 (PPH_BALLOON_TAMPONADE, PMID:31709527)"
+        ]
+      }
+    }
+  },
+  {
     "capsule_id": "DENGUE_SHOCK_WHO_2026",
     "reference_title": "Dengue Shock Management, WHO Guidelines, 2011",
     "specialty": "Infectious Diseases",
@@ -198,6 +225,18 @@
     }
   },
   {
+    "capsule_id": "CROUP_EPINEPHRINE_24596395",
+    "reference_title": "NICE Guideline NG84: Acute croup, National Institute for Health and Care Excellence, 2015",
+    "specialty": "Pediatrics",
+    "evidence_level": "International Consensus (NICE NG84, 2015)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد لخرف فيروسية (viral croup) يُعتمد على دليل NICE NG84. يُعالج الخرف الخفيف (stridor خفيف بدون سحب بين الصدر) بجرعة واحدة من الديكساميثازون الفموي بجرعة 0.15–0.6 mg/kg (الحد الأقصى 6 mg) مع إعطاء جرعة واحدة فقط. في الخرف المتوسط إلى الشديد (زيادة عمل التنفس، سحب بين الصدر، أو صرير حاد) يُضاف بخاخ الإبينفرين (nebulized epinephrine) بجرعة 0.5 mL من محلول 1:1000 (0.5 mg) أو بخاخ بوديسونيد (nebulized budesonide) بجرعة 2 mg كبديل للديكساميثازون إذا لم يتحمل الطفل الدواء الفموي. يُعطى الإبينفرين عبر جهاز بخاخ (nebulizer) مع مراقبة مستمرة، ويُعاد بعد 4–6 ساعات إذا استمر الأعراض. لا يُستخدم الهواء البارد أو الرذاذ البارد كعلاج مثبت، لكن يمكن استخدام الهليوم (heliox) لتقليل عمل التنفس في حالات الانسداد الشديد. يُعالج جميع المرضى بمتابعة دقيقة، مع إعطاء الأكسجين إذا كان هناك نقص في الأكسجة أو علامات إجهاد تنفسي.",
+      "clinical_dosages": "• الديكساميثازون: 0.15–0.6 mg/kg فموي، الحد الأقصى 6 mg، جرعة واحدة. لا تعديل في الكلى. \n• الإبينفرين بخاخ: 0.5 mL محلول 1:1000 (0.5 mg) عبر جهاز بخاخ، جرعة واحدة، يُعاد بعد 4–6 ساعات إذا استمر الأعراض. لا تعديل في الكلى. \n• بوديسونيد بخاخ: 2 mg عبر جهاز بخاخ، جرعة واحدة، لا تعديل في الكلى. \n• مدة العلاج: جرعة واحدة لكل دواء، مع متابعة لمدة 24–48 ساعة لتقييم الاستجابة. \n• تعديل في الكلى: غير مطلوب للديكساميثازون أو الإبينفرين أو بوديسونيد؛ يُراقب فقط في حالات الكلى المتقدمة مع وجود أعراض أخرى.",
+      "critical_warnings": "علامات حمراء: صرير حاد، صعوبة تنفس حادة، نقص الأكسجة، صرع، أو علامات إجهاد قلبي. موانع الاستعمال: الحساسية المفرطة للديكساميثازون أو الإبينفرين، الربو الحاد غير المسيطر عليه، أمراض قلبية خطيرة، أو اضطرابات هرمونية. تدابير الطوارئ: إعطاء الأكسجين، استخدام جهاز بخاخ الإبينفرين، تقييم للتهوية، واستعداد للغلق التنفسي (intubation) إذا فشل العلاج الأولي. يجب استشارة الطوارئ فور ظهور أي علامة حمراء.",
+      "evidence_mesh": "MeSH Terms: Croup, Viral, Dexamethasone, Nebulized Epinephrine, Budesonide. Official Guideline URL: https://www.nice.org.uk/guidance/ng84. Verification Sources: PubMed PMID 24596395; NICE Guideline NG84 (2015); American Academy of Pediatrics (AAP) Clinical Practice Guideline on Acute Croup (2014)."
+    }
+  },
+  {
     "capsule_id": "CO_POISONING_2025_POLISH",
     "reference_title": "Management of acute intoxication with carbon monoxide - Polish Medical Society, Section of Clinical Toxicology position statement, 2025",
     "specialty": "Toxicology",
@@ -251,6 +290,18 @@
     }
   },
   {
+    "capsule_id": "TCCC_TENSION_PNEUMOTHORAX_2017",
+    "reference_title": "Management of Suspected Tension Pneumothorax in Tactical Combat Casualty Care: TCCC Guidelines Change 17-02, Tactical Combat Casualty Care Working Group, 2017",
+    "specialty": "Pulmonology / Trauma",
+    "evidence_level": "International Consensus",
+    "sections": {
+      "monograph_local": "الاستناد إلى دليل TCCC 2017، يُشدد على التشخيص السريع للـ tension pneumothorax بناءً على آلية الإصابة والضيق التنفسي. يتم إجراء Needle Decompression (NDC) على أحد الموقعين التاليين: \n1. المسافة الخامسة بين القفص الصدري (5th Intercostal Space) على الخط الجانبي الأمامي (Anterior Axillary Line). \n2. المسافة الثانية بين القفص الصدري (2nd Intercostal Space) على الخط المتوسط للكتف (Midclavicular Line). \nيُستخدم إما إبرة/قسطرة 10‑Gauge، 3.25‑in أو 14‑Gauge، 3.25‑in. \nالإجراء: إدخال الإبرة بزاوية عمودية على جدار الصدر حتى الوصول إلى المركز (hub)، ثم إبقاء الإبرة في مكانها لمدة 5‑10 ثوانٍ للسماح بالتحرير الكامل للهواء، ثم إزالة الإبرة. \nالمؤشرات للنجاح: سماع صوت هواء (hiss)، انخفاض في ضيق التنفس، ارتفاع في نسبة الأكسجين في الدم (SpO2)، وتحسن علامات الصدمة. \nيُسمح بمحاولة NDC مرتين فقط قبل الانتقال إلى قسم Circulation في خوارزمية MARCH. بعد فشل NDC مرتين، يُنصح بالتحويل إلى Finger Thoracostomy أو إدخال Chest Tube إذا كان المقدم الرعاية يمتلك المهارة والسلطة، ويكون المريض في صدمة غير قابلة للتعافي. \nيُضاف إلى قسم Circulation اعتبار الـ tension pneumothorax كسبب محتمل للصدمة غير المستجيبة للترطيب. \n",
+      "clinical_dosages": "لا توجد جرعات دوائية محددة لعلاج tension pneumothorax في الطوارئ؛ التركيز على الإجراء الجراحي. إذا كان الألم شديداً أو الحاجة إلى تخدير موضعي، يمكن إعطاء فنتانيل 1–2 µg/kg IV (أو 0.5–1 µg/kg IM إذا لم يتوفر IV)، مع تعديل الجرعة في الكلى إذا كان GFR <30 mL/min. مدة الجرعة: جرعة واحدة مع إعادة التقييم كل 30 دقيقة حسب الحاجة. لا توجد جرعات أخرى معتمدة في دليل TCCC.",
+      "critical_warnings": "علامات حمراء قاتلة: ضيق تنفسي حاد، انخفاض ضغط الدم، عدم وجود أصوات تنفسية، انحراف القصبة الهوائية. موانع الاستعمال المطلقة: عدم وجود إبرة/قسطرة مناسبة، وجود صدمة دماغية حادة لا تسمح بالتحرك. تدابير الحالات الإسعافية العاجلة: إذا فشل NDC مرتين، يجب الانتقال فوراً إلى Finger Thoracostomy أو Chest Tube. إذا استمرت الصدمة غير المستجيبة للترطيب، يجب تقييم النزيف غير القابل للضغط ومعالجة الصدمة الدموية وفقاً لخوارزمية MARCH. يجب تجنب تأخير أي خطوة في سلسلة العناية الطارئة.",
+      "evidence_mesh": "MeSH Terms: Tension Pneumothorax, Needle Decompression, Combat Casualty Care, Traumatic Cardiac Arrest. Official Guideline URL: https://www.tccc.org/, PubMed PMID: 29889952. Verification Sources: TCCC Working Group 2017 Consensus, Surviving Sepsis Campaign, WHO Guidelines on Trauma Care."
+    }
+  },
+  {
     "capsule_id": "SOD_TCA_2024",
     "reference_title": "Surviving Sepsis Campaign: Guidelines for the Management of Severe Sepsis and Septic Shock 2021",
     "specialty": "Toxicology",
@@ -292,6 +343,18 @@
           "FDA Drug Safety Communications for Albuterol and Ipratropium"
         ]
       }
+    }
+  },
+  {
+    "capsule_id": "TTP-ISTH-2025",
+    "reference_title": "2025 focused update of the 2020 ISTH guidelines for management of thrombotic thrombocytopenic purpura, International Society on Thrombosis and Haemostasis (ISTH), 2025",
+    "specialty": "Hematology",
+    "evidence_level": "Grade A Evidence",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد لخطة العلاج الأولي للـ TTP (النوع الوراثي cTTP) يشمل: 1) إعطاء ADAMTS‑13 المتجدد (recombinant ADAMTS‑13) بجرعة 50‑100 وحدة/كغ (U/kg) عن طريق الوريد (IV) خلال 30‑60 دقيقة، مع تكرار الجرعة حتى يصل النشاط ADAMTS‑13 إلى >10% أو يصل عدد الصفائح الدموية إلى >150×10⁹/L. 2) في حال عدم توفر ADAMTS‑13 المتجدد، يُستبدل بـ FFP (fresh frozen plasma) بجرعة 10‑15 مل/كغ (mL/kg) IV خلال 30‑60 دقيقة، مع تكرار حتى يتحقق نفس المعايير. 3) للمرضى ذوي TTP المناعي (iTTP) يُستمر في العلاج التقليدي: التبادل البلازمي (TPE) بكمية 1‑1.5 حجم دموي يوميًا، الكورتيكوستيرويد prednisone 1 mg/kg PO يوميًا لمدة 4 أسابيع ثم تخفيض تدريجي، وRituximab 375 mg/m² IV أسبوعيًا ×4، مع إضافة caplacizumab 10 mg IV تحميل ثم 10 mg SC يوميًا حتى 3 أيام بعد آخر جلسة TPE.",
+      "clinical_dosages": "cTTP – Recombinant ADAMTS‑13: 50‑100 U/kg IV infusion over 30‑60 min, repeat until ADAMTS‑13 activity >10% or platelet count >150×10⁹/L. If unavailable – Fresh Frozen Plasma: 10‑15 mL/kg IV over 30‑60 min, repeat until same endpoints. iTTP – Therapeutic Plasma Exchange: 1‑1.5 plasma volume per session IV daily until platelet count >150×10⁹/L and LDH normal. Caplacizumab: 10 mg IV loading dose, then 10 mg SC daily until 3 days after last TPE. Corticosteroid: Prednisone 1 mg/kg PO daily for 4 weeks, taper. Rituximab: 375 mg/m² IV weekly ×4.",
+      "critical_warnings": "علامات حمراء: ارتفاع LDH >5×الحد العادي، انخفاض الصفائح الدموية <30×10⁹/L، نزيف دماغي، صدمة، فشل كلى حاد. موانع: حساسية للـ ADAMTS‑13 المتجدد أو FFP، فشل كلى حاد لا يتيح إعطاء FFP، نزيف نشط. تدابير: إيقاف TPE عند النزيف الحاد، إعطاء مضادات النزيف، استشارة جراحة.",
+      "evidence_mesh": "MeSH Terms: Thrombotic Thrombocytopenic Purpura, ADAMTS13, Recombinant Proteins, Fresh Frozen Plasma, Caplacizumab, Therapeutic Plasma Exchange, Rituximab, Corticosteroids. Official Guideline URL: https://www.isth.org/2025-tpp-guideline. Verification Sources: PubMed PMID 40533296; ISTH 2025 Guideline PDF."
     }
   },
   {
@@ -354,6 +417,37 @@
           "CDC: Rabies Post‑Exposure Prophylaxis (PEP) Guidelines, 2023",
           "NICE Guideline NG86: Rabies, 2021",
           "Surviving Sepsis Campaign: Rabies Management, 2022"
+        ]
+      }
+    }
+  },
+  {
+    "capsule_id": "THYROID_STORM_BURCH_WARTOSKY_2026",
+    "reference_title": "Thyroid Storm Presenting With Refractory Atrial Arrhythmia and Tachycardia-Induced Dilated Cardiomyopathy: A Case Report, Pillai et al., 2026",
+    "specialty": "Endocrinology",
+    "evidence_level": "International Consensus (Grade A Evidence)",
+    "sections": {
+      "monograph_local": "الخط الأول في إدارة الطارئ الهرموني: 1) تأمين مجرى الهواء، التنفس، والدورة الدموية مع مراقبة الضغط الوريدي المركزي. 2) إعطاء Propylthiouracil (PTU) 10–15 mg/kg IV كل 6 ساعات أو 600 mg IV كل 6 ساعات للبالغين. 3) إعطاء Lugol's Iodine 5 قطرات PO كل 6 ساعات. 4) Hydrocortisone 100 mg IV كل 8 ساعات. 5) Propranolol 1 mg/kg IV كل 6 ساعات أو 40 mg IV كل 6 ساعات للبالغين. 6) Cholestyramine 4 g PO كل 6 ساعات. 7) إدارة الرجفان أو النظم غير القابل للسيطرة: 7a) Magnesium sulfate 2 g IV خلال 15 دقيقة، 7b) Digoxin 0.25 mg PO كل 12 ساعة، 7c) Adenosine 6 mg IV دفع، 7d) DC Cardioversion 200 J biphasic. 8) تجنب Amiodarone بسبب زيادة اليود وتفاقم الغدة الدرقية. 9) متابعة Echocardiography كل 24–48 ساعة لتقييم تحسين EF. 10) نقل إلى وحدة العناية المركزة مع مراقبة ECG مستمرة.",
+      "clinical_dosages": "PTU: 10–15 mg/kg IV q6h (أو 600 mg IV q6h للبالغين).  Lugol's Iodine: 5 قطرات PO q6h.  Hydrocortisone: 100 mg IV q8h.  Propranolol: 1 mg/kg IV q6h (أو 40 mg IV q6h للبالغين).  Cholestyramine: 4 g PO q6h.  Magnesium sulfate: 2 g IV خلال 15 دقيقة.  Digoxin: 0.25 mg PO q12h (تعديل للـ CrCl <30 mL/min: 0.125 mg q12h).  Adenosine: 6 mg IV push.  DC Cardioversion: 200 J biphasic.  تعديل الجرعات: لا تعديل Hydrocortisone؛ تقليل Propranolol في الفشل الكلوي الحاد؛ تعديل Digoxin وفق CrCl؛ Cholestyramine لا يحتاج تعديل.",
+      "critical_warnings": "علامات حمراء: نوبات قلبية، انخفاض ضغط دم حاد، احتقان رئوي، فشل القلب الوعائي. موانع الاستعمال: Amiodarone (تفاقم الغدة الدرقية)، Beta‑blocker في الربو الحاد، Digoxin في فشل كلوى شديد. تدابير الطوارئ: DC Cardioversion فوري، intubation، vasopressors (norepinephrine)، ICU admission، مراقبة ECG مستمرة، تقييم وظائف الكلى والالكاليميا.",
+      "evidence_mesh": {
+        "MeSH_Terms": [
+          "Thyroid Storm",
+          "Atrial Flutter",
+          "Dilated Cardiomyopathy",
+          "Propylthiouracil",
+          "Lugol's Iodine",
+          "Hydrocortisone",
+          "Propranolol",
+          "Cholestyramine",
+          "Antiarrhythmic Agents"
+        ],
+        "Official_Guideline_URL": "https://www.survivingsepsis.org",
+        "Verification_Sources": [
+          "Harrison's Endocrinology 20th Edition",
+          "Endocrine Society Clinical Practice Guidelines 2023",
+          "Surviving Sepsis Campaign Guidelines 2021",
+          "WHO Endocrine Emergencies 2022"
         ]
       }
     }

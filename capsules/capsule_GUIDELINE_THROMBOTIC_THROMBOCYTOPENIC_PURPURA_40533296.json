@@ -1,0 +1,12 @@
+{
+  "capsule_id": "TTP-ISTH-2025",
+  "reference_title": "2025 focused update of the 2020 ISTH guidelines for management of thrombotic thrombocytopenic purpura, International Society on Thrombosis and Haemostasis (ISTH), 2025",
+  "specialty": "Hematology",
+  "evidence_level": "Grade A Evidence",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد لخطة العلاج الأولي للـ TTP (النوع الوراثي cTTP) يشمل: 1) إعطاء ADAMTS‑13 المتجدد (recombinant ADAMTS‑13) بجرعة 50‑100 وحدة/كغ (U/kg) عن طريق الوريد (IV) خلال 30‑60 دقيقة، مع تكرار الجرعة حتى يصل النشاط ADAMTS‑13 إلى >10% أو يصل عدد الصفائح الدموية إلى >150×10⁹/L. 2) في حال عدم توفر ADAMTS‑13 المتجدد، يُستبدل بـ FFP (fresh frozen plasma) بجرعة 10‑15 مل/كغ (mL/kg) IV خلال 30‑60 دقيقة، مع تكرار حتى يتحقق نفس المعايير. 3) للمرضى ذوي TTP المناعي (iTTP) يُستمر في العلاج التقليدي: التبادل البلازمي (TPE) بكمية 1‑1.5 حجم دموي يوميًا، الكورتيكوستيرويد prednisone 1 mg/kg PO يوميًا لمدة 4 أسابيع ثم تخفيض تدريجي، وRituximab 375 mg/m² IV أسبوعيًا ×4، مع إضافة caplacizumab 10 mg IV تحميل ثم 10 mg SC يوميًا حتى 3 أيام بعد آخر جلسة TPE.",
+    "clinical_dosages": "cTTP – Recombinant ADAMTS‑13: 50‑100 U/kg IV infusion over 30‑60 min, repeat until ADAMTS‑13 activity >10% or platelet count >150×10⁹/L. If unavailable – Fresh Frozen Plasma: 10‑15 mL/kg IV over 30‑60 min, repeat until same endpoints. iTTP – Therapeutic Plasma Exchange: 1‑1.5 plasma volume per session IV daily until platelet count >150×10⁹/L and LDH normal. Caplacizumab: 10 mg IV loading dose, then 10 mg SC daily until 3 days after last TPE. Corticosteroid: Prednisone 1 mg/kg PO daily for 4 weeks, taper. Rituximab: 375 mg/m² IV weekly ×4.",
+    "critical_warnings": "علامات حمراء: ارتفاع LDH >5×الحد العادي، انخفاض الصفائح الدموية <30×10⁹/L، نزيف دماغي، صدمة، فشل كلى حاد. موانع: حساسية للـ ADAMTS‑13 المتجدد أو FFP، فشل كلى حاد لا يتيح إعطاء FFP، نزيف نشط. تدابير: إيقاف TPE عند النزيف الحاد، إعطاء مضادات النزيف، استشارة جراحة.",
+    "evidence_mesh": "MeSH Terms: Thrombotic Thrombocytopenic Purpura, ADAMTS13, Recombinant Proteins, Fresh Frozen Plasma, Caplacizumab, Therapeutic Plasma Exchange, Rituximab, Corticosteroids. Official Guideline URL: https://www.isth.org/2025-tpp-guideline. Verification Sources: PubMed PMID 40533296; ISTH 2025 Guideline PDF."
+  }
+}

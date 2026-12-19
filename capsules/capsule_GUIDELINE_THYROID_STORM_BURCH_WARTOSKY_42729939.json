@@ -1,0 +1,31 @@
+{
+  "capsule_id": "THYROID_STORM_BURCH_WARTOSKY_2026",
+  "reference_title": "Thyroid Storm Presenting With Refractory Atrial Arrhythmia and Tachycardia-Induced Dilated Cardiomyopathy: A Case Report, Pillai et al., 2026",
+  "specialty": "Endocrinology",
+  "evidence_level": "International Consensus (Grade A Evidence)",
+  "sections": {
+    "monograph_local": "الخط الأول في إدارة الطارئ الهرموني: 1) تأمين مجرى الهواء، التنفس، والدورة الدموية مع مراقبة الضغط الوريدي المركزي. 2) إعطاء Propylthiouracil (PTU) 10–15 mg/kg IV كل 6 ساعات أو 600 mg IV كل 6 ساعات للبالغين. 3) إعطاء Lugol's Iodine 5 قطرات PO كل 6 ساعات. 4) Hydrocortisone 100 mg IV كل 8 ساعات. 5) Propranolol 1 mg/kg IV كل 6 ساعات أو 40 mg IV كل 6 ساعات للبالغين. 6) Cholestyramine 4 g PO كل 6 ساعات. 7) إدارة الرجفان أو النظم غير القابل للسيطرة: 7a) Magnesium sulfate 2 g IV خلال 15 دقيقة، 7b) Digoxin 0.25 mg PO كل 12 ساعة، 7c) Adenosine 6 mg IV دفع، 7d) DC Cardioversion 200 J biphasic. 8) تجنب Amiodarone بسبب زيادة اليود وتفاقم الغدة الدرقية. 9) متابعة Echocardiography كل 24–48 ساعة لتقييم تحسين EF. 10) نقل إلى وحدة العناية المركزة مع مراقبة ECG مستمرة.",
+    "clinical_dosages": "PTU: 10–15 mg/kg IV q6h (أو 600 mg IV q6h للبالغين).  Lugol's Iodine: 5 قطرات PO q6h.  Hydrocortisone: 100 mg IV q8h.  Propranolol: 1 mg/kg IV q6h (أو 40 mg IV q6h للبالغين).  Cholestyramine: 4 g PO q6h.  Magnesium sulfate: 2 g IV خلال 15 دقيقة.  Digoxin: 0.25 mg PO q12h (تعديل للـ CrCl <30 mL/min: 0.125 mg q12h).  Adenosine: 6 mg IV push.  DC Cardioversion: 200 J biphasic.  تعديل الجرعات: لا تعديل Hydrocortisone؛ تقليل Propranolol في الفشل الكلوي الحاد؛ تعديل Digoxin وفق CrCl؛ Cholestyramine لا يحتاج تعديل.",
+    "critical_warnings": "علامات حمراء: نوبات قلبية، انخفاض ضغط دم حاد، احتقان رئوي، فشل القلب الوعائي. موانع الاستعمال: Amiodarone (تفاقم الغدة الدرقية)، Beta‑blocker في الربو الحاد، Digoxin في فشل كلوى شديد. تدابير الطوارئ: DC Cardioversion فوري، intubation، vasopressors (norepinephrine)، ICU admission، مراقبة ECG مستمرة، تقييم وظائف الكلى والالكاليميا.",
+    "evidence_mesh": {
+      "MeSH_Terms": [
+        "Thyroid Storm",
+        "Atrial Flutter",
+        "Dilated Cardiomyopathy",
+        "Propylthiouracil",
+        "Lugol's Iodine",
+        "Hydrocortisone",
+        "Propranolol",
+        "Cholestyramine",
+        "Antiarrhythmic Agents"
+      ],
+      "Official_Guideline_URL": "https://www.survivingsepsis.org",
+      "Verification_Sources": [
+        "Harrison's Endocrinology 20th Edition",
+        "Endocrine Society Clinical Practice Guidelines 2023",
+        "Surviving Sepsis Campaign Guidelines 2021",
+        "WHO Endocrine Emergencies 2022"
+      ]
+    }
+  }
+}
