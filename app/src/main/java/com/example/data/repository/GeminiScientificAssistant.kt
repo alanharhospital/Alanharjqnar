@@ -703,7 +703,7 @@ class GeminiScientificAssistant(
             val vault = AiKeyVault(appContext)
             val configs = mutableListOf<SecondaryAiEndpointConfig>()
 
-            // Level 2: Groq (llama-3.3-70b-versatile)
+            // Level 2: Groq (openai/gpt-oss-120b)
             val groqKey = vault.getKey(AiProviderId.GROQ)?.trim().orEmpty()
             val groqAllowed = !AiProviderId.GROQ.requiresConsent || prefs.hasConsent(AiProviderId.GROQ)
             if (groqKey.isNotEmpty() && (prefs.isEnabled(AiProviderId.GROQ) || groqAllowed)) {
@@ -1547,7 +1547,8 @@ class GeminiScientificAssistant(
     }
 
     private companion object {
-        private const val DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+        // Retired by Groq on 2026-08-16; the replacement Groq names is used (see GroqChatProvider).
+        private const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
         private const val DEFAULT_OPENROUTER_FREE_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
         private const val DEFAULT_OPENROUTER_FALLBACK_MODEL = "qwen/qwen-2.5-72b-instruct"
         private const val GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"

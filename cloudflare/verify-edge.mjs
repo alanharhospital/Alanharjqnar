@@ -179,7 +179,7 @@ check("upstream.declared.in.health",
   JSON.stringify(healthBody.upstream));
 check("upstream.workers.ai.model", healthBody.upstream && healthBody.upstream.workers_ai.model === MODEL_ID,
   healthBody.upstream && healthBody.upstream.workers_ai.model);
-check("upstream.groq.model", healthBody.upstream && healthBody.upstream.groq.model === "llama-3.3-70b-versatile",
+check("upstream.groq.model", healthBody.upstream && healthBody.upstream.groq.model === "openai/gpt-oss-120b",
   healthBody.upstream && healthBody.upstream.groq.model);
 check("upstream.groq.unprovisioned.here", healthBody.upstream && healthBody.upstream.groq.configured === false,
   "no GROQ_API_KEY is bound in this harness");

@@ -84,13 +84,57 @@ export async function runWithModelFallback(env, models, args, log) {
 //     audit should never have to guess which model wrote a dose.
 
 export const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-export const GROQ_MODEL = "llama-3.3-70b-versatile";
+/**
+ * The model Groq actually serves to a free key (2026-12).
+ *
+ * `llama-3.3-70b-versatile` was the obvious choice and it is **retired**: Groq shut it down for free and
+ * developer tiers on 2026-08-16, and a request that names it returns 404 `model_not_found` — which is
+ * exactly what the first live deploy of this PR hit, from the deployed worker, with the key present:
+ *
+ *     no upstream answered — groq: Groq HTTP 404: {"code":"model_not_found"} | workers_ai: 4006 …
+ *
+ * That error is the reason this list is not a single string. Groq names `openai/gpt-oss-120b` as the
+ * replacement for the 70B, and `openai/gpt-oss-20b` as the lighter production sibling; both are production
+ * models on Groq's own catalogue. The second is tried **only** when the first answers "no such model", so
+ * a future retirement costs one extra request instead of every consultation.
+ */
+export const GROQ_MODELS = Object.freeze(["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+export const GROQ_MODEL = GROQ_MODELS[0];
+
+/** Every model this deployment will try, in order: `env.GROQ_MODEL` first when an operator pins one. */
+export function groqModels(env) {
+  const pinned = env && typeof env.GROQ_MODEL === "string" ? env.GROQ_MODEL.trim() : "";
+  if (!pinned) return [...GROQ_MODELS];
+  return [pinned, ...GROQ_MODELS.filter((m) => m !== pinned)];
+}
+
+/** Reasoning models spend completion tokens thinking; the four sections must not be what gets cut. */
+export function isGroqReasoningModel(model) {
+  return /gpt-oss|qwen3|muse-spark|minimax/i.test(String(model || ""));
+}
+
 /** Same clinical mandate and the same sampling pair as the Workers AI tier (PR-015/016). */
 export const GROQ_INFERENCE = Object.freeze({
   max_tokens: INFERENCE.max_tokens,
   temperature: 0.25,
   top_p: 0.9,
 });
+
+/**
+ * The request body for one model.
+ *
+ * `reasoning_effort: "low"` is sent only to the models Groq documents as supporting it, and only to keep
+ * the thinking inside the 2048-token budget this hospital pinned in PR-015 — a reasoning model left at
+ * its default effort would spend the budget on thoughts and truncate the dose.
+ */
+export function groqRequestBody(model, messages) {
+  return {
+    model,
+    messages,
+    ...GROQ_INFERENCE,
+    ...(isGroqReasoningModel(model) ? { reasoning_effort: "low" } : {}),
+  };
+}
 /**
  * Groq's own budget, inside the request's single 38 s `withTimeout`.
  *
@@ -107,11 +151,24 @@ export function groqConfigured(env) {
 
 /** A Groq refusal, carrying the HTTP status so the caller can tell a rate limit from a bad request. */
 export class GroqUpstreamError extends Error {
-  constructor(message, { status = 0, retryable = false } = {}) {
+  constructor(message, { status = 0, retryable = false, code = null } = {}) {
     super(message);
     this.name = "GroqUpstreamError";
     this.status = status;
     this.retryable = retryable;
+    /** Groq's own machine code (`model_not_found`, `rate_limit_exceeded`, …) when the body carried one. */
+    this.code = code;
+  }
+}
+
+/** Pull `error.code` out of an OpenAI-compatible error body, tolerating a body that is not JSON. */
+export function groqErrorCode(text) {
+  try {
+    const doc = JSON.parse(text);
+    const code = doc && doc.error && doc.error.code;
+    return typeof code === "string" ? code : null;
+  } catch {
+    return null;
   }
 }
 
@@ -137,9 +194,14 @@ export function groqText(doc) {
  * `fetchImpl` is injectable so the whole upstream can be executed in `node verify-gateway.mjs` with no
  * network and no account — the same reason the Workers AI binding is injected one layer up.
  */
-export async function runGroq(env, { messages }, { fetchImpl = fetch, timeoutMs = GROQ_TIMEOUT_MS } = {}) {
+export async function runGroq(
+  env,
+  { messages },
+  { fetchImpl = fetch, timeoutMs = GROQ_TIMEOUT_MS, model = null } = {}
+) {
   const key = groqConfigured(env) ? env.GROQ_API_KEY.trim() : "";
   if (!key) throw new GroqUpstreamError("Groq upstream is not configured (env.GROQ_API_KEY is empty).");
+  const target = model || groqModels(env)[0];
 
   let response;
   try {
@@ -150,7 +212,7 @@ export async function runGroq(env, { messages }, { fetchImpl = fetch, timeoutMs 
         accept: "application/json",
         authorization: `Bearer ${key}`,
       },
-      body: JSON.stringify({ model: GROQ_MODEL, messages, ...GROQ_INFERENCE }),
+      body: JSON.stringify(groqRequestBody(target, messages)),
       signal: AbortSignal.timeout(Math.max(1_000, Number(timeoutMs) || GROQ_TIMEOUT_MS)),
     });
   } catch (err) {
@@ -162,16 +224,23 @@ export async function runGroq(env, { messages }, { fetchImpl = fetch, timeoutMs 
 
   if (!response.ok) {
     const body = await response.text().catch(() => "");
+    const code = groqErrorCode(body);
     throw new GroqUpstreamError(
       `Groq HTTP ${response.status}${body ? `: ${redact(body.slice(0, 160), key)}` : ""}`,
-      { status: response.status, retryable: response.status === 429 || response.status >= 500 }
+      {
+        status: response.status,
+        // A retired id is not a failure of *this* model's service, so it is not retried here — it is
+        // answered by moving to the next id in the chain (see `runCompletion`).
+        retryable: response.status === 429 || response.status >= 500,
+        code,
+      }
     );
   }
 
   const doc = await response.json().catch(() => null);
   const text = groqText(doc);
   if (!text) throw new GroqUpstreamError("Groq returned an empty completion.", { status: response.status, retryable: true });
-  return { result: { response: text }, provider: "groq", model: GROQ_MODEL };
+  return { result: { response: text }, provider: "groq", model: target };
 }
 
 /**
@@ -189,11 +258,23 @@ export async function runCompletion(
   const failures = [];
 
   if (groqConfigured(env)) {
-    try {
-      return await runGroq(env, { messages }, { fetchImpl, timeoutMs });
-    } catch (err) {
-      failures.push(`groq: ${(err && err.message) || err}`);
-      log(`groq upstream failed (${(err && err.message) || err}); falling back to Workers AI`);
+    // Walk the model chain only for "this id is gone"; a 429 or a 5xx goes straight to Workers AI,
+    // because asking the same provider twice about a quota does not create quota.
+    for (const candidate of groqModels(env)) {
+      try {
+        return await runGroq(env, { messages }, { fetchImpl, timeoutMs, model: candidate });
+      } catch (err) {
+        const gone = err && (err.code === "model_not_found" || err.status === 404);
+        const detail = (err && err.message) || err;
+        if (gone) {
+          failures.push(`groq:${candidate}: ${detail}`);
+          log(`groq model ${candidate} is not served by this key (${detail}); trying the next id`);
+          continue;
+        }
+        failures.push(`groq: ${detail}`);
+        log(`groq upstream failed (${detail}); falling back to Workers AI`);
+        break;
+      }
     }
   }
 

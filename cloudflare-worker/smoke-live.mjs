@@ -210,8 +210,9 @@ try {
     // PR-016 — the answer must name its upstream when the worker ran through the two-upstream router.
     if (body.provider && !["groq", "workers_ai"].includes(body.provider)) {
       bad(`unknown upstream reported: ${body.provider}`);
-    } else if (body.provider === "groq" && body.upstream_model !== "llama-3.3-70b-versatile") {
-      bad(`groq answered with ${body.upstream_model}, expected llama-3.3-70b-versatile`);
+    } else if (body.provider === "groq" && !/^openai\/gpt-oss-(120|20)b$/.test(body.upstream_model || "")) {
+      // Groq retired the Llama 70B on 2026-08-16; only the gpt-oss pair is served to a free key.
+      bad(`groq answered with ${body.upstream_model}, expected openai/gpt-oss-120b`);
     } else if (body.provider) {
       ok(`answered by ${body.provider} (${body.upstream_model})`);
     }

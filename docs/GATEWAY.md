@@ -170,7 +170,7 @@ gh workflow run deploy_worker.yml --ref main     # أو أي push على main ي
 |---|---|---|
 | من يُجيب على الخادم | Workers AI وحده، ومفتاح Groq في الحزمة | **Groq أولاً** ثم Workers AI عند أي فشل |
 | مكان المفتاح | `BuildInjectedKeys.kt` يُحقن وقت البناء داخل APK | `wrangler secret` على الخادم؛ لا يمرّ بالهاتف |
-| الموديل | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `llama-3.3-70b-versatile` على Groq، والاحتياطي كما هو |
+| الموديل | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `openai/gpt-oss-120b` على Groq (Llama 70B أُوقف 2026-08-16)، والاحتياطي كما هو |
 | المعايرة | 2048 / 0.25 / 0.90 | نفسها بالضبط (`GROQ_INFERENCE` يقرأ `INFERENCE`) |
 | السقف | 38 ثانية لكل الطلب | 22 ثانية لـGroq، والباقي لـWorkers AI |
 | الشفافية | `/health` ينشر سلسلة نماذج Workers AI | `/health` ينشر أيضاً `upstream.groq.configured` |

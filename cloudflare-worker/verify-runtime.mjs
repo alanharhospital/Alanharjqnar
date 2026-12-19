@@ -257,7 +257,7 @@ async function main() {
     assert.equal(res.status, 200);
     assert.equal(body.status, "success");
     assert.equal(body.provider, "groq", "the response names the upstream that answered");
-    assert.equal(body.upstream_model, "llama-3.3-70b-versatile");
+    assert.equal(body.upstream_model, "openai/gpt-oss-120b");
     assert.equal(body.model, "llama-3.3-70b-instruct", "the public label stays as the clients know it");
     assert.equal(body.truncated, false);
     for (const h of headings.slice(0, 3)) assert.ok(body.response.includes(h), "sections survive the Groq path");
@@ -267,10 +267,11 @@ async function main() {
     assert.ok(groqRequests[0].url.startsWith("https://api.groq.com/openai/v1/chat/completions"), groqRequests[0].url);
     assert.ok(!groqRequests[0].url.includes("workers.dev"), "no workers.dev in the outbound path");
     const sent = JSON.parse(groqRequests[0].body);
-    assert.equal(sent.model, "llama-3.3-70b-versatile");
+    assert.equal(sent.model, "openai/gpt-oss-120b");
     assert.equal(sent.temperature, 0.25);
     assert.equal(sent.top_p, 0.9);
     assert.equal(sent.max_tokens, 2048);
+    assert.equal(sent.reasoning_effort, "low", "a reasoning model must not spend the whole budget thinking");
     assert.equal(sent.messages[0].role, "system", "the clinical constitution leads");
   });
 
@@ -278,7 +279,7 @@ async function main() {
     assert.equal(groqRequests[0].headers.get("authorization"), `Bearer ${GROQ_FAKE_KEY}`);
     const health = await groqMf.dispatchFetch(url("/health")).then((r) => r.json());
     assert.equal(health.upstream.groq.configured, true);
-    assert.equal(health.upstream.groq.model, "llama-3.3-70b-versatile");
+    assert.equal(health.upstream.groq.model, "openai/gpt-oss-120b");
     assert.equal(health.upstream.workers_ai.model, "@cf/meta/llama-3.3-70b-instruct");
     const text = JSON.stringify(health);
     assert.ok(!text.includes(GROQ_FAKE_KEY), "/health must not leak the secret");

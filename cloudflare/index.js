@@ -56,7 +56,7 @@ import {
 // PR-016 — the same two-upstream router the engine's own worker uses. Imported, not copied: this
 // entry is what the live worker name actually runs, so a Groq wiring that existed only in
 // `cloudflare-worker/src/worker.js` would be a wiring that never reached a clinician.
-import { GROQ_MODEL, groqConfigured, runCompletion } from "../cloudflare-worker/src/worker.js";
+import { groqConfigured, groqModels, runCompletion } from "../cloudflare-worker/src/worker.js";
 
 // The public surface the contract tests import. One engine, one envelope, one question extractor.
 export { dualEnvelope, extractQuestion, wantsJsonResponse as wantsJson };
@@ -114,7 +114,7 @@ export function healthDocument(env = {}) {
     // PR-016 — which upstreams this deployment can reach. Reading a bound secret is not I/O, so the
     // sub-millisecond guarantee holds; the document carries names and model ids, never a key.
     upstream: {
-      groq: { configured: groqConfigured(env), model: GROQ_MODEL },
+      groq: { configured: groqConfigured(env), model: groqModels(env)[0] },
       workers_ai: { model: modelId },
     },
     accepts: { prompt: true, messages: true },
@@ -182,7 +182,7 @@ export default {
       timeoutMs: Number(env && env.TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
       modelFallbacks: fallbacks,
       groqConfigured: groqConfigured(env),
-      groqModel: GROQ_MODEL,
+      groqModel: groqModels(env)[0],
       runModel,
     };
 

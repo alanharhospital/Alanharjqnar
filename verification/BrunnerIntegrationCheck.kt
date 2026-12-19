@@ -98,7 +98,7 @@ fun main() {
     // ---------------------------------------------------------------- §2 key tier order
     val groq = GroqChatProvider(keyProvider = { "gsk_test" })
     check("groq.tier", groq.providerType == AiProviderType.GROQ)
-    check("groq.model", GroqChatProvider.DEFAULT_MODEL == "llama-3.3-70b-versatile")
+    check("groq.model", GroqChatProvider.DEFAULT_MODEL == "openai/gpt-oss-120b")
     val payload = JSONObject(groq.buildPayload("q", "sys"))
     check("groq.payload.model", payload.optString("model") == GroqChatProvider.DEFAULT_MODEL)
     check("groq.payload.temperature", payload.optString("temperature") == "0.1")

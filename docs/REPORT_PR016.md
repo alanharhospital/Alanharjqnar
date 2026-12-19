@@ -20,6 +20,44 @@
    بدل النسخة المشتركة التي يحمل `lastFailure` الحقيقي. صُحّح التقرير الأصلي
    (`docs/FORENSIC_KEYS_AND_PROVIDERS.md`) بنص ظاهر، ولم يُحذف.
 
+## ١.١ ما أثبته أول نشر حقيقي (2026-12-13) — ولماذا تغيّر الموديل
+
+نُشر الـWorker فعلاً، وردّت البوابة الحيّة على الفحص الآلي بهذه الرسالة (نصّها كما ورد في تعليق التشغيل):
+
+```
+no upstream answered — groq: Groq HTTP 404: {"error":{"message":"The model
+`llama-3.3-70b-versatile` does not exist or you do not have access to it.",
+"type":"invalid_request_error","code":"model_not_found"}}
+ | workers_ai: 4006: you have used up your daily free allocation of 10,000 neurons
+```
+
+ثلاث حقائق تُقرأ من سطر واحد:
+
+1. **`GROQ_API_KEY` موجود وفعّال على العامل**، وإلا لكان الرد 401 ولم يكن `model_not_found`. أي أن
+   نصف المهمة (السرّ على الخادم) كان منجزاً قبل هذه الدفعة.
+2. **`llama-3.3-70b-versatile` ميت.** Groq أوقفته للمفاتيح المجانية والمطوّرين في 2026-08-16
+   (<https://console.groq.com/docs/deprecations>)، وبديلها المُسمّى هو `openai/gpt-oss-120b`، وشقيقها
+   الإنتاجي `openai/gpt-oss-20b`.
+3. **Workers AI كان قد استهلك حصة اليوم (4006)**، فالاحتياطي وحده لا يُنقذ الاستشارة — وهذا بالضبط ما
+   يجعل Groq أولاً ضرورةً لا تحسيناً.
+
+وكان النشر الأول قد مرّ على `deploy-worker.yml` (شجرة `cloudflare-worker/`)، بينما العامل الحيّ يشغّل
+`cloudflare/index.js` عبر `deploy_worker.yml`؛ لذلك ظهر `/health` بلا `upstream` رغم نجاح النشر. أُصلح
+الاثنان: الربط في مدخل الحافة، وفحص في `verify-edge.mjs` يمنع عودته.
+
+### ما تغيّر بسببه
+
+| البند | قبل | بعد |
+|---|---|---|
+| موديل Groq | `llama-3.3-70b-versatile` (مُوقف) | `openai/gpt-oss-120b`، ثم `openai/gpt-oss-20b` عند `model_not_found` فقط |
+| المشغّل | ثابت واحد | `env.GROQ_MODEL` يستطيع تثبيت غيره بلا نشر كود |
+| معامل التفكير | — | `reasoning_effort: "low"` لنماذج gpt-oss كي لا تستهلك الأفكار ميزانية الـ2048 |
+| 429 | يُسقط إلى الاحتياطي | كما هو — لا معنى لإعادة السؤال عن حصة بمفتاح واحد |
+| الهاتف | ثلاثة مواضع تُسمّي الموديل المُوقف | `openai/gpt-oss-120b` في `GroqChatProvider` و`ClinicalInlineAiService` و`GeminiScientificAssistant` |
+
+> الهاتف ما زال يستدعي Groq مباشرةً في تلك المسارات بمفتاحه المزروع؛ تغيير المعرّف يعيدها للحياة إلى أن
+> يُدوَّر المفتاح ويُنقل الدور إلى البوابة (القسم ٥).
+
 ## ٢. ما نُفِّذ
 
 ### أ. الخادم — مزوّدان بترتيب معلن
@@ -29,7 +67,7 @@
 | العنصر | القيمة | لماذا |
 |---|---|---|
 | `GROQ_ENDPOINT` | `https://api.groq.com/openai/v1/chat/completions` | واجهة OpenAI المتوافقة |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | نفس العائلة السريرية المعتمدة في PR-015 |
+| `GROQ_MODELS` | `openai/gpt-oss-120b` ثم `openai/gpt-oss-20b` | **ليس** `llama-3.3-70b-versatile`: أوقفته Groq للمفاتيح المجانية في 2026-08-16 (الدليل الحيّ أدناه) |
 | `GROQ_INFERENCE` | `2048 / 0.25 / 0.90` | يقرأ `INFERENCE` نفسها، فلا معايرتان |
 | `GROQ_TIMEOUT_MS` | `22_000` | داخل نافذة الطلب 38 ثانية، ويترك ~16 ثانية للاحتياطي |
 
@@ -79,7 +117,8 @@ providers = mapOf(
 
 | السويتة | العدد | الحالة |
 |---|---|---|
-| `node verify-gateway.mjs` | 119 فحصاً (منها 19 لـPR-016) | PASS |
+| `node verify-gateway.mjs` | 124 فحصاً (منها 24 لـPR-016) | PASS |
+| `node cloudflare/verify-edge.mjs` (مدخل الحافة الحيّ) | 67 فحصاً (منها 9 لـPR-016) | PASS |
 | `node verify-runtime.mjs` (workerd + Miniflare) | 13 فحصاً (منها 2 لـPR-016) | PASS |
 | `node simulate-board.mjs` | مراجعة الأربعة أرباع | PASS |
 | `node --check` على `gateway.js` و`worker.js` و`smoke-live.mjs` | — | OK |
@@ -103,7 +142,7 @@ providers = mapOf(
 ## ٤. ما لم يُثبت (تصريح لا ادّعاء)
 
 - **صلاحية المفتاح على `api.groq.com`.** الحقل `configured` يعني «موجود»، لا «صالح». يثبته
-  `node smoke-live.mjs` بعد النشر، وهو يطبع `answered by groq (llama-3.3-70b-versatile)` أو ينبّه.
+  `node smoke-live.mjs` بعد النشر، وهو يطبع `answered by groq (openai/gpt-oss-120b)` أو ينبّه.
 - **أن السرّ مُنشَر فعلاً على Worker `ai.alanharhospital.com`.** لا صلاحية `wrangler` في هذه البيئة.
   الأمر: `npx wrangler secret list` يجب أن يُظهر `GROQ_API_KEY`.
 - **زمن الاستجابة الحقيقي** لـ22 ثانية على Groq؛ الرقم مبني على السقف المسجَّل (7+12 ثانية للنقل)

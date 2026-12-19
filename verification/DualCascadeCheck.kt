@@ -72,7 +72,7 @@ fun main() {
     // ---------------------------------------------------------------- §2 Groq tier spec
     val groq = GroqChatProvider(keyProvider = { "gsk_test" })
     check("groq.tier", groq.providerType == AiProviderType.GROQ)
-    check("groq.model", GroqChatProvider.DEFAULT_MODEL == "llama-3.3-70b-versatile")
+    check("groq.model", GroqChatProvider.DEFAULT_MODEL == "openai/gpt-oss-120b")
     check("groq.timeout.from.spec",
         HospitalCredentials.GROQ_CONNECT_TIMEOUT_MS == 7_000 &&
             HospitalCredentials.GROQ_READ_TIMEOUT_MS == 12_000)

@@ -78,6 +78,8 @@ import {
   GROQ_MODEL,
   GroqUpstreamError,
   groqConfigured,
+  groqModels,
+  groqRequestBody,
   groqText,
   runCompletion,
   runGroq,
@@ -1494,13 +1496,14 @@ await check("PR-016: the Groq request is OpenAI-compatible and uses the mandated
 
   const sent = JSON.parse(calls[0].init.body);
   assert.equal(sent.model, GROQ_MODEL, "the pinned Groq model");
-  assert.equal(sent.model, "llama-3.3-70b-versatile");
+  assert.equal(sent.model, "openai/gpt-oss-120b");
   assert.equal(sent.temperature, 0.25, "the clinical sampling pair");
   assert.equal(sent.top_p, 0.9);
   assert.equal(sent.max_tokens, INFERENCE.max_tokens, "the truncation fix, shared with Workers AI");
   assert.deepEqual(sent.messages.map((m) => m.role), ["system", "user"], "the constitution still arrives first");
   assert.equal(sent.messages[1].content, "سؤال");
 
+  assert.equal(sent.reasoning_effort, "low", "GPT-OSS is a reasoning model; low effort keeps the sections");
   assert.equal(out.provider, "groq");
   assert.equal(out.model, GROQ_MODEL);
   assert.match(out.result.response, /الأرتيسونات/, "the completion is unwrapped for the assembler");
@@ -1520,6 +1523,75 @@ await check("PR-016: an unconfigured key is a refusal, not a request with an emp
     (err) => err instanceof GroqUpstreamError && /not configured/.test(err.message)
   );
   assert.equal(calls.length, 0, "nothing may leave the worker without a key");
+});
+
+await check("PR-016: a retired model id costs one retry, not every consultation", async () => {
+  // The live failure this chain exists for: Groq answered 404 `model_not_found` for the Llama 70B it had
+  // retired, and the whole gateway fell through to Workers AI — which was out of neurons (4006). One
+  // extra request would have answered the clinician.
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(body.model);
+    if (body.model === "openai/gpt-oss-120b") {
+      return {
+        ok: false,
+        status: 404,
+        text: async () => JSON.stringify({ error: { code: "model_not_found", message: "does not exist" } }),
+        json: async () => ({}),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => "{}",
+      json: async () => ({ choices: [{ message: { content: "الخطة: أرتيسونات 2.4 ملغم/كغم" } }] }),
+    };
+  };
+  const out = await runCompletion(
+    { GROQ_API_KEY: GROQ_KEY },
+    { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
+    { fetchImpl }
+  );
+  assert.deepEqual(calls, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], "the chain is walked in order");
+  assert.equal(out.provider, "groq");
+  assert.equal(out.model, "openai/gpt-oss-20b", "the answer names the model that actually wrote it");
+});
+
+await check("PR-016: a 429 does not walk the chain — the same key has the same quota", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(JSON.parse(init.body).model);
+    return { ok: false, status: 429, text: async () => "rate limit", json: async () => ({}) };
+  };
+  const out = await runCompletion(
+    { GROQ_API_KEY: GROQ_KEY, AI: { run: async () => ({ response: "من Workers AI" }) } },
+    { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
+    { fetchImpl }
+  );
+  assert.deepEqual(calls, ["openai/gpt-oss-120b"], "one attempt, then the fallback");
+  assert.equal(out.provider, "workers_ai");
+});
+
+await check("PR-016: an operator can pin the Groq model without a code change", async () => {
+  assert.deepEqual(groqModels({}), ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+  assert.deepEqual(groqModels({ GROQ_MODEL: "openai/gpt-oss-20b" }), ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
+  assert.deepEqual(groqModels({ GROQ_MODEL: "qwen/qwen3.8-27b" }), ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+  assert.equal(groqModels({ GROQ_MODEL: "   " })[0], "openai/gpt-oss-120b", "a blank override is not an override");
+  assert.deepEqual(groqModels({ GROQ_MODEL: "openai/gpt-oss-120b" }), ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], "no duplicate");
+});
+
+await check("PR-016: reasoning_effort is sent only to the models Groq documents it for", () => {
+  assert.equal(groqRequestBody("openai/gpt-oss-120b", []).reasoning_effort, "low");
+  assert.equal(groqRequestBody("qwen/qwen3.8-27b", []).reasoning_effort, "low");
+  assert.equal("reasoning_effort" in groqRequestBody("llama-3.1-8b-instant", []), false);
+  assert.equal(groqRequestBody("openai/gpt-oss-120b", []).max_tokens, 2048);
+});
+
+await check("PR-016: the retired Llama id is not anywhere in the deployed path", () => {
+  const source = readFileSync(new URL("./src/worker.js", import.meta.url), "utf8")
+    + readFileSync(new URL("./src/gateway.js", import.meta.url), "utf8");
+  assert.ok(!/"llama-3\.3-70b-versatile"/.test(source), "a retired id may be mentioned in prose, never sent");
 });
 
 await check("PR-016: a provider that echoes the key cannot put it in an error message", async () => {
