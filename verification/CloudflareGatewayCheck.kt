@@ -408,7 +408,8 @@ fun main() {
             },
             {
               "id": "generic_norepi", "titleEn": "Norepinephrine", "titleAr": "نورإبينفرين",
-              "chapterReference": "Ch. 2", "topicKeys": ["جرعة", "norepinephrine", "نورإبينفرين"],
+              "chapterReference": "Ch. 2",
+              "topicKeys": ["جرعة", "norepinephrine", "نورإبينفرين", "صدمة", "shock", "هبوط ضغط"],
               "protocolEn": "start 0.05 mcg/kg/min", "protocolAr": "ابدأ 0.05 ميكروغرام/كغم/دقيقة",
               "evidenceCertainty": "GRADE A"
             },
