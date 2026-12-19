@@ -1777,6 +1777,32 @@ export function extractAiText(result) {
 }
 
 /**
+ * The published build, as the in-app updater reads it (PR-011).
+ *
+ * Why this lives on the gateway and not in the app: the version an app believes is current must be
+ * changeable without shipping a build, and a constant inside the APK can only ever announce the APK
+ * that contains it.
+ *
+ * Why the `/v1/` prefix: the Cloudflare WAF skip rule covers
+ * `starts_with(http.request.uri.path, "/v1/")`, so this document is readable without touching any
+ * Cloudflare configuration. A path outside that prefix answers with the managed challenge, which the
+ * updater would correctly - and uselessly - read as "no update".
+ *
+ * The download URL carries the ACTUAL asset name: `main.yml` publishes `Al-Anhar-Journal.apk`, the
+ * debug-signed build signed by the keystore the workflow reconstructs from `debug.keystore.base64`,
+ * which is precisely what makes an in-place update possible across releases. A URL naming
+ * `app-release.apk` would be a 404 dressed as a contract.
+ */
+export const APP_VERSION = Object.freeze({
+  latest_version_code: 2,
+  latest_version_name: "1.5.1",
+  release_notes:
+    "إصلاح توجيه المساعد القحوي السريري، فصل سياق السحايا، وتفعيل التحديث التلقائي المباشر.",
+  apk_download_url: "https://github.com/alanharhospital/Alanharjqnar/releases/latest/download/Al-Anhar-Journal.apk",
+  is_critical: false,
+});
+
+/**
  * The whole gateway, minus the AI call.
  *
  * @param request  the incoming Request.
@@ -1846,6 +1872,13 @@ export async function handleRequest(request, options) {
   const POST_PATHS = ["/", "/api", "/ask", "/v1/chat/completions"];
   if (method === "POST" && POST_PATHS.includes(path)) {
     return handleAsk(request, opts);
+  }
+
+  // PR-011 - the in-app updater's contract. A GET, because it is a document, not a question.
+  // Registered before the 404 branch and outside POST_PATHS: a caller that posts here gets the 405,
+  // which is the honest answer for the wrong method on the right path.
+  if (method === "GET" && (path === "/v1/app-version" || path === "/app-version")) {
+    return jsonResponse(APP_VERSION, 200);
   }
 
   if (method === "GET") {

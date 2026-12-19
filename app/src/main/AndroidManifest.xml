@@ -5,6 +5,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- PR-011 — in-app update. Android 8+ refuses the package-installer intent without this
+         permission, and it is still granted per-app by the user at first use (the dialog says so and
+         opens the exact settings screen). It grants no access to files or patient data: its only
+         effect is that this app may hand an APK to the system installer. Re-pinned in
+         docs/gate_hashes.txt with the rest of PR-011; no other line of this file changed. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"

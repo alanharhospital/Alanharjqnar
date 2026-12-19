@@ -948,6 +948,28 @@ await check("the model id a client sees is the deployable one, not a placeholder
   assert.equal(doc.calculators.length, 9, "the nine bedside calculators are advertised");
 });
 
+// PR-011: the in-app updater reads this, so the contract is pinned here too.
+await check("/v1/app-version serves the pinned update contract under the WAF prefix", async () => {
+  const res = await handleRequest(new Request("https://x.dev/v1/app-version", { method: "GET" }), opts());
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  assert.equal(doc.latest_version_code, 2);
+  assert.equal(doc.latest_version_name, "1.5.1");
+  assert.equal(doc.is_critical, false, "a forced update must be a deliberate choice");
+  assert.ok(doc.release_notes.includes("فصل سياق السحايا"), "the notes the doctor sees");
+  assert.ok(doc.apk_download_url.endsWith("/download/Al-Anhar-Journal.apk"), "the asset the release actually publishes");
+  assert.equal(doc.apk_download_url.startsWith("https://"), true, "installers only accept https");
+});
+
+await check("the update endpoint is GET-only and does not swallow unknown paths", async () => {
+  const alias = await handleRequest(new Request("https://x.dev/app-version", { method: "GET" }), opts());
+  assert.equal(alias.status, 200, "the unprefixed alias still answers");
+  const post = await handleRequest(new Request("https://x.dev/v1/app-version", { method: "POST", body: "{}" }), opts());
+  assert.equal(post.status, 405);
+  const missing = await handleRequest(new Request("https://x.dev/v1/nope", { method: "GET" }), opts());
+  assert.equal(missing.status, 404);
+});
+
 console.log(`\n${failures.length === 0 ? "GATEWAY VERIFY PASSED" : "GATEWAY VERIFY FAILED"} (${passed} passed, ${failures.length} failed)`);
 if (failures.length) {
   failures.forEach((f) => console.error("  - " + f));

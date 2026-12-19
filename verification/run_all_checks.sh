@@ -58,6 +58,10 @@ run "CONSULTANT"   uc  com.example.verification.UniversalConsultantCheckKt verif
 # Pre-flight clinical simulation: malaria case through the planner, budget, investigation rules and
 # citation contract. No network — the live Worker probe is Verification.md §6.
 run "PREFLIGHT"    pf  com.example.verification.ClinicalPreflightCheckKt verification/ClinicalPreflightCheck.kt
+# PR-011 — the in-app updater: the manifest reader, the version comparison, and the URL trust rules.
+# Pure Kotlin, so "should this clinician be interrupted" and "may this URL be installed" are answered on
+# every build rather than on a device.
+run "UPDATE"      up  com.example.verification.UpdateCheckerCheckKt verification/UpdateCheckerCheck.kt app/src/main/java/com/example/domain/updates/AppUpdateManifest.kt
 run "FIREBASE"     fb  com.example.verification.FirebaseProviderCheckKt verification/FirebaseProviderCheck.kt verification/shims/firebase/FirebaseAiStub.kt verification/shims/firebase/FirebaseAi.kt verification/shims/firebase/BuildConfigShim.kt verification/shims/firebase/FirebaseAppShim.kt verification/shims/firebase/appcheck/FirebaseAppCheckShim.kt verification/shims/android/IntentShim.kt verification/shims/android/ResourcesShim.kt verification/shims/firebase/appcheck/debug/DebugAppCheckProviderFactory.kt verification/shims/firebase/appcheck/recaptcha/RecaptchaAppCheckProviderFactory.kt app/src/main/java/com/example/core/firebase/AppCheckHelper.kt app/src/main/java/com/example/data/remote/ai/AiFailoverEngine.kt app/src/main/java/com/example/data/remote/ai/FirebaseGeminiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantProviderChain.kt app/src/main/java/com/example/data/remote/ai/CloudflareWorkersAiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantGroundingEnvelope.kt app/src/main/java/com/example/data/remote/ai/ClinicalConsultantPrompt.kt app/src/main/java/com/example/data/remote/ai/GroqChatProvider.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt

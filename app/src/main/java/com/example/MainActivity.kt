@@ -165,6 +165,10 @@ class MainActivity : ComponentActivity() {
                     themeMode = localPrefs.themeMode,
                     isArabic = isArabic
                 ) {
+                    // PR-011 — the update check. Mounted inside the theme so its dialog inherits the
+                    // hospital palette, and above the auth branch so it also reaches a signed-out
+                    // device: an outdated build is outdated before anyone logs in.
+                    com.example.ui.updates.UpdateGate(isArabic = isArabic)
                     val user = currentUser
                     if (user == null) {
                         AuthScreen(

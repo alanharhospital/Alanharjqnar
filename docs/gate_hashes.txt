@@ -1,4 +1,18 @@
-fe7e74ece3cd2953d247c9768ea722579c3506fe9e601b7b6f8e241f80eda276  app/build.gradle.kts
+# SHA-256 of the 14 files a change must not touch by accident.
+#
+# PR-011 (in-app update, OTA) re-pinned exactly three of them, and this is the record:
+#   app/build.gradle.kts  versionCode 1 -> 2 and versionName "1.0" -> "1.5.1". An in-place install is
+#                         only accepted by Android when the new build's versionCode is strictly higher,
+#                         so the bump is part of the feature rather than a release chore. No dependency,
+#                         no SDK level, no signing change.
+#   AndroidManifest.xml   +1 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES">
+#                         and its comment. Android 8+ refuses the package-installer intent without it;
+#                         the grant itself is still per-app and given by the user at first use.
+#   MainActivity.kt       +1 call to UpdateGate(isArabic) inside the theme and 3 comment lines. The gate
+#                         renders nothing unless the gateway publishes a newer build.
+# Nothing else in those three files changed, and no other protected file was touched.
+#
+411d671376b84cd72067b9ce2f1236a4d9ec8e10550f8e110e2b7ebf42b78b73  app/build.gradle.kts
 4f3b7bcc1bbdf55d0798cb6dc9da8b54efd1b0cd9c49df3df2160016ddcf8501  app/google-services.json
 d6d4631366ce166c2b97d7ebffc018fecd81ed8dc70c51e993ae3da2ea087b2e  firestore.rules
 ae9d6ee3c8127c880a64790f7d54d11003874d2994245b754dfd00045b54c1e0  gradle/libs.versions.toml
@@ -6,9 +20,9 @@ ae9d6ee3c8127c880a64790f7d54d11003874d2994245b754dfd00045b54c1e0  gradle/libs.ve
 f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5  gradle.properties
 de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/java/com/example/core/i18n/AppStrings.kt
 2896d0fc2de397f7128136d66e4c3fd11f2a35a83baa15cd1cffbaede090a803  app/src/main/java/com/example/data/local/PreferencesManager.kt
-977fa0c0420888726d6b60a7cbdb99b895066904804be9ed8acbc0db9192a860  app/src/main/java/com/example/MainActivity.kt
+58febb01a3450322660d6f1d357bf167c25dacf7d7af3a2eb42f39cdeded627b  app/src/main/java/com/example/MainActivity.kt
 364dfad2496c4a688abeff00d75efe5522f1fe3fb5dd60fa5fe204e01e84442c  app/src/main/java/com/example/core/firebase/AuthManager.kt
 7693be977b92b4b5d629cc0d3485b6a9723db36e974c7f514dddbadf4d26e632  app/src/main/java/com/example/data/repository/GeminiScientificAssistant.kt
 a81cf38bef3ace2dd05840a09f90bd7e2c382e7d62388b8adabb59dc9a944de3  app/src/main/java/com/example/data/remote/AcademicNetworkClients.kt
-4150bfbd023b3a1db774a8afcd68a5b5b9135945330af1765dd650358d02742c  app/src/main/AndroidManifest.xml
+9d2e0f480856e9ae12217fcd730b07b0f0dfc4250d750f7e76c468d515b4ae4c  app/src/main/AndroidManifest.xml
 ad44f731085c317f9133bc2332419288f14b6302e580b35279d405207aeb41f5  app/src/main/java/com/example/data/local/JournalDatabase.kt
