@@ -135,9 +135,12 @@ try {
     headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: "ما جرعة الباراسيتامول لطفل 12 كغم؟" }] }),
   });
-  const d = await res.json();
+  // Read the body once: a response is a stream, and cloning after `json()` is an error, not a retry.
+  const raw = await res.text();
+  let d = null;
+  try { d = JSON.parse(raw); } catch { /* reported below */ }
   const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-  if (res.status !== 200 && isQuota(await res.clone().text().catch(() => ""))) skipQuota("POST messages");
+  if (res.status !== 200 && isQuota(raw)) skipQuota("POST messages");
   else if (res.status !== 200) bad(`POST messages returned HTTP ${res.status}`);
   else if (!text || !text.length) bad("POST messages returned no choices[0].message.content");
   else if (text !== d.response) bad("POST messages: choices[0] and .response disagree");
