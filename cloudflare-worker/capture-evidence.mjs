@@ -255,7 +255,9 @@ try {
   const text = (doc && typeof doc.response === "string" && doc.response) || "";
   const fourSections = SECTIONS.every((h) => text.includes(h));
   const visionMeta = Boolean(doc && doc.vision && doc.vision.model);
-  if (res.status !== 200 && /5016|prompt 'agree'/i.test(text)) {
+  // The gateway answers a licence wall in Arabic with a `code` field, so the marker is read from the
+  // document as well as the prose — the prose is the hospital's, the code is Workers AI's.
+  if (res.status !== 200 && ((doc && doc.code === 5016) || /5016|prompt 'agree'/i.test(text) || text.includes("موافقة ترخيص"))) {
     // A licence acceptance is the account owner's act, not the workflow's. Recorded as a skip with the
     // one command that fixes it, so the evidence run keeps telling the truth about the code.
     console.log(
