@@ -1,0 +1,12 @@
+{
+  "capsule_id": "TETANUS_ANTITOXIN_SPASMS_2026",
+  "reference_title": "WHO Guidelines on Tetanus Prevention and Management, 2018",
+  "specialty": "Infectious Diseases",
+  "evidence_level": "Grade A Evidence",
+  "sections": {
+    "monograph_local": "الخط الأول لعلاج التتانوس العام: 1. تنظيف الجرح وإغلاقه. 2. إعطاء التوتوكسيد (tetanus toxoid) 0.5 mL IM مرة واحدة. 3. إعطاء التوتوكسين المناعي (tetanus immune globulin, TIG) 400 IU/kg IV خلال 30–60 دقيقة. 4. علاج التشنجات: دواء بنزوديازيبين (diazepam) 10–20 mg IV/IM حسب الحاجة. 5. مضاد حيوي: ميترونيدامول (metronidazole) 500 mg PO كل 6 ساعات لمدة 10–14 يوم. 6. مراقبة وظائف الجهاز التنفسي، القلب، والدماغ. 7. دعم السوائل والكهارل. 8. متابعة مستويات الأجسام المضادة.",
+    "clinical_dosages": "TIG: 400 IU/kg IV (أكبر من 40 كغ = 4000 IU) خلال 30–60 دقيقة. 0.5 mL tetanus toxoid IM مرة واحدة. Diazepam: 10–20 mg IV/IM كل 5–10 دقائق حتى يهدأ التشنج، ثم جرعة احتياطية 5–10 mg كل 4–6 ساعات. Metronidazole: 500 mg PO كل 6 ساعات لمدة 10–14 يوم. لا تعديل في الكلى للـ TIG أو Diazepam؛ تعديل Metronidazole إذا GFR <30 mL/min: 250 mg PO كل 6 ساعات.",
+    "critical_warnings": "علامات حمراء: صعوبة التنفس، اضطراب الجهاز العصبي المركزي، ارتفاع ضغط الدم أو انخفاضه، اضطراب القلب، فشل الكلى. موانع: حساسية للـ TIG أو Diazepam. تدابير الإسعاف: دعم التنفس، مراقبة الضغط، إعطاء الأدوية بسرعة، نقل إلى وحدة العناية المركزة.",
+    "evidence_mesh": "MeSH Terms: Tetanus, Antitoxin, Spasms, Tetanus Toxoid, Tetanus Immune Globulin. Official Guideline URL: https://www.who.int/publications/i/item/9789241548158. Verification Sources: Harrison's Principles of Internal Medicine 20th ed, Surviving Sepsis Campaign Guidelines 2021, NICE Guideline NG84 (Tetanus), KDIGO 2022."
+  }
+}

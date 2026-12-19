@@ -1,0 +1,27 @@
+{
+  "capsule_id": "CO_POISONING_2025_POLISH",
+  "reference_title": "Management of acute intoxication with carbon monoxide - Polish Medical Society, Section of Clinical Toxicology position statement, 2025",
+  "specialty": "Toxicology",
+  "evidence_level": "International Consensus",
+  "sections": {
+    "monograph_local": "الجرعة الأولية: إعطاء أكسجين 100% عبر قناع غير قابل لإعادة التنفس (non‑rebreather mask) على أقصى تدفق ممكن (15 L/min). يجب الاستمرار حتى انخفاض مستوى COHb إلى ~3% أو لمدة لا تقل عن 6 ساعات. في المرضى الحوامل، يُستمر العلاج لأطول فترة بسبب بطء إزالة CO من الجنين. يُعتبر العلاج بالضغط العالي (HBOT) غير إلزامي في جميع الحالات، لكنه يُنصح به في المرضى الذين يعانون من أعراض عصبية أو قلبية مستمرة أو حموضة حيوية رغم العلاج بالأكسجين العادي، بغض النظر عن مستويات COHb. في النساء الحوامل، يُعتبر HBOT دائمًا مبررًا، بغض النظر عن مستويات COHb أو العرض السريري. عند الحاجة، يجب إجراء الجلسة الأولى من HBOT في أقرب وقت ممكن – في المثالية خلال 6 ساعات من التعرض، مع مراعاة توافر مرافق الضغط العالي واللوجستيات النقل.",
+    "clinical_dosages": "• أكسجين 100% عبر قناع غير قابل لإعادة التنفس (non‑rebreather mask) – تدفق 15 L/min (أقصى). مدة العلاج: حتى انخفاض COHb إلى <3% أو لا تقل عن 6 ساعات. في الحوامل: تمديد حتى 12 ساعات أو حسب الحالة. <br>• علاج بالضغط العالي (HBOT): 2.5 ATA لمدة 90 دقيقة، 3 جلسات متتالية (أو حسب بروتوكول المركز). لا توجد تعديلات كلوية ضرورية لأن الأكسجين غير متأثر بالقدرة الكلوية. <br>• لا توجد جرعات دوائية محددة في هذا البروتوكول؛ التركيز على الأكسجين والعلاج بالضغط العالي.",
+    "critical_warnings": "علامات حمراء قاتلة (Red Flags):\n- استمرار أعراض عصبية (خفقان، فقدان الوعي، تشنجات) بعد 6 ساعات من العلاج بالأكسجين العادي.\n- اضطراب قلبي (تسرع، عدم انتظام ضربات القلب، انخفاض ضغط الدم).\n- حموضة حيوية (pH <7.25) أو نقص الأكسجة الشديدة.\n- ارتفاع COHb >50% أو >70% في حالات حادة.\nموانع الاستعمال المطلقة:\n- عدم وجود قناع غير قابل لإعادة التنفس أو عدم القدرة على توفير 100% O2.\n- عدم وجود مرافق HBOT في حالة الحاجة الماسة.\nتدابير الحالات الإسعافية العاجلة:\n- تأمين مجرى هوائي (intubation) إذا كان هناك صعوبة في التنفس أو فقدان الوعي.\n- دعم القلب (IV fluids, vasopressors) في حالة انخفاض ضغط الدم.\n- مراقبة مستمرة للـ COHb، ECG، وغازات الدم.\n- نقل سريع إلى مركز مجهز بـ HBOT إذا لزم الأمر.",
+    "evidence_mesh": {
+      "MeSH_Terms": [
+        "Carbon Monoxide Poisoning",
+        "Oxygen Therapy",
+        "Hyperbaric Oxygen Therapy",
+        "Pregnancy",
+        "Neurotoxicity"
+      ],
+      "Official_Guideline_URL": "https://www.intjocc.org/article/2025/38/5/457-73",
+      "Verification_Sources": [
+        "PubMed PMID: 41185922",
+        "WHO Guidelines on Carbon Monoxide Poisoning, 2020",
+        "NICE Guideline NG123: Carbon Monoxide Poisoning, 2021",
+        "Surviving Sepsis Campaign: Oxygen Therapy, 2021"
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "capsule_id": "SNAKEBITE_WBCT20_2024",
+  "reference_title": "Snakebite envenoming: a WHO guideline, World Health Organization, 2019",
+  "specialty": "Toxicology",
+  "evidence_level": "WHO Guideline, Grade A Evidence",
+  "sections": {
+    "monograph_local": "الاختبار 20 دقيقة للدم الكامل (WBCT20) يُستخدم لتقييم التسمم النزيفي. يُجرى في 0، 4، 12 ساعة. إذا كان غير متخثر يُعطى ASV 10 فيايل IV خلال 30‑60 دقيقة، ثم يُكرر 10 فيايل إذا استمر النزيف أو PT/INR >1.4. يُراقب PT/INR كل 4 ساعات. يُوقف ASV عند عودة النزيف إلى الطبيعي. في حالات التسمم العصبي يُعطى 5‑10 فيايل IV، مع تكرار إذا استمرت الأعراض العصبية. يُستخدم اختبار WBCT20 كأداة سريعة لتحديد الحاجة إلى ASV، مع التحقق من PT/INR قبل إعطاء ASV في الحالات التي تُظهر WBCT20 إيجابياً دون أعراض سريرية.",
+    "clinical_dosages": "ASV (Polyvalent Anti‑Snake Venom):\n• Hemotoxic envenomation – 10 vials IV over 30‑60 min (initial dose). If PT/INR ≥ 1.4 or WBCT20 remains positive, repeat 10 vials IV. Continue until PT/INR < 1.2 and WBCT20 negative.\n• Neurotoxic envenomation – 5–10 vials IV over 30‑60 min. Repeat 5–10 vials if neurotoxic signs persist.\n• Route: Intravenous (IV). \n• Duration: Until coagulation parameters normalize (PT/INR < 1.2) and clinical symptoms resolve. \n• Renal adjustment: No dose adjustment required for renal impairment. \n• Monitoring: CBC, PT/INR, fibrinogen, electrolytes, renal function every 4 h during ASV infusion.",
+    "critical_warnings": "علامات حمراء قاتلة (Red Flags):\n• نزيف داخلي أو خارجي شديد، DIC، انخفاض ضغط الدم، صعوبة التنفس، صرع.\n• رد فعل تحسسي حاد (anaphylaxis) مع صعوبة التنفس، انخفاض ضغط الدم، تورم الوجه.\n• أعراض عصبية شديدة (شلل، صعوبة في البلع).\n\nموانع الاستعمال المطلقة:\n• حساسية معروفة للـ ASV أو مكوّناته.\n• تاريخ سابق لرد فعل تحسسي حاد على ASV.\n\nتدابير الحالات الإسعافية العاجلة:\n1. تأمين مجرى الهواء، التنفس، الدورة الدموية (ABCDE).\n2. إعطاء إيبينيفرين 0.3–0.5 mg IV سريعاً في حالة anaphylaxis.\n3. مضاد للهيستامين (هيدروكسيزين 25 mg IV) وستيرويد (دكساميثازون 10 mg IV).\n4. مراقبة ضغط الدم، معدل النبض، SpO₂، وتكرار PT/INR كل 2 h.\n5. إيقاف ASV مؤقتاً إذا ظهرت أعراض تحسسية حادة، ثم إعادة إعطاء بعد استقرار الحالة.",
+    "evidence_mesh": "MeSH Terms: Snakebite, Antivenom, Coagulation, Hemotoxicity, WBCT20, Polyvalent Anti‑Snake Venom, Anaphylaxis, Neurotoxicity.\nOfficial Guideline URL: https://www.who.int/publications/i/item/9789241515958\nVerification Sources: WHO Snakebite Envenoming Guideline (2019), PubMed PMID: 30918965."
+  }
+}

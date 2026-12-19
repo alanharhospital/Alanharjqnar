@@ -1,0 +1,12 @@
+{
+  "capsule_id": "GBS-2025-001",
+  "reference_title": "NICE Guideline: Guillain-Barré syndrome (CG169), 2019",
+  "specialty": "Neurology",
+  "evidence_level": "International Consensus, Grade A Evidence",
+  "sections": {
+    "monograph_local": "بروتوكول تشخيص وعلاج متلازمة غيلان-باري (GBS) وفقًا لتوصيات NICE. يبدأ التشخيص بالتحقق من نقص الانعكاسات، الضعف المتصاعد، وفحص السائل الدماغي الشوكي لإثبات ارتفاع البروتين مع عدد خلايا دم حبيبية طبيعي (albumino-cytologic dissociation). يُنصح بإجراء فحص وظائف القلب والكبد، ومراقبة الضغط الانقباضي والانبساطي، مع تقييم وظائف الكلى قبل البدء بالعلاج. يُطبق بروتوكول مراقبة التنفس (VC وNIF) يوميًا لتحديد الحاجة إلى دعم تنفسي.",
+    "clinical_dosages": "الجرعة الموصى بها للـ IVIG: 0.4 غ/كغ/اليوم عبر الوريد لمدة 5 أيام (إجمالي 2 غ/كغ). لا يتطلب تعديلًا في الكلى. للـ plasmapheresis: 5 عمليات تبادل حجم دموي 1.5× حجم الدم، مع استبدال محلول ملحي 0.9% أو بروتينات. لا يتطلب تعديلًا في الكلى. يجب مراقبة وظائف الكلى قبل وبعد العلاج.",
+    "critical_warnings": "العلامات الحمراء: ضعف التنفس، انخفاض السعة الحيوية (VC) أو القوة السلبية السلبية (NIF) < 50 % من المتوقع، اضطراب أوتوماتيكي (نوبات قلبية، انخفاض ضغط الدم). موانع الاستعمال: تحسس للـ IVIG أو مكوّنات البلازما، اضطراب في الكبد أو الكلى شديدة. تدابير الإسعاف: مراقبة التنفس، دعم تنفسي، مراقبة القلب، إعطاء الأدوية المضادة للالتهاب إذا لزم.",
+    "evidence_mesh": "MeSH Terms: Guillain-Barré Syndrome, Intravenous Immunoglobulin, Plasmapheresis, Autonomic Dysfunction, Respiratory Failure. Official Guideline URL: https://www.nice.org.uk/guidance/cg169. Verification Sources: NICE CG169 2019, Surviving Sepsis Campaign 2021, American Academy of Neurology Practice Guideline 2019."
+  }
+}
