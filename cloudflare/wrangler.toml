@@ -31,6 +31,10 @@ binding = "AI"
 [vars]
 MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 TIMEOUT_MS = "38000"
+# PR-016 — the vision model, asserted here because the live entry now runs the engine's own worker and
+# therefore serves its /vision route. Without the var the engine would fall back to its constant; naming it
+# keeps the deployed configuration readable from wrangler.toml alone.
+VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct"
 
 # PR-016 — one secret, and only one: the Groq key used as the FIRST upstream (Workers AI, bound above,
 # is the fallback and needs no key). It is never written here:

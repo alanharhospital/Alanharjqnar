@@ -39,7 +39,6 @@ import {
   BRAND,
   CALCULATORS,
   CONDITIONS,
-  DEFAULT_TIMEOUT_MS,
   INFERENCE,
   MODEL_FALLBACKS,
   MODEL_ID,
@@ -50,14 +49,13 @@ import {
   detectCondition,
   dualEnvelope,
   extractQuestion,
-  handleRequest,
   healthDocument as engineHealthDocument,
   wantsJsonResponse,
 } from "../cloudflare-worker/src/gateway.js";
 // PR-016 — the same two-upstream router the engine's own worker uses. Imported, not copied: this
 // entry is what the live worker name actually runs, so a Groq wiring that existed only in
 // `cloudflare-worker/src/worker.js` would be a wiring that never reached a clinician.
-import { groqConfigured, groqModels, runCompletion } from "../cloudflare-worker/src/worker.js";
+import engineWorker, { groqConfigured, groqModels } from "../cloudflare-worker/src/worker.js";
 
 // The public surface the contract tests import. One engine, one envelope, one question extractor.
 export { dualEnvelope, extractQuestion, wantsJsonResponse as wantsJson };
@@ -146,114 +144,79 @@ function pinnedCondition(question) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const method = (request.method || "GET").toUpperCase();
     if (method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
-    // Static literal, no binding, no await: this is the path that must answer in milliseconds.
+    // The one path this file owns: a literal document, merged from the engine's, that answers in
+    // microseconds and never touches a binding. Everything else is the engine's own worker.
     if (method === "GET" && path === "/health") return json(healthDocument(env));
 
-    const modelId = (env && env.MODEL_ID) || MODEL_ID;
-    const fallbacks = env && typeof env.MODEL_FALLBACKS === "string"
-      ? env.MODEL_FALLBACKS.split(",").map((m) => m.trim()).filter(Boolean)
-      : MODEL_FALLBACKS;
-    const canInfer = Boolean(env && env.AI) || groqConfigured(env);
-    // PR-016 — Groq first, Workers AI second, both behind the engine's own contract: the mandate, the
-    // four sections, the source gate and the drift count are applied to whatever comes back by
-    // `handleRequest`, so which upstream answered cannot change what a clinician is told.
-    const runModel = canInfer
-      ? ({ prompt, system }) =>
-          runCompletion(
-            env,
-            {
-              messages: [
-                { role: "system", content: system },
-                { role: "user", content: prompt },
-              ],
-              models: [modelId, ...fallbacks],
-              inference: {
-                max_tokens: INFERENCE.max_tokens,
-                temperature: INFERENCE.temperature,
-                top_p: INFERENCE.top_p,
-              },
-            },
-            { log: (message) => console.log(message) }
-          )
-      : undefined;
-
-    const opts = {
-      simulatorHtml: SIMULATOR_HTML,
-      modelId,
-      timeoutMs: Number(env && env.TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
-      modelFallbacks: fallbacks,
-      groqConfigured: groqConfigured(env),
-      groqModel: groqModels(env)[0],
-      runModel,
-    };
+    // PR-016 — one implementation, not two. This entry used to build its own single-model `runModel`,
+    // which meant no Groq, no model fallback chain and no vision path on the hostname every installed
+    // APK calls. The engine's worker already builds all three (runModel, runVision, the two-upstream
+    // router), so it runs here unmodified; this file adds only what the live name has always added —
+    // the pinned Artesunate rescue when inference fails on the hospital's one protocol-pinned condition.
+    const engine = (req) => engineWorker.fetch(req, env, ctx);
 
     if (method === "POST" && (path === "/" || path === "/api" || path === "/ask")) {
-      // Read the body once and replay it: the engine parses the request itself, and the pinned
-      // fallback below needs the same bytes when the provider fails.
+      // Read the body once and replay it: the engine parses the request itself, and the rescue below
+      // needs the same bytes when the provider fails.
       const raw = await request.text();
 
-      if (runModel) {
-        const res = await handleRequest(
-          new Request(request.url, { method: "POST", headers: request.headers, body: raw }),
-          opts
-        );
-        if (res.status < 400) return res;
-        if (res.status >= 500) {
-          // The provider failed (502/504) or the binding vanished (503). For the hospital's one
-          // protocol-pinned condition the dose still goes out; every other question keeps the
-          // engine's honest error instead of a malaria answer it never asked for.
-          let question = "";
-          try {
-            question = extractQuestion(JSON.parse(raw)) || "";
-          } catch {
-            return res; // the engine already answered 400/413 — nothing to rescue
-          }
-          const condition = pinnedCondition(question);
-          if (condition) {
-            // The provider's own words, already key-redacted by `runCompletion`, travel with the rescue.
-            // Without this the live failure of 2026-12-13 was indistinguishable from a healthy pinned
-            // answer: the dose was right and nothing said that Groq had refused, or why.
-            const upstreamError = await res.text().catch(() => "");
-            return json(
-              dualEnvelope(MALARIA_PROTOCOL_AR, {
-                condition: condition.id,
-                fallback: "pinned-protocol",
-                upstream_error: upstreamError.slice(0, 400),
-              })
-            );
-          }
+      // No upstream at all (local run, no Workers AI binding, no Groq secret): the edge contract — the
+      // pinned severe-malaria protocol answers unconditionally, in the dual envelope the app reads.
+      // With an upstream present the engine answers, and only a *pinned-condition* failure is rescued.
+      if (!(Boolean(env && env.AI) || groqConfigured(env))) {
+        let payload;
+        try {
+          payload = JSON.parse(raw);
+        } catch {
+          return json({ response: "الحمولة ليست JSON صالحاً.", status: "error" }, 400);
         }
-        return res;
+        const asked = extractQuestion(payload);
+        if (typeof asked !== "string" || !asked.trim()) {
+          return json({ response: "الحقل prompt أو messages مطلوب وغير فارغ.", status: "error" }, 400);
+        }
+        const pinned = pinnedCondition(asked.trim());
+        return json(
+          dualEnvelope(MALARIA_PROTOCOL_AR, { condition: pinned ? pinned.id : null })
+        );
       }
-
-      // No upstream at all (local run, no Workers AI binding and no Groq secret): the edge contract — the pinned
-      // severe-malaria protocol answers, in the dual envelope the app reads.
-      let payload;
-      try {
-        payload = JSON.parse(raw);
-      } catch {
-        return json({ response: "الحمولة ليست JSON صالحاً.", status: "error" }, 400);
+      const res = await engine(new Request(request.url, { method: "POST", headers: request.headers, body: raw }));
+      if (res.status < 400) return res;
+      if (res.status >= 500) {
+        // The provider failed (502/504) or no upstream was reachable (503). For the hospital's one
+        // protocol-pinned condition the dose still goes out; every other question keeps the engine's
+        // honest error instead of a malaria answer it never asked for.
+        let question = "";
+        try {
+          question = extractQuestion(JSON.parse(raw)) || "";
+        } catch {
+          return res; // the engine already answered 400/413 — nothing to rescue
+        }
+        const condition = pinnedCondition(question);
+        if (condition) {
+          // The provider's own words, already key-redacted by `runCompletion`, travel with the rescue.
+          // Without this the live failures of 2026-12-13 were indistinguishable from a healthy pinned
+          // answer: the dose was right and nothing said that Groq had refused, or why.
+          const upstreamError = await res.text().catch(() => "");
+          return json(
+            dualEnvelope(MALARIA_PROTOCOL_AR, {
+              condition: condition.id,
+              fallback: "pinned-protocol",
+              upstream_error: String(upstreamError).slice(0, 600),
+            })
+          );
+        }
       }
-      const question = extractQuestion(payload);
-      if (typeof question !== "string" || !question.trim()) {
-        return json({ response: "الحقل prompt أو messages مطلوب وغير فارغ.", status: "error" }, 400);
-      }
-      const condition = pinnedCondition(question.trim());
-      return json(
-        dualEnvelope(MALARIA_PROTOCOL_AR, {
-          condition: condition ? condition.id : null,
-        })
-      );
+      return res;
     }
 
-    // Everything else — the simulator page, content negotiation, favicon, 404/405 — is the engine's.
-    return handleRequest(request, opts);
+    // The simulator page, content negotiation, /v1/*, the vision route, 404/405 — the engine's.
+    return engine(request);
   },
 };

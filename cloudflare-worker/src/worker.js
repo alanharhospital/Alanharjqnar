@@ -258,17 +258,23 @@ export async function runCompletion(
   const failures = [];
 
   if (groqConfigured(env)) {
-    // Walk the model chain only for "this id is gone"; a 429 or a 5xx goes straight to Workers AI,
-    // because asking the same provider twice about a quota does not create quota.
-    for (const candidate of groqModels(env)) {
+    // One walk of the chain: a retired id and a per-model rate limit both move to the next id; anything
+    // else (transport, 5xx, empty completion) goes straight to Workers AI.
+    const groqChain = groqModels(env);
+    for (const candidate of groqChain) {
       try {
         return await runGroq(env, { messages }, { fetchImpl, timeoutMs, model: candidate });
       } catch (err) {
+        // Groq enforces rate limits per model, so a 429 on one id is worth one attempt on the next —
+        // but only one walk of the chain: a key that is out of quota everywhere must not be asked four
+        // times. A transport failure or a 5xx goes straight to Workers AI.
         const gone = err && (err.code === "model_not_found" || err.status === 404);
+        const limited = err && (err.status === 429 || err.code === "rate_limit_exceeded");
         const detail = (err && err.message) || err;
-        if (gone) {
+        const tried = failures.length + 1;
+        if ((gone || limited) && tried < groqChain.length) {
           failures.push(`groq:${candidate}: ${detail}`);
-          log(`groq model ${candidate} is not served by this key (${detail}); trying the next id`);
+          log(`groq ${gone ? "does not serve" : "rate-limits"} ${candidate} (${detail}); trying the next id`);
           continue;
         }
         failures.push(`groq: ${detail}`);

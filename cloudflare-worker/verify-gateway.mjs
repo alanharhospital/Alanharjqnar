@@ -1558,19 +1558,40 @@ await check("PR-016: a retired model id costs one retry, not every consultation"
   assert.equal(out.model, "openai/gpt-oss-20b", "the answer names the model that actually wrote it");
 });
 
-await check("PR-016: a 429 does not walk the chain — the same key has the same quota", async () => {
+await check("PR-016: a 429 walks the chain once, then falls back — and the cause survives", async () => {
+  // The second live deploy hit exactly this: 429 `rate_limit_exceeded` on gpt-oss-120b. Groq meters per
+  // model, so one attempt on the sibling is worth making; a chain longer than that would just burn the
+  // request budget against a key that is out of quota.
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push(JSON.parse(init.body).model);
-    return { ok: false, status: 429, text: async () => "rate limit", json: async () => ({}) };
+    return {
+      ok: false,
+      status: 429,
+      text: async () => JSON.stringify({ error: { code: "rate_limit_exceeded", message: "tokens per minute" } }),
+      json: async () => ({}),
+    };
   };
   const out = await runCompletion(
     { GROQ_API_KEY: GROQ_KEY, AI: { run: async () => ({ response: "من Workers AI" }) } },
     { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
     { fetchImpl }
   );
-  assert.deepEqual(calls, ["openai/gpt-oss-120b"], "one attempt, then the fallback");
+  assert.deepEqual(calls, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"], "one walk of the chain, then the fallback");
   assert.equal(out.provider, "workers_ai");
+
+  // With no Workers AI binding the error must quote the Groq cause, not a generic failure.
+  await assert.rejects(
+    () => runCompletion(
+      { GROQ_API_KEY: GROQ_KEY },
+      { messages: [{ role: "user", content: "x" }], models: [MODEL_ID], inference: {} },
+      { fetchImpl: async (url, init) => {
+        calls.push(JSON.parse(init.body).model);
+        return { ok: false, status: 429, text: async () => "rate limit", json: async () => ({}) };
+      } }
+    ),
+    (err) => err.code === "UPSTREAM_UNAVAILABLE" && /groq:/.test(err.message) && /429/.test(err.message)
+  );
 });
 
 await check("PR-016: an operator can pin the Groq model without a code change", async () => {
