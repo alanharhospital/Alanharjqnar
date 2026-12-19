@@ -32,7 +32,16 @@ binding = "AI"
 MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 TIMEOUT_MS = "38000"
 
-# No KV, no D1, no Durable Objects, no secrets. The gateway is stateless and holds no patient data:
-# nothing is logged, nothing is stored, and the only outbound call is the model itself.
+# PR-016 — one secret, and only one: the Groq key used as the FIRST upstream (Workers AI, bound above,
+# is the fallback and needs no key). It is never written here:
+#
+#   cd cloudflare && npx wrangler secret put GROQ_API_KEY     # worker "alanhar-ai-gatewaya"
+#   npx wrangler secret list                                  # names only, values are never returned
+#
+# Without it the worker still answers from Workers AI alone and /health reports
+# `upstream.groq.configured: false`, so a missing key is visible instead of silent.
+#
+# No KV, no D1, no Durable Objects. The gateway is stateless and holds no patient data: nothing is
+# logged, nothing is stored, and the only outbound calls are the two model upstreams.
 [observability]
 enabled = true

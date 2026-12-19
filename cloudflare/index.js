@@ -41,6 +41,7 @@ import {
   CONDITIONS,
   DEFAULT_TIMEOUT_MS,
   INFERENCE,
+  MODEL_FALLBACKS,
   MODEL_ID,
   MODEL_LABEL,
   SECTIONS,
@@ -52,6 +53,10 @@ import {
   handleRequest,
   wantsJsonResponse,
 } from "../cloudflare-worker/src/gateway.js";
+// PR-016 — the same two-upstream router the engine's own worker uses. Imported, not copied: this
+// entry is what the live worker name actually runs, so a Groq wiring that existed only in
+// `cloudflare-worker/src/worker.js` would be a wiring that never reached a clinician.
+import { GROQ_MODEL, groqConfigured, runCompletion } from "../cloudflare-worker/src/worker.js";
 
 // The public surface the contract tests import. One engine, one envelope, one question extractor.
 export { dualEnvelope, extractQuestion, wantsJsonResponse as wantsJson };
@@ -93,7 +98,8 @@ const json = (payload, status = 200) =>
  * `max_tokens`, and the gateway's `inference` / `sections` / `specialties` that the simulator badge,
  * the Android probe and `smoke-live.mjs` read.
  */
-export function healthDocument() {
+export function healthDocument(env = {}) {
+  const modelId = (env && env.MODEL_ID) || MODEL_ID;
   return {
     status: "ok",
     // Static by design: every deployment of this worker declares `[ai] binding = "AI"` in wrangler.toml,
@@ -105,6 +111,12 @@ export function healthDocument() {
     modelId: MODEL_ID,
     max_tokens: INFERENCE.max_tokens,
     inference: INFERENCE,
+    // PR-016 — which upstreams this deployment can reach. Reading a bound secret is not I/O, so the
+    // sub-millisecond guarantee holds; the document carries names and model ids, never a key.
+    upstream: {
+      groq: { configured: groqConfigured(env), model: GROQ_MODEL },
+      workers_ai: { model: modelId },
+    },
     accepts: { prompt: true, messages: true },
     sections: SECTIONS,
     sectionsCalc: SECTIONS_CALC,
@@ -134,26 +146,43 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     // Static literal, no binding, no await: this is the path that must answer in milliseconds.
-    if (method === "GET" && path === "/health") return json(healthDocument());
+    if (method === "GET" && path === "/health") return json(healthDocument(env));
 
     const modelId = (env && env.MODEL_ID) || MODEL_ID;
-    const runModel =
-      env && env.AI && typeof env.AI.run === "function"
-        ? ({ prompt, system }) =>
-            env.AI.run(modelId, {
+    const fallbacks = env && typeof env.MODEL_FALLBACKS === "string"
+      ? env.MODEL_FALLBACKS.split(",").map((m) => m.trim()).filter(Boolean)
+      : MODEL_FALLBACKS;
+    const canInfer = Boolean(env && env.AI) || groqConfigured(env);
+    // PR-016 — Groq first, Workers AI second, both behind the engine's own contract: the mandate, the
+    // four sections, the source gate and the drift count are applied to whatever comes back by
+    // `handleRequest`, so which upstream answered cannot change what a clinician is told.
+    const runModel = canInfer
+      ? ({ prompt, system }) =>
+          runCompletion(
+            env,
+            {
               messages: [
                 { role: "system", content: system },
                 { role: "user", content: prompt },
               ],
-              max_tokens: INFERENCE.max_tokens,
-              temperature: INFERENCE.temperature,
-            })
-        : undefined;
+              models: [modelId, ...fallbacks],
+              inference: {
+                max_tokens: INFERENCE.max_tokens,
+                temperature: INFERENCE.temperature,
+                top_p: INFERENCE.top_p,
+              },
+            },
+            { log: (message) => console.log(message) }
+          )
+      : undefined;
 
     const opts = {
       simulatorHtml: SIMULATOR_HTML,
       modelId,
       timeoutMs: Number(env && env.TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+      modelFallbacks: fallbacks,
+      groqConfigured: groqConfigured(env),
+      groqModel: GROQ_MODEL,
       runModel,
     };
 
@@ -191,7 +220,7 @@ export default {
         return res;
       }
 
-      // No binding at all (local run, or Workers AI removed): the edge contract — the pinned
+      // No upstream at all (local run, no Workers AI binding and no Groq secret): the edge contract — the pinned
       // severe-malaria protocol answers, in the dual envelope the app reads.
       let payload;
       try {
