@@ -365,7 +365,18 @@ class HospitalAssistantGateway(
      * tier starts immediately — the switch itself costs microseconds, not 300 ms of waiting. The hard
      * per-tier ceiling below still bounds a tier that hangs without ever failing.
      */
-    private val perTierCeilingMs: Long = TIER_CEILING_MS,
+    private val perTierCeilingMs: Long? = null,
+    /**
+     * How long a *fallback* tier may hold the screen (PR-014).
+     *
+     * A single ceiling for every tier was the PR-003 shape, and it produced two opposite field
+     * failures in turn: 45 s (the screen waited past every budget below it) and then 8 s (the primary
+     * tier was cancelled before its own measured 11–13 s generation could finish). The two tiers do
+     * different work and deserve different budgets: the primary generates a full clinical answer on a
+     * 70B model, the fallback is a second opinion that must not turn one slow provider into a slow
+     * screen. See [PRIMARY_TIER_CEILING_MS] and [FALLBACK_TIER_CEILING_MS].
+     */
+    private val fallbackCeilingMs: Long = FALLBACK_TIER_CEILING_MS,
     /**
      * Studies deposited in the app's research vault, for the current question.
      *
@@ -400,41 +411,26 @@ class HospitalAssistantGateway(
         }
         val started = System.currentTimeMillis()
 
-        // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
-        var lastFailure: String? = null
-        // Tier 1 -> Tier 2, in the order supplied (Gemini primary, Groq secondary).
-        // A rotated key (401), a rate limit (429), an overload (503), a socket timeout and an empty
-        // completion all produce the same outcome: advance immediately to the next tier. Nothing
-        // here can throw at the caller, and no error dialog is ever shown for an AI failure.
-        for (provider in networkProviders) {
-            var tierError: Throwable? = null
-            val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
-                runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }
-                    .onFailure { tierError = it }
-                    .getOrNull()
-            }
-            val text = attempt?.getOrNull()?.trim().orEmpty()
-            if (text.isNotBlank()) {
-                return GroundedAnswer(
-                    text = withTwoTierFormat(question, context, isArabic, analysis = text),
-                    source = AnswerSource.NETWORK_AI,
-                    provider = provider.providerType,
-                    latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
-                )
-            }
-            val diagnosis = describeTierFailure(provider.providerType, tierError)
-            logger(diagnosis)
-            lastFailure = shortFailure(provider.providerType, tierError)
+        val outcome = runCascade(prompt, AssistantPromptBuilder.systemContract(isArabic), label = "")
+        if (outcome.text.isNotBlank()) {
+            return GroundedAnswer(
+                text = withTwoTierFormat(question, context, isArabic, analysis = outcome.text),
+                source = AnswerSource.NETWORK_AI,
+                provider = outcome.provider,
+                latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
+            )
         }
 
         // Tier 3 — deterministic, offline, cannot fail. Tier two states the provider outage rather
-        // than pretending the approved reference is the whole answer.
+        // than pretending the approved reference is the whole answer. The whole cause chain is shown,
+        // not only its last link: a quota refusal followed by a timeout is one story, and printing the
+        // timeout alone hides the cause.
         return GroundedAnswer(
             text = TwoTierClinicalFormatter.compose(
                 approved = localApprovedSection(question, context, isArabic),
                 analysis = null,
                 isArabic = isArabic,
-                failureDetail = lastFailure
+                failureDetail = outcome.failureDetail
             ),
             source = AnswerSource.OFFLINE_GROUNDED
         )
@@ -451,42 +447,29 @@ class HospitalAssistantGateway(
         // to quote and the evidence Section 1 shows cannot diverge.
         val prompt = groundedPrompt(question, isArabic)
         val started = System.currentTimeMillis()
-        // Recorded so Section 2 can show the real cause instead of a generic "no provider" line.
-        var lastFailure: String? = null
-        for (provider in networkProviders) {
-            var tierError: Throwable? = null
-            val attempt = kotlinx.coroutines.withTimeoutOrNull(perTierCeilingMs) {
-                runCatching { provider.generate(prompt, AssistantPromptBuilder.systemContract(isArabic)) }
-                    .onFailure { tierError = it }
-                    .getOrNull()
-            }
-            val text = attempt?.getOrNull()?.trim().orEmpty()
-            if (text.isNotBlank()) {
-                return GroundedAnswer(
-                    text = TwoTierClinicalFormatter.compose(
-                        // Section 1 is retrieved, not templated: when a local monograph matches the
-                        // question it is shown as the hospital's approved position, and only then is
-                        // it labelled as such.
-                        approved = sectionOne,
-                        analysis = text,
-                        isArabic = isArabic,
-                        hasLocalMonograph = hasLocal
-                    ),
-                    source = AnswerSource.NETWORK_AI,
-                    provider = provider.providerType,
-                    latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
-                )
-            }
-            val diagnosis = describeTierFailure(provider.providerType, tierError)
-            logger(diagnosis + " (unbound query)")
-            lastFailure = shortFailure(provider.providerType, tierError)
+        val outcome = runCascade(prompt, AssistantPromptBuilder.systemContract(isArabic), label = " (unbound query)")
+        if (outcome.text.isNotBlank()) {
+            return GroundedAnswer(
+                text = TwoTierClinicalFormatter.compose(
+                    // Section 1 is retrieved, not templated: when a local monograph matches the
+                    // question it is shown as the hospital's approved position, and only then is
+                    // it labelled as such.
+                    approved = sectionOne,
+                    analysis = outcome.text,
+                    isArabic = isArabic,
+                    hasLocalMonograph = hasLocal
+                ),
+                source = AnswerSource.NETWORK_AI,
+                provider = outcome.provider,
+                latencyMs = (System.currentTimeMillis() - started).coerceAtLeast(0L)
+            )
         }
         return GroundedAnswer(
             text = TwoTierClinicalFormatter.compose(
                 approved = sectionOne,
                 analysis = null,
                 isArabic = isArabic,
-                failureDetail = lastFailure,
+                failureDetail = outcome.failureDetail,
                 hasLocalMonograph = hasLocal
             ),
             source = AnswerSource.OFFLINE_GROUNDED
@@ -509,23 +492,113 @@ class HospitalAssistantGateway(
      * Deliberately not a stack trace: the area is small and a trace is noise at the bedside. The
      * provider, exception class and the head of the message are what distinguish a gateway outage,
      * a 4xx rejection, a TLS failure and a DNS failure.
+     *
+     * [ceilingMs] is passed in rather than read from a field, because since PR-014 the ceiling is a
+     * property of the *tier*: a message that quoted one number for every tier would be a lie the
+     * moment the primary and the fallback differ.
      */
-    private fun shortFailure(providerType: AiProviderType, error: Throwable?): String {
-        if (error == null) return "$providerType: no response within ${perTierCeilingMs}ms"
+    private fun shortFailure(providerType: AiProviderType, error: Throwable?, ceilingMs: Long): String {
+        if (error == null) return "$providerType: no response within ${ceilingMs}ms"
         val root = generateSequence(error) { it.cause }.last()
         val message = root.message?.replace('\n', ' ')?.take(160)?.trim().orEmpty()
         return "$providerType: ${root.javaClass.simpleName}: ${message.ifBlank { "no message" }}"
     }
 
-    private fun describeTierFailure(providerType: AiProviderType, error: Throwable?): String {
+    private fun describeTierFailure(providerType: AiProviderType, error: Throwable?, ceilingMs: Long): String {
         if (error == null) {
-            return "assistant tier $providerType did not answer within ${perTierCeilingMs}ms; " +
+            return "assistant tier $providerType did not answer within ${ceilingMs}ms; " +
                 "advancing to the next tier"
         }
         val root = generateSequence(error) { it.cause }.last()
         val message = root.message?.replace('\n', ' ')?.take(300)?.trim().orEmpty()
         return "assistant tier $providerType failed: ${root.javaClass.name}: " +
             message.ifBlank { "(no message)" } + "; advancing to the next tier"
+    }
+
+    /**
+     * One tier's budget.
+     *
+     * The primary generates a full answer on a 70B model; the fallback exists so that one slow tier does
+     * not become a slow screen. An explicit [perTierCeilingMs] still overrides **both**, because it is a
+     * test knob: a suite that says "abandon this hanging provider in 150 ms" must mean it for whichever
+     * tier it happens to exercise.
+     */
+    fun ceilingFor(provider: AiCallableProvider): Long = perTierCeilingMs
+        ?: if (provider.providerType == AiProviderType.CLOUDFLARE) PRIMARY_TIER_CEILING_MS
+        else fallbackCeilingMs
+
+    /**
+     * True when retrying another provider cannot possibly help.
+     *
+     * A rotated key, a 429, an overload, a timeout and an empty completion are all *tier* problems:
+     * the next provider is a genuine second opinion. A quota ceiling and an unaccepted model licence
+     * are *account* facts. Continuing after them burns the fallback's whole budget to reach the same
+     * wall, and then prints the fallback's timeout in place of the cause — which is the exact failure
+     * the field reported as `GROQ: no response within 8000ms`.
+     */
+    fun isDefinitive(error: Throwable?): Boolean {
+        if (error == null) return false
+        val message = generateSequence(error) { it.cause }
+            .mapNotNull { it.message }
+            .joinToString(" ")
+        return GatewayFailureText.isQuota(message) || GatewayFailureText.isLicence(message)
+    }
+
+    /** What the cascade produced: an answer, or the ordered chain of reasons there is none. */
+    class CascadeOutcome(
+        val text: String,
+        val provider: AiProviderType?,
+        /** One line per failed tier, in the order they were tried. Empty when an answer came back. */
+        val failures: List<String>
+    ) {
+        /**
+         * The line Section 2 shows.
+         *
+         * The whole chain, joined — not only its last link. The previous shape kept a single mutable
+         * `lastFailure`, so a definitive quota refusal from the primary was overwritten by the
+         * fallback's timeout, and the clinician read the symptom instead of the cause.
+         */
+        val failureDetail: String? get() = failures.takeIf { it.isNotEmpty() }?.joinToString(" → ")
+    }
+
+    /**
+     * Runs the ordered network cascade once, with per-tier budgets.
+     *
+     * Never throws: a provider that fails, hangs or returns an empty string advances the chain, and a
+     * definitive account-level refusal stops it.
+     */
+    private suspend fun runCascade(
+        prompt: String,
+        systemPrompt: String,
+        label: String
+    ): CascadeOutcome {
+        val failures = mutableListOf<String>()
+        for (provider in networkProviders) {
+            var tierError: Throwable? = null
+            val ceiling = ceilingFor(provider)
+            val attempt = kotlinx.coroutines.withTimeoutOrNull(ceiling) {
+                runCatching { provider.generate(prompt, systemPrompt) }
+                    .onFailure { tierError = it }
+                    .getOrNull()
+            }
+            // The provider contract returns `Result`, and a provider that *fails* does so by returning
+            // a failed Result rather than by throwing. Reading only the outer `runCatching` therefore
+            // left `tierError` null for every ordinary provider failure, and the cascade reported a
+            // timeout where the provider had said `HTTP 401`, `429` or "quota exhausted" — a false
+            // statement about *why* the screen is empty. PR-014's TierBudgetCheck caught it.
+            attempt?.exceptionOrNull()?.let { tierError = it }
+            val text = attempt?.getOrNull()?.trim().orEmpty()
+            if (text.isNotBlank()) {
+                return CascadeOutcome(text, provider.providerType, failures)
+            }
+            logger(describeTierFailure(provider.providerType, tierError, ceiling) + label)
+            failures += shortFailure(provider.providerType, tierError, ceiling)
+            if (isDefinitive(tierError)) {
+                logger("tier ${provider.providerType} reported an account-level refusal; cascade stopped")
+                break
+            }
+        }
+        return CascadeOutcome("", null, failures)
     }
 
     /** Tier one from the vault, tier two from the winning network provider. */
@@ -642,7 +715,32 @@ class HospitalAssistantGateway(
          * bounded by the transport's own 40 s read timeout and the Worker's 38 s server-side timeout.
          * Those two govern a real generation; this ceiling governs how long a broken tier may stall.
          */
-        const val TIER_CEILING_MS: Long = 8_000L
+        /**
+         * The primary tier's ceiling (PR-014): 20 s.
+         *
+         * The number is fixed by measurement, not taste: this gateway answers in **11,352–12,911 ms**
+         * on real runs (deploy runs `50507559098`, `50509118318`), and a build whose ceiling sits below
+         * its own backend's latency never lets the primary answer at all. 20 s gives a 1.5× margin over
+         * the slowest observation, stays inside the 20 s the range check allows, and stays under the
+         * Worker's own 38 s server budget — so the transport's 40 s read timeout is never what decides.
+         */
+        const val PRIMARY_TIER_CEILING_MS: Long = 20_000L
+
+        /**
+         * The fallback tier's ceiling (PR-014): 15 s.
+         *
+         * Groq's transport is 7 s connect + 12 s read. A ceiling that sits below that sum cancels the
+         * call *before* its own socket gives up — which is exactly what 8 s did. 15 s covers the read
+         * budget, and the two tiers together (20 + 15 = 35 s) stay inside the 40 s the tab promises.
+         */
+        const val FALLBACK_TIER_CEILING_MS: Long = 15_000L
+
+        /**
+         * Historical name, kept because callers and the contract tests refer to it: the **primary**
+         * ceiling. New code should say [PRIMARY_TIER_CEILING_MS] or [FALLBACK_TIER_CEILING_MS] so the
+         * tier it means is on the line.
+         */
+        const val TIER_CEILING_MS: Long = PRIMARY_TIER_CEILING_MS
 
         /**
          * The hospital's official gateway, named where the cascade is defined (PR-003, restored by

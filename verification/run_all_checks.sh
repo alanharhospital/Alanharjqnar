@@ -72,6 +72,10 @@ run "MD-INGEST"   md com.example.verification.MarkdownIngestCheckKt verification
 # PR-013 — clinical vision: the exact body the app uploads, the base64 encoder, the refusal rules and
 # both envelope shapes. The network call itself is not executed (no network in CI), but everything that
 # decides *what* is uploaded is.
+# PR-014 — the tier budgets, executed with real time: a 12.5 s primary answer and a 13.5 s fallback
+# answer must survive their ceilings, a quota refusal must stop the cascade, and the failure chain must
+# keep every reason. ~26 s of wall clock, which is the price of testing a timeout with a timeout.
+run "TIER-BUDGET" tb  com.example.verification.TierBudgetCheckKt verification/TierBudgetCheck.kt
 run "VISION"      vi  com.example.verification.VisionClientCheckKt verification/VisionClientCheck.kt app/src/main/java/com/example/data/remote/vision/ClinicalVisionClient.kt app/src/main/java/com/example/data/remote/ai/GatewayFailureText.kt
 run "FIREBASE"     fb  com.example.verification.FirebaseProviderCheckKt verification/FirebaseProviderCheck.kt verification/shims/firebase/FirebaseAiStub.kt verification/shims/firebase/FirebaseAi.kt verification/shims/firebase/BuildConfigShim.kt verification/shims/firebase/FirebaseAppShim.kt verification/shims/firebase/appcheck/FirebaseAppCheckShim.kt verification/shims/android/IntentShim.kt verification/shims/android/ResourcesShim.kt verification/shims/firebase/appcheck/debug/DebugAppCheckProviderFactory.kt verification/shims/firebase/appcheck/recaptcha/RecaptchaAppCheckProviderFactory.kt app/src/main/java/com/example/core/firebase/AppCheckHelper.kt app/src/main/java/com/example/data/remote/ai/AiFailoverEngine.kt app/src/main/java/com/example/data/remote/ai/FirebaseGeminiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantProviderChain.kt app/src/main/java/com/example/data/remote/ai/CloudflareWorkersAiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantGroundingEnvelope.kt app/src/main/java/com/example/data/remote/ai/ClinicalConsultantPrompt.kt app/src/main/java/com/example/data/remote/ai/GroqChatProvider.kt
 echo "== BATCH 1 (regression) =="

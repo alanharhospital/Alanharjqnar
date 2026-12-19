@@ -40,8 +40,13 @@ fun main() {
     check("cf.health.not.derived.from.post.path",
         CloudflareWorkersAiProvider.HEALTH_CHECK_URL !=
             CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health")
-    check("cf.legacy.host.retained.for.logs",
-        CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST.contains("workers.dev"))
+    // PR-014 — there is no legacy hostname left to retain. The app has exactly one, and the constant
+    // that used to hold the `*.workers.dev` address is now `null` by policy rather than a string by
+    // inertia.
+    check("cf.no.legacy.workers.dev.host", CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT == null)
+    check("cf.single.hostname.policy",
+        CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.startsWith("https://ai.alanharhospital.com") &&
+            !CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.contains("workers.dev"))
     // The cascade must name the same service the transport posts to, or the badge and the answer
     // disagree about which host is up.
     check("cf.cascade.primary.matches.transport",
@@ -70,14 +75,12 @@ fun main() {
         !CloudflareWorkersAiProvider.isEdgeChallenge(
             "<title>Just a moment...</title><p>please try later</p>"
         ))
-    check("cf.origin.fallback.differs.from.primary",
-        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT !=
-            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
-    check("cf.origin.fallback.is.the.worker",
-        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT
-            .startsWith(CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST))
-    check("cf.origin.fallback.uses.v1.path",
-        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT.endsWith("/v1/chat/completions"))
+    // A challenge is now reported, never retried against a second hostname (PR-014). The machinery to
+    // retry still exists and is exercised with an injected host in TierBudgetCheck, so the removal is a
+    // policy decision on the record — not a code path that quietly rotted.
+    check("cf.challenge.never.retries.another.host",
+        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT == null,
+        "the fallback hostname was removed; a challenge names the WAF rule instead")
 
     // ---------------------------------------------------------------- response envelopes
     // Workers AI native shape.
@@ -259,13 +262,26 @@ fun main() {
     check("format.local.still.two", localSections.size == 2, "got ${localSections.size}")
 
     // ---------------------------------------------------------------- fallback ceiling
+    check("cf.budget.coherent",
+        CloudflareTimeouts.budgetIsCoherent(
+            primaryCeilingMs = HospitalAssistantGateway.Companion.PRIMARY_TIER_CEILING_MS,
+            fallbackCeilingMs = HospitalAssistantGateway.Companion.FALLBACK_TIER_CEILING_MS,
+            fallbackReadMs = com.example.core.security.HospitalCredentials.GROQ_READ_TIMEOUT_MS
+        ),
+        "primary >= 13 s measured, fallback >= 12 s read, sum <= 40 s")
     check("cf.ceiling.within.screen.promise",
         CloudflareTimeouts.ceilingWithinScreenPromise(
             HospitalAssistantGateway.Companion.TIER_CEILING_MS,
             CloudflareWorkersAiProvider.DEFAULT_READ_TIMEOUT_MS))
-    check("cf.ceiling.is.8s",
-        HospitalAssistantGateway.Companion.TIER_CEILING_MS == 8_000L,
-        "field failure was a 45 s stall; the ceiling is pinned at 8 s")
+    // PR-014 — 8 s was the second over-correction: it sat below the gateway's own measured latency
+    // (11.4–12.9 s), so the primary tier could never answer at all. The ceiling is now per tier and
+    // each number is justified by a measurement, not by a mood.
+    check("cf.ceiling.primary.is.20s",
+        HospitalAssistantGateway.Companion.PRIMARY_TIER_CEILING_MS == 20_000L,
+        "measured gateway latency is 11.4–12.9 s; 20 s gives a ~1.5x margin")
+    check("cf.ceiling.fallback.is.15s",
+        HospitalAssistantGateway.Companion.FALLBACK_TIER_CEILING_MS == 15_000L,
+        "Groq transport is 7 s connect + 12 s read")
 
     // ---------------------------------------------------------------- badge cause attribution
     // The badge names Cloudflare. Quoting a Groq error under that heading sends the reader to the
@@ -376,4 +392,27 @@ object CloudflareTimeouts {
      */
     fun ceilingWithinScreenPromise(ceilingMs: Long, readMs: Int): Boolean =
         ceilingMs in 5_000..20_000 && ceilingMs < readMs
+
+    /**
+     * PR-014 — the invariant that would have caught both field failures at once.
+     *
+     * A tier may not be given less time than it needs to finish its own transport call, and the sum of
+     * the tiers may not exceed the 40 s the tab promises. 45 s broke the second clause; 8 s broke the
+     * first. This function is the pair, in one place, so neither can be fixed by breaking the other.
+     */
+    fun budgetIsCoherent(
+        primaryCeilingMs: Long,
+        fallbackCeilingMs: Long,
+        fallbackReadMs: Int
+    ): Boolean =
+        primaryCeilingMs >= MIN_MEASURED_PRIMARY_MS &&
+            fallbackCeilingMs >= fallbackReadMs &&
+            primaryCeilingMs + fallbackCeilingMs <= 40_000L
+
+    /**
+     * The slowest *successful* primary answer observed on this account: 12,911 ms
+     * (deploy run `50507559098`, `200 in 12911 ms`). A ceiling below it cancels a healthy answer —
+     * which is precisely what 8 s did.
+     */
+    const val MIN_MEASURED_PRIMARY_MS: Long = 13_000L
 }
