@@ -23,8 +23,12 @@ android {
     // vision (PR-013), which only reach a device inside an APK. The gateway's APP_VERSION moves in the
     // same commit, so no phone is offered a build the server does not describe. Re-pinned in
     // docs/gate_hashes.txt.
-    versionCode = 3
-    versionName = "1.5.2"
+    // PR-018 — 3 -> 4 / 1.6.0: the unified multimodal vision engine (lab tables, ECG, radiology, and
+    // the assistant's attachment) only reaches a device inside an APK. The gateway's APP_VERSION moves
+    // in the same commit, so no phone is offered a build the server does not describe. Re-pinned in
+    // docs/gate_hashes.txt.
+    versionCode = 4
+    versionName = "1.6.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

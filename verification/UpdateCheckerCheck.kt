@@ -133,7 +133,7 @@ fun main() {
     val gatewayCode = Regex("""latest_version_code:\s*(\d+)""").find(worker)?.groupValues?.get(1)?.toIntOrNull()
     val gatewayName = Regex("""latest_version_name:\s*"([^"]+)"""").find(worker)?.groupValues?.get(1)
     check("gradle.version.code.bumped", gradleCode != null && gradleCode >= 3, "PR-013 ships code 3 or later")
-    check("gradle.version.name", gradleName == "1.5.2")
+    check("gradle.version.name", gradleName == "1.6.0", "PR-018 ships 1.6.0 / code 4")
     check("gateway.route.present", worker.contains("/v1/app-version"))
     check("gateway.route.under.waf.prefix", worker.contains("\"/v1/app-version\" || path === \"/app-version\""))
     check("gateway.code.matches.build", gatewayCode == gradleCode, "gateway=$gatewayCode gradle=$gradleCode")

@@ -227,6 +227,28 @@ fun ClinicalIntelligenceScreen(
         Unit
     }
 
+    // PR-018 — the cloud vision controller: lab tables, ECG, radiology, and the assistant's attachment.
+    //
+    // The binding is applied inside `onUpdateCaseInput`, which receives the case as it is *now*. That is
+    // what makes "the clinician typed while the model was reading" safe: the photograph cannot overwrite
+    // a value that arrived after the shutter.
+    val visionController = com.example.ui.vision.rememberVisionCaptureController(
+        caseInput = caseInput,
+        isArabic = strings.isArabic,
+        onApplied = { result ->
+            // The binder read the case through `rememberUpdatedState` *after* the network call returned,
+            // so the copy carries every keystroke typed while the model was reading — and the swap stays
+            // inside the form's single update path, so the change is atomic.
+            onUpdateCaseInput { _ -> result.input }
+            if (result.filled.isNotEmpty() || result.rejected.isNotEmpty()) {
+                caseAnalyzerFormState.expandD = true
+            }
+            if (result.reportBlock.isNotBlank()) {
+                caseAnalyzerFormState.expandE = true
+            }
+        }
+    )
+
     // EXTENDED CLINICAL VAULTS — ACUTE_CHEST_PAIN_TRIAGE step-by-step algorithm.
     // Parsed once on Dispatchers.IO (loader = process singleton, in-memory cache afterwards).
     val vaultLoader = remember(context) {
@@ -609,6 +631,7 @@ fun ClinicalIntelligenceScreen(
                     },
                     bedsideTherapeutics = bedsideTherapeutics,
                     labScanController = labScanController,
+                    visionController = visionController,
                     onOpenLabPhoto = openLabPhoto,
                     onOpenCaseGuidelines = { caseTopic ->
                         // Stage the REAL identified topic (e.g. "Malaria") for the Guidelines
@@ -686,6 +709,15 @@ fun ClinicalIntelligenceScreen(
                 5 -> item(key = "clinical_alqahwi_assistant") {
                     com.example.ui.components.AlQahwiAssistantSection(
                         gateway = assistantGateway,
+                        // PR-018 — the photograph the clinician attached, if any. The bytes live in the
+                        // hoisted controller (its launchers must survive while the camera is open); the
+                        // assistant owns the question and the answer.
+                        attachedImage = visionController.attachment,
+                        attachmentLabel = visionController.attachmentLabel,
+                        imageBusy = visionController.busy,
+                        onCaptureImage = { visionController.capture(com.example.domain.vision.VisionKind.ASSISTANT) },
+                        onPickImage = { visionController.pick(com.example.domain.vision.VisionKind.ASSISTANT) },
+                        onClearImage = { visionController.clearAttachment() },
                         // Closure, not an instance: the loader singleton must not be created during
                         // composition, and a Context-less one would poison it process-wide.
                         loaderProvider = { vaultLoader },
@@ -727,6 +759,10 @@ fun ClinicalIntelligenceScreen(
             }
         }
     }
+
+    // PR-018 — the capture outcome, reported once, at screen level: a dialog inside a lazy item is
+    // disposed the moment that item scrolls out of view, and this one must not vanish mid-read.
+    com.example.ui.vision.VisionResultDialogs(controller = visionController, isArabic = strings.isArabic)
 
     // Sprint 6 §2 — registration gate overlay. Drawn above the scroll content so the red
     // emergency button is reachable without scrolling, and dismissed permanently once either

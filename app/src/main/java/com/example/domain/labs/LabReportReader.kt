@@ -22,6 +22,14 @@ import java.util.Locale
  * Every rule above is asserted in `verification/LabScanReaderCheck.kt` with text copied from the
  * shapes analysers actually print.
  */
+@Deprecated(
+    message = "Superseded by the cloud vision reader (PR-018) for multi-column laboratory sheets: " +
+        "a regex has no columns, so a two-column Biochemistry printout puts one analyte's value on " +
+        "another's label. Kept as the OFFLINE fallback — a ward with no signal still has to be able to " +
+        "scan — but the Case Analyzer routes the camera through VisionReadingParser + VisionLabBinder " +
+        "first. Do not extend this reader; extend the vision path.",
+    level = DeprecationLevel.WARNING
+)
 object LabReportReader {
 
     /** Lines of text a single scan may contain before the reader refuses to work on it. */

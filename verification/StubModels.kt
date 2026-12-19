@@ -135,5 +135,14 @@ data class ClinicalCaseInput(
     val paco2MmHg: String = "",
     val pao2MmHg: String = "",
     val hco3MeqL: String = "",
-    val sao2Percent: String = ""
+    val sao2Percent: String = "",
+    // PR-018 — the narrative and imaging fields the cloud vision binder writes. Mirrored here for the
+    // same reason as the lab block above: `VisionLabBinder` is compiled and exercised headlessly, so a
+    // field it can write must exist in this record under the same name and the same empty default.
+    val otherLabs: String = "",
+    val otherReports: String = "",
+    val chestXray: String = "",
+    val ctFindings: String = "",
+    val ultrasoundFindings: String = "",
+    val echoFindings: String = ""
 )

@@ -108,6 +108,7 @@ class LabScanController internal constructor(
         }
     }
 
+    @Suppress("DEPRECATION") // deliberate: this is the offline fallback the deprecation note preserves.
     private fun open(text: String) {
         val result = LabReportReader.read(text)
         if (result.isEmpty) {
