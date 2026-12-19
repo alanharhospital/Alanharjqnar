@@ -144,6 +144,26 @@ for (const probe of PROBES) {
     lines.push(`- الانحراف الموضوعي المقيس: ${measured.join(" · ")}`);
   }
   lines.push(`- الحكم: ${ok ? "✅" : "❌"}`);
+
+  // PR-012 — the live answer's own audit. Without this the reader sees a good answer but not *why* it
+  // is admissible: which canon was synthesised, whether anything was scrubbed, and how far the answer
+  // wandered from the question. Printed to the run summary and as a notice, because the log is not
+  // readable from every review surface.
+  const audit = d.master_synthesis;
+  if (audit) {
+    const drift = audit.drift
+      ? `${audit.drift.rule}: ` + audit.drift.mentions.map((m) => `${m.label} ${m.count}/${m.max}`).join(" · ")
+      : "لا قاعدة لهذا السؤال";
+    lines.push(
+      `- المحرّك: \`${audit.engine}\` · مستوى الدليل **${audit.evidence}** · أعمال التوليف **${audit.canon.length}** · ` +
+        `مصادر محذوفة **${audit.informal_sources_removed.length}** · الانحراف المقيس: ${drift}`
+    );
+    console.log(
+      `::notice title=MASTER ${probe.id}::canon=${audit.canon.length} evidence=${audit.evidence} scrubbed=${audit.informal_sources_removed.length} drift=${drift}`
+    );
+  } else {
+    console.log(`::warning title=MASTER ${probe.id}::the answer carries no master_synthesis block`);
+  }
   lines.push("");
 
   // The formula/cut-off section is the one a clinician would audit, so it is the one kept verbatim.
