@@ -148,6 +148,11 @@ class CloudflareWorkersAiProvider(
             if (status !in 200..299) {
                 val challenge = status == 403 && isEdgeChallenge(body)
                 if (challenge) error(EDGE_CHALLENGE_MARK + body.take(120))
+                // PR-013 — two failures are account facts, not clinical ones, and Workers AI states them
+                // in English inside the JSON. They are translated once, in GatewayFailureText, so the
+                // clinician reads what happened and what still works instead of a provider stack string.
+                val explained = GatewayFailureText.explain(body, isArabic = true)
+                if (explained != null) error(explained)
                 error("Cloudflare HTTP $status: ${body.take(200)}")
             }
             // A 200 that is not an answer is the subtlest failure in this layer, and its old message

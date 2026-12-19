@@ -76,6 +76,7 @@ rm -rf "$OUT"
   $A/data/remote/ai/AiRoutingGateway.kt \
   $A/data/remote/ai/ClinicalConsultantPrompt.kt \
   $A/data/remote/ai/ConsultLanguage.kt \
+  $A/data/remote/ai/GatewayFailureText.kt \
   $A/data/remote/ai/ClinicalReasoning.kt \
   $A/data/remote/ai/CloudflareWorkersAiProvider.kt \
   $A/core/search/ClinicalDeepLinks.kt \

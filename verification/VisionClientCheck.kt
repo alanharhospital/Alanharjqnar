@@ -1,5 +1,6 @@
 package com.example.verification
 
+import com.example.data.remote.ai.GatewayFailureText
 import com.example.data.remote.vision.ClinicalVisionClient
 
 /**
@@ -118,6 +119,34 @@ fun main() {
         as? ClinicalVisionClient.Request.Ready)?.body ?: ""
     check("vision.default.prompt", blankQuestion.contains("التشخيص الصريح"),
         "a photograph alone must still ask for the diagnosis")
+
+    // ------------------------------------------------------------------ account facts, in Arabic
+    // The live run hit both of these. A clinician must read a sentence, not Workers AI's English.
+    val quota = "\"response\":\"تعذّر إكمال الاستدلال: 4006: you have used up your daily free allocation of 10,000 neurons\""
+    val licence = "\"response\":\"5016: Prior to using this model, you must submit the prompt 'agree'.\""
+    check("gateway.quota.detected", GatewayFailureText.isQuota(quota))
+    check("gateway.licence.detected", GatewayFailureText.isLicence(licence))
+    check("gateway.quota.not.licence", !GatewayFailureText.isLicence(quota))
+    check("gateway.plain.error.untouched",
+        GatewayFailureText.explain("\"response\":\"HTTP 500 internal\"", true) == null,
+        "an ordinary failure must stay an ordinary failure")
+    check("gateway.quota.sentence.is.arabic",
+        GatewayFailureText.explain(quota, true) == GatewayFailureText.QUOTA_ARABIC &&
+            GatewayFailureText.QUOTA_ARABIC.contains("حصة"))
+    check("gateway.quota.sentence.says.what.still.works",
+        GatewayFailureText.QUOTA_ARABIC.contains("حاسبة الجرعات"),
+        "the clinician must know the offline path still works")
+    check("gateway.quota.sentence.clears.blame",
+        GatewayFailureText.QUOTA_ARABIC.contains("لا شيء في سؤالك"))
+    check("gateway.licence.sentence.is.arabic",
+        GatewayFailureText.explain(licence, true) == GatewayFailureText.LICENCE_ARABIC)
+    check("gateway.quota.english.exists",
+        GatewayFailureText.explain(quota, false) == GatewayFailureText.QUOTA_ENGLISH)
+    check("gateway.licence.english.exists",
+        GatewayFailureText.explain(licence, false) == GatewayFailureText.LICENCE_ENGLISH)
+    check("gateway.outcome.types.distinct",
+        (ClinicalVisionClient.Outcome.Quota as ClinicalVisionClient.Outcome) is ClinicalVisionClient.Outcome.Quota &&
+            (ClinicalVisionClient.Outcome.Licence as ClinicalVisionClient.Outcome) !is ClinicalVisionClient.Outcome.Quota)
 
     println()
     if (failures == 0) println("VISION CLIENT CHECKS PASSED") else {

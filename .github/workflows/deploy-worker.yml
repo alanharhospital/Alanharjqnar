@@ -16,6 +16,14 @@ on:
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/deploy-worker.yml"
+  # PR-013 — the one-time licence acceptance is gated on a repository *variable* rather than a dispatch
+  # input, because GitHub validates dispatch inputs against the workflow file on the default branch: an
+  # input added on a feature branch is rejected with HTTP 422 until it is merged, which would leave the
+  # acceptance unreachable exactly when it is needed. A variable is a human act either way, and it can be
+  # cleared the moment the licence is accepted.
+  #
+  #   gh variable set ACCEPT_VISION_LICENSE --body true   # accept once
+  #   gh variable delete ACCEPT_VISION_LICENSE            # afterwards: back to a plain deploy
   workflow_dispatch:
 
 # A second push while a deploy is running must not race it: cancel the older one.
@@ -158,6 +166,35 @@ jobs:
           fi
           echo "::error title=ACCOUNT ID NEEDED::The token sees ${COUNT} account(s) and none owns $WORKER_NAME or uses the $EXPECTED_SUBDOMAIN subdomain. Add repository secret CLOUDFLARE_ACCOUNT_ID (32 hex chars). candidates:${MAP}"
           exit 1
+
+      # PR-013 — the vision model (`@cf/meta/llama-3.2-11b-vision-instruct`) refuses its first call until
+      # its Community Licence has been accepted on the account: `5016: … you must submit the prompt
+      # 'agree'`. That acceptance is the account owner's, so it is behind an explicit dispatch input and
+      # never runs as part of a normal deploy. The response is echoed but the token never is.
+      - name: Accept the vision model licence (one-time, opt-in)
+        if: ${{ vars.ACCEPT_VISION_LICENSE == 'true' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set +e
+          MODEL=$(grep -oE 'VISION_MODEL_ID[[:space:]]*=[[:space:]]*"[^"]+"' cloudflare-worker/wrangler.toml | cut -d'"' -f2)
+          [ -z "$MODEL" ] && MODEL="@cf/meta/llama-3.2-11b-vision-instruct"
+          echo "::notice title=LICENCE::submitting the one-time acceptance for ${MODEL}"
+          RESP=$(curl -sS --max-time 90 -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${MODEL}" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"prompt":"agree"}')
+          echo "${RESP}" | head -c 400
+          echo
+          if echo "${RESP}" | grep -q '"success"[[:space:]]*:[[:space:]]*true'; then
+            echo "::notice title=LICENCE::accepted — the vision path is unblocked for this account"
+            exit 0
+          fi
+          # An acceptance that cannot be confirmed is not a failed deploy: the gateway is healthy, the
+          # reading path stays behind its 503, and the next dispatch can try again.
+          echo "::warning title=LICENCE::acceptance not confirmed — the vision path stays 503 until it is. Response above."
+          exit 0
 
       - name: Deploy to Cloudflare
         id: deploy

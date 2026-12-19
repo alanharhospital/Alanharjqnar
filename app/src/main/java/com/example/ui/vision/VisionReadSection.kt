@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.data.remote.ai.GatewayFailureText
 import com.example.data.remote.vision.ClinicalVisionClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,6 +79,10 @@ fun VisionReadButton(photoUri: Uri?, isArabic: Boolean) {
                 busy = false
                 when (outcome) {
                     is ClinicalVisionClient.Outcome.Answer -> answer = outcome.text
+                    // Two account facts, one sentence each, and both say what still works: the text
+                    // consultation and the offline protocols. Neither is the clinician's mistake.
+                    is ClinicalVisionClient.Outcome.Quota -> problem = GatewayFailureText.QUOTA_ARABIC
+                    is ClinicalVisionClient.Outcome.Licence -> problem = GatewayFailureText.LICENCE_ARABIC
                     is ClinicalVisionClient.Outcome.Failed -> problem = when (outcome.refusal) {
                         ClinicalVisionClient.Refusal.TOO_LARGE ->
                             if (isArabic) outcome.refusal.arabic else outcome.refusal.english

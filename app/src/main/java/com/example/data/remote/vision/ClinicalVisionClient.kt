@@ -1,5 +1,7 @@
 package com.example.data.remote.vision
 
+import com.example.data.remote.ai.GatewayFailureText
+
 /**
  * The client half of the clinical vision path (PR-013).
  *
@@ -63,6 +65,12 @@ object ClinicalVisionClient {
     sealed interface Outcome {
         data class Answer(val text: String) : Outcome
         data class Failed(val refusal: Refusal?, val detail: String) : Outcome
+
+        /** The account's daily inference quota is exhausted — not the doctor's fault, not a bad image. */
+        object Quota : Outcome
+
+        /** The vision model's one-time licence acceptance is outstanding on this account. */
+        object Licence : Outcome
     }
 
     /**
@@ -93,6 +101,8 @@ object ClinicalVisionClient {
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             val answer = extractAnswer(text)
             when {
+                status !in 200..299 && GatewayFailureText.isQuota(text) -> Outcome.Quota
+                status !in 200..299 && GatewayFailureText.isLicence(text) -> Outcome.Licence
                 status !in 200..299 -> Outcome.Failed(null, "HTTP $status: ${text.take(180)}")
                 answer.isNullOrBlank() -> Outcome.Failed(null, "EMPTY")
                 else -> Outcome.Answer(answer)
