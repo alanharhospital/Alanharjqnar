@@ -1,7 +1,7 @@
 # تقرير PR-011 — فحص التحديث داخل التطبيق (OTA) بلا أي وزن خارجي
 
 **الفرع:** `arena/133d409d-alanharjqnar` · **الأساس:** `90c581d` · **الالتزام:** `0c923af`
-**الـAPK:** build `50497883742` ✅ · **35,414,502 بايت** (السقف 38,000,000 — متبقٍّ 2,585,498)
+**الـAPK:** build `50497883742` و`50499317332` ✅ · **35,414,502 بايت** (السقف 38,000,000 — متبقٍّ 2,585,498)
 **النشر:** deploy `50499069206` ✅ · **الحزم:** `UPDATE` (48) · `WORKER-GATEWAY` 68/68 · `GATE-HASHES` 14/14
 **Room:** `version = 3` — **لم يُمسّ** (هاشُ `JournalDatabase.kt` لم يتغيّر) · **سقف الحجم:** 38,000,000 بايت
 
@@ -35,6 +35,21 @@ $ node -e 'import("./cloudflare-worker/src/gateway.js").then(async m => { … })
 | `release_notes` | النص العربي المطلوب حرفياً |
 | `apk_download_url` | `https://github.com/alanharhospital/Alanharjqnar/releases/latest/download/Al-Anhar-Journal.apk` |
 | `is_critical` | `false` |
+
+### والدليل من النطاق الرسمي، لا من miniflare
+
+run `50499317332` · المهمة `Probe ai.alanharhospital.com` ✅ — الـannotation الفعلي:
+
+```
+APPVER: 200 — "latest_version_name":"1.5.1"
+APPVER-DETAIL: HTTP 200 | content-type: application/json; charset=utf-8 server: cloudflare
+               cf-ray: a6c71d42cae0642c-SEA | body={"latest_version_code":2,"latest_version_name":"1.5.1",
+               "release_notes":"إصلاح توجيه المساعد القحوي…"  ← النص العربي الكامل كما في العقد أعلاه
+```
+
+أي أن **قاعدة تخطّي WAF تغطّي `/v1/` فعلاً الآن**: `https://ai.alanharhospital.com/v1/app-version`
+يعيد 200 من Cloudflare مباشرة، وليس صفحة تحدّي. و`/health` و`POST /v1/chat/completions` أعادا 200
+في المهمة نفسها، فيبقى النطاق الرسمي وحده بلا أي fallback (PR-007).
 
 **لماذا `/v1/app-version`؟** لأن قاعدة تخطّي WAF في Cloudflare تبدأ بـ`"/v1/"`؛ مسار خارج البادئة
 يعيد صفحة تحدّي، فيقرأها المحدِّث — على حق — «لا تحديث»، ويصبح العطل صامتاً إلى الأبد.
@@ -114,12 +129,13 @@ $ cd cloudflare-worker && node verify-gateway.mjs
 GATEWAY VERIFY PASSED (68 passed, 0 failed)
 ```
 
-### البناء — `Build & Publish Free APK` · run `50497883742` ✅
+### البناء — `Build & Publish Free APK` · run `50497883742` ✅ ثم `50499317332` ✅
 
 `Build Al-Anhar Journal APK` نجح، و`Probe ai.alanharhospital.com` نجح.
 الـasset المنشور: **`Al-Anhar-Journal.apk` = 35,414,502 بايت** (`updated_at` = لحظة التشغيل)،
 أي **داخل السقف بـ2.59 MB فائض**، و`verification/apk_size_gate.sh` (سقف 38,000,000) مرّ على المخرَج نفسه.
 🔗 https://github.com/alanharhospital/Alanharjqnar/releases/latest/download/Al-Anhar-Journal.apk
+(التشغيل الثاني أنتج **نفس الحجم بالبايت** 35,414,502 — بناء قابل للتكرار، لا صدفة.)
 
 ### النشر — `Deploy Clinical Gateway` · run `50499069206` ✅
 
