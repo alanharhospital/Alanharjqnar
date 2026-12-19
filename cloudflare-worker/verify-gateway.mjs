@@ -943,16 +943,28 @@ await check("the capsule assets exist, parse, and match the Android ingestion sc
   const fs = await import("node:fs");
   const path = await import("node:path");
   const dir = path.resolve("..", "app/src/main/assets/clinical_knowledge");
+  // PR-017 — the pharmacology deck that named a personal/student digest as its certainty grade was
+  // removed from the APK on the owner's instruction, so this gate no longer demands it. What it demands
+  // instead is the property that mattered: every deck the app ships parses into the Android schema, and
+  // no deck claims an informal source. Deleting the file without this guard would let an equivalent deck
+  // return unnoticed.
   const wanted = [
     "obgyn_williams_capsules.json",
-    "fouda_clinical_pharmacology_capsules.json",
     "icu_mechanical_ventilation_and_scores.json",
+    "oxford_handbook_acute_medicine.json",
   ];
+  const INFORMAL = /fouda|student note|ملاحظات طلابية/i;
   const families = new Set([
     "CARDIAC", "RESPIRATORY", "INFECTIOUS", "HEPATIC_GI", "RENAL",
     "ENDOCRINE_METABOLIC", "NEUROLOGICAL", "HEMATOLOGIC", "CRITICAL_GENERIC", "NURSING",
   ]);
   let total = 0;
+  // Nothing in the directory may carry an informal provenance, whether or not it is in `wanted`.
+  for (const name of fs.readdirSync(dir)) {
+    const raw = fs.readFileSync(path.join(dir, name), "utf8");
+    assert.ok(!INFORMAL.test(raw), `${name} cites an informal source and must not ship`);
+    assert.ok(!INFORMAL.test(name), `${name} is named after an informal source and must not ship`);
+  }
   for (const name of wanted) {
     const file = path.join(dir, name);
     assert.ok(fs.existsSync(file), `${name} must exist`);
@@ -969,7 +981,7 @@ await check("the capsule assets exist, parse, and match the Android ingestion sc
       assert.ok(Array.isArray(e.topicKeys) && e.topicKeys.length > 0, `${name}: ${e.id} needs topicKeys`);
     }
   }
-  assert.ok(total <= 250 * 1024, `the three capsules total ${total} bytes, over the 250 KB budget`);
+  assert.ok(total <= 250 * 1024, `the shipped capsules total ${total} bytes, over the 250 KB budget`);
 });
 
 // ================================================================ 15. interoperability contract (mission order)
