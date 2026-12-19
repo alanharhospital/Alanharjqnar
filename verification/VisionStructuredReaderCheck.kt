@@ -216,6 +216,20 @@ fun main() {
     // ------------------------------------------------------------------------------------------------
     fun source(path: String): String = runCatching { File(path).readText() }.getOrDefault("")
 
+    /**
+     * The same file with its comments removed.
+     *
+     * Needed for the assertions that search for *code*: `AlQahwiAssistantSection` carries a comment that
+     * names `Modifier.verticalScroll` to explain why it must never be used again, and a naive grep reads
+     * that warning as the defect itself.
+     */
+    fun code(path: String): String = source(path).lines()
+        .filterNot { line ->
+            val t = line.trim()
+            t.startsWith("//") || t.startsWith("/*") || t.startsWith("*") || t.startsWith("*/")
+        }
+        .joinToString("\n")
+
     val tab = source("app/src/main/java/com/example/ui/screens/CaseAnalyzerTab.kt")
     check("wiring.tab.exists", tab.isNotEmpty())
     check("wiring.tab.takes.controller", tab.contains("visionController: VisionCaptureController?"))
@@ -235,9 +249,10 @@ fun main() {
     check("wiring.assistant.single.use", assistant.contains("onClearImage()"))
     // A comment in that file forbids this modifier outright: the host is already a LazyColumn, and a
     // nested vertical scroll throws on unbounded height (the PR-004 crash). Assert the *call*, not the word.
+    val assistantCode = code("app/src/main/java/com/example/ui/components/AlQahwiAssistantSection.kt")
     check(
         "wiring.assistant.no.scroll",
-        !assistant.contains(".verticalScroll(") && !assistant.contains("Modifier.verticalScroll"),
+        !assistantCode.contains("verticalScroll"),
         "the host LazyColumn scrolls"
     )
 
