@@ -191,6 +191,7 @@ try {
 // ------------------------------------------------- PR-011: /v1/app-version, live
 // This is the document the installed app reads on every launch. A worker that answers it only in
 // miniflare is a worker the doctor's phone cannot update from.
+const updFailuresBefore = failures;
 try {
   const { value: res, ms } = await timed(() => fetch(`${base}/v1/app-version`, { headers: { Accept: "application/json" } }));
   const body = await res.json().catch(() => null);
@@ -216,6 +217,14 @@ try {
   const post = await fetch(`${base}/v1/app-version`, { method: "POST", body: "{}" });
   if (post.status !== 405) bad(`POST /v1/app-version returned ${post.status}, expected 405`);
   else ok("POST /v1/app-version is refused with 405");
+  // The run log is not always readable from a review, so the verified contract is also emitted as a
+  // notice: the annotation list is the one place that survives long enough to be audited.
+  if (failures === updFailuresBefore) {
+    console.log(
+      `::notice title=UPDATE::/v1/app-version live — HTTP 200, code ${body.latest_version_code} ` +
+        `(${body.latest_version_name}), notes ${body.release_notes.length} chars, url ${body.apk_download_url}, POST 405`
+    );
+  }
 } catch (err) {
   bad(`/v1/app-version failed: ${err.message}`);
 }
