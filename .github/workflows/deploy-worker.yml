@@ -24,7 +24,16 @@ on:
   #
   #   gh variable set ACCEPT_VISION_LICENSE --body true   # accept once
   #   gh variable delete ACCEPT_VISION_LICENSE            # afterwards: back to a plain deploy
+  #
+  # Both gates are supported: the input works from the default branch (which is where dispatch inputs
+  # are validated — a dispatch on a feature branch is rejected with 422), and the variable works for
+  # accounts whose token cannot set variables.
   workflow_dispatch:
+    inputs:
+      accept_vision_license:
+        description: "Accept the vision model's Community Licence on this account (one-time)"
+        type: boolean
+        default: false
 
 # A second push while a deploy is running must not race it: cancel the older one.
 concurrency:
@@ -172,7 +181,7 @@ jobs:
       # 'agree'`. That acceptance is the account owner's, so it is behind an explicit dispatch input and
       # never runs as part of a normal deploy. The response is echoed but the token never is.
       - name: Accept the vision model licence (one-time, opt-in)
-        if: ${{ vars.ACCEPT_VISION_LICENSE == 'true' }}
+        if: ${{ inputs.accept_vision_license == true || inputs.accept_vision_license == 'true' || vars.ACCEPT_VISION_LICENSE == 'true' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
