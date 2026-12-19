@@ -160,8 +160,11 @@ object VisionLabBinder {
         }
         if (targetField != null && readField(current, targetField).isBlank()) {
             val value = (reading.findings + reading.impression).filter { it.isNotBlank() }.joinToString(" ")
-            if (value.isNotBlank()) {
-                current = writeField(current, targetField, value)
+            val written = if (value.isNotBlank()) writeField(current, targetField, value) else null
+            if (written != null) {
+                // `writeField` returns null for a key it does not own — an unknown modality is appended
+                // to the report only, never guessed into a field.
+                current = written
                 filled += VisionFill(reading.modality, targetField, value.take(80), targetField)
             }
         }
