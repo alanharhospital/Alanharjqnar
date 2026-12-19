@@ -149,7 +149,10 @@ for (const probe of PROBES) {
   }
 
   const r = d.response;
-  const headings = r.includes(SECTIONS_CALC[0]) ? SECTIONS_CALC : SECTIONS;
+  // Which contract does this answer claim? One mention of the calculator heading is not a claim — a
+  // clinical answer may quote it. Two or more is. (The 2026-12-13 live run scored a correct malaria
+  // answer as `sections=false` on the strength of a single quoted heading.)
+  const headings = SECTIONS_CALC.filter((h) => r.includes(h)).length >= 2 ? SECTIONS_CALC : SECTIONS;
   const fourSections = headings.every((h) => r.includes(h));
   // `must` entries may be a string, a RegExp, or an array of alternatives (any-of).
   const satisfies = (item) =>
