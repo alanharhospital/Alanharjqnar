@@ -2191,6 +2191,21 @@ async function handleVisionRequest(request, opts, payload, question, started, im
     );
   } catch (err) {
     const timedOut = err && err.code === "GATEWAY_TIMEOUT";
+    // Workers AI error 5016: the vision model's Community License has not been accepted on this account
+    // yet. It is a one-time legal acceptance made by the account owner — not something a gateway may do
+    // on their behalf — so the answer names the exact step instead of a generic model failure.
+    if (!timedOut && /5016|submit the prompt 'agree'/i.test(String((err && err.message) || ""))) {
+      return errorResponse(
+        503,
+        "نموذج قراءة الصور يحتاج موافقة ترخيص لمرة واحدة على حساب Cloudflare قبل أول استخدام.",
+        {
+          hint: "ارسل مرة واحدة: POST /client/v4/accounts/<id>/ai/run/<vision-model> بجسم {prompt:\"agree\"}، أو غيّر VISION_MODEL_ID.",
+          vision_model: VISION_MODEL_ID,
+          code: 5016,
+          latency_ms: Date.now() - started,
+        }
+      );
+    }
     return errorResponse(
       timedOut ? 504 : 502,
       timedOut

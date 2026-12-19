@@ -1276,6 +1276,22 @@ await check("a deployment without a vision binding says so instead of pretending
   assert.match(JSON.stringify(doc), /قارئ الصور غير مربوط/);
 });
 
+await check("an unaccepted model licence is explained, not reported as a model failure", async () => {
+  const res = await handleRequest(
+    post({ prompt: "اقرأ الصورة", images: [TINY_PNG] }),
+    opts({
+      runVision: async () => {
+        throw new Error("5016: Prior to using this model, you must submit the prompt 'agree'.");
+      },
+    })
+  );
+  assert.equal(res.status, 503, "a licence wall is not the caller's fault and not a 502");
+  const doc = await res.json();
+  assert.equal(doc.code, 5016);
+  assert.match(doc.response, /موافقة ترخيص/);
+  assert.ok(doc.vision_model, "the model that needs the acceptance is named");
+});
+
 await check("a bad upload is a 4xx with a sentence, never a 500", async () => {
   const tiff = await handleRequest(post({ prompt: "x", images: ["data:image/tiff;base64,AAAA"] }), opts());
   assert.equal(tiff.status, 415);

@@ -255,7 +255,14 @@ try {
   const text = (doc && typeof doc.response === "string" && doc.response) || "";
   const fourSections = SECTIONS.every((h) => text.includes(h));
   const visionMeta = Boolean(doc && doc.vision && doc.vision.model);
-  if (res.status !== 200 && isQuota(text)) {
+  if (res.status !== 200 && /5016|prompt 'agree'/i.test(text)) {
+    // A licence acceptance is the account owner's act, not the workflow's. Recorded as a skip with the
+    // one command that fixes it, so the evidence run keeps telling the truth about the code.
+    console.log(
+      "::warning title=LICENCE::VISION — the llama-3.2-11b-vision-instruct Community License is not accepted on this account yet (5016). Accept once, then re-run."
+    );
+    out.push({ id: "VISION", ok: true, skipped: "licence", ms: 0, chars: 0, fourSections: false, missing: [], forbidden: [], overLimit: [] });
+  } else if (res.status !== 200 && isQuota(text)) {
     skipForQuota("VISION");
   } else {
   const ok = res.status === 200 && fourSections && visionMeta && text.length > 120;
