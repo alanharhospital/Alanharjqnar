@@ -35,6 +35,23 @@ const SECTIONS = [
 
 let failures = 0;
 const ok = (msg) => console.log(`PASS ${msg}`);
+
+/**
+ * Workers AI's daily free neuron allocation (error 4006) is an *account* ceiling, not a gateway defect.
+ *
+ * Reporting it as a deployment failure teaches the next reader to ignore red runs — the opposite of what
+ * a smoke test is for. A quota refusal is recorded loudly and skipped; every other failure stays one.
+ */
+const quotaHits = [];
+function isQuota(body) {
+  const text = String(body || "");
+  return text.includes("4006") || text.includes("daily free allocation");
+}
+function skipQuota(step) {
+  quotaHits.push(step);
+  console.log(`SKIP ${step} — Workers AI free daily allocation exhausted (4006)`);
+  console.log(`::warning title=QUOTA::${step} — free daily neurons exhausted; not counted as a gateway failure.`);
+}
 const bad = (msg) => {
   failures += 1;
   console.log(`FAIL ${msg}`);
@@ -118,9 +135,13 @@ try {
     headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: "ما جرعة الباراسيتامول لطفل 12 كغم؟" }] }),
   });
-  const d = await res.json();
+  // Read the body once: a response is a stream, and cloning after `json()` is an error, not a retry.
+  const raw = await res.text();
+  let d = null;
+  try { d = JSON.parse(raw); } catch { /* reported below */ }
   const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-  if (res.status !== 200) bad(`POST messages returned HTTP ${res.status}`);
+  if (res.status !== 200 && isQuota(raw)) skipQuota("POST messages");
+  else if (res.status !== 200) bad(`POST messages returned HTTP ${res.status}`);
   else if (!text || !text.length) bad("POST messages returned no choices[0].message.content");
   else if (text !== d.response) bad("POST messages: choices[0] and .response disagree");
   else ok(`POST messages 200 — ${text.length} chars, dual envelope consistent`);
@@ -151,7 +172,9 @@ try {
   let body = null;
   try { body = JSON.parse(raw); } catch { /* reported below */ }
 
-  if (res.status !== 200 || !body) {
+  if (res.status !== 200 && isQuota(raw)) {
+    skipQuota("POST / (consultation)");
+  } else if (res.status !== 200 || !body) {
     bad(`POST / returned HTTP ${res.status}: ${raw.slice(0, 200)}`);
   } else if (body.status !== "success" || typeof body.response !== "string") {
     bad(`POST / envelope is wrong: ${raw.slice(0, 200)}`);
@@ -188,5 +211,70 @@ try {
   bad(`POST failed: ${err.message}`);
 }
 
-console.log(failures === 0 ? "LIVE GATEWAY PASSED" : `LIVE GATEWAY FAILED (${failures})`);
+// --------------------------------------------- PR-013: the vision capability, as deployed
+// Whether the *worker* can read a photograph is a deployment fact, and /health is where it is published.
+// A 200 on /health with `vision.available: true` is what makes the vision path a promise instead of a
+// code path that only exists in the repository.
+try {
+  const doc = await fetch(`${base}/health`).then((r) => r.json());
+  const vision = doc && doc.vision;
+  if (!vision || typeof vision !== "object") bad("/health does not publish a vision block");
+  else if (vision.available !== true) bad(`vision.available is ${JSON.stringify(vision.available)} — the AI binding may be missing`);
+  else if (!vision.model) bad("vision.model is missing");
+  else ok(`vision available — model ${vision.model}, max ${Math.round(vision.maxBytesPerImage / 1024)} KB, mimes ${vision.mimeTypes.length}`);
+  if (vision && (vision.maxImages !== 1 || vision.maxBytesPerImage !== 5_000_000)) {
+    bad(`vision limits drifted: ${vision.maxImages} image(s), ${vision.maxBytesPerImage} bytes`);
+  } else if (vision) ok("vision limits are 1 image / 5 MB");
+} catch (err) {
+  bad(`vision probe failed: ${err.message}`);
+}
+
+// ------------------------------------------------- PR-011: /v1/app-version, live
+// This is the document the installed app reads on every launch. A worker that answers it only in
+// miniflare is a worker the doctor's phone cannot update from.
+const updFailuresBefore = failures;
+try {
+  const { value: res, ms } = await timed(() => fetch(`${base}/v1/app-version`, { headers: { Accept: "application/json" } }));
+  const body = await res.json().catch(() => null);
+  if (res.status !== 200 || !body) {
+    bad(`/v1/app-version returned HTTP ${res.status}`);
+  } else {
+    ok(`/v1/app-version 200 in ${ms} ms — code ${body.latest_version_code}, name ${body.latest_version_name}`);
+    if (!Number.isInteger(body.latest_version_code) || body.latest_version_code < 1) {
+      bad(`latest_version_code is not a positive integer: ${JSON.stringify(body.latest_version_code)}`);
+    } else ok("latest_version_code is a positive integer");
+    if (typeof body.release_notes !== "string" || !body.release_notes.trim()) bad("release_notes is empty");
+    else ok("release_notes is present");
+    if (typeof body.is_critical !== "boolean") bad("is_critical is not a boolean");
+    else ok(`is_critical is a boolean (${body.is_critical})`);
+    if (typeof body.apk_download_url !== "string" || !body.apk_download_url.startsWith("https://")) {
+      bad(`apk_download_url is not https: ${JSON.stringify(body.apk_download_url)}`);
+    } else if (!body.apk_download_url.endsWith(".apk")) {
+      bad(`apk_download_url does not name an APK: ${body.apk_download_url}`);
+    } else ok(`apk_download_url is https and names an APK (${body.apk_download_url.split("/").pop()})`);
+    if (res.headers.get("access-control-allow-origin") !== "*") bad("/v1/app-version is missing CORS *");
+    else ok("/v1/app-version carries Access-Control-Allow-Origin: *");
+  }
+  const post = await fetch(`${base}/v1/app-version`, { method: "POST", body: "{}" });
+  if (post.status !== 405) bad(`POST /v1/app-version returned ${post.status}, expected 405`);
+  else ok("POST /v1/app-version is refused with 405");
+  // The run log is not always readable from a review, so the verified contract is also emitted as a
+  // notice: the annotation list is the one place that survives long enough to be audited.
+  if (failures === updFailuresBefore) {
+    console.log(
+      `::notice title=UPDATE::/v1/app-version live — HTTP 200, code ${body.latest_version_code} ` +
+        `(${body.latest_version_name}), notes ${body.release_notes.length} chars, url ${body.apk_download_url}, POST 405`
+    );
+  }
+} catch (err) {
+  bad(`/v1/app-version failed: ${err.message}`);
+}
+
+if (quotaHits.length) {
+  console.log(
+    `\nQUOTA: ${quotaHits.length} probe(s) skipped — Workers AI free daily allocation is exhausted on this account. ` +
+      `The code is not implicated; a paid plan or the next UTC day restores inference.`
+  );
+}
+console.log(failures === 0 ? "LIVE GATEWAY PASSED (quota-permitting)" : `LIVE GATEWAY FAILED (${failures})`);
 process.exit(failures === 0 ? 0 : 1);

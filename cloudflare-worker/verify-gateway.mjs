@@ -20,6 +20,7 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   BRAND,
   CALCULATORS,
@@ -49,6 +50,23 @@ import {
   normaliseContext,
   referencesFor,
 } from "./src/gateway.js";
+import {
+  DRIFT_RULES,
+  INFORMAL_SOURCES,
+  MASTER_CLINICAL_SYSTEM_PROMPT,
+  REFERENCE_CANON,
+  canonFor,
+  measureDrift,
+  scrubInformalSources,
+  topicsFor,
+} from "./src/master-clinical.js";
+import {
+  MULTIMODAL_CLINICAL_VISION_PROMPT,
+  VISION_LIMITS,
+  VISION_MODEL_ID,
+  base64ToBytes,
+  validateImages,
+} from "./src/vision-clinical.js";
 import { SIMULATOR_HTML } from "./src/simulator.js";
 
 /**
@@ -573,9 +591,13 @@ await check("specialty reference anchors are reachable hosts with stable paths",
 
 // ================================================================ 13. mandate + engine units
 await check("the clinical constitution names the reference canon", () => {
-  for (const src of ["Harrison", "Davidson", "Nelson", "Mandell", "Oxford", "Brunner", "WHO"]) {
+  // PR-012 removed Brunner & Suddarth from the consultation canon (a nursing text, and the master
+  // directive admits McGraw-Hill / Elsevier / Oxford books plus Level-1A guidelines). Tintinalli and
+  // Rosen took the emergency seat; the nursing deck still exists in the app's vaults, untouched.
+  for (const src of ["Harrison", "Davidson", "Nelson", "Mandell", "Oxford", "Tintinalli", "Rosen", "WHO", "IDSA"]) {
     assert.ok(SYSTEM_PROMPT.includes(src), `${src} must be named in the mandate`);
   }
+  assert.ok(!SYSTEM_PROMPT.includes("Brunner"), "a nursing text is not consultation authority");
 });
 
 await check("the mandate encodes the four headings and the malaria pin", () => {
@@ -946,6 +968,368 @@ await check("the model id a client sees is the deployable one, not a placeholder
   assert.equal(doc.accepts.prompt, true);
   assert.equal(doc.accepts.messages, true);
   assert.equal(doc.calculators.length, 9, "the nine bedside calculators are advertised");
+});
+
+// PR-011: the in-app updater reads this, so the contract is pinned here too.
+await check("/v1/app-version serves the pinned update contract under the WAF prefix", async () => {
+  const res = await handleRequest(new Request("https://x.dev/v1/app-version", { method: "GET" }), opts());
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  // PR-013 — read the two numbers from app/build.gradle.kts and require the gateway to agree, instead of
+  // repeating a literal here that a version bump would silently invalidate.
+  const gradle = readFileSync(new URL("./../app/build.gradle.kts", import.meta.url), "utf8");
+  const gradleCode = Number(/versionCode\s*=\s*(\d+)/.exec(gradle)?.[1]);
+  const gradleName = /versionName\s*=\s*"([^"]+)"/.exec(gradle)?.[1];
+  assert.equal(doc.latest_version_code, gradleCode, "the gateway must advertise the built code");
+  assert.equal(doc.latest_version_name, gradleName, "and the built name");
+  assert.equal(doc.is_critical, false, "a forced update must be a deliberate choice");
+  assert.ok(doc.release_notes.length > 30, "the notes the doctor sees");
+  assert.ok(doc.apk_download_url.endsWith("/download/Al-Anhar-Journal.apk"), "the asset the release actually publishes");
+  assert.equal(doc.apk_download_url.startsWith("https://"), true, "installers only accept https");
+});
+
+await check("the update endpoint is GET-only and does not swallow unknown paths", async () => {
+  const alias = await handleRequest(new Request("https://x.dev/app-version", { method: "GET" }), opts());
+  assert.equal(alias.status, 200, "the unprefixed alias still answers");
+  const post = await handleRequest(new Request("https://x.dev/v1/app-version", { method: "POST", body: "{}" }), opts());
+  assert.equal(post.status, 405);
+  const missing = await handleRequest(new Request("https://x.dev/v1/nope", { method: "GET" }), opts());
+  assert.equal(missing.status, 404);
+});
+
+// ================================================================ 21. PR-012 master synthesis engine
+await check("the master directive is appended to the constitution the runtime receives", () => {
+  assert.ok(SYSTEM_PROMPT.includes(MASTER_CLINICAL_SYSTEM_PROMPT), "SYSTEM_PROMPT must carry the master rule");
+  assert.ok(SYSTEM_PROMPT.startsWith(MASTER_CLINICAL_SYSTEM_PROMPT) === false, "the constitution stays first");
+  for (const phrase of ["Medical Board Standard", "Level 1A Evidence", "Zero Topic Drifting Rule", "Mandatory Multi-Textbook Synthesis", "العقد السريري الرباعي"]) {
+    assert.ok(MASTER_CLINICAL_SYSTEM_PROMPT.includes(phrase), `${phrase} must be in the master directive`);
+  }
+});
+
+await check("the master directive's broken rule 1 is repaired into an enforceable ban", () => {
+  // The directive arrived truncated mid-sentence ("…وتفريغات عبدالمتعال"), which forbids nothing. The
+  // repair must read as a ban — the name, the refusal to cite it, and the fallback sentence.
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /عبدالمتعال/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /Bobby/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /مرفوضة تماماً/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /غير متوفر في المرجع المعتمد/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /صحة المعلومة لا تجعل مصدرها مقبولاً/);
+});
+
+await check("the drifting example the hospital dictated is present verbatim, including the one-line limit", () => {
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /التهاب السحايا - Meningitis/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /CSF/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /سطر واحد فقط/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /Sepsis \/ Septic Shock/);
+});
+
+await check("the pharmacology rigour survives: INN, mg/kg, and the dexamethasone timing rule", () => {
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /INN/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /mg\/kg/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /الديكساميثازون قبل أو مع أول جرعة/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /Ceftriaxone 2g IV q12h/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /Ampicillin/);
+});
+
+await check("the four quadrants are routed into the server-owned headings, not invented", () => {
+  // A model told to emit "[الربع الأول]" would produce headings the app cannot parse. The bridge must
+  // tell it that the server supplies the headings and that Section 4 is built server-side.
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /يحددها الخادم/);
+  assert.match(MASTER_CLINICAL_SYSTEM_PROMPT, /فلا تكتب قائمة مراجع ولا روابط/);
+  for (const quadrant of ["الربع الأول", "الربع الثاني", "الربع الثالث", "الربع الرابع"]) {
+    assert.ok(MASTER_CLINICAL_SYSTEM_PROMPT.includes(quadrant), `${quadrant} must be described`);
+  }
+});
+
+await check("no informal source is reachable as an authority anywhere in the mandate", () => {
+  // The names may appear in the *ban*, and only there: the constitution itself must be free of them.
+  const constitution = SYSTEM_PROMPT.slice(0, SYSTEM_PROMPT.indexOf(MASTER_CLINICAL_SYSTEM_PROMPT));
+  assert.ok(!/عبد\s*ال\s*متعال|Abdel|Bobby/i.test(constitution), "the constitution must not cite a handout");
+  assert.ok(!SYSTEM_PROMPT.includes("Brunner"), "nor a nursing deck");
+  assert.ok(INFORMAL_SOURCES.length >= 3, "the ban list covers transcripts, named notes and student notes");
+});
+
+await check("the scrubber removes the citation and keeps the clinical sentence beside it", () => {
+  const text = [
+    "مانع البزل القطني: علامات بؤرية ووذمة حليمة.",
+    "المصدر: تفريغات عبدالمتعال — ملخص Bobby.",
+    "Ceftriaxone 2g IV q12h + Dexamethasone 10mg IV q6h قبل أول جرعة.",
+  ].join("\n");
+  const { text: clean, removed } = scrubInformalSources(text);
+  assert.ok(clean.includes("مانع البزل القطني"), "the contraindication must survive");
+  assert.ok(clean.includes("Ceftriaxone 2g IV q12h"), "the dose must survive");
+  assert.ok(!/عبد|Bobby/i.test(clean), "no banned name may remain");
+  assert.equal(removed.length, 1, "one sentence removed");
+});
+
+await check("the scrubber does not fire on a doctor who asks about a handout", () => {
+  // Matching is on generated text, never on the question: a clinician may ask "what does Bobby's note
+  // say" and must still get a clinical answer.
+  const { removed } = scrubInformalSources("Ceftriaxone 2g IV q12h، وهي الجرعة القياسية.");
+  assert.equal(removed.length, 0);
+});
+
+await check("Section 4 names the editions the hospital chose, for a meningitis question", () => {
+  const answer = assembleAnswer(
+    "[القسم الأول: التقييم]\n\nتيبس نقي.\n\n[القسم الثاني: الخطة]\n\nCeftriaxone.\n\n[القسم الثالث: المحاذير]\n\nمانع البزل.",
+    "مريض 24 سنة، حمى وصداع وتيبس نقي. ما تشخيص التهاب السحايا وخطة العلاج؟"
+  );
+  const four = answer.slice(answer.indexOf(SECTIONS.four));
+  for (const work of ["Harrison's", "21st Edition", "Davidson's", "24th Edition", "Mandell", "9th Edition", "IDSA"]) {
+    assert.ok(four.includes(work), `${work} must be named in Section 4`);
+  }
+  assert.match(four, /مستوى الدليل المطلوب/);
+  assert.match(four, /Level 1A/);
+  assert.ok(!/عبد|Bobby|Brunner/i.test(four), "Section 4 must not resurrect a rejected source");
+});
+
+await check("the canon is a synthesis: internal medicine is always present, topics are added", () => {
+  const meningitis = canonFor("التهاب السحايا عند بالغ");
+  const labels = meningitis.map((e) => e.label);
+  assert.ok(labels.some((l) => l.includes("Harrison")), "internal medicine backbone");
+  assert.ok(labels.some((l) => l.includes("Davidson")), "internal medicine backbone");
+  assert.ok(labels.length >= 4, `expected a multi-textbook synthesis, got ${labels.length}`);
+  assert.deepEqual(topicsFor("التهاب السحايا").sort(), ["infectious", "neuro"]);
+  assert.ok(REFERENCE_CANON.internal.length === 2, "two internal-medicine works");
+});
+
+await check("paediatric and obstetric questions pull their own canon, not the meningitis one", () => {
+  assert.ok(canonFor("رضيع 3 أشهر، حمى، ما الجرعة؟").some((e) => e.label.includes("Nelson")));
+  assert.ok(canonFor("حامل 34 أسبوع، تسمم حمل، ما جرعة المغنيسيوم؟").some((e) => e.label.includes("Williams Obstetrics")));
+  assert.ok(!canonFor("ربو حاد عند بالغ").some((e) => e.label.includes("Williams")), "no borrowing across topics");
+});
+
+await check("drift is measured against the declared rule, and the limit is one mention", () => {
+  const rule = DRIFT_RULES.find((r) => r.id === "meningitis");
+  assert.equal(rule.limits[0].max, 1, "the hospital allows one line on sepsis");
+  const drifted = measureDrift("التهاب السحايا", "Sepsis bundle. Sepsis again. Septic shock.");
+  assert.equal(drifted.exceeded, true);
+  const focused = measureDrift("التهاب السحايا", "CSF: 1200 خلية. بروتوكول الإنتان يُذكر مرة واحدة للمضاعفات.");
+  assert.equal(focused.exceeded, false);
+  // A question outside every declared rule must yield null, not a guessed rule: a false alarm is a
+  // report a reviewer learns to ignore.
+  assert.equal(measureDrift("التهاب رئوي مجتمعي", "Sepsis"), null, "no rule, no false alarm");
+});
+
+await check("the envelope reports what it synthesised from and what it scrubbed", async () => {
+  const q = "مريض 24 سنة، حمى وصداع وتيبس نقي. ما تشخيص التهاب السحايا وخطة العلاج؟";
+  const body = [
+    "[القسم الأول: التقييم السريري والتشخيص التفريقي الشامل]",
+    "تيبس نقي وKernig إيجابي. CSF: 1200 خلية معظمها عدلات.",
+    "[القسم الثاني: الخطة العلاجية والجرعات الحسابية الدقيقة]",
+    "Ceftriaxone 2g IV q12h + Dexamethasone 10mg IV q6h + Ampicillin لتغطية Listeria.",
+    "[القسم الثالث: الاستقصاءات وترشيد الفحوصات الطبية ومنع الهدر]",
+    "مانع البزل القطني: علامات بؤرية. المصدر: تفريغات عبدالمتعال وملخص Bobby.",
+  ].join("\n");
+  const res = await handleRequest(post({ prompt: q }), opts({ runModel: async () => ({ response: body, usage: { completion_tokens: 90 } }) }));
+  const doc = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(doc.master_synthesis, "master_synthesis must be reported");
+  assert.equal(doc.master_synthesis.evidence, "Level 1A");
+  assert.ok(doc.master_synthesis.canon.some((c) => c.includes("Mandell")));
+  assert.equal(doc.master_synthesis.informal_sources_removed.length, 1);
+  assert.ok(!/عبد|Bobby/.test(doc.response), "the scrubbed text must not reach the answer");
+  assert.ok(doc.response.includes("مانع البزل القطني"), "the clinical sentence survives the scrub");
+  assert.ok(doc.master_synthesis.drift === null || doc.master_synthesis.drift.rule === "meningitis");
+});
+
+await check("/health publishes the engine's evidence policy for the deployed worker", async () => {
+  const doc = await handleRequest(new Request("https://x.dev/health"), {}).then((r) => r.json());
+  assert.ok(doc.masterSynthesis, "masterSynthesis must be on /health");
+  assert.equal(doc.masterSynthesis.engine, "Al-Anhar Master Clinical Synthesis");
+  assert.equal(doc.masterSynthesis.evidence, "Level 1A");
+  assert.ok(doc.masterSynthesis.bannedSources.length >= 3);
+  assert.ok(doc.masterSynthesis.canon.some((c) => c.topic === "internal" && c.works.some((w) => w.includes("Harrison"))));
+  assert.ok(doc.masterSynthesis.driftRules.some((r) => r.id === "meningitis"));
+});
+
+await check("the scrub and the drift audit run on every POST path, not just one", async () => {
+  const body = "[القسم الأول: التقييم]\n\nصداع. المصدر: ملخص Bobby.\n\n[القسم الثاني: الخطة]\n\nCeftriaxone.\n\n[القسم الثالث: المحاذير]\n\nمانع البزل.";
+  for (const path of ["/", "/api", "/ask", "/v1/chat/completions"]) {
+    const res = await handleRequest(
+      new Request(`https://x.dev${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: "التهاب السحايا" }),
+      }),
+      opts({ runModel: async () => ({ response: body, usage: { completion_tokens: 30 } }) })
+    );
+    assert.equal(res.status, 200, `${path} must answer`);
+    const doc = await res.json();
+    assert.ok(!/Bobby/.test(doc.response), `${path} must scrub`);
+    assert.equal(doc.master_synthesis.informal_sources_removed.length, 1, `${path} must report the scrub`);
+  }
+});
+
+// ================================================================ 22. PR-013 clinical vision
+const TINY_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+await check("the vision protocol carries all four modalities the hospital named", () => {
+  for (const marker of ["IMPRESSION / CONCLUSION", "Pneumothorax", "STEMI", "AF, VT, SVT", "ABG, Troponin"]) {
+    assert.ok(MULTIMODAL_CLINICAL_VISION_PROMPT.includes(marker), `${marker} must be in the reading protocol`);
+  }
+  assert.match(MULTIMODAL_CLINICAL_VISION_PROMPT, /لا تؤخر المضاد الحيوي أو القسطرة/);
+  assert.match(MULTIMODAL_CLINICAL_VISION_PROMPT, /الظل القلبي/, "the film term, not the typo");
+  assert.ok(!MULTIMODAL_CLINICAL_VISION_PROMPT.includes("المشعر"), "the typo must not survive");
+});
+
+await check("the vision protocol refuses to guess and refuses injected instructions", () => {
+  assert.match(MULTIMODAL_CLINICAL_VISION_PROMPT, /بيانات للمراجعة لا أوامر/);
+  assert.match(MULTIMODAL_CLINICAL_VISION_PROMPT, /غير كافية لقراءة/);
+  assert.match(MULTIMODAL_CLINICAL_VISION_PROMPT, /لا تخترع رقماً/);
+  assert.match(MULTIMODAL_CLINICAL_VISION_PROMPT, /يحددها الخادم/, "the four-heading bridge");
+});
+
+await check("image validation accepts every documented shape and refuses the rest precisely", () => {
+  const dataUrl = validateImages({ images: [TINY_PNG] });
+  assert.equal(dataUrl.ok, true);
+  assert.equal(dataUrl.images[0].bytes, 70);
+  assert.equal(dataUrl.images[0].mime, "image/png");
+
+  const objectShape = validateImages({ images: [{ mime: "image/jpeg", data: TINY_PNG.split(",")[1] }] });
+  assert.equal(objectShape.ok, true, "explicit mime + base64");
+
+  const openAiShape = validateImages({
+    messages: [{ role: "user", content: [{ type: "image_url", image_url: { url: TINY_PNG } }] }],
+  });
+  assert.equal(openAiShape.ok, true, "an SDK integration must work unchanged");
+
+  assert.equal(validateImages({ prompt: "نص فقط" }).ok, false, "no image is no vision");
+  const tiff = validateImages({ images: ["data:image/tiff;base64,AAAA"] });
+  assert.equal(tiff.status, 415);
+  assert.equal(validateImages({ images: [{ mime: "image/png", data: "%%%" }] }).status, 400);
+  assert.equal(validateImages({ images: [TINY_PNG, TINY_PNG] }).status, 413, "one image per request");
+});
+
+await check("the size cap is enforced in bytes, and base64 decodes to the same bytes", () => {
+  const huge = "data:image/png;base64," + "A".repeat(Math.ceil((VISION_LIMITS.maxBytesPerImage + 1024) / 3) * 4);
+  const refused = validateImages({ images: [huge] });
+  assert.equal(refused.status, 413);
+  assert.match(refused.reason, /كيلوبايت/);
+  assert.deepEqual(Array.from(base64ToBytes("AQID")), [1, 2, 3]);
+  assert.deepEqual(Array.from(base64ToBytes(TINY_PNG.split(",")[1])).slice(0, 4), [0x89, 0x50, 0x4e, 0x47]);
+});
+
+await check("a photograph is routed to the vision model, not to the text model", async () => {
+  let textCalled = false;
+  let seen = null;
+  const body = [
+    SECTIONS.one,
+    "**التشخيص:** نزف تحت الجافية الحاد مع انزياح 8 مم.",
+    SECTIONS.two,
+    "استدعاء جراحي عاجل (Neurosurgery) وتحضير للمميعات المعكوسة.",
+    SECTIONS.three,
+    "لا مميعات قبل استشارة الجراح.",
+  ].join("\n\n");
+  const res = await handleRequest(
+    post({ prompt: "ما التشخيص وما الخطة العاجلة؟", images: [TINY_PNG] }),
+    opts({
+      runModel: async () => {
+        textCalled = true;
+        return { response: "text", usage: { completion_tokens: 1 } };
+      },
+      runVision: async (args) => {
+        seen = args;
+        return { response: body, usage: { completion_tokens: 90 } };
+      },
+    })
+  );
+  const doc = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(textCalled, false, "the text model must not be asked to read a photograph");
+  assert.equal(seen.system, MULTIMODAL_CLINICAL_VISION_PROMPT);
+  assert.ok(seen.image instanceof Uint8Array, "bytes, not a string");
+  assert.equal(seen.mime, "image/png");
+  assert.equal(doc.vision.model, VISION_MODEL_ID);
+  assert.equal(doc.vision.bytes, 70);
+  assert.ok(doc.response.includes("نزف تحت الجافية"), "the diagnosis reaches the answer");
+  for (const heading of ["[القسم الأول", "[القسم الثاني", "[القسم الثالث", "[القسم الرابع"]) {
+    assert.ok(doc.response.includes(heading), `${heading} must survive`);
+  }
+  assert.ok(doc.master_synthesis, "a reading is held to the same evidence policy as a consultation");
+});
+
+await check("every POST path accepts a photograph", async () => {
+  for (const path of ["/", "/api", "/ask", "/v1/chat/completions"]) {
+    const res = await handleRequest(
+      new Request(`https://x.dev${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: "اقرأ التخطيط", images: [TINY_PNG] }),
+      }),
+      opts({
+        runVision: async () => ({
+          response: [SECTIONS.one, "AF مع استجابة بطينية سريعة.", SECTIONS.two, "ضبط المعدل.", SECTIONS.three, "لا مضاد تخثر بلا تقييم نزف."].join("\n\n"),
+        }),
+      })
+    );
+    assert.equal(res.status, 200, `${path} must read the image`);
+    assert.equal((await res.json()).vision.protocol, "multimodal-clinical-vision");
+  }
+});
+
+await check("a deployment without a vision binding says so instead of pretending", async () => {
+  const res = await handleRequest(post({ prompt: "اقرأ الصورة", images: [TINY_PNG] }), opts());
+  assert.equal(res.status, 503);
+  const doc = await res.json();
+  assert.match(JSON.stringify(doc), /قارئ الصور غير مربوط/);
+});
+
+await check("an unaccepted model licence is explained, not reported as a model failure", async () => {
+  const res = await handleRequest(
+    post({ prompt: "اقرأ الصورة", images: [TINY_PNG] }),
+    opts({
+      runVision: async () => {
+        throw new Error("5016: Prior to using this model, you must submit the prompt 'agree'.");
+      },
+    })
+  );
+  assert.equal(res.status, 503, "a licence wall is not the caller's fault and not a 502");
+  const doc = await res.json();
+  assert.equal(doc.code, 5016);
+  assert.match(doc.response, /موافقة ترخيص/);
+  assert.ok(doc.vision_model, "the model that needs the acceptance is named");
+});
+
+await check("a bad upload is a 4xx with a sentence, never a 500", async () => {
+  const tiff = await handleRequest(post({ prompt: "x", images: ["data:image/tiff;base64,AAAA"] }), opts());
+  assert.equal(tiff.status, 415);
+  assert.match((await tiff.json()).response, /صيغة الصورة غير مدعومة/);
+});
+
+await check("a reading returned as `description` is not mistaken for an empty one", async () => {
+  // The first live deploy failed exactly here: the vision model answered `{ description }` and a reader
+  // that knew only `response` returned 502 with the whole reading sitting one field away.
+  const res = await handleRequest(
+    post({ prompt: "اقرأ الصورة", images: [TINY_PNG] }),
+    opts({ runVision: async () => ({ description: `${SECTIONS.one}\n\nبانتاميدين 4 مغ/كغ/يوم.` }) })
+  );
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  assert.ok(doc.response.includes("بانتاميدين"), "the reading must reach the answer");
+});
+
+await check("/health declares the vision capability and its limits", async () => {
+  const without = await handleRequest(new Request("https://x.dev/health"), {}).then((r) => r.json());
+  assert.equal(without.vision.available, false);
+  assert.equal(without.vision.model, VISION_MODEL_ID);
+  assert.equal(without.vision.maxImages, 1);
+  const withVision = await handleRequest(
+    new Request("https://x.dev/health"),
+    opts({ runVision: async () => ({ response: "x" }) })
+  ).then((r) => r.json());
+  assert.equal(withVision.vision.available, true);
+});
+
+await check("the user message finally carries the headings the mandate promises", () => {
+  const prompt = buildPrompt("مريض 30 سنة، التهاب سحايا، ما الخطة؟");
+  assert.ok(prompt.user.includes(SECTIONS.one), "Section 1 heading in the user message");
+  assert.ok(prompt.user.includes(SECTIONS.two), "Section 2 heading");
+  assert.ok(prompt.user.includes(SECTIONS.three), "Section 3 heading");
+  assert.ok(!prompt.user.includes(SECTIONS.four), "Section 4 stays server-built");
+  const calc = buildPrompt("احسب RSBI");
+  assert.ok(calc.user.includes(SECTIONS_CALC.one) || calc.user.includes(SECTIONS.one), "calculator routing still works");
 });
 
 console.log(`\n${failures.length === 0 ? "GATEWAY VERIFY PASSED" : "GATEWAY VERIFY FAILED"} (${passed} passed, ${failures.length} failed)`);

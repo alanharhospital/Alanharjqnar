@@ -21,10 +21,63 @@ fun main() {
     }
 
     // ---------------------------------------------------------------- endpoint contract
-    check("cf.endpoint.url",
+    //
+    // PR-013's merge took `main`'s tree for most files, and this file — which `main`'s branch had
+    // reverted to the pre-PR-003 state — came back asserting the `*.workers.dev` hostname. That is not
+    // a detail: the hospital's rule (PR-007) is that no app network path may name a workers.dev
+    // hostname, because a domain the owner can re-point is the only one worth pinning. The transport
+    // and the cascade were restored to the official domain, so the guard is rewritten to enforce it —
+    // keeping every assertion `main` added below.
+    check("cf.endpoint.official.domain",
         CloudflareWorkersAiProvider.DEFAULT_ENDPOINT ==
-            "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/")
+            "https://ai.alanharhospital.com/v1/chat/completions")
     check("cf.endpoint.https", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.startsWith("https://"))
+    check("cf.endpoint.no.workers.dev.in.post",
+        !CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.contains("workers.dev"))
+    check("cf.health.official.domain",
+        CloudflareWorkersAiProvider.HEALTH_CHECK_URL == "https://ai.alanharhospital.com/health")
+    // `/v1/chat/completions` is a leaf: `POST_URL + "health"` would probe a path that cannot exist.
+    check("cf.health.not.derived.from.post.path",
+        CloudflareWorkersAiProvider.HEALTH_CHECK_URL !=
+            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT + "health")
+    check("cf.legacy.host.retained.for.logs",
+        CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST.contains("workers.dev"))
+    // The cascade must name the same service the transport posts to, or the badge and the answer
+    // disagree about which host is up.
+    check("cf.cascade.primary.matches.transport",
+        HospitalAssistantGateway.Companion.PRIMARY_GATEWAY_URL ==
+            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
+    check("cf.cascade.health.matches.transport",
+        HospitalAssistantGateway.Companion.HEALTH_CHECK_URL ==
+            CloudflareWorkersAiProvider.HEALTH_CHECK_URL)
+
+    // ------------------------------------------------------- edge-challenge detection (PR-003)
+    // The official domain once answered /health with a Cloudflare managed challenge; the transport
+    // recognises it and may fall back exactly once, and says so. A 403 alone is ambiguous.
+    check("cf.challenge.detected.just.a.moment",
+        CloudflareWorkersAiProvider.isEdgeChallenge(
+            "<!DOCTYPE html><html><head><title>Just a moment...</title></head>" +
+                "<body><script src=\"/cdn-cgi/challenge-platform/h/b/orchestrate/jsch/v1\"></script>"
+        ))
+    check("cf.challenge.detected.attention.required",
+        CloudflareWorkersAiProvider.isEdgeChallenge(
+            "<title>Attention Required! | Cloudflare</title><div id=\"cf-browser-verification\">"
+        ))
+    check("cf.challenge.not.a.plain.403",
+        !CloudflareWorkersAiProvider.isEdgeChallenge("""{"error":"unknown route"}"""))
+    check("cf.challenge.not.empty", !CloudflareWorkersAiProvider.isEdgeChallenge(""))
+    check("cf.challenge.needs.both.markers",
+        !CloudflareWorkersAiProvider.isEdgeChallenge(
+            "<title>Just a moment...</title><p>please try later</p>"
+        ))
+    check("cf.origin.fallback.differs.from.primary",
+        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT !=
+            CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
+    check("cf.origin.fallback.is.the.worker",
+        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT
+            .startsWith(CloudflareWorkersAiProvider.LEGACY_WORKERS_DEV_HOST))
+    check("cf.origin.fallback.uses.v1.path",
+        CloudflareWorkersAiProvider.ORIGIN_SAFE_ENDPOINT.endsWith("/v1/chat/completions"))
 
     // ---------------------------------------------------------------- response envelopes
     // Workers AI native shape.

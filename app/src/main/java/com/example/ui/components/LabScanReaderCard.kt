@@ -330,6 +330,9 @@ private fun ReviewPanel(
                     Spacer(Modifier.width(4.dp))
                     Text(if (isArabic) "عرض الصورة" else "View photo")
                 }
+                // PR-013 — the same photograph the reader just took, handed to the gateway's vision
+                // protocol. It renders nothing when there is no photo, so a text-only scan is unchanged.
+                com.example.ui.vision.VisionReadButton(photoUri = phase.photoUri, isArabic = isArabic)
             }
         }
 

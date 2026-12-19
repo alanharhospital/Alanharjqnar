@@ -643,6 +643,20 @@ class HospitalAssistantGateway(
          * Those two govern a real generation; this ceiling governs how long a broken tier may stall.
          */
         const val TIER_CEILING_MS: Long = 8_000L
+
+        /**
+         * The hospital's official gateway, named where the cascade is defined (PR-003, restored by
+         * PR-013's merge).
+         *
+         * `main`'s branch predates PR-003 and had dropped these two constants while the transport still
+         * published them; the merge kept the branch's newer 7-second health timeout and restored this
+         * pair, because the cascade and the transport must name the same service or the app probes one
+         * host and posts to another. The pair is deliberately **not** derivable from one another:
+         * `/v1/chat/completions` is a leaf, so `<base> + "health"` would give
+         * `/v1/chat/completions/health`.
+         */
+        const val PRIMARY_GATEWAY_URL = "https://ai.alanharhospital.com/v1/chat/completions"
+        const val HEALTH_CHECK_URL = "https://ai.alanharhospital.com/health"
     }
 }
 
