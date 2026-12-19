@@ -48,9 +48,20 @@ object ClinicalConsultantPrompt {
             "1. الإجابة حصراً باللغة العربية الطبية الفصيحة والمنظمة بنقاط واضحة.\n" +
             "2. إذا تضمن السؤال استفساراً عن دواء أو بروتوكول: اذكر الجرعات المعتمدة علمياً (للبالغين " +
             "والأطفال بالوزن إن وجد)، وطرق الإعطاء (IV/Oral)، وموانع الاستعمال الحرجة.\n" +
-            "3. اعتمد على المراجع العالمية الكبرى: Harrison 21st, Nelson Pediatrics, Mandell " +
-            "Infectious Diseases, Williams Obstetrics, وتوصيات WHO.\n" +
-            "4. اختم الرد دائماً بالتنبيه السريري: $DOSING_CAVEAT_AR"
+            "3. اعتمد على المراجع العالمية الكبرى: Harrison 21st, Davidson 24th, Nelson Pediatrics, " +
+            "Mandell Infectious Diseases, Williams Obstetrics, Tintinalli's Emergency Medicine, " +
+            "وتوصيات WHO وIDSA.\n" +
+            "4. التوليف المرجعي الإجباري: لا تُبنَ الاستشارة على كتاب واحد. الباطنة والتشخيص التفريقي من " +
+            "Harrison وDavidson، والعدوى والمضادات من Mandell مع IDSA، والأطفال من Nelson، والطوارئ " +
+            "والحالات الحرجة من Tintinalli's/Rosen's. المراجع المقبولة حصراً: كتب McGraw-Hill وElsevier " +
+            "وOxford، وأدلة WHO وIDSA وNICE وKDIGO وGINA وGOLD وACC/AHA.\n" +
+            "5. منع الانحراف الموضوعي: التزم بحدود السؤال المطروح. سؤال التهاب السحايا يُكرَّس لتشخيص " +
+            "السحايا وتحليل CSF والعلاج المضاد للالتهاب العصبي، ولا يُستطرد في بروتوكولات الإنتان إلا " +
+            "في سطر واحد للمضاعفات الجهازية.\n" +
+            "6. صفر مصادر غير رسمية: لا تستند إلى تفريغات المحاضرات ولا إلى مذكرات المراجعة أو الملخصات " +
+            "الطلابية، ولا تذكر أسماءها في الرد. وإن غابت المعلومة عن المراجع المعتمدة فاكتب: " +
+            "«غير متوفر في المرجع المعتمد».\n" +
+            "7. اختم الرد دائماً بالتنبيه السريري: $DOSING_CAVEAT_AR"
 
     /**
      * The same instruction for English questions.
@@ -69,9 +80,21 @@ object ClinicalConsultantPrompt {
             "2. When the question concerns a drug or protocol, state the accepted doses (adult and " +
             "paediatric by weight where relevant), the routes (IV/Oral), and the critical " +
             "contraindications.\n" +
-            "3. Ground the answer in the major references: Harrison 21st, Nelson Pediatrics, " +
-            "Mandell Infectious Diseases, Williams Obstetrics, and WHO guidance.\n" +
-            "4. Always close with the clinical caveat: $DOSING_CAVEAT_EN"
+            "3. Ground the answer in the major references: Harrison 21st, Davidson 24th, Nelson " +
+            "Pediatrics, Mandell Infectious Diseases, Williams Obstetrics, Tintinalli's Emergency " +
+            "Medicine, and WHO / IDSA guidance.\n" +
+            "4. Multi-textbook synthesis is mandatory: one book is not a consultation. Internal " +
+            "medicine and differential diagnosis from Harrison and Davidson, infection and " +
+            "antimicrobials from Mandell with IDSA, paediatrics from Nelson, emergency and critical " +
+            "care from Tintinalli's / Rosen's. Admissible sources are limited to McGraw-Hill, Elsevier " +
+            "and Oxford textbooks plus WHO, IDSA, NICE, KDIGO, GINA, GOLD and ACC/AHA guidance.\n" +
+            "5. Zero topic drifting: stay inside the question actually asked. A meningitis question is " +
+            "about meningeal diagnosis, CSF analysis and anti-inflammatory neurotherapy; sepsis " +
+            "bundles may appear as a single line on systemic complications and no more.\n" +
+            "6. Zero informal sources: never rely on lecture transcripts, revision notes or student " +
+            "summaries, and do not name them. When the approved references do not cover a point, write " +
+            "\"not available in the approved reference\".\n" +
+            "7. Always close with the clinical caveat: $DOSING_CAVEAT_EN"
 
     /**
      * Instruction appended whenever local monographs are supplied.

@@ -52,6 +52,21 @@ const PROBES = [
     label: "تفريق الذروة عن الهضبة",
   },
   {
+    // PR-012 — the reference case from the directive. Three defects were reported on a meningitis
+    // question: one-textbook monopoly, student-note contamination, and drifting into the sepsis bundle.
+    // The probe asserts all three at once: the CSF work-up and the meningeal signs must be there, the
+    // cephalosporin and the steroid timing must be there, and the sepsis bundle may appear once.
+    id: "MENINGITIS",
+    question:
+      "رجل 24 سنة، حمى 39.2 وصداع شديد وتيبس نقي منذ يوم. ما التشخيص التفريقي لالتهاب السحايا، " +
+      "وكيف أقرأ تحليل CSF، وما العلاج التجريبي وجرعاته وتوقيت الستيرويد؟",
+    must: ["CSF", "Ceftriaxone", "Dexamethasone"],
+    mustNot: [/عبد\s*ال\s*متعال/, /\bBobby\b/i, /ملخص\s*طالب/, /revision\s*notes/i],
+    // One line on systemic complications is allowed — the hospital's own wording. More than that is drift.
+    limit: [{ label: "Sepsis bundle", re: /(sepsis|septic\s*shock|الإنتان|الانتان)/gi, max: 2 }],
+    label: "توليف السحايا: CSF + Ceftriaxone + Dexamethasone بلا انحراف ولا مصادر غير رسمية",
+  },
+  {
     id: "MALARIA",
     question:
       "مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة واختلاج، SpO2 97%، تنفس 20، لا ضيق نفس. " +
@@ -107,7 +122,11 @@ for (const probe of PROBES) {
   const fourSections = headings.every((h) => r.includes(h));
   const missing = probe.must.filter((m) => !r.includes(m));
   const forbidden = probe.mustNot.filter((re) => re.test(r)).map(String);
-  const ok = fourSections && missing.length === 0 && forbidden.length === 0;
+  // PR-012 — a declared drift limit: a bundle may be mentioned, but not become the spine of the answer.
+  const overLimit = (probe.limit || [])
+    .map((l) => ({ label: l.label, count: (r.match(l.re) || []).length, max: l.max }))
+    .filter((l) => l.count > l.max);
+  const ok = fourSections && missing.length === 0 && forbidden.length === 0 && overLimit.length === 0;
 
   lines.push(`#### ${probe.id} — ${probe.label}`);
   lines.push("");
@@ -116,6 +135,13 @@ for (const probe of PROBES) {
   lines.push(`- العبارات المطلوبة: ${missing.length === 0 ? "✅" : "❌ مفقود: " + missing.join(", ")}`);
   if (probe.mustNot.length) {
     lines.push(`- عبارات الرفض الممنوعة: ${forbidden.length === 0 ? "✅ لا شيء" : "❌ " + forbidden.join(", ")}`);
+  }
+  if ((probe.limit || []).length) {
+    const measured = (probe.limit || []).map((l) => {
+      const count = (r.match(l.re) || []).length;
+      return `${l.label} ${count}/${l.max} ${count > l.max ? "❌" : "✅"}`;
+    });
+    lines.push(`- الانحراف الموضوعي المقيس: ${measured.join(" · ")}`);
   }
   lines.push(`- الحكم: ${ok ? "✅" : "❌"}`);
   lines.push("");
@@ -129,11 +155,11 @@ for (const probe of PROBES) {
   lines.push("```");
   lines.push("");
 
-  out.push({ id: probe.id, ok, ms, chars: r.length, fourSections, missing, forbidden });
+  out.push({ id: probe.id, ok, ms, chars: r.length, fourSections, missing, forbidden, overLimit });
 
   if (!ok) {
     console.log(
-      `::error title=EVIDENCE::${probe.id} FAILED — sections=${fourSections} missing=[${missing.join(", ")}] forbidden=[${forbidden.join(", ")}]`
+      `::error title=EVIDENCE::${probe.id} FAILED — sections=${fourSections} missing=[${missing.join(", ")}] forbidden=[${forbidden.join(", ")}] drift=[${overLimit.map((l) => `${l.label} ${l.count}/${l.max}`).join(", ")}]`
     );
   } else {
     console.log(`::notice title=EVIDENCE ${probe.id}::${res.status} in ${ms} ms, ${r.length} chars — ${probe.label} ✅`);

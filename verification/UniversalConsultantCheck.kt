@@ -48,6 +48,42 @@ fun main() {
         .all { ClinicalConsultantPrompt.UNIVERSAL_EN.contains(it) })
     check("en.caveat", ClinicalConsultantPrompt.UNIVERSAL_EN.contains(ClinicalConsultantPrompt.DOSING_CAVEAT_EN))
 
+    // ---------------------------------------------------------------- PR-012: master synthesis engine
+    // The network prompt now carries the same three imperatives the gateway enforces server-side, so a
+    // Groq/Gemini/Firebase fallback cannot answer like a different hospital.
+    check("ar.multi.textbook.synthesis",
+        listOf("Harrison 21st", "Davidson 24th", "Mandell", "IDSA", "Nelson Pediatrics", "Tintinalli")
+            .all { ClinicalConsultantPrompt.UNIVERSAL_AR.contains(it) })
+    check("ar.admissible.publishers",
+        listOf("McGraw-Hill", "Elsevier", "Oxford", "KDIGO", "GINA", "GOLD", "ACC/AHA")
+            .all { ClinicalConsultantPrompt.UNIVERSAL_AR.contains(it) })
+    check("ar.zero.topic.drifting",
+        ClinicalConsultantPrompt.UNIVERSAL_AR.contains("منع الانحراف الموضوعي") &&
+            ClinicalConsultantPrompt.UNIVERSAL_AR.contains("سطر واحد"))
+    check("ar.zero.informal.sources",
+        ClinicalConsultantPrompt.UNIVERSAL_AR.contains("صفر مصادر غير رسمية") &&
+            ClinicalConsultantPrompt.UNIVERSAL_AR.contains("تفريغات المحاضرات"))
+    check("ar.not.available.fallback",
+        ClinicalConsultantPrompt.UNIVERSAL_AR.contains("غير متوفر في المرجع المعتمد"))
+
+    check("en.multi.textbook.synthesis",
+        listOf("Davidson 24th", "Mandell", "IDSA", "Tintinalli").all {
+            ClinicalConsultantPrompt.UNIVERSAL_EN.contains(it)
+        })
+    check("en.zero.topic.drifting", ClinicalConsultantPrompt.UNIVERSAL_EN.contains("Zero topic drifting"))
+    check("en.zero.informal.sources", ClinicalConsultantPrompt.UNIVERSAL_EN.contains("Zero informal sources"))
+
+    // The ban is only real if the names appear nowhere in what the app sends to a model — the gateway
+    // scrubs them out of answers, and the client must never ask the model to use them in the first place.
+    check("app.never.names.a.handout",
+        listOf(ClinicalConsultantPrompt.UNIVERSAL_AR, ClinicalConsultantPrompt.UNIVERSAL_EN,
+            ClinicalConsultantPrompt.GROUNDING_QUOTE_CONTRACT_AR,
+            ClinicalConsultantPrompt.GROUNDING_QUOTE_CONTRACT_EN,
+            ClinicalConsultantPrompt.systemContract(true), ClinicalConsultantPrompt.systemContract(false))
+            .none { it.contains("عبد المتعال") || it.contains("عبدالمتعال") || it.contains("Bobby") })
+    check("ar.caveat.still.closes.the.prompt",
+        ClinicalConsultantPrompt.UNIVERSAL_AR.trimEnd().endsWith(ClinicalConsultantPrompt.DOSING_CAVEAT_AR))
+
     // ---------------------------------------------------------------- language routing
     // The contract sent to a tier is the universal instruction PLUS the citation contract. Asserted as
     // a composition rather than equality with the base constant, because the citation block is the
