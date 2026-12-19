@@ -1854,6 +1854,10 @@ export function extractAiText(result) {
   }
   if (typeof result.text === "string") return result.text;
   if (typeof result.output === "string") return result.output;
+  // PR-013 — the Workers AI image-to-text shape. The vision binding answers `{ description }`, and a
+  // reader that only knows `response` treats a successful reading as an empty one: the first live deploy
+  // returned 502 with a full reading sitting in `description`.
+  if (typeof result.description === "string") return result.description;
   return "";
 }
 

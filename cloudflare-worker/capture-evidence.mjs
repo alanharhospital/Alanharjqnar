@@ -215,8 +215,10 @@ for (const probe of PROBES) {
 // *wiring* — that a photographed image reaches the vision model, that the answer comes back through the
 // same four-section assembly, and that the envelope reports which model read it. Demanding clinical
 // findings from a blank pixel would be demanding a hallucination.
-const TINY_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+// A 128×128 ramp with a cross drawn in it: 1×1 pixels have been rejected as blank by vision models
+// before, and a probe that fails on image size teaches nothing about the gateway.
+const VISION_PROBE_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAEo0lEQVR42u3c4UerARzF8ZlJkiSTJMkkySRJkiRJkiSTJEmSJEmSpD8gSZIkSTJJkiSTJMlMkiRJkiRJkiRJkszcn5uOm3vv62Oc3/vn1cec53mxryP797lcrpiYmNjY2Li4uPj4+ISEhMTExKSkJLfbnZycnJKSkpqampaWlp6enpGR4fF4MjMzs7Ky7MGcnByv15ubm5uXl5efn19QUFBYWFhUVFRcXFxSUlJaWlpWVlZeXl5RUVFZWVlVVVVdXV1TU1NbW1tXV+fz+err6xsaGhobG5uampqbm1taWlpbW9va2trb2zs6Ojo7O7u6urq7u3t6enp7e/v6+vr7+wcGBgYHB4eGhhw/b3h4eGRkZHR0dGxsbHx8fGJiYnJycmpqanp6emZmZnZ2dm5ubn5+3u/3LywsLC4uLi0tLS8vr6ysrK6urq2tra+vBwKBjY2Nzc3Nra2t7e3tnZ2d3d3dYDAYCoX29vb29/cPDg4ODw+Pjo6Oj49PTk5OT0/Pzs7Oz88vLi4uLy+vrq6ur69vbm5ub2/v7u7u7+8fHh4eHx+fnp6en59fXl5eX1/f3t7e398/Pj4+Pz/D4XAkEnFkf58AOAB2MBAAB8DpdMJAABwA2wAYCIADYBsAAwFwAGwDYCAADoBtAAwEwAGwDYCBADgAtgEwEAAHwDYABgLgANgGwEAAHADbABgIgANgGwADAXAAbANgIAAOgG0ADATAAbANgIEAOAC2ATAQAAfANiD7jxMAAcA2QABkANsAGAiAA/C1AV8nADKAnQA4ALYBMBAAB8A2AAYC4ADYBsBAABwA2wAYCIADYBsAAwFwAGwDYCAADoBtAAwEwAGwDYCBADgAtgEwEAAHwDYABgLgANgGwEAAHADbABgIgANgGwADAXAAbANgIAAOgG0ADATAAbANgIEAOAC2ATAQAAfANgAGAuAA2AbAQAAcANsAGAjAyUoVwEAAtFYEDARAa0XAQAC0VgQMBEBrRcBAALRWBAwEQGtFwEAAtFYEDARAa0XAQAC0VgQMBEBrRcBAALRWBAwEQGtFwEAAtFYEDARAa0XAQAC0VgQMBEBrRcBAALRWBAwEQGtF/NMgigGi8f73O9DJQAY6Gcggqi7q3oL+/hCDgV5Daa0IGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBosQ4YCIBWS4GBAGi5GhgIgNYLgoEAaMEmGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBorQgYCIDWioCBAGitCBgIgNaKgIEAaK0IGAiA1oqAgQBorQgYCIDWioCBAGitiB+9awFQ/in/BfAL9r6GFY6TN6YAAAAASUVORK5CYII=";
 try {
   const t0 = Date.now();
   const res = await fetch(`${base}/`, {
@@ -224,7 +226,7 @@ try {
     headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
     body: JSON.stringify({
       prompt: "اقرأ هذه الصورة الطبية: ما التشخيص الصريح، وما خطة التدخل العاجل؟",
-      images: [TINY_PNG],
+      images: [VISION_PROBE_PNG],
     }),
   });
   const ms = Date.now() - t0;
@@ -243,10 +245,10 @@ try {
   console.log(
     ok
       ? `::notice title=EVIDENCE VISION::${res.status} in ${ms} ms, ${text.length} chars, model ${(doc.vision || {}).model} — مسار الصور موصول ✅`
-      : `::error title=EVIDENCE::VISION FAILED — status=${res.status} sections=${fourSections} vision=${visionMeta} chars=${text.length}`
+      : `::error title=EVIDENCE::VISION FAILED — status=${res.status} sections=${fourSections} vision=${visionMeta} chars=${text.length} :: ${text.slice(0, 200)}`
   );
 } catch (err) {
-  console.log(`::error title=EVIDENCE::VISION FAILED — ${err.message}`);
+  console.log(`::error title=EVIDENCE::VISION FAILED — ${err.message} :: ${String(err && err.stack).slice(0, 200)}`);
   out.push({ id: "VISION", ok: false, ms: 0, chars: 0, fourSections: false, missing: [], forbidden: [], overLimit: [] });
 }
 

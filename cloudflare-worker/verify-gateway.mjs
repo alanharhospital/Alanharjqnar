@@ -1282,6 +1282,18 @@ await check("a bad upload is a 4xx with a sentence, never a 500", async () => {
   assert.match((await tiff.json()).response, /صيغة الصورة غير مدعومة/);
 });
 
+await check("a reading returned as `description` is not mistaken for an empty one", async () => {
+  // The first live deploy failed exactly here: the vision model answered `{ description }` and a reader
+  // that knew only `response` returned 502 with the whole reading sitting one field away.
+  const res = await handleRequest(
+    post({ prompt: "اقرأ الصورة", images: [TINY_PNG] }),
+    opts({ runVision: async () => ({ description: `${SECTIONS.one}\n\nبانتاميدين 4 مغ/كغ/يوم.` }) })
+  );
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  assert.ok(doc.response.includes("بانتاميدين"), "the reading must reach the answer");
+});
+
 await check("/health declares the vision capability and its limits", async () => {
   const without = await handleRequest(new Request("https://x.dev/health"), {}).then((r) => r.json());
   assert.equal(without.vision.available, false);
