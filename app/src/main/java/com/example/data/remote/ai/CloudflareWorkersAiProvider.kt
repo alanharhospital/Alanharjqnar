@@ -42,10 +42,13 @@ class CloudflareWorkersAiProvider(
     /**
      * Where to go when the official domain answers with an edge challenge instead of the gateway.
      *
-     * `null` disables the fallback. Defaulted to the Worker's own hostname, see
-     * [LEGACY_WORKERS_DEV_HOST]'s KDoc for why this is not a mere convenience.
+     * **`null` by default since PR-014**, and that default is the point: the production app now has a
+     * single hostname, so no network path can reach `*.workers.dev` even when the edge misbehaves. The
+     * parameter remains so the challenge machinery can be exercised by a test with an injected host,
+     * and so an owner who decides to reintroduce a fallback has a named place to pass one — a decision
+     * on the record, not a default buried in a constant.
      */
-    private val originSafeEndpoint: String? = ORIGIN_SAFE_ENDPOINT
+    private val originSafeEndpoint: String? = null
 ) : AiCallableProvider {
 
     /**
@@ -201,8 +204,8 @@ class CloudflareWorkersAiProvider(
                 val text = if (challenged && !originSafeEndpoint.isNullOrBlank() &&
                     originSafeEndpoint != endpoint
                 ) {
-                    // The official domain is presenting an edge challenge, so it never reached the
-                    // Worker. Try the Worker's own hostname — same script, no challenge in front of it.
+                    // Only reachable when a caller injected `originSafeEndpoint` explicitly (a test, or a
+                    // deliberate future decision). Production passes nothing: one hostname, one path.
                     logger(
                         "Official domain presented an edge challenge; retrying against the Worker " +
                             "origin for this one request"
@@ -226,10 +229,11 @@ class CloudflareWorkersAiProvider(
                     // The single most confusing failure mode: the endpoint is UP and answering — with a
                     // bot challenge — so "check the connection" would send the reader to the wrong place.
                     "Cloudflare Error: the official domain answered with an edge challenge " +
-                        "(HTTP 403, bot protection), not with the gateway. The app tried " +
-                        "${originSafeEndpoint ?: "no fallback"}. Fix: exempt this path from the " +
-                        "challenge (Cloudflare WAF custom rule or Access policy covering /health and the /v1 prefix), " +
-                        "or keep the app on the Worker hostname."
+                        "(HTTP 403, bot protection), not with the gateway. " +
+                        (originSafeEndpoint?.let { "It then tried $it. " }
+                            ?: "There is no fallback hostname by design (PR-014). ") +
+                        "Fix: exempt this path from the challenge — Cloudflare WAF custom rule covering " +
+                        "/health and the /v1 prefix (`.github/workflows/waf-exception.yml` applies it)."
                 } else {
                     "Cloudflare Error: ${describe(e)} @ ${lastUrlUsed ?: endpoint}"
                 }
@@ -259,36 +263,25 @@ class CloudflareWorkersAiProvider(
         const val HEALTH_CHECK_URL = "https://ai.alanharhospital.com/health"
 
         /**
-         * The Worker's original `*.workers.dev` hostname.
+         * The fallback hostname, which is now **none** (PR-014).
          *
-         * Kept as the base of [ORIGIN_SAFE_ENDPOINT] and as a log label. It is **not** a general
-         * failover target: the two hostnames front the same Cloudflare script, so retrying there on an
-         * ordinary failure would double the wait for the same answer. It is used for exactly one
-         * condition — an edge challenge — because in that case the request never reached the Worker at
-         * all, so there is no second wait for the model, only a second TLS handshake.
+         * ## What changed, and why the old reasoning no longer decides
+         *
+         * PR-003 introduced a one-attempt retry against the Worker's `*.workers.dev` hostname, on the
+         * record that the official domain had once answered `/health` with a managed challenge
+         * ("Just a moment…", run 49157974459). That was a workaround, and it carried a real cost: a
+         * third-party-looking hostname stayed inside the clinical APK, it was printed in the settings
+         * sheet, and it was reachable from the case-analyzer path (`GeminiScientificAssistant`).
+         *
+         * The correct fix was always at the edge — the WAF exception for `/health` and the `/v1` prefix,
+         * which `.github/workflows/waf-exception.yml` now applies and `waf-exception.mjs` verifies. This
+         * release therefore removes the hostname rather than keeping a second door open: a challenge is
+         * **reported** with the exact rule that fixes it, and no clinical request ever leaves for a
+         * hostname the hospital does not own.
+         *
+         * `null` — and asserted by `cf.challenge.never.retries.another.host` in the contract suite.
          */
-        const val LEGACY_WORKERS_DEV_HOST = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev"
-
-        /**
-         * The same Worker, reachable without the hospital domain's edge policy.
-         *
-         * ## Why the app keeps this address at all
-         *
-         * `https://ai.alanharhospital.com` was measured in run 49157974459 answering `GET /health` with
-         * **403 + "Just a moment..."** — a Cloudflare managed challenge, generated at the edge. A
-         * challenge cannot be solved by this client: it is JavaScript plus a clearance cookie, and a
-         * clinical app must not try. Without a fallback, every consult sent to the official domain
-         * would fail, and the doctor's screen would show the red badge for a gateway that is perfectly
-         * healthy one hostname away.
-         *
-         * So the primary is the official domain (as ordered), and this is the **one-attempt** fallback
-         * used only when that domain answers with a challenge. Remove it the day the challenge is
-         * exempted for `/health` and the `/v1` prefix — which is the correct fix, and the one the error
-         * text
-         * names.
-         */
-        const val ORIGIN_SAFE_ENDPOINT =
-            "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/v1/chat/completions"
+        val ORIGIN_SAFE_ENDPOINT: String? = null
 
         /** Prefix carried in an exception message to mark "this was a challenge, not a failure". */
         internal const val EDGE_CHALLENGE_MARK = "EDGE_CHALLENGE:"

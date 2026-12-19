@@ -25,17 +25,30 @@ package com.example.data.remote.ai
  */
 object GatewayFailureText {
 
-    /** Workers AI's daily free-neuron ceiling. */
+    /**
+     * Workers AI's daily free-neuron ceiling.
+     *
+     * Two families of marker, because the same condition reaches this object in two shapes: the raw
+     * Workers AI body (`4006`, "daily free allocation") and the *already translated* sentence this
+     * object produced (`حصة الاستدلال`). A detector that knew only the raw shape would fail to
+     * recognise the Arabic text on its own way back through the cascade — which is exactly how a
+     * definitive quota refusal could be overwritten by a later tier's timeout.
+     */
     fun isQuota(body: String?): Boolean {
         val text = body ?: return false
-        return text.contains("4006") || text.contains("daily free allocation") || text.contains("neurons")
+        return text.contains("4006") ||
+            text.contains("daily free allocation") ||
+            text.contains("neurons") ||
+            text.contains("حصة الاستدلال") ||
+            text.contains("quota")
     }
 
     /** The vision model's one-time Community Licence acceptance. */
     fun isLicence(body: String?): Boolean {
         val text = body ?: return false
         return text.contains("5016") || text.contains("prompt 'agree'") ||
-            text.contains("موافقة ترخيص") || text.contains("Community License")
+            text.contains("موافقة ترخيص") || text.contains("Community License") ||
+            text.contains("licence")
     }
 
     const val QUOTA_ARABIC =

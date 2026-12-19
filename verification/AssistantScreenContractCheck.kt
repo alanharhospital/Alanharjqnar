@@ -114,15 +114,29 @@ fun main() {
     check("screen.plain.single.section", plainSplit.size == 1, "sections=${plainSplit.size}")
     check("screen.plain.keeps.whole.text", plainSplit.getOrNull(0)?.body == plain)
 
-    // ---- E. The 8 s ceiling and the failure path that feeds the badge
+    // ---- E. The per-tier ceilings and the failure path that feeds the badge
+    //
+    // PR-014 — the numbers are no longer one value for every tier, and each is fixed by measurement:
+    // the primary gateway answers in 11.4–12.9 s on real runs, so a primary ceiling below that never
+    // lets it answer; Groq's own transport is 7 s connect + 12 s read, so a fallback ceiling below 19 s
+    // can cancel the call before its socket does.
     val ceiling = com.example.data.remote.ai.HospitalAssistantGateway.Companion.TIER_CEILING_MS
-    check("screen.ceiling.is.8000ms", ceiling == 8_000L, "ceiling=$ceiling")
-    check("screen.ceiling.within.screen.promise", ceiling in 5_000..20_000, "ceiling=$ceiling")
-    check("screen.ceiling.below.cloudflare.read.timeout", ceiling < 40_000L, "ceiling=$ceiling")
+    val primaryCeiling = com.example.data.remote.ai.HospitalAssistantGateway.Companion.PRIMARY_TIER_CEILING_MS
+    val fallbackCeiling = com.example.data.remote.ai.HospitalAssistantGateway.Companion.FALLBACK_TIER_CEILING_MS
+    check("screen.ceiling.primary.is.20000ms", primaryCeiling == 20_000L, "primary=$primaryCeiling")
+    check("screen.ceiling.fallback.is.15000ms", fallbackCeiling == 15_000L, "fallback=$fallbackCeiling")
+    check("screen.ceiling.historical.name.is.primary", ceiling == primaryCeiling, "ceiling=$ceiling")
+    check("screen.ceiling.above.measured.gateway", primaryCeiling >= 13_000L,
+        "measured 12,911 ms; a ceiling below it cancels a healthy answer")
+    check("screen.ceiling.at.least.fallback.transport", fallbackCeiling >= 12_000L,
+        "Groq read budget is 12 s")
+    check("screen.ceilings.within.screen.promise", primaryCeiling + fallbackCeiling <= 40_000L,
+        "sum=${primaryCeiling + fallbackCeiling}")
+    check("screen.ceiling.below.cloudflare.read.timeout", primaryCeiling < 40_000L, "ceiling=$primaryCeiling")
 
     // A Groq tier that trips the ceiling produces the owner's field line, and that line must be
     // shown in Section 2 verbatim while the badge goes RED with a *quotable* cause.
-    val failureLine = "GROQ: no response within ${ceiling}ms"
+    val failureLine = "GROQ: no response within ${fallbackCeiling}ms"
     val failedAnswer = TwoTierClinicalFormatter.compose(
         approved = "مرجع محلي",
         analysis = null,

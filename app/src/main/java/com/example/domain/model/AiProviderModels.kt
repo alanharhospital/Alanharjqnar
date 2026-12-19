@@ -35,7 +35,14 @@ enum class AiProviderId(
         orderIndex = -1,
         requiresKey = false,
         requiresConsent = false,
-        baseUrl = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/",
+        // PR-014 — the official domain, and only it.
+        //
+        // This string is what the settings sheet prints ("بوابة المستشفى السحابية • ${id.baseUrl}") and
+        // what `GeminiScientificAssistant` appends "/chat/completions" to when this provider is the
+        // configured one. A `*.workers.dev` hostname here therefore was not a comment: it was a network
+        // path a clinician could reach from a settings toggle. No trailing slash, because every caller
+        // appends "/…" itself and "//chat" is a different URL.
+        baseUrl = "https://ai.alanharhospital.com",
         displayNameEn = "Cloudflare Workers AI (Llama 3.3 70B free cloud)",
         displayNameAr = "Cloudflare Workers AI (Llama 3.3 70B السحابي المجاني)"
     ),
