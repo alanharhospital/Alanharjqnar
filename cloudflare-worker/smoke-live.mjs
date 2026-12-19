@@ -188,5 +188,37 @@ try {
   bad(`POST failed: ${err.message}`);
 }
 
+// ------------------------------------------------- PR-011: /v1/app-version, live
+// This is the document the installed app reads on every launch. A worker that answers it only in
+// miniflare is a worker the doctor's phone cannot update from.
+try {
+  const { value: res, ms } = await timed(() => fetch(`${base}/v1/app-version`, { headers: { Accept: "application/json" } }));
+  const body = await res.json().catch(() => null);
+  if (res.status !== 200 || !body) {
+    bad(`/v1/app-version returned HTTP ${res.status}`);
+  } else {
+    ok(`/v1/app-version 200 in ${ms} ms — code ${body.latest_version_code}, name ${body.latest_version_name}`);
+    if (!Number.isInteger(body.latest_version_code) || body.latest_version_code < 1) {
+      bad(`latest_version_code is not a positive integer: ${JSON.stringify(body.latest_version_code)}`);
+    } else ok("latest_version_code is a positive integer");
+    if (typeof body.release_notes !== "string" || !body.release_notes.trim()) bad("release_notes is empty");
+    else ok("release_notes is present");
+    if (typeof body.is_critical !== "boolean") bad("is_critical is not a boolean");
+    else ok(`is_critical is a boolean (${body.is_critical})`);
+    if (typeof body.apk_download_url !== "string" || !body.apk_download_url.startsWith("https://")) {
+      bad(`apk_download_url is not https: ${JSON.stringify(body.apk_download_url)}`);
+    } else if (!body.apk_download_url.endsWith(".apk")) {
+      bad(`apk_download_url does not name an APK: ${body.apk_download_url}`);
+    } else ok(`apk_download_url is https and names an APK (${body.apk_download_url.split("/").pop()})`);
+    if (res.headers.get("access-control-allow-origin") !== "*") bad("/v1/app-version is missing CORS *");
+    else ok("/v1/app-version carries Access-Control-Allow-Origin: *");
+  }
+  const post = await fetch(`${base}/v1/app-version`, { method: "POST", body: "{}" });
+  if (post.status !== 405) bad(`POST /v1/app-version returned ${post.status}, expected 405`);
+  else ok("POST /v1/app-version is refused with 405");
+} catch (err) {
+  bad(`/v1/app-version failed: ${err.message}`);
+}
+
 console.log(failures === 0 ? "LIVE GATEWAY PASSED" : `LIVE GATEWAY FAILED (${failures})`);
 process.exit(failures === 0 ? 0 : 1);
