@@ -33,6 +33,80 @@ object AssistantGroundingEnvelope {
     private const val MAX_DYNAMIC = 2
 
     /**
+     * Minimum relevance a row must reach before it may be quoted to the model.
+     *
+     * ## The defect this number closes, with the evidence that found it
+     *
+     * The ingested pharmacology deck tagged every one of its ten drug rows with the *same* generic
+     * keys — `جرعة`, `تعديل كلوي`, `قصور كلوي` — and `searchDynamicKnowledge` treated "the question
+     * contains the key" as a hit. A question containing the ordinary Arabic word for *dose*
+     * therefore matched **all ten**: norepinephrine, dobutamine, vancomycin, heparin and colistin
+     * were spliced into a prompt about malaria. The clinician reported ICU inotrope cards attached
+     * to an infectious-disease question; the cards were never about malaria, and no model was
+     * involved in choosing them.
+     *
+     * Containment of the question's significant tokens in the row's own vocabulary is therefore
+     * required to reach 85 %. A row that only shares a task word ("dose") with the question scores
+     * 0.0 once the generic keys are removed, which is the honest score.
+     */
+    const val MIN_CONTEXT_SIMILARITY: Double = 0.85
+
+    /**
+     * Keys that name a *task*, not a disease, and can therefore never bind a row on their own.
+     *
+     * `جرعة` ("dose"), `تعديل كلوي` ("renal adjustment") and `قصور كلوي` ("renal impairment")
+     * describe what the clinician is doing, not what the question is about. Any row may still be
+     * retrieved through a disease-specific key (`malaria`, `صدمة`), which is the only thing that
+     * legitimately binds it to a question.
+     */
+    private val GENERIC_TOPIC_KEYS: Set<String> = setOf(
+        "جرعة", "جرعات", "جرعه", "جرعات دوائيه", "تعديل الجرعة", "تعديل جرعة",
+        "تعديل كلوي", "تعديل كلوى", "قصور كلوي", "قصور كلوى", "فشل كلوي",
+        "dose", "doses", "dosing", "dosage", "renal dose", "renal dosing",
+        "renal adjustment", "renal impairment", "hepatic dose", "treatment", "management",
+        "علاج", "العلاج", "تدبير", "مضاد حيوي", "antibiotic", "anticoagulant", "مضاد تخثر",
+        "pharmacology", "فارماكولوجي", "علم الأدوية"
+    )
+
+    /**
+     * Sources the hospital does not recognise as an approved reference.
+     *
+     * The deck named a personal pharmacology digest as its certainty grade, which is a student note,
+     * not a formulary. Such a row is never quoted to the model, whatever its keys say — the assistant
+     * cites the shipped Harrison/Mandell deck or the gateway's own pharmacology layer, both of which
+     * the hospital has accepted. The deck itself was removed from the APK in the same change; this
+     * list is the guard that keeps an equivalent deck out of a prompt if one is ever dropped back in.
+     */
+    private val INFORMAL_SOURCE_MARKERS: List<String> = listOf("fouda", "فودة", "student note", "ملاحظات طلابية")
+
+    /** Rows from the shock/vasopressor family. Attached only when the question is about shock. */
+    private val SHOCK_ENTRY_MARKERS: List<String> = listOf(
+        "صدمة", "shock", "هبوط ضغط", "hypotension", "vasopressor", "inotrope",
+        "norepinephrine", "noradrenaline", "نورإبينفرين", "نورابينفرين",
+        "dobutamine", "دوبوتامين", "مقويات القلب", "فازوبريسور"
+    )
+
+    /**
+     * What a question has to say before a shock-family row is admissible.
+     *
+     * Deliberately the *syndrome and the blood pressure*, not the drug names: the owner's rule is that
+     * an inotrope card is attached only when the request is about shock or hypotension. A clinician who
+     * types a drug name alone is answering a different question — and the gateway's own pharmacology
+     * layer answers it, which is exactly the behaviour being aligned with here.
+     */
+    private val SHOCK_QUESTION_MARKERS: List<String> = listOf(
+        "صدمة", "shock", "هبوط ضغط", "ضغط منخفض", "hypotension", "vasopressor",
+        "inotrope", "فازوبريسور", "مقويات القلب"
+    )
+
+    /** Function words that carry no topic and would otherwise dilute the similarity score. */
+    private val STOPWORDS: Set<String> = setOf(
+        "ما", "ماذا", "هل", "في", "من", "على", "عن", "الى", "إلى", "او", "أو", "و",
+        "the", "and", "for", "with", "what", "how", "which", "when", "is", "are", "of",
+        "a", "an", "to", "in", "on", "at", "؟", "question", "سؤال"
+    )
+
+    /**
      * The ingested textbook pool, set once by the composition layer.
      *
      * `volatile` because the assistant reads it from a coroutine while the screen may install it from
@@ -237,6 +311,90 @@ object AssistantGroundingEnvelope {
         return (hits + question).joinToString(" ")
     }
 
+    /** True when the question itself is about shock or a low blood pressure. */
+    fun impliesShock(question: String): Boolean {
+        val normalized = normalizeArabic(question)
+        return SHOCK_QUESTION_MARKERS.any { normalized.contains(normalizeArabic(it)) }
+    }
+
+    /** True when a row belongs to the shock / inotrope / vasopressor family. */
+    fun isShockFamily(entry: ClinicalVaultEntry): Boolean {
+        val blob = normalizeArabic(
+            listOf(entry.titleEn, entry.titleAr, entry.topicKeys.joinToString(" ")).joinToString(" ")
+        )
+        return SHOCK_ENTRY_MARKERS.any { blob.contains(normalizeArabic(it)) }
+    }
+
+    /** True when the row's provenance is a note the hospital does not accept as a reference. */
+    fun isInformalSource(entry: ClinicalVaultEntry): Boolean {
+        val blob = listOf(
+            entry.id, entry.sourceBook, entry.evidenceCertainty, entry.organization, entry.specialtySection
+        ).joinToString(" ").lowercase()
+        return INFORMAL_SOURCE_MARKERS.any { blob.contains(normalizeArabic(it)) }
+    }
+
+    /**
+     * The question's significant tokens: diacritics unified, ordinary function words and task words
+     * ("dose", "renal adjustment") removed, definite-article prefix stripped.
+     */
+    private fun significantTokens(text: String): List<String> = normalizeArabic(text)
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .map { it.removePrefix("ال") }
+        .filter { token ->
+            token.length >= 3 &&
+                token !in GENERIC_TOPIC_KEYS &&
+                token !in STOPWORDS
+        }
+        .distinct()
+
+    /**
+     * How much of the question's own vocabulary this row actually carries, 0.0 … 1.0.
+     *
+     * Deterministic containment, not an embedding: the same question and the same row always produce
+     * the same number, so the rule can be asserted in a JVM suite instead of trusted on a device.
+     */
+    fun relevanceScore(question: String, entry: ClinicalVaultEntry): Double {
+        val blob = normalizeArabic(
+            listOf(entry.titleEn, entry.titleAr, entry.topicKeys.joinToString(" ")).joinToString(" ")
+        )
+        fun containment(tokens: List<String>): Double {
+            if (tokens.isEmpty()) return 0.0
+            return tokens.count { blob.contains(it) }.toDouble() / tokens.size
+        }
+        // Scored in both languages and the better one taken. A ward asks in Arabic and the decks are
+        // written in English; scoring only the language the question arrived in would punish the
+        // clinician for the language rather than the row for its content. The English side uses the
+        // bridge's translations (ملاريا → malaria) so a translated word is not counted twice — once as
+        // an unmatched transliteration and once as its English twin, which would fail every honest row.
+        return maxOf(containment(significantTokens(question)), containment(englishTokens(question)))
+    }
+
+    /** The question's English vocabulary: bridged translations, plus any Latin words already present. */
+    private fun englishTokens(question: String): List<String> {
+        val normalized = normalizeArabic(question)
+        val bridged = ARABIC_TERM_BRIDGE.entries
+            .filter { (arabic, _) -> normalized.contains(normalizeArabic(arabic)) }
+            .map { it.value.lowercase() }
+        val latin = normalized.split(Regex("[^a-z]+")).filter { it.length >= 3 }
+        return (bridged + latin).filter { it.isNotBlank() && it !in STOPWORDS }.distinct()
+    }
+
+    /**
+     * The single decision point for "may this row be quoted to the model for this question?".
+     *
+     * Three independent vetoes, each with a defect behind it:
+     *  - informal provenance (a student digest was cited as if it were a formulary),
+     *  - shock/inotrope rows attached to a question that never mentions shock (the reported symptom),
+     *  - a similarity below [MIN_CONTEXT_SIMILARITY] (a shared generic key is not a topic match).
+     */
+    fun admissible(question: String, entry: ClinicalVaultEntry): Boolean {
+        if (isInformalSource(entry)) return false
+        if (isShockFamily(entry) && !impliesShock(question)) return false
+        // Scored in both languages inside relevanceScore, so an Arabic question is judged against the
+        // English vocabulary the decks are written in — and is not punished for the language it arrived in.
+        return relevanceScore(question, entry) >= MIN_CONTEXT_SIMILARITY
+    }
+
     /**
      * Retrieves candidate monographs for a question.
      *
@@ -250,7 +408,10 @@ object AssistantGroundingEnvelope {
         // approved deck; an ingested book supplements them and never displaces them.
         val dynamic = searchDynamicKnowledge(question, MAX_DYNAMIC)
         val seen = shipped.map { it.id }.toMutableSet()
-        shipped + dynamic.filter { entry -> seen.add(entry.id) }
+        // Provenance is filtered last so it covers both sources: a row the hospital does not accept as
+        // a reference must not reach the prompt *or* Section 1, whichever deck it arrived in.
+        (shipped + dynamic.filter { entry -> seen.add(entry.id) })
+            .filterNot { isInformalSource(it) }
     }.getOrElse { emptyList() }
 
     /**
@@ -267,7 +428,7 @@ object AssistantGroundingEnvelope {
             val expanded = englishTermsFor(question)
             if (expanded == question) emptyList()
             else LocalClinicalVault.search(expanded, MAX_MONOGRAPHS)
-        }
+        }.filterNot { isInformalSource(it) }
     }.getOrElse { emptyList() }
 
     /**
@@ -399,9 +560,22 @@ object AssistantGroundingEnvelope {
     }
 
     /**
-     * Ranks the ingested pool with the same deterministic rule the shipped vault uses: a topic key that
-     * the question contains (or that contains the question's head term) is a hit. No scoring model, no
-     * embeddings — a book row either matches the ward's words or it does not.
+     * Ranks the ingested pool with the same deterministic rule the shipped vault uses — but with the
+     * two vetoes the reported defect proved were missing.
+     *
+     * ## What changed, and the evidence
+     *
+     * The old rule was: a topic key the question contains (`k.length >= 3`) is a hit, ranked by key
+     * length. A pharmacology deck that labelled ten different drugs with the single key `جرعة` ("dose")
+     * therefore matched every question that used that ordinary word, and two of those ten rows were
+     * spliced into a malaria prompt. Three things are now enforced:
+     *
+     * 1. **A generic key is never a match.** "Dose", "renal adjustment", "management" describe the
+     *    task, not the topic; the row must be bound by a disease-specific key.
+     * 2. **Shock/inotrope rows require a shock question.** Unless the question says صدمة / هبوط ضغط /
+     *    shock / hypotension, no vasopressor or inotrope card may enter the prompt.
+     * 3. **Similarity must reach [MIN_CONTEXT_SIMILARITY].** Sharing one word out of four is 0.25 and
+     *    is correctly rejected; the previous rule called it a match.
      */
     fun searchDynamicKnowledge(question: String, limit: Int = MAX_DYNAMIC): List<ClinicalVaultEntry> {
         val pool = dynamicPool
@@ -416,8 +590,9 @@ object AssistantGroundingEnvelope {
             .mapNotNull { entry ->
                 val hit = entry.topicKeys.firstOrNull { key ->
                     val k = key.lowercase().trim()
-                    k.length >= 3 && haystack.contains(k)
+                    k.length >= 3 && isSpecificKey(k) && haystack.contains(k)
                 } ?: return@mapNotNull null
+                if (!admissible(question, entry)) return@mapNotNull null
                 // Longer key == more specific match. "kawasaki" beats "fever".
                 entry to hit.length
             }
@@ -425,5 +600,13 @@ object AssistantGroundingEnvelope {
             .map { it.first }
             .distinctBy { it.id }
             .take(limit)
+    }
+
+    /** True when a topic key names a topic rather than a task the clinician is performing. */
+    private fun isSpecificKey(key: String): Boolean {
+        val normalized = normalizeArabic(key).trim()
+        if (normalized in GENERIC_TOPIC_KEYS) return false
+        if (normalized.replace("ال", "") in GENERIC_TOPIC_KEYS) return false
+        return true
     }
 }

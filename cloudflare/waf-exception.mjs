@@ -13,8 +13,11 @@
  * not the ordered architecture.
  *
  * What "exempt" means here, precisely: a **skip** rule in the zone's custom firewall ruleset that
- * matches only `ai.alanharhospital.com`, only `/health`, and only the `/v1/` prefix — the two paths the
- * app actually calls. Everything else on the domain keeps the challenge. That is a smaller hole than
+ * matches only `ai.alanharhospital.com`, only `/health`, only `/ask`, and only the `/v1/` prefix — the
+ * paths the app and the web portal actually call. `/ask` was added in PR-017, when the Android
+ * transport was aligned with the portal: without it the app would post to a path the edge challenges,
+ * which is a worse failure than the alias it replaced. Everything else on the domain keeps the
+ * challenge. That is a smaller hole than
  * turning on a page rule, a smaller hole than disabling Under Attack Mode, and it is reversible with
  * `--rollback`.
  *
@@ -37,7 +40,8 @@ const ZONE_NAME = process.env.WAF_ZONE_NAME || "alanharhospital.com";
 const RULE_TAG = "PR-004";
 const EXPRESSION =
   `(http.host eq "${DOMAIN}" and ` +
-  `(http.request.uri.path eq "/health" or starts_with(http.request.uri.path, "/v1/")))`;
+  `(http.request.uri.path eq "/health" or http.request.uri.path eq "/ask" or ` +
+  `starts_with(http.request.uri.path, "/v1/")))`;
 
 /**
  * The skip payload.
@@ -62,7 +66,7 @@ function buildRule() {
     action: "skip",
     action_parameters: SKIP_PARAMETERS,
     expression: EXPRESSION,
-    description: `${RULE_TAG}: exempt the clinical gateway API (/health, /v1/) from the challenge`,
+    description: `${RULE_TAG}: exempt the clinical gateway API (/health, /ask, /v1/) from the challenge`,
     enabled: true,
   };
 }
@@ -137,6 +141,9 @@ async function probeDomain() {
   const targets = [
     { method: "GET", url: `https://${DOMAIN}/health`, expect: [200] },
     { method: "GET", url: `https://${DOMAIN}/v1/chat/completions`, expect: [200, 405, 404, 422] },
+    // PR-017 — the path the app posts to. A 405 here is the correct answer (POST-only route) and proves
+    // the edge let the request reach the Worker; a 403 challenge page would prove the opposite.
+    { method: "GET", url: `https://${DOMAIN}/ask`, expect: [200, 405, 404, 422] },
   ];
   let blocked = false;
   for (const target of targets) {

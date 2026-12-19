@@ -442,12 +442,21 @@ class HospitalAssistantGateway(
         // time. See ConsultLanguage.
         val isArabic = if (question.isBlank()) isArabicRequested else ConsultLanguage.detect(question).isArabic
         val (sectionOne, hasLocal) = localEvidence(question, isArabic)
-        // The prompt the gateway actually receives: contract + shipped monographs + ingested textbooks
-        // + deposited studies + question. Built once, in one object, so the evidence the model is told
-        // to quote and the evidence Section 1 shows cannot diverge.
-        val prompt = groundedPrompt(question, isArabic)
+        val studies = researchVaultProvider?.invoke(question).orEmpty()
         val started = System.currentTimeMillis()
-        val outcome = runCascade(prompt, AssistantPromptBuilder.systemContract(isArabic), label = " (unbound query)")
+        // Two requests, one decision: with approved material, the grounded prompt the gateway is told to
+        // quote; with none, the bare question in the portal's envelope. The old code always built a
+        // prompt, which meant an evidence-free question still carried a locally invented contract — and
+        // the cards that used to be attached to «جرعة الملاريا» arrived exactly that way.
+        val outcome = if (hasLocal || studies.isNotEmpty()) {
+            // The prompt the gateway actually receives: contract + shipped monographs + ingested
+            // textbooks + deposited studies + question. Built once, in one object, so the evidence the
+            // model is told to quote and the evidence Section 1 shows cannot diverge.
+            val prompt = groundedPrompt(question, isArabic, studies)
+            runCascade(prompt, AssistantPromptBuilder.systemContract(isArabic), label = " (unbound query)")
+        } else {
+            runCleanCascade(question, label = " (clean question)")
+        }
         if (outcome.text.isNotBlank()) {
             return GroundedAnswer(
                 text = TwoTierClinicalFormatter.compose(
@@ -562,6 +571,45 @@ class HospitalAssistantGateway(
     }
 
     /**
+     * The clean cascade: the question alone, in the envelope the web portal sends.
+     *
+     * ## Why this exists
+     *
+     * The owner's finding was that the app and the portal answered the same question differently: the
+     * portal posts `{"question": "…"}` to `/ask` and lets the gateway apply its own constitution, while
+     * the app wrapped the question in a locally built prompt *and* spliced in local cards that did not
+     * belong to the topic. When the hospital has no approved evidence for a question, the portal's
+     * request IS the correct request — so this path sends exactly that, and nothing else.
+     *
+     * The failure bookkeeping is identical to [runCascade] on purpose: whichever path runs, the reason
+     * a tier failed must be the same string on the screen and in the log.
+     */
+    private suspend fun runCleanCascade(question: String, label: String): CascadeOutcome {
+        val failures = mutableListOf<String>()
+        for (provider in networkProviders) {
+            var tierError: Throwable? = null
+            val ceiling = ceilingFor(provider)
+            val attempt = kotlinx.coroutines.withTimeoutOrNull(ceiling) {
+                runCatching { provider.generateFromCleanQuestion(question) }
+                    .onFailure { tierError = it }
+                    .getOrNull()
+            }
+            attempt?.exceptionOrNull()?.let { tierError = it }
+            val text = attempt?.getOrNull()?.trim().orEmpty()
+            if (text.isNotBlank()) {
+                return CascadeOutcome(text, provider.providerType, failures)
+            }
+            logger(describeTierFailure(provider.providerType, tierError, ceiling) + label)
+            failures += shortFailure(provider.providerType, tierError, ceiling)
+            if (isDefinitive(tierError)) {
+                logger("tier ${provider.providerType} reported an account-level refusal; cascade stopped")
+                break
+            }
+        }
+        return CascadeOutcome("", null, failures)
+    }
+
+    /**
      * Runs the ordered network cascade once, with per-tier budgets.
      *
      * Never throws: a provider that fails, hangs or returns an empty string advances the chain, and a
@@ -630,12 +678,16 @@ class HospitalAssistantGateway(
      * Failure anywhere in evidence assembly degrades to "no evidence", never to an exception: a
      * malformed deposited study must not cost the clinician the answer.
      */
-    private fun groundedPrompt(question: String, isArabic: Boolean): String = runCatching {
+    private fun groundedPrompt(
+        question: String,
+        isArabic: Boolean,
+        studies: List<AssistantGroundingEnvelope.DepositedStudy> = researchVaultProvider?.invoke(question).orEmpty()
+    ): String = runCatching {
         AssistantGroundingEnvelope.buildGrounded(
             question = question,
             isArabic = isArabic,
             monographs = AssistantGroundingEnvelope.retrieveShipped(question),
-            studies = researchVaultProvider?.invoke(question).orEmpty(),
+            studies = studies,
             ingested = AssistantGroundingEnvelope.searchDynamicKnowledge(question)
         )
     }.getOrElse { AssistantPromptBuilder.buildUnbound(question, isArabic) }
@@ -750,10 +802,13 @@ class HospitalAssistantGateway(
          * published them; the merge kept the branch's newer 7-second health timeout and restored this
          * pair, because the cascade and the transport must name the same service or the app probes one
          * host and posts to another. The pair is deliberately **not** derivable from one another:
-         * `/v1/chat/completions` is a leaf, so `<base> + "health"` would give
-         * `/v1/chat/completions/health`.
+         * `/ask` is a leaf, so `<base> + "health"` would give `/ask/health`.
+         *
+         * The POST path is `/ask` — the same path the web portal uses — not the older OpenAI-shaped
+         * alias. Both are served by one handler in the Worker, but the app must name the contract the
+         * hospital publishes, and `{"question": "…"}` is the envelope that belongs to it.
          */
-        const val PRIMARY_GATEWAY_URL = "https://ai.alanharhospital.com/v1/chat/completions"
+        const val PRIMARY_GATEWAY_URL = "https://ai.alanharhospital.com/ask"
         const val HEALTH_CHECK_URL = "https://ai.alanharhospital.com/health"
     }
 }

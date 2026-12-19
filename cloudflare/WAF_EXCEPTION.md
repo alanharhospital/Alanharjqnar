@@ -13,13 +13,14 @@
 
 ```
 (http.host eq "ai.alanharhospital.com" and
- (http.request.uri.path eq "/health" or starts_with(http.request.uri.path, "/v1/")))
+ (http.request.uri.path eq "/health" or http.request.uri.path eq "/ask" or starts_with(http.request.uri.path, "/v1/")))
 ```
 
 | ما يُستثنى | لماذا |
 |---|---|
 | `/health` | فحص شارة البوابة يقرأ `status` و`available` من هذا المسار |
 | `/v1/…` | مسار الاستشارة `POST /v1/chat/completions` |
+| `/ask` | مسار البوابة والتطبيق بعد PR-017: `POST /ask` بجسم `{"question": "…"}` |
 
 ولا شيء غير ذلك. **ليس** إيقاف «Under Attack Mode» للنطاق، و**ليس** صفحة كاملة، و**ليس** تعطيل
 Bot Fight Mode. أصغر ثقب يكفي: المضيف نفسه، والمسارين نفسهما.

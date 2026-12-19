@@ -192,8 +192,7 @@ class CloudflareWorkersAiProvider(
             runCatching {
                 // One field, as specified by the gateway contract. The system contract is folded into
                 // the prompt rather than sent separately: the Worker reads `prompt` alone.
-                val combined = if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt"
-                val payload = JSONObject().put("prompt", combined).toString()
+                val payload = groundedPayload(prompt, systemPrompt)
 
                 lastUrlUsed = endpoint
                 val primary = runCatching { send(endpoint, payload) }
@@ -201,7 +200,17 @@ class CloudflareWorkersAiProvider(
                 val challenged = (primaryError as? IllegalStateException)?.message
                     ?.startsWith(EDGE_CHALLENGE_MARK) == true
 
-                val text = if (challenged && !originSafeEndpoint.isNullOrBlank() &&
+                val text = if (challenged && endpoint == ASK_ENDPOINT) {
+                    // Same domain, same Worker handler, same body — only the path differs, and this one
+                    // sits inside the zone's existing exemption. One attempt, and it says so.
+                    logger(
+                        "The edge challenged $ASK_ENDPOINT; retrying the same envelope on " +
+                            "$COMPAT_ENDPOINT (same Worker handler)"
+                    )
+                    lastUrlUsed = COMPAT_ENDPOINT
+                    answeredViaOriginFallback = false
+                    send(COMPAT_ENDPOINT, payload)
+                } else if (challenged && !originSafeEndpoint.isNullOrBlank() &&
                     originSafeEndpoint != endpoint
                 ) {
                     // Only reachable when a caller injected `originSafeEndpoint` explicitly (a test, or a
@@ -242,6 +251,56 @@ class CloudflareWorkersAiProvider(
             }
         }
 
+    /**
+     * The clean path: the physician's question, alone, in the portal's envelope.
+     *
+     * Used when the hospital holds no approved evidence for the question. Nothing is prepended and no
+     * local deck is spliced in, so the gateway answers from its own constitution exactly as it does for
+     * a browser — which is the behaviour the owner asked the app to match. A failure here is reported
+     * on the same fields the grounded path uses, so the cascade shows the real reason rather than a
+     * generic outage line.
+     */
+    override suspend fun generateFromCleanQuestion(question: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            if (question.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Cloudflare: empty question."))
+            }
+            runCatching {
+                val payload = cleanQuestionPayload(question)
+                lastUrlUsed = ASK_ENDPOINT
+                logger("Cloudflare clean-question request: POST $ASK_ENDPOINT")
+                sendWithPortalFallback(payload)
+            }.onSuccess {
+                lastError = null
+                lastFailure = null
+            }.onFailure { e ->
+                lastError = "Cloudflare Error: ${describe(e)} @ ${lastUrlUsed ?: ASK_ENDPOINT}"
+                lastFailure = e
+                logger("Cloudflare clean-question tier failed: $lastError")
+            }
+        }
+
+    /**
+     * `POST /ask`, and — if and only if the edge answers with its challenge page — the same body once
+     * against [COMPAT_ENDPOINT].
+     *
+     * Deliberately narrow: a 403 that is *not* a challenge, a 429, a 5xx or a timeout costs exactly one
+     * request, because retrying those on another path would produce the same failure and hide the cause.
+     */
+    private fun sendWithPortalFallback(payload: String): String {
+        val primary = runCatching { send(ASK_ENDPOINT, payload) }
+        val error = primary.exceptionOrNull()
+        val challenged = error is IllegalStateException &&
+            error.message?.startsWith(EDGE_CHALLENGE_MARK) == true
+        if (!challenged) return primary.getOrThrow()
+        logger(
+            "The edge challenged $ASK_ENDPOINT; retrying the same question on $COMPAT_ENDPOINT " +
+                "(same Worker handler)"
+        )
+        lastUrlUsed = COMPAT_ENDPOINT
+        return send(COMPAT_ENDPOINT, payload)
+    }
+
     companion object {
         /**
          * The hospital's official gateway domain — the production endpoint.
@@ -257,7 +316,59 @@ class CloudflareWorkersAiProvider(
          * 404 that reads as "gateway down". Both full URLs are therefore published as constants, and
          * [HEALTH_CHECK_URL] is what the badge probe reads.
          */
-        const val DEFAULT_ENDPOINT = "https://ai.alanharhospital.com/v1/chat/completions"
+        const val DEFAULT_ENDPOINT = "https://ai.alanharhospital.com/ask"
+
+        /**
+         * The web portal's own request contract — the same path the browser simulator posts to.
+         *
+         * `DEFAULT_ENDPOINT` is this constant. It moved from `/v1/chat/completions` to `/ask` because
+         * the owner's requirement is that the app and the portal ask the gateway the same question in
+         * the same envelope; both paths are served by the same handler (`POST_PATHS` in `gateway.js`),
+         * so nothing was given up — the app now names the path the hospital publishes.
+         */
+        const val ASK_ENDPOINT = DEFAULT_ENDPOINT
+
+        /**
+         * The OpenAI-shaped alias of the SAME Worker handler.
+         *
+         * ## Why a second path exists at all, after `/ask` became the primary
+         *
+         * The two paths are one handler (`POST_PATHS` in `gateway.js`): same body, same answer, same
+         * four sections. What differs is the **edge**. The zone's challenge-exception rule exempts
+         * `/health` and `/v1/`; whether it also exempts `/ask` is an account-side policy this repository
+         * cannot read, and the token available to it cannot write that rule either (`10000
+         * Authentication error`, run `50549516341`). Posting to a path the edge challenges would have
+         * turned a correct change into a dead primary tier.
+         *
+         * So: `/ask` first — the path the portal publishes and the owner asked for — and this alias
+         * **only** when the edge answers `/ask` with its challenge page. Never a second hostname: same
+         * domain, same handler, one attempt, reported in the log.
+         */
+        const val COMPAT_ENDPOINT = "https://ai.alanharhospital.com/v1/chat/completions"
+
+        /** The field the portal sends for a bare question. */
+        const val QUESTION_FIELD = "question"
+
+        /**
+         * The bare-question envelope: exactly what the portal posts.
+         *
+         * Published as a function so the contract is assertable in a headless suite rather than only
+         * by reading the transport.
+         */
+        fun cleanQuestionPayload(question: String): String =
+            JSONObject().put(QUESTION_FIELD, question).toString()
+
+        /**
+         * The grounded envelope: one string, because the Worker reads `prompt` alone.
+         *
+         * The system contract is folded in rather than sent as a separate `system` field — the gateway
+         * owns its own constitution and ignores client system messages, so a second channel would be
+         * a promise this transport cannot keep.
+         */
+        fun groundedPayload(prompt: String, systemPrompt: String?): String {
+            val combined = if (systemPrompt.isNullOrBlank()) prompt else "$systemPrompt\n\n$prompt"
+            return JSONObject().put("prompt", combined).toString()
+        }
 
         /** The badge probe's endpoint. Separate constant, because the POST path is not a directory. */
         const val HEALTH_CHECK_URL = "https://ai.alanharhospital.com/health"

@@ -74,7 +74,14 @@ jobs:
           [ "${{ inputs.mode }}" = "apply" ] && EXTRA="--apply --verify"
           [ "${{ inputs.mode }}" = "rollback" ] && EXTRA="--rollback --apply"
           echo "mode=${{ inputs.mode }} extra='$EXTRA'"
-          node cloudflare/waf-exception.mjs $EXTRA 2>&1 | tee waf.log
+          # The output is kept in a file and the verdict is reported as an annotation, not only in the
+          # step log: a log body is unreachable from some networks, while annotations are part of the
+          # run document. That is how the last failed apply was diagnosed without guessing.
+          set +e
+          node cloudflare/waf-exception.mjs $EXTRA > waf.log 2>&1
+          RC=$?
+          set -e
+          cat waf.log || true
           {
             echo
             echo "### Result"
@@ -82,6 +89,11 @@ jobs:
             tail -40 waf.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RC" != "0" ]; then
+            MSG=$(tail -8 waf.log | tr '\n' ' ' | tr -d '\r' | sed 's/%/%25/g' | cut -c1-900)
+            echo "::error title=WAF-APPLY(exit $RC)::$MSG"
+            exit "$RC"
+          fi
 
       - name: Probe the official domain
         run: |

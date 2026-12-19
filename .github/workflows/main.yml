@@ -455,3 +455,39 @@ jobs:
           else
             echo "| dose | ⚠️ 2.4 not found in the answer |" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # The path the app now posts to, in the envelope the web portal uses.
+      #
+      # PR-017 aligned the Android transport with the portal: `POST /ask` with `{"question": "…"}`.
+      # The step above pins the older OpenAI-shaped alias; this one pins the contract the APK actually
+      # sends, so a Worker deploy that drops or renames `/ask` fails here rather than on a phone.
+      - name: POST /ask (app + portal contract)
+        run: |
+          set -o pipefail
+          BODY='{"question":"مريض 30 سنة، ملاريا منجلية شديدة. ما جرعة الأرتيسونات؟"}'
+          CODE=$(curl -sS --max-time 45 -D askq.hdr -o askq.json -w '%{http_code}' \
+                   -X POST -H 'Content-Type: application/json; charset=utf-8' \
+                   -H 'Accept: application/json' -d "$BODY" \
+                   "$BASE/ask" || echo 000)
+          echo "HTTP $CODE"
+          echo "--- body ---"; head -c 800 askq.json || true; echo
+          echo "| POST /ask (question) | HTTP $CODE |" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CODE" = "404" ] || [ "$CODE" = "405" ]; then
+            echo "::error title=ASK-ROUTE::POST $BASE/ask is not a route — the app's primary tier now posts here"
+            exit 1
+          fi
+          if [ "$CODE" != "200" ]; then
+            echo "::error title=ASK-QUESTION::POST /ask returned HTTP $CODE"
+            exit 1
+          fi
+          if grep -q '"response"' askq.json || grep -q '"choices"' askq.json; then
+            echo "| /ask envelope | ✅ recognised |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=ASK-QUESTION-ENVELOPE::200 without response/choices"
+            exit 1
+          fi
+          if grep -qE '2\.4|٢٫٤|٢\.٤' askq.json; then
+            echo "::notice title=ASK-QUESTION::POST /ask answers with 2.4 mg/kg — same clinical floor as the portal"
+          else
+            echo "::warning title=ASK-QUESTION::2.4 mg/kg not found in the /ask answer"
+          fi
