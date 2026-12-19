@@ -59,7 +59,7 @@ function isRateLimit(body) {
   const text = typeof body === "string" ? body : JSON.stringify(body || {});
   return (
     (body && body.rate_limited === true) ||
-    /429|rate limit|TPM\)?: Limit/i.test(text)
+    /"rate_limited"\s*:\s*true|429|rate limit|TPM\)?: Limit/i.test(text)
   );
 }
 function skipRateLimit(step, detail) {
@@ -186,7 +186,7 @@ try {
   try { d = JSON.parse(raw); } catch { /* reported below */ }
   const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
   if (res.status !== 200 && isQuota(raw)) skipQuota("POST messages");
-  else if (isRateLimit(body || raw)) skipRateLimit("POST messages", body && (body.upstream_error || body.response));
+  else if (isRateLimit(d || raw)) skipRateLimit("POST messages", d && (d.upstream_error || d.response));
   else if (res.status !== 200) bad(`POST messages returned HTTP ${res.status}`);
   else if (!text || !text.length) bad("POST messages returned no choices[0].message.content");
   else if (text !== d.response) bad("POST messages: choices[0] and .response disagree");

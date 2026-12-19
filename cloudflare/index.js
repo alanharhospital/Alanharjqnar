@@ -210,11 +210,17 @@ export default {
           // Without this the live failures of 2026-12-13 were indistinguishable from a healthy pinned
           // answer: the dose was right and nothing said that Groq had refused, or why.
           const upstreamError = await res.text().catch(() => "");
+          const cause = (() => {
+            try { return JSON.parse(upstreamError) || {}; } catch { return {}; }
+          })();
           return json(
             dualEnvelope(MALARIA_PROTOCOL_AR, {
               condition: condition.id,
               fallback: "pinned-protocol",
               upstream_error: String(upstreamError).slice(0, 600),
+              // Lifted, not buried: a client that reads only the top level still learns that the delay is
+              // a quota and how long the provider asked for.
+              ...(cause.rate_limited ? { rate_limited: true, retry_after_ms: cause.retry_after_ms ?? null } : {}),
             })
           );
         }

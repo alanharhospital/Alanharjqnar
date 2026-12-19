@@ -119,7 +119,7 @@ const out = [];
 const quotaSkips = [];
 const isRateLimit = (body) => {
   const text = typeof body === "string" ? body : JSON.stringify(body || {});
-  return (body && body.rate_limited === true) || /429|rate limit|TPM\)?: Limit/i.test(text);
+  return (body && body.rate_limited === true) || /"rate_limited"\s*:\s*true|429|rate limit|TPM\)?: Limit/i.test(text);
 };
 const isQuota = (body) => {
   const text = String(body || "");
