@@ -60,7 +60,14 @@ const PROBES = [
     question:
       "رجل 24 سنة، حمى 39.2 وصداع شديد وتيبس نقي منذ يوم. ما التشخيص التفريقي لالتهاب السحايا، " +
       "وكيف أقرأ تحليل CSF، وما العلاج التجريبي وجرعاته وتوقيت الستيرويد؟",
-    must: ["CSF", "Ceftriaxone", "Dexamethasone"],
+    // Any-of, because the mandate asks for INN names and the model may transliterate them into Arabic
+    // script. The live run that failed this probe had answered correctly in Arabic (سيفترياكسون) — a
+    // probe that fails a correct answer teaches the reviewer to ignore probes.
+    must: [
+      [/CSF/i, /السائل الشوكي/, /سائل شوكي/, /السائل الدماغي الشوكي/],
+      [/Ceftriaxone/i, /سيفترياكس/, /سيفترياكسون/],
+      [/Dexamethasone/i, /ديكساميثازون/, /دكساميثازون/],
+    ],
     mustNot: [/عبد\s*ال\s*متعال/, /\bBobby\b/i, /ملخص\s*طالب/, /revision\s*notes/i],
     // One line on systemic complications is allowed — the hospital's own wording. More than that is drift.
     limit: [{ label: "Sepsis bundle", re: /(sepsis|septic\s*shock|الإنتان|الانتان)/gi, max: 2 }],
@@ -120,7 +127,16 @@ for (const probe of PROBES) {
   const r = d.response;
   const headings = r.includes(SECTIONS_CALC[0]) ? SECTIONS_CALC : SECTIONS;
   const fourSections = headings.every((h) => r.includes(h));
-  const missing = probe.must.filter((m) => !r.includes(m));
+  // `must` entries may be a string, a RegExp, or an array of alternatives (any-of).
+  const satisfies = (item) =>
+    Array.isArray(item)
+      ? item.some(satisfies)
+      : item instanceof RegExp
+        ? item.test(r)
+        : r.includes(item);
+  const labelOf = (item) =>
+    Array.isArray(item) ? item.map(labelOf).join(" | ") : String(item);
+  const missing = probe.must.filter((m) => !satisfies(m)).map(labelOf);
   const forbidden = probe.mustNot.filter((re) => re.test(r)).map(String);
   // PR-012 — a declared drift limit: a bundle may be mentioned, but not become the spine of the answer.
   const overLimit = (probe.limit || [])
