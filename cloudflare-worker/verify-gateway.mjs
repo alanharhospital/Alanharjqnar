@@ -23,10 +23,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   BRAND,
+  MODEL_ID,
   CALCULATORS,
   CONDITIONS,
   CONTEXT_LIMIT,
   INFERENCE,
+  MODEL_FALLBACKS,
+  matchesKey,
   MODEL_LABEL,
   SECTION_ORDER,
   OBGYN_KNOWLEDGE,
@@ -289,7 +292,9 @@ await check("/health reports specialties, conditions and the inference settings"
   const body = await res.json();
   assert.equal(body.status, "ok");
   assert.equal(body.inference.max_tokens, 2048);
-  assert.equal(body.inference.temperature, 0.2);
+  assert.equal(body.inference.temperature, 0.25);
+  assert.equal(body.inference.top_p, 0.9);
+  assert.deepEqual(body.modelFallbacks, [...MODEL_FALLBACKS], "the chain is published, not implied");
   assert.equal(body.specialties.length, 8, "six clinical + obstetrics + pharmacology");
   assert.ok(body.conditions >= 12, `expected a broad condition set, got ${body.conditions}`);
   assert.deepEqual(body.protocolPinned, ["malaria"], "only malaria is protocol-pinned");
@@ -630,8 +635,108 @@ await check("the mandate says the scope is every specialty, not one", () => {
 });
 
 await check("inference parameters are exactly what the directive requires", () => {
-  assert.equal(INFERENCE.max_tokens, 2048);
-  assert.equal(INFERENCE.temperature, 0.2);
+  assert.equal(INFERENCE.max_tokens, 2048, "the truncation fix");
+  assert.equal(INFERENCE.temperature, 0.25, "PR-015: fluent Arabic without drift");
+  assert.equal(INFERENCE.top_p, 0.9, "the improbable tail stays out of a clinical paragraph");
+});
+
+// ================================================================ PR-015: the 70B and its chain
+await check("the primary model is the 70B fp8, and the chain degrades in a fixed order", () => {
+  assert.equal(MODEL_ID, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+  assert.equal(MODEL_FALLBACKS.length, 2);
+  assert.equal(MODEL_FALLBACKS[0], "@cf/meta/llama-3.1-70b-instruct");
+  assert.equal(MODEL_FALLBACKS[1], "@cf/meta/llama-3.1-8b-instruct", "the last resort is the smallest");
+  assert.ok(!MODEL_FALLBACKS.includes(MODEL_ID), "the primary is not repeated in its own fallback list");
+});
+
+await check("saturation is distinguished from a real refusal", async () => {
+  const { isSaturation } = await import("./src/worker.js");
+  assert.equal(isSaturation(new Error("AiError: model capacity exceeded")), true);
+  assert.equal(isSaturation(new Error("429 Too Many Requests")), true);
+  assert.equal(isSaturation(new Error("5009: out of capacity")), true);
+  assert.equal(isSaturation(new Error("4006: you have used up your daily free allocation")), false,
+    "a quota is not saturation: another model cannot fix it");
+  assert.equal(isSaturation(new Error("invalid prompt")), false);
+  assert.equal(isSaturation(null), false);
+});
+
+await check("the fallback runs only on saturation, and reports the model that answered", async () => {
+  const { runWithModelFallback } = await import("./src/worker.js");
+  const seen = [];
+  const envFor = (behaviour) => ({
+    AI: {
+      async run(model) {
+        seen.push(model);
+        const next = behaviour[model];
+        if (next instanceof Error) throw next;
+        return { response: next };
+      },
+    },
+  });
+
+  // 1) primary answers — no fallback is even attempted.
+  seen.length = 0;
+  let out = await runWithModelFallback(
+    envFor({ [MODEL_ID]: "إجابة أولية" }),
+    [MODEL_ID, ...MODEL_FALLBACKS],
+    {},
+    () => {}
+  );
+  assert.equal(out.model, MODEL_ID);
+  assert.deepEqual(seen, [MODEL_ID], "a healthy primary must not cost a second call");
+
+  // 2) primary saturated — the second model answers, and the envelope will name it.
+  seen.length = 0;
+  out = await runWithModelFallback(
+    envFor({ [MODEL_ID]: new Error("AiError: capacity exceeded"), [MODEL_FALLBACKS[0]]: "إجابة 70b" }),
+    [MODEL_ID, ...MODEL_FALLBACKS],
+    {},
+    () => {}
+  );
+  assert.equal(out.model, MODEL_FALLBACKS[0]);
+  assert.deepEqual(seen, [MODEL_ID, MODEL_FALLBACKS[0]]);
+
+  // 3) a quota is not saturation — it must propagate, not burn the chain.
+  seen.length = 0;
+  await assert.rejects(
+    () => runWithModelFallback(
+      envFor({ [MODEL_ID]: new Error("4006: you have used up your daily free allocation") }),
+      [MODEL_ID, ...MODEL_FALLBACKS],
+      {},
+      () => {}
+    ),
+    /4006/,
+    "a quota refusal must reach the caller as itself"
+  );
+  assert.deepEqual(seen, [MODEL_ID], "and must not try the smaller models");
+});
+
+await check("the board-eloquence protocol is in the mandate and never overrides safety", () => {
+  assert.match(SYSTEM_PROMPT, /بروتوكول البلاغة والوقار السريري/);
+  assert.match(SYSTEM_PROMPT, /التعليل السريري الأكاديمي/);
+  assert.match(SYSTEM_PROMPT, /الحاجز الدموي/);
+  assert.match(SYSTEM_PROMPT, /INN/, "Latin international names in parentheses");
+  assert.match(SYSTEM_PROMPT, /📚 محجوز للربع الرابع/, "the server keeps the references quadrant");
+  assert.match(SYSTEM_PROMPT, /إن تعارضت مع قاعدة سريرية/, "style yields to safety");
+  // PR-012 invariants survive the addition, verbatim.
+  assert.match(SYSTEM_PROMPT, /Zero Informal Source Rule/);
+  assert.match(SYSTEM_PROMPT, /Mandatory Multi-Textbook Synthesis/);
+  assert.match(SYSTEM_PROMPT, /Harrison's Principles of Internal Medicine \(21st Edition\)/);
+});
+
+await check("a keyword inside a longer word is not evidence (PR-015 regression)", () => {
+  // The defect this locks: `ربو` (asthma) is a substring of `بيكربونات` (bicarbonate), so a DKA
+  // vignette was served *asthma* references in the fourth quadrant.
+  const dka = detectCondition("شاب 19 سنة، سكر 480، pH 7.09، بيكربونات 9، كيتونات ++، تنفس كوسماول.");
+  assert.equal(dka && dka.id, "dka", "bicarbonate must not make this asthma");
+  assert.equal(detectCondition("بيكربونات الصوديوم في الحماض"), null, "bicarbonate alone matches nothing");
+  // …while the clitics Arabic actually uses still match.
+  assert.equal(detectCondition("الربو الحاد مع SpO2 89%")?.id, "asthma");
+  assert.equal(detectCondition("عندها أزمة ربو حادة")?.id, "asthma");
+  assert.equal(matchesKey("بيكربونات", "ربو"), false);
+  assert.equal(matchesKey("الربو", "ربو"), true);
+  assert.equal(matchesKey("وربو", "ربو"), true);
+  assert.equal(matchesKey("للربو", "ربو"), true);
 });
 
 await check("condition detection covers every specialty, including obstetrics and pharmacology", () => {

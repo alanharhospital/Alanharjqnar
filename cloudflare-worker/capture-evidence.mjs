@@ -14,6 +14,7 @@
  * Usage: node capture-evidence.mjs https://<worker>.<account>.workers.dev [outfile]
  */
 import { writeFileSync } from "node:fs";
+import { INFERENCE, MODEL_FALLBACKS, MODEL_ID } from "./src/gateway.js";
 
 const base = (process.argv[2] || "").replace(/\/+$/, "");
 const outFile = process.argv[3] || "evidence.md";
@@ -284,6 +285,48 @@ try {
 } catch (err) {
   console.log(`::error title=EVIDENCE::VISION FAILED — ${err.message} :: ${String(err && err.stack).slice(0, 200)}`);
   out.push({ id: "VISION", ok: false, ms: 0, chars: 0, fourSections: false, missing: [], forbidden: [], overLimit: [] });
+}
+
+// ---------------------------------------------------------------------------------------------
+// PR-015 — the identity of the deployment on the OFFICIAL host
+// ---------------------------------------------------------------------------------------------
+// The deploy output is a workers.dev URL, and that is the URL this script has always probed. But the app
+// never talks to it (PR-007): the phone posts to ai.alanharhospital.com. So the build a clinician
+// actually reaches is asserted here, on the host the app uses, and any drift is printed as an error
+// rather than left to be discovered by a ward.
+const OFFICIAL = "https://ai.alanharhospital.com";
+try {
+  const res = await fetch(`${OFFICIAL}/health`, { headers: { Accept: "application/json" } });
+  const doc = await res.json().catch(() => null);
+  const inf = (doc && doc.inference) || {};
+  const chain = (doc && doc.modelFallbacks) || [];
+  const matches =
+    inf.max_tokens === INFERENCE.max_tokens &&
+    inf.temperature === INFERENCE.temperature &&
+    inf.top_p === INFERENCE.top_p &&
+    doc.modelId === MODEL_ID &&
+    JSON.stringify(chain) === JSON.stringify([...MODEL_FALLBACKS]);
+  lines.push("#### الهوية على النطاق الرسمي (PR-015)");
+  lines.push("");
+  lines.push(`- \`${OFFICIAL}/health\` → HTTP **${res.status}**`);
+  lines.push(`- النموذج الأساسي: \`${(doc && doc.modelId) || "غير مذكور"}\``);
+  lines.push(`- الاحتياطي: \`${chain.join(" → ") || "غير مذكور"}\``);
+  lines.push(`- وسائط الاستدلال: \`${JSON.stringify(inf)}\` — ${matches ? "✅ مطابقة للشيفرة" : "❌ انحراف"}`);
+  lines.push("");
+  if (res.status === 200 && matches) {
+    console.log(`::notice title=DOMAIN::${OFFICIAL} — ${doc.modelId}, ${JSON.stringify(inf)}, chain ${chain.join(" → ")} ✅`);
+  } else if (res.status === 200) {
+    console.log(
+      `::error title=DOMAIN::${OFFICIAL} serves ${JSON.stringify({ modelId: doc && doc.modelId, inference: inf })} but this commit builds ${JSON.stringify({ modelId: MODEL_ID, inference: INFERENCE })}`
+    );
+    out.push({ id: "DOMAIN", ok: false, ms: 0, chars: 0, fourSections: false, missing: [], forbidden: [], overLimit: [] });
+  } else {
+    // A WAF challenge or a 5xx here is what the *app* would see, so it is reported at warning level
+    // with the status: it says nothing about the deployed code, and everything about reachability.
+    console.log(`::warning title=DOMAIN::${OFFICIAL} answered HTTP ${res.status} — reachability only, code not implicated`);
+  }
+} catch (err) {
+  console.log(`::warning title=DOMAIN::${OFFICIAL} unreachable from the runner — ${err.message}`);
 }
 
 if (quotaSkips.length) {

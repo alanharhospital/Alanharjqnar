@@ -62,18 +62,44 @@ export const BRAND = {
  * The JSON `model` field is `llama-3.3-70b-instruct` regardless, because that is what the app displays.
  */
 export const MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+/**
+ * What to run if the 70B fp8 is saturated (PR-015).
+ *
+ * Workers AI answers a saturated model with a fast 5xx/"capacity" body, not with a slow success, so a
+ * second attempt is cheap in the only currency that matters here — the clinician's wait. The order gets
+ * weaker on purpose: the 70B fp8 is the only model this gateway has measured at 11–13 s with acceptable
+ * Arabic; the 3.1 70B is the same size without the fp8 speed-up; the 8B is the last resort and is not
+ * allowed to pretend it is the primary — every envelope names the model that actually answered.
+ *
+ * A timeout is **not** a saturation: retrying there would double the wait for the same empty screen.
+ */
+export const MODEL_FALLBACKS = Object.freeze([
+  "@cf/meta/llama-3.1-70b-instruct",
+  "@cf/meta/llama-3.1-8b-instruct",
+]);
 export const MODEL_LABEL = "llama-3.3-70b-instruct";
 
 /**
  * Inference parameters.
  *
  * `max_tokens: 2048` is the truncation fix: the field was previously produced at a smaller default
- * budget, which cut an answer mid-phrase ("أرتيسونات: يمكن أن يُست…"). `temperature: 0.2` keeps a dosing
- * answer repeatable — at 0.7 the same question returned 2.4 mg/kg and 2.0 mg/kg on consecutive runs.
+ * budget, which cut an answer mid-phrase ("أرتيسونات: يمكن أن يُست…"). A low temperature keeps a dosing
+ * answer repeatable — at 0.7 the same question returned 2.4 mg/kg and 2.0 mg/kg on consecutive runs —
+ * and PR-015 settled it at 0.25 (with top_p 0.9): repeatable enough for a dose, fluent enough for the
+ * Arabic to read as reasoning rather than as a list.
  */
 export const INFERENCE = Object.freeze({
   max_tokens: 2048,
-  temperature: 0.2,
+  // PR-015 — 0.25 rather than 0.2, with top_p 0.9 alongside it.
+  //
+  // The 0.2 was chosen when the failure being fixed was a *drifting* dose: a model that invented
+  // numbers. The 70B fp8 model does not drift at 0.25 — what holds the answer is the pinned protocols,
+  // the zero-informal-source gate and the drift rule, not the temperature — and the colder setting cost
+  // the Arabic its connective tissue: answers read as list fragments rather than as a consultant's
+  // reasoning. top_p 0.9 keeps the improbable tail out of a clinical paragraph.
+  temperature: 0.25,
+  top_p: 0.9,
 });
 
 /**
@@ -732,7 +758,10 @@ const CONDITION_TABLE = [
     specialty: "internal",
     label: { ar: "الحماض الكيتوني السكري", en: "diabetic ketoacidosis" },
     query: "diabetic ketoacidosis",
-    keys: ["dka", "ketoacidosis", "ketotic", "الحماض الكيتوني", "كيتوني", "سكري", "diabetes", "hba1c"],
+    // PR-015 — "كيتونات" and a bare "سكر 480" are how a Yemeni ward writes this case; without them a
+    // ketoacidosis vignette matched nothing at all (and, before the word-boundary fix, matched asthma
+    // through "بيكربونات").
+    keys: ["dka", "ketoacidosis", "ketotic", "الحماض الكيتوني", "كيتوني", "كيتونات", "سكري", "سكر", "diabetes", "hba1c"],
   },
   {
     id: "sepsis",
@@ -899,11 +928,53 @@ export function normalise(text) {
     .toLowerCase();
 }
 
+/**
+ * Whether `key` occurs in `hay` as a *word*, not as a fragment inside a longer word.
+ *
+ * ## Why `includes` was not enough
+ *
+ * A DKA vignette — "سكر 480، pH 7.09، بيكربونات 9، كيتونات ++" — was detected as **acute asthma**,
+ * because the asthma key `ربو` is a substring of `بيكربونات` (bicarbonate: ب ي ك **ر ب و** ن ا ت).
+ * The consequence was not cosmetic: the fourth quadrant is assembled server-side from the matched
+ * condition's guideline anchor, so a ketoacidosis consultation cited *asthma* references.
+ *
+ * The rule below keeps the behaviour the Arabic needs — clitics and the definite article are part of
+ * the word (`الربو`, `وربو`, `للربو`) — while refusing a match that begins in the middle of a word.
+ * The trailing side is left open on purpose: Arabic adjectives extend the same stem (`رئوي` → `رئوية`),
+ * and a key that matches a stem should keep matching it.
+ */
+export function matchesKey(hay, key) {
+  const k = normalise(key);
+  if (!k) return false;
+  const isLetter = (ch) => Boolean(ch) && /\p{L}/u.test(ch);
+  // Arabic proclitics that may legitimately precede a keyword: و ف ب ل ك, the article ال, and the
+  // fused forms a ward actually writes (للربو، بالربو، كالربو، والربو).
+  const proclitics = ["ال", "لل", "بال", "كال", "فال", "وال", "و", "ف", "ب", "ل", "ك"];
+  const startsAWord = (at) => {
+    if (at === 0 || !isLetter(hay[at - 1])) return true;
+    for (const p of proclitics) {
+      const start = at - p.length;
+      if (start < 0) continue;
+      if (hay.slice(start, at) !== p) continue;
+      if (start === 0 || !isLetter(hay[start - 1])) return true;
+    }
+    return false;
+  };
+  let from = 0;
+  while (from <= hay.length - k.length) {
+    const at = hay.indexOf(k, from);
+    if (at < 0) return false;
+    if (startsAWord(at)) return true;
+    from = at + 1;
+  }
+  return false;
+}
+
 export function detectCondition(question) {
   const hay = normalise(question);
   if (!hay.trim()) return null;
   for (const c of CONDITION_TABLE) {
-    if (c.keys.some((k) => hay.includes(normalise(k)))) return c;
+    if (c.keys.some((k) => matchesKey(hay, k))) return c;
   }
   return null;
 }
@@ -914,7 +985,8 @@ export function detectSpecialty(question) {
   if (condition) return condition.specialty;
   const hay = normalise(question);
   for (const [id, keys] of Object.entries(SPECIALTY_KEYS)) {
-    if (keys.some((k) => hay.includes(normalise(k)))) return id;
+    // Same word-boundary rule as the condition table: a fragment inside a longer word is not evidence.
+    if (keys.some((k) => matchesKey(hay, k))) return id;
   }
   return null;
 }
@@ -1802,6 +1874,9 @@ export function healthDocument(opts = {}) {
     available: typeof opts.runModel === "function" || opts.available === true,
     model: MODEL_LABEL,
     modelId: opts.modelId || MODEL_ID,
+    // PR-015 — the whole chain, so "which model answers if the 70B is busy?" is a question the running
+    // service can answer instead of a fact buried in a deploy log.
+    modelFallbacks: opts.modelFallbacks || MODEL_FALLBACKS,
     brand: BRAND.title,
     inference: INFERENCE,
     sections: SECTIONS,
@@ -1809,6 +1884,9 @@ export function healthDocument(opts = {}) {
     // PR-012 — the deployed worker states its own evidence policy, so "which references are
     // admissible" is answerable from the running service rather than from a git diff.
     masterSynthesis: masterSynthesisDocument(),
+    // PR-013 — whether this deployment can actually read a photograph, and the limits a caller must
+    // respect. `available: false` is the honest answer when no vision binding is attached.
+    vision: visionDocument(typeof opts.runVision === "function"),
     specialties: SPECIALTIES,
     conditions: CONDITIONS.length,
     calculators: CALCULATORS.map((c) => c.id),
@@ -1911,26 +1989,13 @@ export async function handleRequest(request, options) {
   // says an inference binding is actually attached — a distinction that matters when the binding is
   // missing and /health would otherwise look healthy while every POST returns 503.
   if (method === "GET" && path === "/health") {
-    return jsonResponse({
-      status: "ok",
-      available: typeof opts.runModel === "function",
-      model: MODEL_LABEL,
-      modelId: opts.modelId || MODEL_ID,
-      brand: BRAND.title,
-      inference: INFERENCE,
-      sections: SECTIONS,
-      specialties: SPECIALTIES,
-      conditions: CONDITIONS.length,
-      protocolPinned: CONDITIONS.filter((c) => c.protocol).map((c) => c.id),
-      context: { maxChars: CONTEXT_LIMIT, filesMaxChars: FILES_LIMIT, fields: ["context", "files_data"] },
-      // PR-012 — the deployed worker publishes its own evidence policy: which references are
-      // admissible, which sources it refuses, and where it stops a consultation from drifting.
-      masterSynthesis: masterSynthesisDocument(),
-      // PR-013 — whether this deployment can actually read a photograph, and the limits a caller must
-      // respect. `available: false` is the honest answer when no vision binding is attached.
-      vision: visionDocument(typeof opts.runVision === "function"),
-      time: new Date().toISOString(),
-    });
+    // PR-015 — one document, one place.
+    //
+    // This route used to build its own copy of the status JSON, and the copy had already drifted once
+    // (it lacked `calculators`, `accepts` and `sectionsCalc`, and it would have lacked `modelFallbacks`
+    // too). A second document is a second policy: the moment the two differ, `/health` and `GET /?json
+    // =true` describe different services. `healthDocument` is now the only writer.
+    return jsonResponse(healthDocument(opts));
   }
 
   // One URL, two answers, chosen by what the caller says it can read.
