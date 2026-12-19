@@ -36,10 +36,19 @@
 #                               replacement Groq itself names. Two lines (a const and a comment), nothing
 #                               else in the file; the hash below records exactly that.
 #
+# PR-018 re-pins exactly one entry:
+#   app/build.gradle.kts        versionCode 3 -> 4 / versionName 1.5.2 -> 1.6.0. The vision engine ships
+#                               inside the APK, so an in-place update needs a strictly higher code; the
+#                               gateway's APP_VERSION moved in the same commit, and the Kotlin and JS
+#                               suites both read the two numbers rather than repeating them. Room did not
+#                               move (`version = 3`), the manifest did not move, and no dependency was
+#                               added: the vision client, the compressor and the binder use what the app
+#                               already had (`HttpURLConnection`, `BitmapFactory`, `Matrix`, `org.json`).
+#
 # Room is deliberately in this list and did not move: JournalDatabase.kt stays at `version = 3` through a
 # merge that changed 132 files. Its hash below is the proof.
 #
-094c18882695d2d6d28bf29304a93bef7ff6f41e2ae51fd9607fe71246d273ba  app/build.gradle.kts
+99644497307dd5c03d6c6f72d1cbcd8431bc07ffd64afe2503f4098acf4e179c  app/build.gradle.kts
 4f3b7bcc1bbdf55d0798cb6dc9da8b54efd1b0cd9c49df3df2160016ddcf8501  app/google-services.json
 d6d4631366ce166c2b97d7ebffc018fecd81ed8dc70c51e993ae3da2ea087b2e  firestore.rules
 35711c88b90e1ee64b2c642a6012dc1528184116fe7d36ffdc83a948ee5ff28b  gradle/libs.versions.toml

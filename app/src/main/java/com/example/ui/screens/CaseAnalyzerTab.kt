@@ -105,6 +105,10 @@ import com.example.ui.theme.PreprintAmber
 import com.example.ui.theme.PreprintAmberBg
 import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
+import com.example.ui.vision.VisionCaptureController
+import com.example.ui.vision.VisionImagingActions
+import com.example.ui.vision.VisionLabTableCard
+import com.example.ui.vision.VisionProgressLine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -263,6 +267,14 @@ internal fun LazyListScope.caseAnalyzerTabItems(
      * `null` keeps the tab usable from previews and tests that do not host activity results.
      */
     labScanController: LabScanController? = null,
+    /**
+     * PR-018 — the cloud vision capture buttons (lab table, ECG, radiology).
+     *
+     * Hoisted in the hosting screen for the same reason the on-device scanner is: the activity-result
+     * launchers must stay registered while the system camera is on screen. `null` keeps previews and
+     * tests that do not host activity results compiling and usable.
+     */
+    visionController: VisionCaptureController? = null,
     onOpenLabPhoto: (Uri) -> Unit = {},
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
@@ -773,8 +785,16 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                 expanded = formState.expandD,
                 onToggle = { formState.expandD = !formState.expandD }
             ) {
-                // PR-004 — the camera reader, at the head of the laboratory section: photograph the
-                // report, review the proposals, then apply. It never writes without a tick.
+                // PR-018 — the cloud table reader is the PRIMARY path: it reads the multi-column sheets
+                // the on-device regex cannot (see VisionReadingParser). The on-device card below stays as
+                // the offline fallback, so a ward with no signal keeps a way to scan at all.
+                visionController?.let { controller ->
+                    VisionLabTableCard(controller = controller, isArabic = strings.isArabic)
+                    VisionProgressLine(controller = controller, isArabic = strings.isArabic)
+                }
+
+                // PR-004 (deprecated as the primary path by PR-018) — the on-device camera reader:
+                // photograph the report, review the proposals, then apply. It never writes without a tick.
                 labScanController?.let { controller ->
                     LabScanReaderCard(
                         controller = controller,
@@ -964,6 +984,13 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                 expanded = formState.expandE,
                 onToggle = { formState.expandE = !formState.expandE }
             ) {
+                // PR-018 — two dedicated capture actions, as ordered: a 12-lead ECG and a radiology
+                // report. Each has its own prompt and its own parser; the reading is appended to the
+                // case's additional-information field (and to the modality field when it is empty).
+                visionController?.let { controller ->
+                    VisionImagingActions(controller = controller, isArabic = strings.isArabic)
+                    VisionProgressLine(controller = controller, isArabic = strings.isArabic)
+                }
                 StableCaseField(caseInput.chestXray, { v -> onUpdateCaseInput { it.copy(chestXray = v) } }, if (strings.isArabic) "الأشعة السينية للصدر (CXR)" else "Chest X-ray Findings", singleLine = false, modifier = Modifier.fillMaxWidth())
                 StableCaseField(caseInput.ctFindings, { v -> onUpdateCaseInput { it.copy(ctFindings = v) } }, if (strings.isArabic) "نتائج الأشعة المقطعية (CT)" else "CT Findings", singleLine = false, modifier = Modifier.fillMaxWidth())
                 StableCaseField(caseInput.ultrasoundFindings, { v -> onUpdateCaseInput { it.copy(ultrasoundFindings = v) } }, if (strings.isArabic) "الموجات فوق الصوتية (US)" else "Lung / Clinical Ultrasound", singleLine = false, modifier = Modifier.fillMaxWidth())

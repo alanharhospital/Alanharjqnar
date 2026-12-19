@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
@@ -55,6 +58,9 @@ import com.example.data.remote.ai.AnswerSource
 import com.example.data.remote.ai.GroundedAnswer
 import com.example.data.remote.ai.OfflineAssistantComposer
 import com.example.data.remote.ai.OfflineClinicalRetrieval
+import com.example.data.remote.ai.GatewayFailureText
+import com.example.data.remote.vision.ClinicalVisionClient
+import com.example.domain.vision.VisionPrompts
 import com.example.domain.clinical.model.BedsideTherapeutics
 import com.example.ui.theme.HospitalIndigo
 import com.example.ui.theme.MedicalNavy
@@ -98,6 +104,19 @@ fun AlQahwiAssistantSection(
     /** Reports each submitted question upward so the host can mirror the question's language. */
     onQuestionSubmitted: (String) -> Unit = {},
     onNavigateToRegistration: () -> Unit,
+    /*
+     * PR-018 — multimodal attachment.
+     *
+     * The bytes and the launchers live in the hosting screen (a launcher created inside a lazy item is
+     * disposed while the system camera is open, which is the PR-004 lesson repeated). This section only
+     * draws the attachment and sends it: capture → compress → `{"prompt", "images"}` → four sections.
+     */
+    attachedImage: ByteArray? = null,
+    attachmentLabel: String? = null,
+    imageBusy: Boolean = false,
+    onCaptureImage: () -> Unit = {},
+    onPickImage: () -> Unit = {},
+    onClearImage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AssistantErrorBoundary(isArabic = isArabic, modifier = modifier, showFallback = false) {
@@ -107,7 +126,13 @@ fun AlQahwiAssistantSection(
             loaderProvider = loaderProvider,
             therapeutics = therapeutics,
             isArabic = isArabic,
-            onNavigateToRegistration = onNavigateToRegistration
+            onNavigateToRegistration = onNavigateToRegistration,
+            attachedImage = attachedImage,
+            attachmentLabel = attachmentLabel,
+            imageBusy = imageBusy,
+            onCaptureImage = onCaptureImage,
+            onPickImage = onPickImage,
+            onClearImage = onClearImage
         )
     }
 }
@@ -180,7 +205,13 @@ private fun AlQahwiAssistantContent(
     therapeutics: BedsideTherapeutics?,
     isArabic: Boolean,
     onQuestionSubmitted: (String) -> Unit,
-    onNavigateToRegistration: () -> Unit
+    onNavigateToRegistration: () -> Unit,
+    attachedImage: ByteArray? = null,
+    attachmentLabel: String? = null,
+    imageBusy: Boolean = false,
+    onCaptureImage: () -> Unit = {},
+    onPickImage: () -> Unit = {},
+    onClearImage: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -267,12 +298,56 @@ private fun AlQahwiAssistantContent(
         when {
             // Unknown registration state resolves to "locked" — fail closed, never open.
             !isRegistered -> showLockDialog = true
-            q.isBlank() || busy -> Unit
+            (q.isBlank() && attachedImage == null) || busy -> Unit
             else -> {
                 busy = true
                 question = q
                 onQuestionSubmitted(q)
+                val picture = attachedImage
                 scope.launch {
+                    // PR-018 — a photograph changes the request, not only the prompt. When one is
+                    // attached the consult goes through the gateway's vision path (`images` + `prompt`),
+                    // and the attachment is single-use: it is cleared once sent, so the next question
+                    // can never be answered about a film the clinician has stopped thinking about.
+                    if (picture != null) {
+                        // `interpret` blocks on HttpURLConnection, so it goes to the IO dispatcher; the
+                        // four-section answer is then rendered by the same surface as a text answer.
+                        val visionAnswer = runCatching {
+                            withContext(Dispatchers.IO) {
+                                val prompt = if (q.isBlank()) {
+                                    VisionPrompts.assistant(isArabic)
+                                } else {
+                                    VisionPrompts.assistant(isArabic) + "\n\n" +
+                                        (if (isArabic) "سؤال الطبيب: " else "Physician question: ") + q
+                                }
+                                when (val outcome = ClinicalVisionClient.interpret(prompt, picture, "image/jpeg")) {
+                                    is ClinicalVisionClient.Outcome.Answer ->
+                                        GroundedAnswer(outcome.text, AnswerSource.NETWORK_AI)
+                                    is ClinicalVisionClient.Outcome.Quota ->
+                                        GroundedAnswer(GatewayFailureText.QUOTA_ARABIC, AnswerSource.OFFLINE_GROUNDED)
+                                    is ClinicalVisionClient.Outcome.Licence ->
+                                        GroundedAnswer(GatewayFailureText.LICENCE_ARABIC, AnswerSource.OFFLINE_GROUNDED)
+                                    is ClinicalVisionClient.Outcome.Failed -> GroundedAnswer(
+                                        if (isArabic) {
+                                            "تعذّرت قراءة الصورة الآن. أعد التصوير بإضاءة أفضل أو اسأل نصياً."
+                                        } else {
+                                            "The image could not be read now. Retake it in better light or ask in text."
+                                        },
+                                        AnswerSource.OFFLINE_GROUNDED
+                                    )
+                                }
+                            }
+                        }.getOrElse {
+                            GroundedAnswer(
+                                if (isArabic) "تعذّرت قراءة الصورة الآن." else "The image could not be read now.",
+                                AnswerSource.OFFLINE_GROUNDED
+                            )
+                        }
+                        answer = visionAnswer
+                        busy = false
+                        onClearImage()
+                        return@launch
+                    }
                     // Every path is wrapped: the gateway itself already degrades silently, but a
                     // malformed asset must not reach the Activity either.
                     val grounded = runCatching {
@@ -374,10 +449,81 @@ private fun AlQahwiAssistantContent(
             maxLines = 4
         )
 
+        // PR-018 — attach a photograph to the question: an ECG strip, a radiology report, a lab sheet.
+        //
+        // Two actions, not one, because a clinician standing at the bedside has a camera and a clinician
+        // reviewing yesterday's film has it in the gallery. The chip below states exactly what will be
+        // uploaded (pixels × pixels · KB), and the × removes it — an attachment the clinician cannot see
+        // or cancel is one they cannot trust.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onCaptureImage,
+                enabled = !busy && !imageBusy,
+                modifier = Modifier.heightIn(min = 44.dp).testTag("alqahwi_attach_camera")
+            ) {
+                Icon(Icons.Filled.PhotoCamera, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (isArabic) "صورة (تخطيط/أشعة)" else "Photo (ECG/film)")
+            }
+            TextButton(
+                onClick = onPickImage,
+                enabled = !busy && !imageBusy,
+                modifier = Modifier.heightIn(min = 44.dp).testTag("alqahwi_attach_gallery")
+            ) {
+                Icon(Icons.Filled.PhotoLibrary, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(if (isArabic) "من المعرض" else "Gallery")
+            }
+        }
+
+        if (imageBusy) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isArabic) "جارٍ ضغط الصورة (1024×1024)…" else "Compressing the image (1024×1024)…",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        if (attachedImage != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().testTag("alqahwi_attachment_chip"),
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFFF2F7F4),
+                border = BorderStroke(1.dp, Color(0xFF7FB89A))
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "📎 " + (attachmentLabel ?: (if (isArabic) "صورة مرفقة" else "Image attached")),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onClearImage,
+                        modifier = Modifier.testTag("alqahwi_attachment_clear")
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = if (isArabic) "إزالة الصورة" else "Remove the image"
+                        )
+                    }
+                }
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = { ask(question) },
-                enabled = !busy,
+                enabled = !busy && (question.isNotBlank() || attachedImage != null),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("alqahwi_send"),
                 colors = ButtonDefaults.buttonColors(containerColor = HospitalIndigo)
             ) {

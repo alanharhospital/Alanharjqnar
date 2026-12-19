@@ -1966,13 +1966,13 @@ export function extractAiText(result) {
  * `app-release.apk` would be a 404 dressed as a contract.
  */
 export const APP_VERSION = Object.freeze({
-  // PR-013 — moved with `versionCode 3 / versionName "1.5.2"` in app/build.gradle.kts. The two numbers
+  // PR-018 — moved with `versionCode 4 / versionName "1.6.0"` in app/build.gradle.kts. The two numbers
   // are edited in the same commit on purpose: an updater that publishes a build the server does not
   // describe is how a phone ends up "up to date" and a version older than the one on the release page.
-  latest_version_code: 3,
-  latest_version_name: "1.5.2",
+  latest_version_code: 4,
+  latest_version_name: "1.6.0",
   release_notes:
-    "المحرّك السريري الأعلى: توليف Harrison وDavidson وMandell وIDSA، ومنع المصادر غير الرسمية والانحراف الموضوعي، وقراءة الصور الشعاعية وتخطيط القلب داخل الاستشارة.",
+    "المحرّك البصري الموحّد: قراءة جداول المخبر متعددة الأعمدة (S-GOT←AST، S-GPT←ALT) وتعبئتها آلياً، وقارئ مخصص لتخطيط القلب وتقارير الأشعة والمقطعية والرنين والسونار، وإرفاق صورة بسؤال مساعد القحوي مع الإجابة بأقسامها الأربعة. لا تُكتب قيمة فوق قيمة أدخلها الطبيب، ولا تُكتب قيمة بوحدة مختلفة.",
   apk_download_url: "https://github.com/alanharhospital/Alanharjqnar/releases/latest/download/Al-Anhar-Journal.apk",
   is_critical: false,
 });
