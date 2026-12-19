@@ -209,6 +209,47 @@ for (const probe of PROBES) {
   }
 }
 
+// ---------------------------------------------------------------- PR-013: the vision path, live
+//
+// A 1×1 PNG is not a chest film, and this probe does not pretend otherwise: what it proves is the
+// *wiring* — that a photographed image reaches the vision model, that the answer comes back through the
+// same four-section assembly, and that the envelope reports which model read it. Demanding clinical
+// findings from a blank pixel would be demanding a hallucination.
+const TINY_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+try {
+  const t0 = Date.now();
+  const res = await fetch(`${base}/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json" },
+    body: JSON.stringify({
+      prompt: "اقرأ هذه الصورة الطبية: ما التشخيص الصريح، وما خطة التدخل العاجل؟",
+      images: [TINY_PNG],
+    }),
+  });
+  const ms = Date.now() - t0;
+  const doc = await res.json().catch(() => null);
+  const text = (doc && typeof doc.response === "string" && doc.response) || "";
+  const fourSections = SECTIONS.every((h) => text.includes(h));
+  const visionMeta = Boolean(doc && doc.vision && doc.vision.model);
+  const ok = res.status === 200 && fourSections && visionMeta && text.length > 120;
+  lines.push("#### VISION — مسار قراءة الصور (PR-013)");
+  lines.push("");
+  lines.push(`- HTTP **${res.status}** في **${ms} ms** · النموذج \`${(doc && doc.vision && doc.vision.model) || "غير مذكور"}\``);
+  lines.push(`- الأقسام الأربعة: ${fourSections ? "✅" : "❌"} · بيانات القراءة: ${visionMeta ? "✅" : "❌"} · طول الإجابة: ${text.length}`);
+  lines.push(`- الحكم: ${ok ? "✅ المسار موصول (صورة 1×1 لا تُطالب بموجودات)" : "❌"}`);
+  lines.push("");
+  out.push({ id: "VISION", ok, ms, chars: text.length, fourSections, missing: [], forbidden: [], overLimit: [] });
+  console.log(
+    ok
+      ? `::notice title=EVIDENCE VISION::${res.status} in ${ms} ms, ${text.length} chars, model ${(doc.vision || {}).model} — مسار الصور موصول ✅`
+      : `::error title=EVIDENCE::VISION FAILED — status=${res.status} sections=${fourSections} vision=${visionMeta} chars=${text.length}`
+  );
+} catch (err) {
+  console.log(`::error title=EVIDENCE::VISION FAILED — ${err.message}`);
+  out.push({ id: "VISION", ok: false, ms: 0, chars: 0, fourSections: false, missing: [], forbidden: [], overLimit: [] });
+}
+
 writeFileSync(outFile, lines.join("\n"), "utf8");
 process.stdout.write(lines.join("\n"));
 

@@ -26,6 +26,9 @@ binding = "AI"
 # "llama-3.3-70b-instruct" because that is what the app displays.
 [vars]
 MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# PR-013 — the vision model. Same binding, different task: it reads a photograph of a CT report, a chest
+# film, a 12-lead tracing or a lab printout. Kept a variable so it can be re-pointed without a code change.
+VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct"
 TIMEOUT_MS = "38000"
 
 # No KV, no D1, no Durable Objects, no secrets. The gateway is stateless and holds no patient data:

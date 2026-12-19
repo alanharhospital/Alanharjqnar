@@ -188,6 +188,24 @@ try {
   bad(`POST failed: ${err.message}`);
 }
 
+// --------------------------------------------- PR-013: the vision capability, as deployed
+// Whether the *worker* can read a photograph is a deployment fact, and /health is where it is published.
+// A 200 on /health with `vision.available: true` is what makes the vision path a promise instead of a
+// code path that only exists in the repository.
+try {
+  const doc = await fetch(`${base}/health`).then((r) => r.json());
+  const vision = doc && doc.vision;
+  if (!vision || typeof vision !== "object") bad("/health does not publish a vision block");
+  else if (vision.available !== true) bad(`vision.available is ${JSON.stringify(vision.available)} — the AI binding may be missing`);
+  else if (!vision.model) bad("vision.model is missing");
+  else ok(`vision available — model ${vision.model}, max ${Math.round(vision.maxBytesPerImage / 1024)} KB, mimes ${vision.mimeTypes.length}`);
+  if (vision && (vision.maxImages !== 1 || vision.maxBytesPerImage !== 5_000_000)) {
+    bad(`vision limits drifted: ${vision.maxImages} image(s), ${vision.maxBytesPerImage} bytes`);
+  } else if (vision) ok("vision limits are 1 image / 5 MB");
+} catch (err) {
+  bad(`vision probe failed: ${err.message}`);
+}
+
 // ------------------------------------------------- PR-011: /v1/app-version, live
 // This is the document the installed app reads on every launch. A worker that answers it only in
 // miniflare is a worker the doctor's phone cannot update from.

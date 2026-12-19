@@ -17,7 +17,9 @@
 #
 # What each protected file carries now:
 #   app/build.gradle.kts        versionCode 3 / versionName 1.5.2 (PR-013) on top of `main`'s +1 dependency
-#                               (on-device OCR) — an in-place update needs a strictly higher code.
+#                               (on-device OCR) — an in-place update needs a strictly higher code. The bump
+#                               and the gateway's APP_VERSION moved in the same commit, and both the Kotlin
+#                               and the JS suites now *read* the two numbers instead of repeating them.
 #   gradle/libs.versions.toml   `main`'s +1 version and +1 library alias for that OCR artifact.
 #   AndroidManifest.xml         this branch's REQUEST_INSTALL_PACKAGES (PR-011) plus `main`'s OCR
 #                               meta-data: two additions from two lineages, both intended.
@@ -28,7 +30,7 @@
 # Room is deliberately in this list and did not move: JournalDatabase.kt stays at `version = 3` through a
 # merge that changed 132 files. Its hash below is the proof.
 #
-04ce8ecf4b92654ba2924dff273d03c33c8a08daa5c3b83f233585bb6449d6ca  app/build.gradle.kts
+094c18882695d2d6d28bf29304a93bef7ff6f41e2ae51fd9607fe71246d273ba  app/build.gradle.kts
 4f3b7bcc1bbdf55d0798cb6dc9da8b54efd1b0cd9c49df3df2160016ddcf8501  app/google-services.json
 d6d4631366ce166c2b97d7ebffc018fecd81ed8dc70c51e993ae3da2ea087b2e  firestore.rules
 35711c88b90e1ee64b2c642a6012dc1528184116fe7d36ffdc83a948ee5ff28b  gradle/libs.versions.toml

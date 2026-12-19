@@ -18,9 +18,13 @@ android {
     targetSdk = 36
     // PR-011 — the in-app updater compares this against the gateway's `latest_version_code`, and an
     // in-place install is only accepted by Android when it is strictly higher. 1 -> 2 is therefore part
-    // of the feature, not a release chore. Re-pinned in docs/gate_hashes.txt.
-    versionCode = 2
-    versionName = "1.5.1"
+    // of the feature, not a release chore.
+    // PR-013 — 2 -> 3 / 1.5.2: this build carries the master synthesis engine (PR-012) and clinical
+    // vision (PR-013), which only reach a device inside an APK. The gateway's APP_VERSION moves in the
+    // same commit, so no phone is offered a build the server does not describe. Re-pinned in
+    // docs/gate_hashes.txt.
+    versionCode = 3
+    versionName = "1.5.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

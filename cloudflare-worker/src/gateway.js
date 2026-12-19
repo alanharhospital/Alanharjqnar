@@ -36,6 +36,13 @@ import {
   topicsFor,
   topicLabel,
 } from "./master-clinical.js";
+import {
+  MULTIMODAL_CLINICAL_VISION_PROMPT,
+  VISION_MODEL_ID,
+  hasImages,
+  validateImages,
+  visionDocument,
+} from "./vision-clinical.js";
 
 export const BRAND = {
   title: "المساعد القحوي: الاستشاري السريري في إجابتك الطبية",
@@ -1703,6 +1710,24 @@ export function buildUserMessage(question, contextItems = []) {
   const specialty = detectSpecialty(question);
   if (specialty) blocks.push(`التخصص المستهدف: ${specialtyLabel(specialty)}`, "");
 
+  // PR-013 — the headings finally appear where the mandate says they do.
+  //
+  // The constitution has always told the model "اكتب ثلاثة أقسام فقط، بالعناوين التي يحددها الخادم في
+  // رسالة المستخدم" — and no code ever put them there. The model therefore invented headings of its own,
+  // `ensureStructure` kept them faithfully, and the reader got four sections whose first one contained a
+  // nested set of headings. A live answer showed exactly that: "## التقييم السريري…" inside Section 1.
+  // The headings are server constants, so writing them into the message cannot drift from the ones
+  // `assembleAnswer` scans for.
+  const headings = sectionsFor(question);
+  blocks.push(
+    "العناوين الإلزامية — اكتب الأقسام الثلاثة الأولى بهذه العناوين حرفياً وبهذا الترتيب:",
+    headings.one,
+    headings.two,
+    headings.three,
+    "القسم الرابع يبنيه الخادم من مراجعه المعتمدة: لا تكتبه، ولا تكتب قائمة مراجع أو روابط.",
+    ""
+  );
+
   blocks.push(`سؤال الطبيب:\n${question}`);
   return blocks.join("\n");
 }
@@ -1850,10 +1875,13 @@ export function extractAiText(result) {
  * `app-release.apk` would be a 404 dressed as a contract.
  */
 export const APP_VERSION = Object.freeze({
-  latest_version_code: 2,
-  latest_version_name: "1.5.1",
+  // PR-013 — moved with `versionCode 3 / versionName "1.5.2"` in app/build.gradle.kts. The two numbers
+  // are edited in the same commit on purpose: an updater that publishes a build the server does not
+  // describe is how a phone ends up "up to date" and a version older than the one on the release page.
+  latest_version_code: 3,
+  latest_version_name: "1.5.2",
   release_notes:
-    "إصلاح توجيه المساعد القحوي السريري، فصل سياق السحايا، وتفعيل التحديث التلقائي المباشر.",
+    "المحرّك السريري الأعلى: توليف Harrison وDavidson وMandell وIDSA، ومنع المصادر غير الرسمية والانحراف الموضوعي، وقراءة الصور الشعاعية وتخطيط القلب داخل الاستشارة.",
   apk_download_url: "https://github.com/alanharhospital/Alanharjqnar/releases/latest/download/Al-Anhar-Journal.apk",
   is_critical: false,
 });
@@ -1894,6 +1922,9 @@ export async function handleRequest(request, options) {
       // PR-012 — the deployed worker publishes its own evidence policy: which references are
       // admissible, which sources it refuses, and where it stops a consultation from drifting.
       masterSynthesis: masterSynthesisDocument(),
+      // PR-013 — whether this deployment can actually read a photograph, and the limits a caller must
+      // respect. `available: false` is the honest answer when no vision binding is attached.
+      vision: visionDocument(typeof opts.runVision === "function"),
       time: new Date().toISOString(),
     });
   }
@@ -2033,6 +2064,22 @@ async function handleAsk(request, opts) {
     return errorResponse(413, "السؤال أطول من الحد المسموح (20000 حرف).");
   }
 
+  // PR-013 — a request that carries a photograph is a *different* clinical act: the model must look
+  // before it reasons. It is routed before the text path, and the text path is untouched, so every
+  // pinned dose and all 83 gateway checks keep the behaviour they were verified against.
+  const withImages = hasImages(payload);
+  if (withImages) {
+    const validated = validateImages(payload);
+    if (!validated.ok) return errorResponse(validated.status, validated.reason);
+    if (typeof opts.runVision !== "function") {
+      return errorResponse(503, 'قارئ الصور غير مربوط بهذه النسخة من البوابة (env.AI مفقود أو النموذج غير متاح).', {
+        hint: 'اربط [ai] binding = "AI" وانشر؛ أو أرسل النص وحده وسيُعالج بالمسار النصي.',
+        vision_model: VISION_MODEL_ID,
+      });
+    }
+    return handleVisionRequest(request, opts, payload, question, started, validated.images);
+  }
+
   if (typeof opts.runModel !== "function") {
     return errorResponse(503, 'مزوّد الاستدلال غير مربوط بهذه النسخة من البوابة (env.AI مفقود).', {
       hint: 'أضف [ai] binding = "AI" في wrangler.toml ثم أعد النشر.',
@@ -2109,6 +2156,90 @@ async function handleAsk(request, opts) {
         },
       })
     ))
+  );
+}
+
+/**
+ * The clinical act of *looking*: one image, one protocol, the same four-section contract.
+ *
+ * The answer is assembled by the same `assembleAnswer` and scrubbed by the same Zero-Informal-Source
+ * gate as a text consultation, because a radiologist's reading is held to the same evidentiary standard
+ * as a ward round. What differs is the mandate the model receives and the fact that Section 1 must open
+ * with the diagnosis itself.
+ */
+async function handleVisionRequest(request, opts, payload, question, started, images) {
+  const contextItems = normaliseContext(payload);
+  const prompt = buildUserMessage(question.trim(), contextItems);
+  const timeoutMs = Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS;
+  const primary = images[0];
+
+  let result;
+  try {
+    result = await withTimeout(
+      opts.runVision({
+        image: primary.data,
+        mime: primary.mime,
+        system: MULTIMODAL_CLINICAL_VISION_PROMPT,
+        prompt,
+        question: question.trim(),
+      }),
+      timeoutMs
+    );
+  } catch (err) {
+    const timedOut = err && err.code === "GATEWAY_TIMEOUT";
+    return errorResponse(
+      timedOut ? 504 : 502,
+      timedOut
+        ? `انتهت مهلة قراءة الصورة (${Math.round(timeoutMs / 1000)} ثانية). جرّب صورة أوضح أو أصغر، أو اسأل نصياً.`
+        : `تعذّرت قراءة الصورة: ${(err && err.message) || "خطأ غير معروف"}`,
+      { latency_ms: Date.now() - started, vision_model: VISION_MODEL_ID }
+    );
+  }
+
+  const rawText = extractAiText(result).trim();
+  if (!rawText) {
+    return errorResponse(502, "لم يُعِد قارئ الصور أي نص. تأكد أن الصورة واضحة وأنها صورة طبية.", {
+      latency_ms: Date.now() - started,
+      vision_model: VISION_MODEL_ID,
+    });
+  }
+
+  const scrubbed = scrubInformalSources(rawText);
+  const text = scrubbed.text.trim();
+  const truncated = looksTruncated(rawText, result);
+  const answer = assembleAnswer(text, question.trim(), truncated, contextItems);
+  const condition = detectCondition(question);
+  const specialty = detectSpecialty(question);
+  const drift = measureDrift(question, answer);
+
+  return jsonResponse(
+    JSON.parse(
+      JSON.stringify(dualEnvelope(answer, {
+        truncated,
+        latency_ms: Date.now() - started,
+        condition: condition ? condition.id : null,
+        specialty: specialty || null,
+        specialty_label: specialtyLabel(specialty),
+        protocol_pinned: Boolean(condition && condition.protocol),
+        context_items: contextItems.length,
+        references: referencesFor(question),
+        vision: {
+          model: VISION_MODEL_ID,
+          protocol: "multimodal-clinical-vision",
+          images: images.length,
+          mime: primary.mime,
+          bytes: primary.bytes,
+        },
+        master_synthesis: {
+          engine: "al-anhar-master-clinical",
+          evidence: "Level 1A",
+          topics: topicsFor(question),
+          canon: canonFor(question).map((e) => `${e.label} — ${e.edition}`),
+          informal_sources_removed: scrubbed.removed,
+          drift,
+        },
+      }))
+    )
   );
 }
 

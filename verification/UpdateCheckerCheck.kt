@@ -125,12 +125,20 @@ fun main() {
     // ------------------------------------------------------------------ 6. the app and the gateway agree
     val gradle = File("app/build.gradle.kts").readText()
     val worker = File("cloudflare-worker/src/gateway.js").readText()
-    check("gradle.version.code.bumped", gradle.contains("versionCode = 2"), "the install only replaces a lower code")
-    check("gradle.version.name", gradle.contains("versionName = \"1.5.1\""))
+    // PR-013 — the numbers are read from the two files instead of being hardcoded here, so a future bump
+    // can never leave the app and the gateway disagreeing: the updater would then offer a build the
+    // server does not describe (or keep quiet about one it does).
+    val gradleCode = Regex("""versionCode\s*=\s*(\d+)""").find(gradle)?.groupValues?.get(1)?.toIntOrNull()
+    val gradleName = Regex("""versionName\s*=\s*"([^"]+)"""").find(gradle)?.groupValues?.get(1)
+    val gatewayCode = Regex("""latest_version_code:\s*(\d+)""").find(worker)?.groupValues?.get(1)?.toIntOrNull()
+    val gatewayName = Regex("""latest_version_name:\s*"([^"]+)"""").find(worker)?.groupValues?.get(1)
+    check("gradle.version.code.bumped", gradleCode != null && gradleCode >= 3, "PR-013 ships code 3 or later")
+    check("gradle.version.name", gradleName == "1.5.2")
     check("gateway.route.present", worker.contains("/v1/app-version"))
     check("gateway.route.under.waf.prefix", worker.contains("\"/v1/app-version\" || path === \"/app-version\""))
-    check("gateway.code.matches.build", worker.contains("latest_version_code: 2"))
-    check("gateway.notes.match.build", worker.contains("فصل سياق السحايا"))
+    check("gateway.code.matches.build", gatewayCode == gradleCode, "gateway=$gatewayCode gradle=$gradleCode")
+    check("gateway.name.matches.build", gatewayName == gradleName, "gateway=$gatewayName gradle=$gradleName")
+    check("gateway.notes.present", Regex("""release_notes:\s*\n?\s*"[^"]{20,}"""").containsMatchIn(worker))
     check("gateway.asset.name.real", worker.contains("download/Al-Anhar-Journal.apk"), "the published asset name, not a guess")
     check("gateway.not.plaintext", !worker.contains("\"http://github.com"))
 
