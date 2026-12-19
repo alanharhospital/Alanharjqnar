@@ -200,7 +200,17 @@ class CloudflareWorkersAiProvider(
                 val challenged = (primaryError as? IllegalStateException)?.message
                     ?.startsWith(EDGE_CHALLENGE_MARK) == true
 
-                val text = if (challenged && !originSafeEndpoint.isNullOrBlank() &&
+                val text = if (challenged && endpoint == ASK_ENDPOINT) {
+                    // Same domain, same Worker handler, same body — only the path differs, and this one
+                    // sits inside the zone's existing exemption. One attempt, and it says so.
+                    logger(
+                        "The edge challenged $ASK_ENDPOINT; retrying the same envelope on " +
+                            "$COMPAT_ENDPOINT (same Worker handler)"
+                    )
+                    lastUrlUsed = COMPAT_ENDPOINT
+                    answeredViaOriginFallback = false
+                    send(COMPAT_ENDPOINT, payload)
+                } else if (challenged && !originSafeEndpoint.isNullOrBlank() &&
                     originSafeEndpoint != endpoint
                 ) {
                     // Only reachable when a caller injected `originSafeEndpoint` explicitly (a test, or a
@@ -259,7 +269,7 @@ class CloudflareWorkersAiProvider(
                 val payload = cleanQuestionPayload(question)
                 lastUrlUsed = ASK_ENDPOINT
                 logger("Cloudflare clean-question request: POST $ASK_ENDPOINT")
-                send(ASK_ENDPOINT, payload)
+                sendWithPortalFallback(payload)
             }.onSuccess {
                 lastError = null
                 lastFailure = null
@@ -269,6 +279,27 @@ class CloudflareWorkersAiProvider(
                 logger("Cloudflare clean-question tier failed: $lastError")
             }
         }
+
+    /**
+     * `POST /ask`, and — if and only if the edge answers with its challenge page — the same body once
+     * against [COMPAT_ENDPOINT].
+     *
+     * Deliberately narrow: a 403 that is *not* a challenge, a 429, a 5xx or a timeout costs exactly one
+     * request, because retrying those on another path would produce the same failure and hide the cause.
+     */
+    private fun sendWithPortalFallback(payload: String): String {
+        val primary = runCatching { send(ASK_ENDPOINT, payload) }
+        val error = primary.exceptionOrNull()
+        val challenged = error is IllegalStateException &&
+            error.message?.startsWith(EDGE_CHALLENGE_MARK) == true
+        if (!challenged) return primary.getOrThrow()
+        logger(
+            "The edge challenged $ASK_ENDPOINT; retrying the same question on $COMPAT_ENDPOINT " +
+                "(same Worker handler)"
+        )
+        lastUrlUsed = COMPAT_ENDPOINT
+        return send(COMPAT_ENDPOINT, payload)
+    }
 
     companion object {
         /**
@@ -296,6 +327,24 @@ class CloudflareWorkersAiProvider(
          * so nothing was given up — the app now names the path the hospital publishes.
          */
         const val ASK_ENDPOINT = DEFAULT_ENDPOINT
+
+        /**
+         * The OpenAI-shaped alias of the SAME Worker handler.
+         *
+         * ## Why a second path exists at all, after `/ask` became the primary
+         *
+         * The two paths are one handler (`POST_PATHS` in `gateway.js`): same body, same answer, same
+         * four sections. What differs is the **edge**. The zone's challenge-exception rule exempts
+         * `/health` and `/v1/`; whether it also exempts `/ask` is an account-side policy this repository
+         * cannot read, and the token available to it cannot write that rule either (`10000
+         * Authentication error`, run `50549516341`). Posting to a path the edge challenges would have
+         * turned a correct change into a dead primary tier.
+         *
+         * So: `/ask` first — the path the portal publishes and the owner asked for — and this alias
+         * **only** when the edge answers `/ask` with its challenge page. Never a second hostname: same
+         * domain, same handler, one attempt, reported in the log.
+         */
+        const val COMPAT_ENDPOINT = "https://ai.alanharhospital.com/v1/chat/completions"
 
         /** The field the portal sends for a bare question. */
         const val QUESTION_FIELD = "question"

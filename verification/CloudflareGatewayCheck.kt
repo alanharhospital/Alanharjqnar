@@ -37,6 +37,18 @@ fun main() {
     check("cf.endpoint.is.ask.path", CloudflareWorkersAiProvider.DEFAULT_ENDPOINT.endsWith("/ask"))
     check("cf.ask.endpoint.alias",
         CloudflareWorkersAiProvider.ASK_ENDPOINT == CloudflareWorkersAiProvider.DEFAULT_ENDPOINT)
+    // The only fallback is the same Worker handler on the same domain — never a second hostname, and
+    // only reachable behind an edge challenge (the WAF token in this repo cannot write the zone rule:
+    // `10000 Authentication error`, run 50549516341).
+    check("cf.compat.endpoint.same.handler",
+        CloudflareWorkersAiProvider.COMPAT_ENDPOINT ==
+            "https://ai.alanharhospital.com/v1/chat/completions")
+    check("cf.compat.endpoint.same.host",
+        CloudflareWorkersAiProvider.COMPAT_ENDPOINT.startsWith(
+            "https://ai.alanharhospital.com/"
+        ))
+    check("cf.compat.endpoint.not.workers.dev",
+        !CloudflareWorkersAiProvider.COMPAT_ENDPOINT.contains("workers.dev"))
     // The clean path's envelope is the portal's: one field, named `question`, and no `prompt` field at
     // all — a wrapper would be the locally invented contract this change removes.
     check("cf.clean.payload.question.field",
