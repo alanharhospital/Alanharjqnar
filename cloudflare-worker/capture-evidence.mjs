@@ -64,7 +64,9 @@ const PROBES = [
     // script. The live run that failed this probe had answered correctly in Arabic (سيفترياكسون) — a
     // probe that fails a correct answer teaches the reviewer to ignore probes.
     must: [
-      [/CSF/i, /السائل الشوكي/, /سائل شوكي/, /السائل الدماغي الشوكي/],
+      // "CSF analysis is present" — in whatever words the model used: the Latin token, the Arabic
+      // cerebrospinal phrase, or the procedure whose results are being read.
+      [/CSF/i, /السائل\s*(الشوكي|النخاعي|الدماغي)/, /سائل\s*(شوكي|نخاعي)/, /البزل\s*القطني/, /lumbar\s*puncture/i],
       [/Ceftriaxone/i, /سيفترياكس/, /سيفترياكسون/],
       [/Dexamethasone/i, /ديكساميثازون/, /دكساميثازون/],
     ],
@@ -143,6 +145,11 @@ for (const probe of PROBES) {
     .map((l) => ({ label: l.label, count: (r.match(l.re) || []).length, max: l.max }))
     .filter((l) => l.count > l.max);
   const ok = fourSections && missing.length === 0 && forbidden.length === 0 && overLimit.length === 0;
+
+  // A red probe must be diagnosable from the annotation alone: the run log archive 404s from outside
+  // the runner, so the opening of Section 1 is published as a one-line notice.
+  const preview = cut(r, headings[0], headings[1]).replace(/\s+/g, " ").slice(0, 240);
+  console.log(`::notice title=ANSWER ${probe.id}::${preview}`);
 
   lines.push(`#### ${probe.id} — ${probe.label}`);
   lines.push("");
