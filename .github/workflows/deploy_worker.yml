@@ -234,6 +234,33 @@ jobs:
           BASE="${URL%/}"
           FAILED=0
 
+          # ---- one bounded retry, and always the body --------------------------------------
+          # A cold model upstream can miss the first window while the gateway itself is healthy, and
+          # a red deploy gate must mean "the service is broken", never "the model was slow once".
+          # Two live runs in a row (both before this change) failed this probe while every other
+          # assertion in the same step passed: the four sections were missing from one answer, then
+          # the OpenAI envelope from another. So: ONE attempt plus ONE retry after 2 s, no backoff
+          # ladder, no unbounded loop — and every failed attempt prints what the gateway actually
+          # said, flattened and truncated, because "rejected" without the body is not evidence.
+          post_probe() { # <json-body> — echoes the body; return 1 if no dual envelope either time
+            local body="$1" attempt=1 response
+            while : ; do
+              response=$(curl -sS --max-time 30 -X POST "${BASE}/" \
+                -H 'Content-Type: application/json' -d "$body" 2>&1)
+              if printf '%s' "$response" | grep -q '"choices"'; then
+                printf '%s' "$response"
+                return 0
+              fi
+              echo "::warning title=PROBE ATTEMPT ${attempt}::no dual envelope — body: $(printf '%s' "$response" | tr '\n' '|' | head -c 400)"
+              if [ "$attempt" -ge 2 ]; then
+                printf '%s' "$response"
+                return 1
+              fi
+              attempt=$((attempt + 1))
+              sleep 2
+            done
+          }
+
           if [ "$BASE" != "$LIVE_URL" ]; then
             echo "::error title=URL MISMATCH::deployed ${BASE}, the app calls ${LIVE_URL}"; FAILED=1
           else
@@ -269,29 +296,32 @@ jobs:
           fi
 
           # 3. POST by `prompt` (the simulator's envelope) and by `messages` (the Android client's).
-          #    The assembled answer must carry all four sections and the pinned dose.
-          P1=$(curl -sS --max-time 30 -X POST "${BASE}/" \
-            -H 'Content-Type: application/json' \
-            -d '{"prompt":"مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة. التشخيص: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟"}')
+          #    The assembled answer must carry all four sections and the pinned dose. Both go through
+          #    `post_probe`, so one slow upstream turn costs a retry instead of a red deployment.
+          P1=$(post_probe '{"prompt":"مريض 34 سنة عاد من غرب أفريقيا، حمى 39.4 ورجفة. التشخيص: ملاريا منجلية شديدة. ما الخط الأول وجرعته؟"}')
+          RC1=$?
+          if [ "$RC1" -ne 0 ]; then
+            echo "::error title=POST prompt::no dual envelope after 2 attempts — body: $(printf '%s' "$P1" | tr '\n' '|' | head -c 400)"; FAILED=1
+          fi
           if ! echo "$P1" | grep -q '2.4'; then
-            echo "::error title=POST prompt::answer does not carry 2.4 mg/kg"; FAILED=1
+            echo "::error title=POST prompt::answer does not carry 2.4 mg/kg — body: $(printf '%s' "$P1" | tr '\n' '|' | head -c 400)"; FAILED=1
           else
             echo "::notice title=POST prompt::dose OK"
           fi
-          if ! echo "$P1" | grep -q '"choices"'; then
-            echo "::error title=POST prompt::dual envelope missing .choices"; FAILED=1
-          fi
+          MISSING=""
           for SEC in "القسم الأول" "القسم الثاني" "القسم الثالث" "القسم الرابع"; do
             if ! echo "$P1" | grep -q "$SEC"; then
-              echo "::error title=POST prompt::missing section ${SEC}"; FAILED=1
+              MISSING="${MISSING} ${SEC}"
             fi
           done
+          if [ -n "$MISSING" ]; then
+            echo "::error title=POST prompt::missing sections${MISSING} — body: $(printf '%s' "$P1" | tr '\n' '|' | head -c 400)"; FAILED=1
+          fi
 
-          P2=$(curl -sS --max-time 30 -X POST "${BASE}/" \
-            -H 'Content-Type: application/json' \
-            -d '{"messages":[{"role":"user","content":"artesunate dose in severe malaria"}]}')
-          if ! echo "$P2" | grep -q '"choices"'; then
-            echo "::error title=POST messages::OpenAI envelope rejected"; FAILED=1
+          P2=$(post_probe '{"messages":[{"role":"user","content":"artesunate dose in severe malaria"}]}')
+          RC2=$?
+          if [ "$RC2" -ne 0 ]; then
+            echo "::error title=POST messages::no dual envelope after 2 attempts — body: $(printf '%s' "$P2" | tr '\n' '|' | head -c 400)"; FAILED=1
           else
             echo "::notice title=POST messages::OK"
           fi

@@ -108,6 +108,10 @@ AUDITOUT=$(python3 verification/ApiAudit.py 2>&1)
 echo "$AUDITOUT" | sed 's/^/     /'
 echo "$AUDITOUT" | grep -q "API AUDIT PASSED" || FAIL=1
 
+echo "== LIVE PROBE RETRY (deploy_worker.yml, extracted and executed) =="
+bash verification/ProbeRetryCheck.sh | sed 's/^/     /'
+[ "${PIPESTATUS[0]}" -eq 0 ] || FAIL=1
+
 echo "== SHA-256 GATE FILES =="
 python3 - <<'PY'
 import hashlib, os
