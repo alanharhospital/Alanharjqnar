@@ -15,6 +15,11 @@
 #
 # The job is safe without any of them: with no token it validates the capsule, then exits 2 and says
 # so. A repository whose secrets are missing must not report a green "capsules published".
+#
+# The last two steps do not depend on the token at all. The engine reads KV first and falls back to a
+# compiled copy of the same asset (`cloudflare-worker/src/icu-capsule.bundle.js`), so the live
+# `/v1/capsules` and the ARDS probe below are honest evidence even before anyone seeds the namespace:
+# they report `source: "kv"` once the vault holds the key, and `source: "bundle"` until then.
 
 name: Publish ICU capsule to KV
 
