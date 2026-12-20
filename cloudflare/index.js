@@ -114,6 +114,11 @@ export function healthDocument(env = {}) {
     // the engine's own worker the request, so the honest predicate here is "is the AI binding attached" —
     // the same binding the engine builds `runVision` from.
     runVision: env && env.AI ? () => {} : undefined,
+    // PR-019 — the same two facts the engine reports, so the live /health says whether the capsule vault
+    // is attached. The namespace id is not a secret (it is public in wrangler.toml); the token is, and is
+    // never read here.
+    capsulesBound: Boolean(env && env.CAPSULES),
+    capsulesNamespace: (env && env.CAPSULES_NAMESPACE) || null,
   });
   return {
     ...engine,

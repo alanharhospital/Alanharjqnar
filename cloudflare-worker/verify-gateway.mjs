@@ -48,6 +48,8 @@ import {
   detectSpecialty,
   ensureStructure,
   handleRequest,
+  capsulesDocument,
+  localProtocolAnswer,
   localProtocolBlock,
   looksTruncated,
   normaliseContext,
@@ -72,6 +74,7 @@ import {
   validateImages,
 } from "./src/vision-clinical.js";
 import { SIMULATOR_HTML } from "./src/simulator.js";
+import * as ICU from "./src/icu-clinical.js";
 import {
   GROQ_ENDPOINT,
   GROQ_INFERENCE,
@@ -234,6 +237,9 @@ const slowModel = () => new Promise(() => {});
 function opts(overrides = {}) {
   return { simulatorHtml: SIMULATOR_HTML, runModel: fakeModel, ...overrides };
 }
+
+/** PR-019 — the KV namespace named in both wrangler files and in the directive. */
+const ICU_NAMESPACE = "1e136c1aee494a188a3b58557a819ebf";
 
 const post = (body) =>
   new Request("https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/", {
@@ -921,9 +927,16 @@ await check("every calculator renders its formula, units, and at least two decis
 });
 
 await check("the obstetrics and pharmacology knowledge are constants, not model output", () => {
-  assert.equal(CALCULATORS.length, 9, "nine directive calculators");
+  // PR-019 raised this from nine to twelve: the directive names P/F, protective tidal volume and driving
+  // pressure as tools the assistant must recognise, and a tool here means a heading set plus a cut-off
+  // table the server renders itself. The nine original ids are asserted below, so the bump cannot have
+  // come from dropping one of them.
+  assert.equal(CALCULATORS.length, 12, "twelve calculators: the nine directive ones plus the three respiratory tools");
   for (const id of ["rsbi", "gcs", "curb65", "wells_dvt", "wells_pe", "apgar", "child_pugh", "meld", "chads"]) {
     assert.ok(calculatorById(id), `${id} must exist`);
+  }
+  for (const id of ["pf_ratio", "pbw_tidal", "driving_pressure"]) {
+    assert.ok(calculatorById(id), `${id} must exist (PR-019 respiratory tools)`);
   }
   assert.equal(VENTILATION_KNOWLEDGE.modes.length, 5);
   assert.ok(VENTILATION_KNOWLEDGE.weaning.steps.some((s) => s.includes("RSBI")));
@@ -1097,7 +1110,7 @@ await check("the model id a client sees is the deployable one, not a placeholder
   assert.equal(doc.modelId, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
   assert.equal(doc.accepts.prompt, true);
   assert.equal(doc.accepts.messages, true);
-  assert.equal(doc.calculators.length, 9, "the nine bedside calculators are advertised");
+  assert.equal(doc.calculators.length, 12, "all twelve bedside calculators are advertised (PR-019 added three)");
 });
 
 // PR-011: the in-app updater reads this, so the contract is pinned here too.
@@ -1852,6 +1865,232 @@ await check("PR-016: the registered map and the declared tier order name the sam
   assert.deepEqual([...registered].sort(), [...declared].sort(), "map and plan must agree, or a tier is dead weight");
   assert.equal(declared[0], "CLOUDFLARE", "the keyless hospital gateway leads the plan");
   assert.equal(registered[0], "CLOUDFLARE", "and it leads the wiring too");
+});
+
+
+// ================================================================ 19. PR-019 — respiratory & ICU canon
+//
+// The directive names three tools (RSBI — already a calculator, P/F and the protective settings) and two
+// canon families (Marino, Egan, ARDSNet/Berlin) that must be cited in Section 4 for ICU/respiratory
+// questions. It also asks that Coble's capsules be read from KV. These checks police all three at the
+// layer the clinician actually sees: the assembled answer, the envelope, and /health.
+
+// The exact question the directive requires a live probe for, so the local suite and the live probe can
+// never drift apart.
+const ARDS_Q = "مريض ARDS على جهاز التنفس الصناعي، كيف اضبط حجم المد وجدول PEEP لحماية الرئة؟";
+const WEANING_Q = "مريض على جهاز التنفس الصناعي منذ خمسة أيام، تنفسه 30 وحجمه المدّي 300 مل؛ هل نزع الأنبوب آمن اليوم؟";
+const NO_MODEL = async () => {
+  throw new Error("the model must not be called for a protocol-pinned ICU question");
+};
+
+await check("PR-019: the respiratory arithmetic is executed, not described", () => {
+  // These are the numbers the answer prints. If a formula drifts, this fails before the text does.
+  assert.equal(ICU.pbwKg("male", 170), 66);
+  assert.equal(ICU.tidalVolumeMl(66), 396, "6 mL/kg of a 66 kg predicted body weight");
+  assert.equal(ICU.tidalVolumeMl(66, 4), 264, "and the 4 mL/kg floor");
+  assert.equal(ICU.pbwKg("female", 152.4), 45.5, "the female constant is 45.5, not 50");
+  assert.equal(ICU.pfRatio(80, 0.4), 200);
+  assert.equal(ICU.pfRatio(80, 40), 200, "FiO2 given as a percentage is normalised, not trusted blindly");
+  assert.equal(ICU.berlinBand(280).id, "mild");
+  assert.equal(ICU.berlinBand(150).id, "moderate");
+  assert.equal(ICU.berlinBand(90).id, "severe");
+  assert.equal(ICU.berlinBand(320), null, "above 300 is not ARDS");
+  assert.equal(ICU.drivingPressure(32, 12), 20);
+  assert.equal(ICU.rsbi(24, 0.3), 80, "f/Vt with the volume in litres");
+  assert.equal(ICU.rsbi(30, 0.3), 100);
+  // The ceilings are constants with one home, so the text and the test cannot disagree.
+  assert.equal(ICU.LUNG_PROTECTIVE.tidalMlPerKgPbw, 6);
+  assert.equal(ICU.LUNG_PROTECTIVE.plateauMaxCmH2O, 30);
+  assert.equal(ICU.LUNG_PROTECTIVE.drivingMaxCmH2O, 15);
+  assert.equal(ICU.LUNG_PROTECTIVE.rsbiThreshold, 105);
+  assert.ok(ICU.LUNG_PROTECTIVE.peepTable.length >= 6, "a PEEP/FiO2 ladder, not one pair");
+});
+
+await check("PR-019: the ARDS question is answered from constants, with zero neurons and no model call", async () => {
+  const res = await handleRequest(post({ prompt: ARDS_Q }), opts({ runModel: NO_MODEL }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.answer_source, "local-protocol", "the envelope must say where the answer came from");
+  assert.equal(body.neurons_consumed, 0, "no Workers AI or Groq call was made");
+  assert.equal(body.local_protocol, "ards-lung-protective");
+  assert.equal(body.protocol_pinned, true);
+  const text = body.response;
+  for (const heading of SECTION_ORDER) {
+    assert.ok(text.includes(heading), `the four-section contract must survive the local path: ${heading}`);
+  }
+});
+
+await check("PR-019: the ARDS answer carries the protective settings a ward can execute", async () => {
+  const res = await handleRequest(post({ prompt: ARDS_Q }), opts({ runModel: NO_MODEL }));
+  const { response: text } = await res.json();
+  // Volume from predicted body weight, with the worked arithmetic visible.
+  assert.ok(/6\s*مل\/كغم|6 mL\/kg/.test(text), "the 6 mL/kg rule must be stated");
+  assert.ok(text.includes("396"), "the worked tidal volume must be printed, not implied");
+  assert.ok(/PBW|الوزن المثالي/.test(text), "and it must come from the predicted, not actual, weight");
+  // The ceilings that belong to the ARDS protocol (105 is the weaning threshold, asserted separately).
+  for (const ceiling of ["30", "15"]) {
+    assert.ok(text.includes(ceiling), `the ${ceiling} ceiling must appear`);
+  }
+  assert.ok(/Pplat|الهضبة/.test(text), "the plateau pressure is named");
+  assert.ok(/PEEP/.test(text) && /FiO₂|FiO2/.test(text), "the PEEP/FiO2 ladder is named");
+  assert.ok(/88[–-]95|88\s*[–-]\s*95/.test(text), "the oxygenation target is stated");
+  assert.ok(/انبطاح|prone/i.test(text), "and the rescue manoeuvre with its trigger");
+  assert.ok(!/خارج الخطة العلاجية|خارج نطاق|لا يمكن حساب/.test(text), "a setting may never be dismissed");
+});
+
+await check("PR-019: Marino, Egan and ARDSNet/Berlin are cited by name and edition in Section 4", async () => {
+  const res = await handleRequest(post({ prompt: ARDS_Q }), opts({ runModel: NO_MODEL }));
+  const { response: text, references, master_synthesis: synthesis } = await res.json();
+  const s4 = sectionOf(text, SECTIONS.four);
+  assert.ok(s4.length > 100, "Section 4 must exist and carry the canon");
+  for (const source of [
+    "Marino's The ICU Book",
+    "Egan's Fundamentals of Respiratory Care",
+    "ARDSNet",
+    "Berlin",
+  ]) {
+    assert.ok(s4.includes(source), `${source} must be cited in Section 4`);
+  }
+  // The same canon must also be visible in the machine-readable envelope, not only in prose. The
+  // `references` array holds the evidence *links*; the canon travels as `master_synthesis.canon`, which is
+  // the field a client can render as "sources consulted" without parsing Arabic.
+  const canon = (synthesis && Array.isArray(synthesis.canon) ? synthesis.canon : []).join(" | ").toLowerCase();
+  assert.ok(/marino/.test(canon), "the envelope's canon must name Marino");
+  assert.ok(/egan/.test(canon), "and Egan");
+  assert.ok(/ardsnet/.test(canon), "and ARDSNet");
+  assert.ok(Array.isArray(references) && references.length > 0, "the evidence links must still be there");
+  // The editions, not just the surnames: a citation without an edition cannot be checked.
+  assert.ok(/4th|4 /.test(s4), "Marino's edition must be named");
+  assert.ok(/12th/.test(s4), "Egan's edition must be named");
+});
+
+await check("PR-019: the weaning question is answered locally, with RSBI arithmetic and the 105 line", async () => {
+  const res = await handleRequest(post({ prompt: WEANING_Q }), opts({ runModel: NO_MODEL }));
+  const body = await res.json();
+  assert.equal(body.local_protocol, "ventilation-weaning");
+  assert.equal(body.neurons_consumed, 0);
+  const text = body.response;
+  assert.ok(/RSBI\s*=\s*f\s*[/÷]\s*Vt/.test(text), "RSBI must be shown as f/Vt, not named only");
+  assert.ok(text.includes("100"), "30 / 0.30 = 100 must be computed from the case numbers");
+  assert.ok(text.includes("105"), "and read against the 105 threshold");
+  assert.ok(/SBT|اختبار التنفس التلقائي/.test(text), "the SBT step is part of a weaning answer");
+  assert.ok(text.includes("Egan's Fundamentals of Respiratory Care"), "Egan is cited for weaning too");
+  assert.ok(text.includes("Marino's The ICU Book"), "and Marino");
+});
+
+await check("PR-019: a calculator lookup stays a calculator, and a ventilator question stays a model question", async () => {
+  // The guard that keeps this feature from eating the two existing behaviours it sits between.
+  assert.equal(await localProtocolAnswer(RSBI_Q, {}), null, "a bare RSBI definition is still a calculator");
+  assert.equal(await localProtocolAnswer(VENT_Q, {}), null, "a peak-vs-plateau differential is still a model question");
+  const ards = await localProtocolAnswer(ARDS_Q, {});
+  assert.equal(ards && ards.id, "ards-lung-protective", "and the ARDS case is still a protocol");
+  // Through the handler, with a model that answers, the calculator headings are unchanged.
+  const res = await handleRequest(post({ prompt: RSBI_Q }), opts());
+  const { response } = await res.json();
+  assert.ok(response.includes(SECTIONS_CALC.three), "the calculator sections are untouched by PR-019");
+});
+
+await check("PR-019: the capsule is read from KV when attached, and never required", async () => {
+  const doc = JSON.parse(
+    readFileSync(new URL("./../app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json", import.meta.url), "utf8")
+  );
+  const raw = JSON.stringify(doc);
+  const binding = {
+    get: async (key) => (key === ICU.ICU_CAPSULE_KEY ? raw : null),
+    list: async () => ({ keys: [{ name: ICU.ICU_CAPSULE_KEY }] }),
+  };
+
+  // 1. attached: the answer gains the capsule block and says so on the wire.
+  const withKv = await (await handleRequest(post({ prompt: ARDS_Q }), opts({ runModel: NO_MODEL, capsules: binding, capsulesBound: true }))).json();
+  assert.equal(withKv.capsule.hit, true, "the KV hit must be reported");
+  assert.ok(withKv.capsule.entries > 0);
+  assert.ok(/من كبسولة العناية المركزة/.test(withKv.response), "the capsule block must be in the answer");
+
+  // 2. absent: identical protocol, no block, no error. The capsule is evidence, not a dependency.
+  const withoutKv = await (await handleRequest(post({ prompt: ARDS_Q }), opts({ runModel: NO_MODEL }))).json();
+  assert.equal(withoutKv.capsule.hit, false);
+  assert.ok(!/من كبسولة العناية المركزة/.test(withoutKv.response));
+  assert.ok(withoutKv.response.includes("396"), "the protocol survives a missing vault");
+
+  // 3. broken: a throwing or malformed binding degrades silently instead of failing the request.
+  for (const broken of [
+    { get: async () => { throw new Error("KV: 429"); } },
+    { get: async () => "not json at all" },
+    { get: async () => null },
+  ]) {
+    const res = await handleRequest(post({ prompt: ARDS_Q }), opts({ runModel: NO_MODEL, capsules: broken, capsulesBound: true }));
+    assert.equal(res.status, 200, "a KV failure must never cost the clinician the protocol");
+    const body = await res.json();
+    assert.equal(body.capsule.hit, false);
+  }
+});
+
+await check("PR-019: /v1/capsules reports the vault, and /health reports the binding without I/O", async () => {
+  const binding = { get: async () => null, list: async () => ({ keys: [{ name: ICU.ICU_CAPSULE_KEY }] }) };
+  const res = await handleRequest(new Request("https://x.dev/v1/capsules"), opts({ capsules: binding, capsulesBound: true, capsulesNamespace: ICU_NAMESPACE }));
+  assert.equal(res.status, 200);
+  const doc = await res.json();
+  assert.equal(doc.status, "ok");
+  assert.equal(doc.binding, true);
+  assert.equal(doc.namespace_id, ICU_NAMESPACE);
+  assert.deepEqual(doc.keys, [ICU.ICU_CAPSULE_KEY]);
+  assert.equal(doc.icu.present, false, "an empty namespace reports present:false, not an error");
+
+  // Unbound: the route still answers, and says the vault is not attached.
+  const bare = await (await handleRequest(new Request("https://x.dev/v1/capsules"), opts())).json();
+  assert.equal(bare.binding, false);
+
+  // /health advertises the two local protocols and the ceilings, and stays a pure function of constants.
+  const health = await (
+    await handleRequest(new Request("https://x.dev/health"), opts({ capsulesNamespace: ICU_NAMESPACE }))
+  ).json();
+  assert.deepEqual(health.localProtocols.map((p) => p.id).sort(), ["ards-lung-protective", "ventilation-weaning"]);
+  assert.equal(health.lungProtective.tidalMlPerKgPbw, 6);
+  assert.equal(health.lungProtective.rsbiThreshold, 105);
+  assert.equal(health.capsules.key, ICU.ICU_CAPSULE_KEY);
+  assert.equal(health.capsules.namespace, ICU_NAMESPACE);
+});
+
+await check("PR-019: both wrangler files bind the CAPSULES namespace the route reports", () => {
+  for (const file of ["./wrangler.toml", "./../cloudflare/wrangler.toml"]) {
+    const toml = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.ok(/\[\[kv_namespaces\]\]/.test(toml), `${file} must declare the KV namespace`);
+    assert.match(toml, /binding\s*=\s*"CAPSULES"/);
+    assert.ok(toml.includes(ICU_NAMESPACE), `${file} must name namespace ${ICU_NAMESPACE}`);
+    // Read-only from the worker's side: no write call may appear in the engine.
+    assert.ok(!/kv_namespaces[\s\S]{0,200}preview_id/.test(toml), `${file} must not ship a preview id`);
+  }
+  const worker = readFileSync(new URL("./src/worker.js", import.meta.url), "utf8");
+  assert.match(worker, /capsules:\s*env\s*&&\s*env\.CAPSULES/, "worker.js must pass the binding through");
+  assert.match(worker, /capsulesBound:\s*Boolean\(env\s*&&\s*env\.CAPSULES\)/);
+});
+
+await check("PR-019: the ICU canon is in master-clinical, so the model path cites it too", () => {
+  const ards = canonFor(ARDS_Q).map((e) => `${e.label} ${e.edition}`.toLowerCase());
+  const joined = ards.join(" | ");
+  assert.ok(/marino/.test(joined), "Marino must be canon for an ARDS question");
+  assert.ok(/egan/.test(joined), "Egan must be canon for an ARDS question");
+  assert.ok(/ardsnet/.test(joined), "ARDSNet must be canon");
+  assert.ok(/berlin/.test(joined), "Berlin must be canon");
+  // And for a weaning question, which is the other half of the directive.
+  const weaning = canonFor("فشل تنفسي بعد فطام طويل على جهاز التنفس الصناعي — متى أنزع الأنبوب؟")
+    .map((e) => `${e.label} ${e.edition}`.toLowerCase())
+    .join(" | ");
+  assert.ok(/egan/.test(weaning), "Egan must be canon for weaning");
+  assert.ok(/marino/.test(weaning), "Marino must be canon for weaning");
+  // The canon entries are references a librarian could find, not surnames.
+  for (const entry of REFERENCE_CANON.critical) {
+    assert.ok(entry.edition, `${entry.label} must carry an edition`);
+    assert.ok(entry.publisher, `${entry.label} must carry a publisher`);
+  }
+});
+
+await check("PR-019: the master prompt requires the ICU canon for every ARDS/ventilator/weaning question", () => {
+  const prompt = MASTER_CLINICAL_SYSTEM_PROMPT;
+  assert.match(prompt, /Marino/, "the system prompt must name Marino");
+  assert.match(prompt, /Egan/, "and Egan");
+  assert.match(prompt, /ARDSNet/, "and ARDSNet");
+  assert.match(prompt, /PBW|الوزن المثالي/, "and forbid a tidal volume without a predicted body weight");
 });
 
 console.log(`\n${failures.length === 0 ? "GATEWAY VERIFY PASSED" : "GATEWAY VERIFY FAILED"} (${passed} passed, ${failures.length} failed)`);

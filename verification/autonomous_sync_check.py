@@ -265,6 +265,72 @@ self_test = subprocess.run(
 )
 check("--self-test passes", self_test.returncode == 0 and "SELF-TEST PASSED" in self_test.stdout)
 
+# ------------------------------------------------ PR-019 — the ICU capsule's own publisher
+#
+# The weekly job above publishes the seven WHO capsules. The ICU capsule (the one the gateway cites as
+# supporting evidence for the ARDS and weaning protocols) has its own publisher, because it is a
+# committed file rather than model output: it must be uploaded from the APK's asset, not generated.
+PUBLISHER = ROOT / "scripts/publish_icu_capsule.py"
+PUBLISH_WORKFLOW = ROOT / ".github/workflows/publish_icu_capsule.yml"
+ICU_CAPSULE = ROOT / "app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json"
+
+check("PR-019: the ICU capsule exists in the APK's assets", ICU_CAPSULE.is_file())
+check("PR-019: the ICU publisher exists", PUBLISHER.is_file())
+check("PR-019: the ICU publisher workflow exists", PUBLISH_WORKFLOW.is_file())
+
+if PUBLISHER.is_file():
+    compiled = subprocess.run(
+        [sys.executable, "-m", "py_compile", str(PUBLISHER)], capture_output=True, text=True
+    )
+    check("PR-019: the publisher compiles", compiled.returncode == 0, compiled.stderr.strip()[:200])
+    publisher_text = PUBLISHER.read_text(encoding="utf-8")
+    check(
+        "PR-019: the publisher uses the same KV value endpoint",
+        "/storage/kv/namespaces/{namespace}/values/{key}" in publisher_text,
+    )
+    check("PR-019: the publisher PUTs and GETs (upload, then read back)", '"PUT"' in publisher_text and '"GET"' in publisher_text)
+    check(
+        "PR-019: the publisher refuses to run without secrets (exit 2)",
+        "return 2" in publisher_text,
+    )
+    check(
+        "PR-019: the publisher carries no credential literal",
+        not re.search(r"(cf" + "ut_|[A-I]Iza|AQ\.Ab8)", publisher_text),
+    )
+    # The gate, proven on the real file: no blacklisted source, entry ceiling respected.
+    dry = subprocess.run(
+        [sys.executable, str(PUBLISHER), "--dry-run"], capture_output=True, text=True, cwd=str(ROOT), timeout=120
+    )
+    check("PR-019: the shipped capsule passes its own gate", dry.returncode == 0, dry.stderr.strip()[:300])
+    check("PR-019: the gate names the key and the entry count", "key       : icu_mechanical_ventilation_and_scores" in dry.stdout)
+    # And the negative: a capsule with no secrets must exit 2, never 0 — a green run that uploaded
+    # nothing is the failure mode this whole file exists to prevent.
+    no_secrets = {k: v for k, v in os.environ.items() if k not in ("CF_API_TOKEN", "CF_ACCOUNT_ID")}
+    bare = subprocess.run(
+        [sys.executable, str(PUBLISHER)], capture_output=True, text=True, env=no_secrets, cwd=str(ROOT), timeout=120
+    )
+    check("PR-019: no secrets means exit 2, not a silent success", bare.returncode == 2, f"exit {bare.returncode}")
+    check("PR-019: the missing secrets are named", "CF_API_TOKEN" in bare.stderr)
+
+if PUBLISH_WORKFLOW.is_file():
+    workflow_text = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
+    for secret in ("CF_ACCOUNT_ID", "CF_KV_NAMESPACE_ID", "CF_API_TOKEN"):
+        check(f"PR-019: publisher workflow wires {secret}", f"${{{{ secrets.{secret} }}}}" in workflow_text)
+    check("PR-019: publisher workflow validates before it spends a token",
+          workflow_text.index("--dry-run") < workflow_text.index("publish_icu_capsule.py | tee") if "publish_icu_capsule.py | tee" in workflow_text else False)
+    check("PR-019: publisher workflow asks the live gateway", "/v1/capsules" in workflow_text)
+    leaked_workflow = [tok for tok in ("cf" + "ut_", "AI" + "za", "AQ" + ".Ab8") if tok in workflow_text]
+    check("PR-019: no credential value in the publisher workflow", not leaked_workflow, f"found {leaked_workflow}")
+
+# The namespace id must be one fact: the same id in both wrangler files and in the publisher's default.
+for wrangler in (ROOT / "cloudflare/wrangler.toml", ROOT / "cloudflare-worker/wrangler.toml"):
+    text = wrangler.read_text(encoding="utf-8") if wrangler.is_file() else ""
+    check(f"PR-019: {wrangler.parent.name}/wrangler.toml binds CAPSULES", 'binding = "CAPSULES"' in text)
+    check(
+        f"PR-019: {wrangler.parent.name}/wrangler.toml names the directive's namespace",
+        "1e136c1aee494a188a3b58557a819ebf" in text,
+    )
+
 if problems:
     print("AUTONOMOUS SYNC CHECKS FAILED")
     for problem in problems:

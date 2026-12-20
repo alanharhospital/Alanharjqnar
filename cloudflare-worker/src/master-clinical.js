@@ -37,7 +37,15 @@
  * Named explicitly, because "a textbook" is not a standard: a handout printed by a copy shop is also a
  * textbook. These three are the ones the mandate's rule 1 names.
  */
-export const ALLOWED_PUBLISHERS = Object.freeze(["McGraw-Hill", "Elsevier", "Oxford University Press"]);
+export const ALLOWED_PUBLISHERS = Object.freeze([
+  "McGraw-Hill",
+  "Elsevier",
+  "Oxford University Press",
+  // PR-019 — critical care has its own standard works, and they are not published by the three above.
+  // Marino's The ICU Book is Wolters Kluwer (Lippincott Williams & Wilkins); refusing the publisher while
+  // citing the book would be a contradiction printed in Section 4 of every ICU answer.
+  "Wolters Kluwer",
+]);
 
 /**
  * The international guideline bodies whose recommendations are admissible, by name only.
@@ -55,6 +63,12 @@ export const ALLOWED_GUIDELINES = Object.freeze([
   { id: "gina", label: "GINA" },
   { id: "gold", label: "GOLD" },
   { id: "acc-aha", label: "ACC/AHA" },
+  // PR-019 — the two documents that define ARDS and its ventilation, by name only. Neither is a textbook,
+  // and neither can be replaced by one: ARMA supplies the tidal volume and plateau ceiling, and Berlin
+  // supplies the severity bands. A respiratory answer that cited "ARDS literature" without them would be
+  // citing a topic, not an authority.
+  { id: "ardsnet", label: "ARDSNet (ARMA) Protocol" },
+  { id: "berlin", label: "Berlin Definition of ARDS" },
 ]);
 
 /**
@@ -81,7 +95,14 @@ export const REFERENCE_CANON = Object.freeze({
     { label: "Tintinalli's Emergency Medicine: A Comprehensive Study Guide", edition: "9th Edition", publisher: "McGraw-Hill" },
     { label: "Rosen's Emergency Medicine: Concepts and Clinical Practice", edition: "9th Edition", publisher: "Elsevier" },
   ],
+  // PR-019 — critical care was answered by an emergency-medicine textbook alone, which is why an ARDS
+  // question produced prose with no tidal volume in it. The canon now carries the two works the hospital
+  // named, plus the two protocols that turn the diagnosis into settings.
   critical: [
+    { label: "Marino's The ICU Book", edition: "4th Edition", publisher: "Wolters Kluwer" },
+    { label: "Egan's Fundamentals of Respiratory Care", edition: "12th Edition", publisher: "Elsevier" },
+    { label: "ARDSNet (ARMA) Protocol", edition: "NEJM 2000 — 6 mL/kg PBW", publisher: "ARDSNet" },
+    { label: "Berlin Definition of ARDS", edition: "JAMA 2012", publisher: "ARDS Definition Task Force" },
     { label: "Tintinalli's Emergency Medicine: A Comprehensive Study Guide", edition: "9th Edition", publisher: "McGraw-Hill" },
   ],
   obgyn: [
@@ -96,6 +117,8 @@ export const REFERENCE_CANON = Object.freeze({
   respiratory: [
     { id: "gina", label: "GINA", edition: "current report", publisher: "GINA" },
     { id: "gold", label: "GOLD", edition: "current report", publisher: "GOLD" },
+    { label: "Egan's Fundamentals of Respiratory Care", edition: "12th Edition", publisher: "Elsevier" },
+    { id: "ardsnet", label: "ARDSNet (ARMA) Protocol", edition: "NEJM 2000 — 6 mL/kg PBW", publisher: "ARDSNet" },
   ],
   cardio: [{ id: "acc-aha", label: "ACC/AHA", edition: "current guideline", publisher: "ACC/AHA" }],
 });
@@ -119,10 +142,20 @@ const TOPIC_KEYS = Object.freeze({
   ],
   paediatric: ["طفل", "رضيع", "مولود", "pediatric", "paediatric", "neonat", "infant", "حديث الولاده"],
   emergency: ["طوارئ", "اسعاف", "تسمم", "emergency", "resuscitat", "overdose", "صدمه", "shock"],
-  critical: ["عنايه", "تنفس صناعي", "ventilat", "icu", "ards", "فطام", "weaning", "منبه", "مغذي"],
+  // PR-019 — the ICU register. Every key here is a phrase a clinician actually types, and each one has to
+  // reach the canon: "مدار" and "الضغط المتحول" were the two that used to fall through to internal medicine
+  // alone, so an ARDS answer cited Harrison and nothing else.
+  critical: [
+    "عنايه", "عناية", "تنفس صناعي", "ventilat", "icu", "ards", "فطام", "weaning", "منبه", "مغذي",
+    "peep", "البييب", "حجم المد", "الوزن المثالي", "الضغط المتحول", "الضغط المتحوّل", "driving pressure",
+    "هضبه", "هضبة", "plateau", "صدمه", "shock", "انعاش", "فسيولوجيا",
+  ],
   obgyn: ["حامل", "حمل", "ولاده", "نفاس", "مشيمه", "تسمم حمل", "eclampsia", "preeclampsia", "postpartum"],
   renal: ["كليه", "كلوي", "creatinin", "egfr", "غسيل", "dialysis", "aki", "ckd", "بوال"],
-  respiratory: ["ربو", "asthma", "copd", "انسداد رئوي مزمن", "gina", "gold", "شعب"],
+  respiratory: [
+    "ربو", "asthma", "copd", "انسداد رئوي مزمن", "gina", "gold", "شعب",
+    "فشل تنفسي", "respiratory failure", "اكسجه", "أكسجة", "oxygen", "sbt", "rsbi", "p/f",
+  ],
   cardio: ["قلب", "cardiac", "احتشاء", "mi", "acs", "رجفان", "atrial", "قصور قلب", "heart failure", "ضغط الدم"],
 });
 
@@ -421,6 +454,10 @@ export const MASTER_CLINICAL_SYSTEM_PROMPT = [
   "     * Nelson Textbook of Pediatrics (21st Edition).",
   "   - لطب الطوارئ والحالات الحرجة:",
   "     * Tintinalli's / Rosen's Emergency Medicine.",
+  "     * ولمرضى العناية المركزة والتهوية الميكانيكية (PR-019): Marino's The ICU Book (4th Edition) ",
+  "       وEgan's Fundamentals of Respiratory Care (12th Edition)، مع بروتوكول ARDSNet (ARMA) وتعريف ",
+  "       Berlin لكل سؤال عن ARDS أو ضبط الجهاز أو الفطام — ولا تُذكر نسبة P/F بلا فئة Berlin لها، ",
+  "       ولا حجم مدّي بلا الوزن المثالي (PBW) الذي حُسب منه.",
   "   - لا تعتمد على كتاب واحد إذا كان السؤال يمس أكثر من تخصص؛ والتوليف شرط قبول للاستشارة لا تحسين لها.",
   "",
   "4. الصرامة الصيدلانية السريرية:",

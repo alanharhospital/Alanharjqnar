@@ -43,6 +43,15 @@ import {
   validateImages,
   visionDocument,
 } from "./vision-clinical.js";
+// PR-019 — the ICU/respiratory protocols: data and arithmetic in one module, so the tidal volume and the
+// RSBI threshold are executed by a test rather than described in a prompt.
+import {
+  ICU_CAPSULE_KEY,
+  ICU_PROTOCOLS,
+  LUNG_PROTECTIVE,
+  icuProtocolFor,
+  summariseCapsule,
+} from "./icu-clinical.js";
 
 export const BRAND = {
   title: "المساعد القحوي: الاستشاري السريري في إجابتك الطبية",
@@ -275,6 +284,79 @@ export const CALCULATORS = Object.freeze([
     caveat: "RSBI وحده لا يكفي: يُقرأ مع قوة الشهيق (NIF/MIP)، وحجم الدقيقة، وحالة الوعي، وإفرازات الشعب.",
   },
   {
+    id: "pf_ratio",
+    definition:
+      "نسبة الأكسجة التي يُبنى عليها تعريف ARDS وتصنيف شدّته: كم ملّيمتر زئبق من ضغط الأكسجين الشرياني نحصل عليه مقابل كل وحدة من الأكسجين المستنشق. الهدف الفسيولوجي: قياس كفاءة تبادل الغازات بمعزل عن مقدار FiO₂ الممنوح.",
+    kind: "ventilation",
+    label: { ar: "نسبة PaO₂/FiO₂ (P/F)", en: "PaO2/FiO2 ratio" },
+    query: "PaO2/FiO2 ratio P/F Berlin classification",
+    formula: "P/F = PaO₂ ÷ FiO₂",
+    formulaDetail:
+      "PaO₂ من غاز الدم الشرياني (مم زئبق)، وFiO₂ ككسر (0.21 للهواء، 0.4 لأربعة لترات نازلة). يُقرأ التعريف بشرط PEEP ≥ 5 سم ماء، وإلا فهي نقص أكسجة لا ARDS.",
+    units: "مم زئبق (نسبة)",
+    conditions: [
+      "احسبها بعد 30 دقيقة على الأقل من استقرار FiO₂/PEEP.",
+      "FiO₂ يُكتب ككسر: 0.4 لا 40 (الخادم يقبل الاثنين ويحوّل).",
+      "لا تُقارن نسبتين قبل وبعد تغيير الجهاز بلا تثبيت PEEP.",
+    ],
+    cutoffs: [
+      { range: "> 300", meaning: "ليست ARDS بحسب تعريف Berlin (وإن وُجدت إصابة رئوية)", decision: "ابحث عن سبب آخر لنقص الأكسجة", tone: "good" },
+      { range: "200 < P/F ≤ 300", meaning: "ARDS خفيف", decision: "تهوية واقية 6 مل/كغم PBW ومراقبة الهضبة", tone: "warn" },
+      { range: "100 < P/F ≤ 200", meaning: "ARDS متوسط", decision: "جدول PEEP/FiO₂ ومراجعة الانبطاح إن نزلت < 150", tone: "bad" },
+      { range: "≤ 100", meaning: "ARDS شديد", decision: "انبطاح ≥ 16 ساعة، وتقييم ECMO عند < 80 رغم التحسين", tone: "bad" },
+    ],
+    example: "PaO₂ 80 مم زئبق وFiO₂ 0.4 ← P/F = 80 ÷ 0.4 = 200 ← ARDS متوسط (على الحد).",
+    caveat: "تتأثر بضغط الصدر والإصابة الرئوية الموضعية؛ نسبة جيدة قد تُخفي خللاً في تبادل الغازات عند الحمل.",
+  },
+  {
+    id: "pbw_tidal",
+    definition:
+      "حساب الحجم المدّي الواقي للرئة من الوزن المثالي المتوقّع لا من الوزن الفعلي: الوزن الفعلي عند مريض مُتورم أو بدين يضاعف الحجم المدّي ويحوّل الحماية إلى إصابة رئوية.",
+    kind: "ventilation",
+    label: { ar: "الوزن المثالي والحجم المدّي الواقي (PBW / Vt)", en: "Predicted body weight & protective tidal volume" },
+    query: "predicted body weight tidal volume 6 mL/kg PBW lung protective",
+    formula: "Vt = 6 مل/كغم × PBW",
+    formulaDetail:
+      "PBW (رجل) = 50 + 0.91 × (الطول سم − 152.4)، وPBW (امرأة) = 45.5 + 0.91 × (الطول − 152.4). الحجم المدّي بالملّيلتر من الناتج × 6، والمدى المقبول 4–8.",
+    units: "مل (mL) من PBW بالكيلوغرام",
+    conditions: [
+      "الطول بالسنتيمتر، والوزن الناتج هو المثالي لا الفعلي.",
+      "سقف ضغط الهضبة 30 سم ماء يُقدَّم على الرقم: إن تجاوزه خفّض الحجم 1 مل/كغم.",
+      "الضغط المتحوّل (Pplat − PEEP) يجب أن يبقى ≤ 15 سم ماء.",
+    ],
+    cutoffs: [
+      { range: "4–8 مل/كغم PBW", meaning: "المدى الواقي (الافتراضي 6)", decision: "ابدأ بـ6 واخفض عند ارتفاع الهضبة", tone: "good" },
+      { range: "< 4 مل/كغم", meaning: "أقل من مدى ARMA", decision: "احتمال نقص تهوية وحماض — لا تُنزل تحت 4 بلا سبب مسجّل", tone: "warn" },
+      { range: "> 8 مل/كغم", meaning: "خارج الحماية الرئوية", decision: "أعد الضبط إلى 6 فوراً؛ خطر VILI وvolutrauma", tone: "bad" },
+    ],
+    example: "رجل 170 سم ← PBW = 50 + 0.91 × 17.6 = 66 كغم ← Vt = 6 × 66 = 396 مل (≈ 400 مل).",
+    caveat: "PBW معادلة سكانية لا قياس وظيفي؛ عند الحمل أو بتر الأطراف تُقرأ مع الحجم المدّي الفعلي والهضبة.",
+  },
+  {
+    id: "driving_pressure",
+    definition:
+      "الضغط الذي يتعرض له النسيج الرئوي فعلياً مع كل نفس = ضغط الهضبة ناقص PEEP. أقوى مؤشر منفرد على الضرر الرئوي المرتبط بالتهوية عند مرضى ARDS.",
+    kind: "ventilation",
+    label: { ar: "الضغط المتحوّل (Driving Pressure)", en: "Driving pressure" },
+    query: "driving pressure plateau minus PEEP target 15 lung protective",
+    formula: "ΔP = Pplat − PEEP",
+    formulaDetail:
+      "Pplat ضغط الهضبة (يقاس بحبس النفس في نهاية الشهيق)، وPEEP المضبوط. يُضبط بالحجم المدّي لا برفع PEEP، ويُعاد قياسه بعد كل تغيير.",
+    units: "سم ماء (cmH₂O)",
+    conditions: [
+      "يُقاس بحبس النفس 0.5–1 ثانية مع استرخاء كامل (بلا مجهود من المريض).",
+      "في التهوية بالضغط يُشتق من الحجم المدّي الفعلي والامتثال.",
+      "ارتفاعه مع هضبة طبيعية يعني مشكلة مقاومة (أنبوب/تشنج) لا مشكلة رئة.",
+    ],
+    cutoffs: [
+      { range: "≤ 15 سم ماء", meaning: "الهدف الوقائي (Amato 2015)", decision: "استمر على الإعدادات الحالية", tone: "good" },
+      { range: "15–20 سم ماء", meaning: "ضغط مرتفع", decision: "خفّض الحجم المدّي 1 مل/كغم وأعد القياس", tone: "warn" },
+      { range: "> 20 سم ماء", meaning: "خطر إصابة رئوية مرتفع", decision: "إنزال الحجم إلى 4 مل/كغم وتقييم السبب (انخماص، انتفاخ، ضغط بطن)", tone: "bad" },
+    ],
+    example: "Pplat 30 وPEEP 12 ← ΔP = 18 سم ماء ← فوق الهدف: خفّض الحجم المدّي لا PEEP.",
+    caveat: "يتأثر بضغط داخل البطن وبامتثال جدار الصدر؛ في السمنة أو استسقاء البطن يُقرأ مع ضغط المريء عند توفره.",
+  },
+  {
     id: "gcs",
     definition:
       "مقياس موحّد لمستوى الوعي يعتمد على أفضل استجابة للمنبّه، يُستخدم لنقل الحالة العصبية بين الفرق، ومتابعة تغيّرها عبر الزمن، ولقرار تأمين مجرى الهواء.",
@@ -446,6 +528,12 @@ export function calculatorById(id) {
 /** Detection table: id → keywords. Kept beside the registry so the two cannot drift. */
 export const CALCULATOR_KEYS = Object.freeze({
   rsbi: ["rsbi", "rapid shallow", "التنفس السريع السطحي", "تنفس سطحي", "فطام", "weaning", "نزع الأنبوب", "extubat"],
+  // PR-019 — the three respiratory/ICU tools the assistant must recognise. Keys are chosen so a bare
+  // clinical question ("ضغط الهضبة 32") does NOT become a calculator lookup: "plateau" alone is a
+  // ventilator question, and only the driving-pressure phrase or the P/F notation resolve to a tool.
+  pf_ratio: ["pao2/fio2", "pao2 / fio2", "p/f ratio", "pf ratio", "نسبة p/f", "berlin"],
+  pbw_tidal: ["predicted body weight", "pbw", "الوزن المثالي", "حجم المد", "tidal volume", "6 ml/kg", "6 مل/كغم"],
+  driving_pressure: ["driving pressure", "الضغط المتحول", "الضغط المتحوّل", "ضغط متحول"],
   gcs: ["gcs", "glasgow", "غلاسكو", "مقياس الوعي"],
   curb65: ["curb-65", "curb 65", "curb65", "كراب", "curb"],
   wells_dvt: ["wells", "dvt", "جلطة وريدية", "خثار وريدي"],
@@ -1527,6 +1615,130 @@ export function referencesSection(question) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// PR-019 — the ICU & respiratory protocols, answered without a model
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Reads the ICU capsule from the KV binding, or null.
+ *
+ * The capsule is *supporting* evidence, never a dependency: a missing binding, an evicted key, a KV
+ * timeout or malformed JSON all return null, and the protocol below still answers from its own constants.
+ * A clinician must never lose a tidal-volume ceiling because a cache was cold.
+ */
+async function readIcuCapsule(binding) {
+  if (!binding || typeof binding.get !== "function") return null;
+  try {
+    const raw = await binding.get(ICU_CAPSULE_KEY);
+    if (!raw) return null;
+    const doc = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return summariseCapsule(doc);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The whole answer for an ARDS or weaning question, built from the server's own constants.
+ *
+ * ## Why this bypasses the model
+ *
+ * Because the two things a clinician needs from these questions are arithmetic: a tidal volume from a
+ * predicted body weight, and a ratio against 105. A model that paraphrases them can be beautifully worded
+ * and wrong by 40%, and the ward cannot tell. The hospital already made this call once — the severe-malaria
+ * dose is pinned for the same reason — and this extends the same rule to the two ICU families where the
+ * number *is* the decision.
+ *
+ * What the reader loses by not calling a model is tailoring; what the reader gains is that the settings,
+ * the plateau ceiling, the driving-pressure ceiling and the PEEP table are reviewable in a diff. The canon
+ * in Section 4 is assembled by the same `referencesSection` as every other answer, so Marino, Egan and
+ * ARDSNet appear there by name and edition rather than as prose.
+ *
+ * ## When it does NOT fire
+ *
+ * A pure metric lookup ("what is RSBI?") stays a calculator answer, with the calculator headings and its
+ * cut-off table; and a generic ventilator question ("peak 38, plateau 32 — why?") stays a model question
+ * because its value is in the differential, not the number.
+ */
+export async function localProtocolAnswer(question, opts = {}) {
+  const asked = String(question || "");
+  const protocol = icuProtocolFor(asked);
+  if (!protocol) return null;
+
+  // The guard: a *definition* of a metric is still a calculator, not a protocol.
+  //
+  // This is narrower than it looks, and deliberately so. The RSBI calculator's own detection keys include
+  // "فطام" and "نزع الأنبوب", so a blanket "if a calculator matched, don't answer locally" would swallow
+  // exactly the weaning questions this feature exists for. What actually separates the two is the shape of
+  // the question: "ما هو مؤشر RSBI…؟" asks for a number and must keep the calculator headings and its
+  // cut-off table (the suite has asserted that since PR-012), while "مريض… هل نزع الأنبوب آمن اليوم؟" asks
+  // for a decision. A definitional opening, with no case detail behind it, is a lookup.
+  const calc = detectCalculator(asked);
+  // `\b` is ASCII-only in JavaScript, so it can never terminate an Arabic word: the lookahead is what
+  // makes "ما هو مؤشر RSBI…" match while leaving "ماذا نفعل…" alone.
+  const definitional = /^\s*(?:ما\s+(?:هو|هي|معنى)|what\s+is|what's|define|عرّف|اشرح)(?=\s|$)/i.test(asked);
+  const calculation = /(?:^|\s)(?:احسب|احسبي|احسبو|calculate|compute)/i.test(asked);
+  if (calc && (definitional || calculation)) return null;
+
+  const capsule = await readIcuCapsule(opts.capsules);
+  const capsuleBlock =
+    capsule && capsule.lines.length
+      ? [
+          `**من كبسولة العناية المركزة المعتمدة — ${capsule.bookTitle || ICU_CAPSULE_KEY} (${capsule.entries} مدخلاً):**`,
+          ...capsule.lines,
+        ].join("\n")
+      : null;
+
+  const lines = [];
+  lines.push(SECTIONS.one, "", protocol.one(), "");
+  lines.push(SECTIONS.two, "", protocol.two(), "");
+  if (capsuleBlock) lines.push(capsuleBlock, "");
+  lines.push(SECTIONS.three, "", protocol.three(), "");
+  lines.push(SECTIONS.four, "", referencesSection(asked));
+
+  return {
+    id: protocol.id,
+    text: lines.join("\n"),
+    capsule: {
+      key: ICU_CAPSULE_KEY,
+      hit: Boolean(capsule && capsule.lines.length),
+      entries: capsule ? capsule.entries : 0,
+    },
+  };
+}
+
+/**
+ * `GET /v1/capsules` — what the KV vault actually holds, answerable from the running service.
+ *
+ * Without this route the only way to know whether Coble's capsules reached Cloudflare was to trust a sync
+ * log. The document is read on demand (never from `/health`, which must stay I/O-free) and reports the
+ * namespace's keys plus the ICU capsule's entry count.
+ */
+export async function capsulesDocument(opts = {}) {
+  const binding = opts.capsules;
+  const bound = Boolean(binding && typeof binding.get === "function");
+  let keys = [];
+  if (bound && typeof binding.list === "function") {
+    try {
+      const listed = await binding.list({ limit: 50 });
+      const raw = listed && Array.isArray(listed.keys) ? listed.keys : [];
+      keys = raw.map((k) => (typeof k === "string" ? k : k && k.name)).filter(Boolean);
+    } catch {
+      keys = [];
+    }
+  }
+  const icu = bound ? await readIcuCapsule(binding) : null;
+  return {
+    status: "ok",
+    binding: bound,
+    namespace_id: opts.capsulesNamespace || null,
+    keys,
+    icu: icu
+      ? { key: ICU_CAPSULE_KEY, present: true, entries: icu.entries, book_title: icu.bookTitle, highlights: icu.lines.length }
+      : { key: ICU_CAPSULE_KEY, present: false, entries: 0 },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Structure guard
 // ---------------------------------------------------------------------------------------------
 
@@ -1900,6 +2112,20 @@ export function healthDocument(opts = {}) {
     conditions: CONDITIONS.length,
     calculators: CALCULATORS.map((c) => c.id),
     protocolPinned: CONDITIONS.filter((c) => c.protocol).map((c) => c.id),
+    // PR-019 — the two families this deployment answers from its own constants, with zero neurons, and
+    // whether the capsule vault is attached. A reviewer can see both facts from the live service.
+    localProtocols: ICU_PROTOCOLS.map((p) => ({ id: p.id, label: p.labelEn })),
+    capsules: {
+      binding: opts.capsulesBound === true,
+      namespace: opts.capsulesNamespace || null,
+      key: ICU_CAPSULE_KEY,
+    },
+    lungProtective: {
+      tidalMlPerKgPbw: LUNG_PROTECTIVE.tidalMlPerKgPbw,
+      plateauMaxCmH2O: LUNG_PROTECTIVE.plateauMaxCmH2O,
+      drivingMaxCmH2O: LUNG_PROTECTIVE.drivingMaxCmH2O,
+      rsbiThreshold: LUNG_PROTECTIVE.rsbiThreshold,
+    },
     accepts: { prompt: true, messages: true },
     context: { maxChars: CONTEXT_LIMIT, filesMaxChars: FILES_LIMIT, fields: ["context", "files_data"] },
     time: new Date().toISOString(),
@@ -2045,6 +2271,12 @@ export async function handleRequest(request, options) {
     return jsonResponse(APP_VERSION, 200);
   }
 
+  // PR-019 — the capsule vault, read on demand. Registered beside the version document because both are
+  // *documents* about the deployment; neither does work the caller did not ask for.
+  if (method === "GET" && path === "/v1/capsules") {
+    return jsonResponse(await capsulesDocument(opts));
+  }
+
   if (method === "GET") {
     return errorResponse(404, `مسار غير معروف: ${path}. الواجهة على / والمحطّة الصحية على /health.`, {
       simulator: "/",
@@ -2175,6 +2407,43 @@ async function handleAsk(request, opts) {
       });
     }
     return handleVisionRequest(request, opts, payload, question, started, validated.images);
+  }
+
+  // PR-019 — the ICU/respiratory protocols are answered from the server's own constants, before any
+  // upstream is required: the two things a clinician needs here are a tidal volume derived from a
+  // predicted body weight and a ratio against 105, and neither may be paraphrased or be unavailable when
+  // every model is out of quota. `answer_source` says so on the wire, and `neurons_consumed: 0` is a fact
+  // (no Workers AI or Groq call was made), not a claim about a bill.
+  const local = await localProtocolAnswer(question.trim(), { capsules: opts.capsules });
+  if (local) {
+    const localCondition = detectCondition(question);
+    const localSpecialty = detectSpecialty(question);
+    return jsonResponse(
+      JSON.parse(
+        JSON.stringify(dualEnvelope(local.text, {
+          truncated: false,
+          latency_ms: Date.now() - started,
+          answer_source: "local-protocol",
+          neurons_consumed: 0,
+          local_protocol: local.id,
+          capsule: local.capsule,
+          condition: localCondition ? localCondition.id : null,
+          specialty: localSpecialty || null,
+          specialty_label: specialtyLabel(localSpecialty),
+          protocol_pinned: true,
+          context_items: 0,
+          references: referencesFor(question),
+          master_synthesis: {
+            engine: "al-anhar-master-clinical",
+            evidence: "Level 1A",
+            topics: topicsFor(question),
+            canon: canonFor(question).map((e) => `${e.label} — ${e.edition}`),
+            informal_sources_removed: [],
+            drift: measureDrift(question, local.text),
+          },
+        }))
+      )
+    );
   }
 
   if (typeof opts.runModel !== "function") {

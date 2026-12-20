@@ -35,6 +35,9 @@ TIMEOUT_MS = "38000"
 # therefore serves its /vision route. Without the var the engine would fall back to its constant; naming it
 # keeps the deployed configuration readable from wrangler.toml alone.
 VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct"
+# PR-019 — the capsule vault's namespace id: public by design (it names the namespace; it does not
+# authorise a write). The token that fills it is a repository secret and never appears here.
+CAPSULES_NAMESPACE = "1e136c1aee494a188a3b58557a819ebf"
 
 # PR-016 — one secret, and only one: the Groq key used as the FIRST upstream (Workers AI, bound above,
 # is the fallback and needs no key). It is never written here:
@@ -45,7 +48,19 @@ VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct"
 # Without it the worker still answers from Workers AI alone and /health reports
 # `upstream.groq.configured: false`, so a missing key is visible instead of silent.
 #
-# No KV, no D1, no Durable Objects. The gateway is stateless and holds no patient data: nothing is
-# logged, nothing is stored, and the only outbound calls are the two model upstreams.
+# PR-019 — one KV namespace, and the worker only reads it. It holds the *capsules*: pre-digested
+# reference notes that the ICU and weaning protocols cite as supporting evidence. Every write comes from
+# CI (`scripts/publish_icu_capsule.py`, `scripts/autonomous_capsules_sync.py`), never from the worker.
+# A missing binding, an evicted key or a KV timeout degrades to "no capsule": the protocol is a constant
+# in `cloudflare-worker/src/icu-clinical.js` and never waits on this namespace.
+#
+#   cd cloudflare && npx wrangler kv key put --namespace-id 1e136c1aee494a188a3b58557a819ebf \
+#     icu_mechanical_ventilation_and_scores --path ../app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json
+#
+# Still no D1, no Durable Objects, and no patient data: textbook notes, not records.
+[[kv_namespaces]]
+binding = "CAPSULES"
+id = "1e136c1aee494a188a3b58557a819ebf"
+
 [observability]
 enabled = true

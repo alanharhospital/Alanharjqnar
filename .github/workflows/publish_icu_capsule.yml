@@ -1,0 +1,102 @@
+# PR-019 — put the ICU capsule in the KV vault the gateway reads, and prove the read-back.
+#
+# Why a workflow instead of a manual `wrangler kv key put`: the capsule is a *committed* file
+# (`app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json`), and the app
+# ships that same file. Uploading by hand means the vault can silently drift from the APK — the app
+# citing one text and the gateway another under the same title. This job runs on every change to the
+# capsule, validates it locally first, uploads it, then GETs it back and compares the two byte for byte.
+#
+# The secrets are the four the weekly sync already uses; nothing new is needed beyond a token that can
+# write KV:
+#
+#   CF_ACCOUNT_ID        the account that owns namespace 1e136c1aee494a188a3b58557a819ebf
+#   CF_KV_NAMESPACE_ID   optional override (the script reads the id from wrangler.toml by default)
+#   CF_API_TOKEN         Workers KV Storage: Edit on that account
+#
+# The job is safe without any of them: with no token it validates the capsule, then exits 2 and says
+# so. A repository whose secrets are missing must not report a green "capsules published".
+
+name: Publish ICU capsule to KV
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json"
+      - "scripts/publish_icu_capsule.py"
+      - ".github/workflows/publish_icu_capsule.yml"
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: "Read the key back and compare, upload nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-icu-capsule
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Validate, upload, verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # The gate runs without a token, so a capsule that carries a blacklisted source or the wrong
+      # family fails here — before a secret is read.
+      - name: Validate the capsule (no network)
+        run: python3 scripts/publish_icu_capsule.py --dry-run
+
+      - name: Upload and prove the read-back
+        id: publish
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event.inputs.verify_only }}" = "true" ]; then
+            python3 scripts/publish_icu_capsule.py --verify-only | tee publish.log
+          else
+            python3 scripts/publish_icu_capsule.py | tee publish.log
+          fi
+          echo "::notice title=CAPSULE VERIFIED::$(grep -hE '^VERIFIED' publish.log | tail -1)"
+
+      # The worker's own view, from the live service: does the deployment report the binding, and is
+      # the key present? This is the check a clinician's request would exercise.
+      - name: Ask the live gateway what it holds
+        if: always()
+        run: |
+          set -uo pipefail
+          URL="https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/v1/capsules"
+          echo "GET $URL"
+          CODE=$(curl -sS -o capsules.json -w '%{http_code}' "$URL" || echo 000)
+          echo "HTTP $CODE"
+          cat capsules.json || true
+          if [ "$CODE" != "200" ]; then
+            echo "::warning title=CAPSULES ROUTE::HTTP $CODE — the deployed worker does not serve /v1/capsules yet (deploy the gateway first)."
+            exit 0
+          fi
+
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: icu-capsule-publish
+          path: |
+            publish.log
+            capsules.json
+          if-no-files-found: ignore
+          retention-days: 30

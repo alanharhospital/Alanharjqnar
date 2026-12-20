@@ -1,4 +1,4 @@
-# SHA-256 of the 14 files a change must not touch by accident.
+# SHA-256 of the 17 files a change must not touch by accident.
 #
 # PR-013 (merge of `main` + version 1.5.2) re-pinned every entry, and the reason is the merge itself,
 # not a feature: this branch and `main` had **no common ancestor**, so the three-way merge had to be
@@ -62,3 +62,12 @@ f9f3b828dcd2ec9f220aaefb7bee556fae41fa95ec7a48af77d5e98abffe8540  app/src/main/j
 a81cf38bef3ace2dd05840a09f90bd7e2c382e7d62388b8adabb59dc9a944de3  app/src/main/java/com/example/data/remote/AcademicNetworkClients.kt
 13bfa5824fe8a9c523afb3bd4771ae89e587cfd9c5eb67564a5f878783aec676  app/src/main/AndroidManifest.xml
 ad44f731085c317f9133bc2332419288f14b6302e580b35279d405207aeb41f5  app/src/main/java/com/example/data/local/JournalDatabase.kt
+
+# PR-019 — the ICU/respiratory canon and the vault binding. Pinned because the numbers in
+# `icu-clinical.js` (6 mL/kg, Pplat ≤ 30, ΔP ≤ 15, RSBI 105) are what a ventilator is set to, and
+# because the namespace id in the deploy config is the difference between the gateway citing the
+# capsule and silently answering without it. `gateway.js` is pinned with them: the protocol wiring
+# and the twelve calculators live there, and a silent revert would take the ARDS answer with it.
+47bf512c835eb6cb0cb7d3511d146cc3fc9154f0132e7e9c3ec5c2fbc09395e1  cloudflare-worker/src/icu-clinical.js
+190c7fb32e57e82d008cd549a329efc2bb6d1733eaa85d11833e43f160396d71  cloudflare-worker/src/gateway.js
+14508e54956adda299042a8f0b7c12637718e7bdebe6b87ac691a88c132cc45a  cloudflare/wrangler.toml

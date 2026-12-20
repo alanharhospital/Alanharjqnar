@@ -331,6 +331,12 @@ export default {
       // The binding is absent in a local run, and `handleRequest` turns that into a 503 with a message
       // that names the fix rather than a stack trace.
       modelFallbacks,
+      // PR-019 — the capsule vault. Passed as the *binding*, not as data: the engine decides what to read
+      // and treats every failure as "no capsule", so a cold or evicted key cannot cost a clinician the
+      // protocol that stands on its own constants.
+      capsules: env && env.CAPSULES,
+      capsulesBound: Boolean(env && env.CAPSULES),
+      capsulesNamespace: (env && env.CAPSULES_NAMESPACE) || null,
       // PR-016 — the deployment's upstreams, named for /health. Booleans and model ids only.
       groqConfigured: groqConfigured(env),
       groqModel: GROQ_MODEL,
