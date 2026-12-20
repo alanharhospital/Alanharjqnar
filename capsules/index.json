@@ -925,5 +925,70 @@
       "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
       "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
+  },
+  {
+    "capsule_id": "resp2_69148",
+    "title": "نسخة من Pediatric Neonatal & Mechanical Ventilation",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_58217",
+    "title": "نسخة من Neonatal RespiratoryCare third edition",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_57010",
+    "title": "نسخة من Neonate Mechanical Ventilation",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_60179",
+    "title": "نسخة من Principles and Practice of Mechanical Ventilation, 3E 2012",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_64590",
+    "title": "نسخة من Clinical Application Of Mechanical Ventilation - 4th Edition",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_56074",
+    "title": "نسخة من Essentials of Mechanical Ventilation, 3E",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_22288",
+    "title": "نسخة من Pediatric Neonatal & Mechanical Ventilation (1)",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_62043",
+    "title": "نسخة من Pilbeam's Mechanical Ventilation-Physiological and Clinical Applications, 6e",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_01275",
+    "title": "نسخة من pilbeams mechanical ventilation - physiological and clinical applications 5e  2012",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_24149",
+    "title": "نسخة من Pilbeams Mechanical Ventilation 7th",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_55664",
+    "title": "نسخة من Practical Applications of Ventilation",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_03527",
+    "title": "نسخة من Respiratory Care Principles and Practices",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
+  },
+  {
+    "capsule_id": "resp2_07754",
+    "title": "نسخة من Step by Step Neonatal Ventilation",
+    "specialty": "Critical Care Pulmonology & Mechanical Ventilation"
   }
 ]

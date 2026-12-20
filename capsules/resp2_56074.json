@@ -1,0 +1,36 @@
+{
+  "capsule_id": "resp2_56074",
+  "reference_title": "نسخة من Essentials of Mechanical Ventilation, 3E",
+  "specialty": "Critical Care Pulmonology & Mechanical Ventilation",
+  "evidence_level": "Level I - Clinical Standard & Practice Guidelines",
+  "monograph_local": {
+    "core_domain": "Mechanical Ventilation Protocols, Waveforms, and Critical Oxygenation",
+    "first_line_management": "Initiate lung-protective ventilation: Tidal Volume 4-8 mL/kg PBW (start at 6 mL/kg). Keep Plateau Pressure (Pplat) <= 30 cmH2O and Driving Pressure (Pplat - PEEP) < 14 cmH2O. Titrate PEEP based on FiO2 requirements per ARDSNet low/high PEEP scales.",
+    "emergency_vent_actions": "Acute High Peak Pressure Alarm: Immediately disconnect patient from ventilator and initiate manual bag-valve ventilation with 100% O2. Rule out pneumothorax, mainstem intubation, secretions, or severe patient-ventilator dyssynchrony."
+  },
+  "clinical_dosages": {
+    "initial_settings": "Mode: PRVC or Volume Control; Vt: 6 mL/kg of Ideal Body Weight; PEEP: 5-8 cmH2O; Rate: 14-20 bpm.",
+    "abg_correction_rules": "To adjust PaCO2: Desired Rate = (Known Rate * Known PaCO2) / Desired PaCO2. Target pH: 7.30 - 7.45.",
+    "weaning_readiness": "RSBI (f/Vt in Liters) < 105 measured on T-Piece or CPAP/PSV 5/5. Intact airway reflexes, PaO2/FiO2 > 150-200 with PEEP <= 8."
+  },
+  "critical_warnings": [
+    "AVOID high Tidal Volumes (>8 mL/kg PBW): Major risk of Volutrauma and secondary ARDS.",
+    "Auto-PEEP (Intrinsic PEEP) in Asthma/COPD: Ensure adequate Expiratory Time (I:E ratio 1:3 to 1:4). Risk of severe hemodynamic collapse.",
+    "Plateau pressure above 30 cmH2O drastically elevates barotrauma and mortality rates."
+  ],
+  "evidence_mesh": [
+    "Respiration, Artificial",
+    "Positive-Pressure Respiration",
+    "Respiratory Distress Syndrome, Adult",
+    "Blood Gas Analysis",
+    "Ventilator Weaning"
+  ],
+  "high_yield_clinical_excerpts": [
+    "A/C Assist/ control CPP Cerebral perfusion pressure AG Anion gap CPR Cardiopulmonary resuscitation APRV Airway pressure release csv Continuous spontaneous ventilation ventilation ARDS Acute respiratory distress CT Computed tomography syndrome Cvo2 Mixed venous oxygen content ARDSnet ARDS network CVP Central venous pressure AVAPS Average volume assured cw Chest wall compliance pressure support Do2 ",
+    "Abbreviations xiii PEG Percutaneous endoscopic RE Expiratory resistance gastrostomy REE Resting energy expenditure Peso Esophageal pressure REM Rapid eye movement Petco2 End-tidal Pco2 R, Inspiratory resistance Pexhco2 Measured mixed exhaled PC02 RSBI Rapid shallow breathing index including gas compressed in the RVSWI Right ventricular stroke work ventilator circuit index pH Negative log of the hy",
+    "Chapter 1: Physiologic Effects of Mechanical Ventilation 3 Many of the beneficial and adverse effects associated with mechanical ventila ­ tion are related to mean airway pressure. Mean airway pressure is the average pressure applied to the airway during the ventilatory cycle. It is related to both the amount and duration of pressure applied during the inspiratory phase (peak inspiratory pressure,",
+    "Chapter 1: Physiologic Effects of Mechanical Ventilation 5 Atelectasis Barotrauma fixed anatomic dead space, a low tidal volume increases the dead space fraction and decreases alveolar ventilation. An increased dead space fraction will require a greater minute ventilation to maintain alveolar ventilation (and Paco). Because mechanical ventilators provide a tidal volume and respiratory rate, any de",
+    "6 Pneumonia Alveolar rupture ----+ Pulmonary interstitial emphysema Air in broncho­ vascular sheath i Systemic air embolism Port 1: Principles of Mechanical Ventilation Subcutaneous emphysema Pneumothorax Pneumomediastinum Pneumopericardium Pneumoretroperitoneum + Pneumoperitoneum Figure 1 -4 Barotrauma-related injuries that can occur as the result of alveolar rupture. result from cyclical alveola",
+    "Chapter 1: Physiologic Effects of Mechanical Ventilation 7 Oxygen Toxicity Cardiac Effects Renal Effects A high inspired oxygen concentration is considered toxic. What is less clear is the level of oxygen that is toxic. Oxygen toxicity is probably related to FIO 2 as well as the amount of time that the elevated F102 is breathed. Although the clinical evidence is weak, it is commonly recommended th"
+  ]
+}
