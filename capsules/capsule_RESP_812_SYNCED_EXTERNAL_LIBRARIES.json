@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_SYNCED_EXTERNAL_LIBRARIES",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Synced External Libraries",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم synced_external_libraries.",
+    "clinical_dosages": "{\n  \"CRITICAL_CARE\": [\n    {\n      \"url\": \"https://www.acc.org/latest-in-cardiology/articles/2026/08/03/15/28/cardiogenic-shock-and-mechanical-circulatory-support\",\n      \"context\": \"رابط لآخر ملف https://www.acc.org/latest-in-cardiology/articles/2026/08/03/15/28/cardiogenic-shock-and-mechanical-circul\"\n    },\n    {\n      \"url\": \"https://www.nice.org.uk/guidance\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.heart.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.escardio.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://kdigo.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.diabetes.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.thoracic.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"h",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

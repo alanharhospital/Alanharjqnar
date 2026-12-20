@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_CALCULATORS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Calculators",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم calculators.",
+    "clinical_dosages": "[\n  {\n    \"calcId\": \"CRCL_COCKCROFT_GAULT\",\n    \"nameAr\": \"حاسبة تصفية الكرياتينين وتعديل الجرع الكلوية\",\n    \"nameEn\": \"Cockcroft-Gault CrCl Calculator\",\n    \"formula\": \"CrCl = [(140 - Age) * Weight(kg)] / (72 * Serum_Cr(mg/dL)) [* 0.85 if Female]\",\n    \"inputs\": [\n      {\n        \"field\": \"age\",\n        \"unit\": \"years\",\n        \"type\": \"number\"\n      },\n      {\n        \"field\": \"weight\",\n        \"unit\": \"kg\",\n        \"type\": \"number\"\n      },\n      {\n        \"field\": \"serum_cr\",\n        \"unit\": \"mg/dL\",\n        \"type\": \"decimal\"\n      },\n      {\n        \"field\": \"gender\",\n        \"unit\": \"M/F\",\n        \"type\": \"select\"\n      }\n    ],\n    \"linkedAction\": \"تحديث فوري لجرعات أدوية مرجع مانديل (Vancomycin, Meropenem) ودستور الأدوية بحسب ناتج الـ CrCl\"\n  },\n  {\n    \"calcId\": \"CURB_65_PNEUMONIA\",\n    \"nameAr\": \"مقياس كرب-65 لخطورة ذات الرئة (CAP)\",\n    \"nameEn\": \"CURB-65 Pneumonia Severity Score\",\n    \"criteria\": [\n      {\n        \"code\": \"C\",\n        \"desc\": \"تشوش ذهني جديد (Confusion)\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"U\",\n        \"desc\": \"اليوريا في الدم > 7 mmol/L (BUN > 19 mg/dL)\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"R\",\n        \"desc\": \"معدل التنفس >= 30 نفس/دقيقة\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"B\",\n        \"desc\": \"ضغط الدم: الانقباضي < 90 أو الانبساطي <= 60 mmHg\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"65\",\n        \"desc\": \"العمر >= 65 سنة\",\n        \"points\": 1\n      }\n    ],\n    \"interpretation",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_CATEGORIES",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Categories",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم categories.",
+    "clinical_dosages": "{\n  \"VENT_MECH\": \"ميكانيكا الرئة والمنفسة (Ventilator Mechanics)\",\n  \"OXYGENATION\": \"الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)\",\n  \"ABG_VENT\": \"التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)\",\n  \"HEMODYNAMICS\": \"ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)\",\n  \"WEANING\": \"معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)\",\n  \"PFT\": \"اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)\",\n  \"NEO_PED\": \"العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)\",\n  \"O2_EQUIP\": \"أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)\"\n}",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

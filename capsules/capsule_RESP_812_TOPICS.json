@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_TOPICS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Topics",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم topics.",
+    "clinical_dosages": "[\n  {\n    \"id\": \"man_endocarditis\",\n    \"disease_ar\": \"التهاب شغاف القلب العدوائي (Infective Endocarditis)\",\n    \"disease_en\": \"Infective Endocarditis (IE)\",\n    \"chapter\": \"Cardiovascular Infections - Endocarditis and Intravascular Infections\",\n    \"page\": \"pp. 1045-1072\",\n    \"clinical_pearls\": \"التشخيص يستند إلى معايير ديوك المعدلة (Modified Duke Criteria). المسبب الأشرس للصمامات الأصلية والصناعية هو S. aureus يليها Viridans streptococci و Enterococci.\",\n    \"investigations\": [\n      \"سحب 3 مجموعات من مزارع الدم (3 sets of blood cultures) من أوردة مختلفة بفاصل زمني قبل بدء الصادات\",\n      \"Echocardiography: إيكو عبر المريء (TEE) متفوق وحاسم لكشف خراجات حلقة الصمام والتنبتات الصغيرة (< 5mm)\",\n      \"ECG متكرر لمراقبة تطاول مسافة PR وحصار القلب (AV Block)\"\n    ],\n    \"management\": [\n      \"صمامات أصلية (Native Valve): Ampicillin/Sulbactam أو Ceftriaxone + Vancomycin كعلاج تجريبي فوري\",\n      \"صمامات صناعية (Prosthetic Valve): Vancomycin + Gentamicin + Rifampin (يضاف الريفامبين بعد أيام لتقليل المقاومة)\",\n      \"مدة العلاج الوريدي الكاملة: 4 إلى 6 أسابيع\",\n      \"مؤشرات الجراحة العاجلة: قصور قلب حاد ناتج عن تضرر الصمام، خراجات حلقة الصمام، أو تنبتات ضخمة > 10mm مع انصمام\"\n    ],\n    \"red_flags\": [\n      \"ظهور حصار قلبي جديد (New AV block) ينذر بامتداد خراج الصمام إلى العقدة الأذينية البطينية\",\n      \"صمات جهازية إنتانية للدماغ أو الطحال (Septic emboli)\",\n      \"وذمة رئة حادة نتيجة قلس صمامي تاجي أو أبهري صاعق\"\n    ]\n  },\n  {\n    \"id\": \"man_septic_shock\",\n    \"disease_ar\": \"ال",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_MAPPINGS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Mappings",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم mappings.",
+    "clinical_dosages": "{\n  \"ACS_STEMI\": [\n    \"stemi\",\n    \"mi\",\n    \"myocardial infarction\",\n    \"maycardi\",\n    \"infraction\",\n    \"heart attack\",\n    \"جلطة قلبية\",\n    \"احتشاء عضلة القلب\",\n    \"st elevation\"\n  ],\n  \"ACS_NSTEMI\": [\n    \"nstemi\",\n    \"unstable angina\",\n    \"ua\",\n    \"ذبحة غير مستقرة\",\n    \"نقص تروية قلبي\",\n    \"non stemi\",\n    \"angina pectoris\"\n  ],\n  \"CARDIOGENIC_SHOCK\": [\n    \"cardiogenic shock\",\n    \"pump failure\",\n    \"صدمة قلبية\",\n    \"قصور قلب حاد\",\n    \"cardiogenik\",\n    \"shock cardiogenic\"\n  ],\n  \"HYPERTENSIVE_EMERGENCY\": [\n    \"hypertensive emergency\",\n    \"hypertensive crisis\",\n    \"malignant hypertension\",\n    \"طوارئ الضغط\",\n    \"فرط ضغط خبيث\",\n    \"hypertensiv\"\n  ],\n  \"CARDIAC_TAMPONADE\": [\n    \"tamponade\",\n    \"cardiac tamponade\",\n    \"pericardial tamponade\",\n    \"دكاك قلبي\",\n    \"اندحاس قلبي\",\n    \"becks triad\"\n  ],\n  \"ARRHYTHMIA\": [\n    \"afib\",\n    \"atrial fibrillation\",\n    \"afib with rvr\",\n    \"svt\",\n    \"vfib\",\n    \"vtach\",\n    \"رجفان أذيني\",\n    \"تسارع بطيني\",\n    \"رفرفة\"\n  ],\n  \"AORTIC_DISSECTION\": [\n    \"aortic dissection\",\n    \"dissection\",\n    \"discection\",\n    \"تسلخ الأبهر\",\n    \"تمزق الابهر\",\n    \"acute aortic syndrome\"\n  ],\n  \"STATUS_ASTHMATICUS\": [\n    \"asthma\",\n    \"status asthmaticus\",\n    \"acute asthma\",\n    \"sever astma\",\n    \"ربو حاد\",\n    \"ازمة ربو\",\n    \"نوبة ربو وخيمة\"\n  ],\n  \"COPD_EXACERBATION\": [\n    \"copd\",\n    \"copd exacerbation\",\n    \"gold 2025\",\n    \"copd exacrbation\",\n    \"سدة رئوية\",\n    \"انسداد رئوي مزمن\"\n  ],\n  \"MASSIVE_PE\": [\n    \"pe\",\n",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

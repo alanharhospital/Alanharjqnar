@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_CLINICAL_MODULES",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Clinical Modules",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم clinical_modules.",
+    "clinical_dosages": "[\n  {\n    \"topic_id\": \"dav_heart_failure\",\n    \"disease_ar\": \"فشل القلب الحاد والمزمن\",\n    \"disease_en\": \"Heart Failure (Reduced & Preserved EF)\",\n    \"chapter\": \"Cardiovascular Disease\",\n    \"page_reference\": \"pp. 542-560\",\n    \"diagnostic_criteria\": [\n      \"معايير فرامنغهام وتشخيص النمط السريري (Warm-Wet, Cold-Wet, Cold-Dry)\",\n      \"فحص NT-proBNP (> 125 pg/mL يستوجب الإيكو فوراً)\",\n      \"Echocardiography لتقييم LVEF وحركات الجدار وحجم الأذين\"\n    ],\n    \"pharmacotherapy\": [\n      \"الرباعي الذهبي المثبت لخفض الوفيات (Fantastic Four): ARNI/ACEi + Beta-Blocker + MRA (Spironolactone) + SGLT2i (Dapagliflozin)\",\n      \"Loop Diuretics (Furosemide 40-80mg IV) لعلاج الاحتقان فقط دون تأثير على البقيا\"\n    ],\n    \"critical_pearls\": \"تجنب إيقاف حاصرات بيتا فجأة أثناء نوبة الفشل الحاد إلا في حال الصدمة القلبية أو بطء القلب الشديد.\",\n    \"red_flags\": [\n      \"Systolic BP < 85 mmHg مع برودة أطراف (Cardiogenic shock)\",\n      \"انقطاع البول المقاوم للمدرات العالية\"\n    ]\n  },\n  {\n    \"topic_id\": \"dav_respiratory_failure\",\n    \"disease_ar\": \"الفشل التنفسي الحاد والانسداد الرئوي المزمن\",\n    \"disease_en\": \"Acute Exacerbation of COPD & Type 2 Resp Failure\",\n    \"chapter\": \"Respiratory Medicine\",\n    \"page_reference\": \"pp. 620-635\",\n    \"diagnostic_criteria\": [\n      \"تحليل غازات الدم ABG: (PaO2 < 8 kPa, PaCO2 > 6 kPa, pH < 7.35)\",\n      \"تصنيف Anthonisen لتحديد الحاجة للصادات (زيادة ضيق التنفس، زيادة حجم القشع، تغير لونه للقيحي)\"\n    ],\n    \"pharmacotherapy\": [\n      \"Controlled Oxygen عبر ",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

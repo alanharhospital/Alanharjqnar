@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_CHANNEL_SYNCED_LINKS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Channel Synced Links",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم channel_synced_links.",
+    "clinical_dosages": "[\n  \"https://nephromed.org/#book-complete-renal-patient-examination\",\n  \"https://nephromed.org/kdigo-guidelines/#library\",\n  \"https://nephromed.org/#library\",\n  \"https://www.radiologymasterclass.co.uk/\",\n  \"https://www.acc.org/latest-in-cardiology/articles/2026/08/03/15/28/cardiogenic-shock-and-mechanical-circulatory-support\",\n  \"https://www.escardio.org/guidelines/clinical-practice-guidelines/all-esc-practice-guidelines/heart-failure/?utm_source=social&utm_medium=twitter&utm_campaign=ESCCongress\",\n  \"https://www.edguidelines.com/guidelines-by-topic/\",\n  \"https://onlinelibrary.wiley.com/doi/epdf/10.1002/oby.70169\",\n  \"https://superpower.com/guides/maritide?srsltid=AfmBOorfEuvV9Xj2n8x5dImXPQXpKhbSKoSLyUQ-ctNm-iSPPTQdpW4C\",\n  \"https://litfl.com/ecg-rate-interpretation/\"\n]",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

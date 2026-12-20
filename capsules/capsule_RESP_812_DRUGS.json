@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_DRUGS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Drugs",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم drugs.",
+    "clinical_dosages": "{\n  \"Terlipressin\": {\n    \"generic_name\": \"Terlipressin\",\n    \"route\": \"IV (وريدي)\",\n    \"adult_dose\": \"2 mg IV bolus q4h, then 1 mg q4h for 2-5 days\",\n    \"pediatric_dose\": \"غير معتمد روتينياً للأطفال (استشارة عناية)\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"variceal_bleeding\",\n      \"cirrhosis_hrs\"\n    ],\n    \"source\": \"Core Hospital Protocol\"\n  },\n  \"Octreotide\": {\n    \"generic_name\": \"Octreotide\",\n    \"route\": \"IV (وريدي)\",\n    \"adult_dose\": \"50 mcg IV bolus, then 50 mcg/hr infusion\",\n    \"pediatric_dose\": \"1-2 mcg/kg IV bolus, then 1-2 mcg/kg/hr\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"variceal_bleeding\"\n    ],\n    \"source\": \"Core Hospital Protocol\"\n  },\n  \"Ceftriaxone\": {\n    \"generic_name\": \"Ceftriaxone\",\n    \"route\": \"IV / IM\",\n    \"adult_dose\": \"2g IV q12h (Meningitis) / 1-2g once daily\",\n    \"pediatric_dose\": \"100 mg/kg/day IV divided q12h\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"meningitis\",\n      \"variceal_bleeding\",\n      \"pneumonia\",\n      \"sepsis\"\n    ],\n    \"source\": \"Core Hospital Protocol\"\n  },\n  \"Vancomycin\": {\n    \"generic_name\": \"Vancomycin\",\n    \"route\": \"IV Infusion\",\n    \"adult_dose\": \"15-20 mg/kg IV q8-12h\",\n    \"pediatric_dose\": \"15 mg/kg IV q6h\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"meningitis\",\n      \"mrsa_sepsis\"\n    ],\n    \"sourc",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_CAPSULES",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Capsules",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم capsules.",
+    "clinical_dosages": "[\n  {\n    \"syndromeId\": \"INFECTIVE_ENDOCARDITIS\",\n    \"specialty\": \"INFECTIOUS_DISEASES\",\n    \"source\": \"Mandell 10th Ed\",\n    \"nameAr\": \"التهاب شغاف القلب العدوائي\",\n    \"nameEn\": \"Infective Endocarditis\",\n    \"chapter\": \"Mandell Ch. 83\",\n    \"diagnosticCriteria\": \"معايير ديوك المعدلة (Modified Duke): مزرعتان إيجابيتان + إيكو يظهر ناميات صمامية (Vegetation)\",\n    \"empiricAntimicrobialRegimen\": [\n      \"Vancomycin 15-20 mg/kg q8-12h + Ceftriaxone 2g IV daily (للصمامات الطبيعية)\",\n      \"Vancomycin + Gentamicin 1 mg/kg q8h + Rifampin 300mg q8h (للصمامات الاصطناعية Prosthetic)\"\n    ],\n    \"treatmentDuration\": \"4 إلى 6 أسابيع علاج وريدي مستمر\",\n    \"antimicrobialStewardshipAlert\": \"سحب 3 مجموعات مزارع دم من أوردة مختلفة قبل أول جرعة مضاد\"\n  },\n  {\n    \"syndromeId\": \"FEBRILE_NEUTROPENIA\",\n    \"specialty\": \"INFECTIOUS_DISEASES\",\n    \"source\": \"Mandell 10th Ed\",\n    \"nameAr\": \"حمى قلة العدلات لمريض الأورام\",\n    \"nameEn\": \"Febrile Neutropenia\",\n    \"chapter\": \"Mandell Ch. 297\",\n    \"diagnosticCriteria\": \"حرارة فموية >= 38.3°C مع تعداد عدلات مطلق (ANC < 500 cells/mcL)\",\n    \"empiricAntimicrobialRegimen\": [\n      \"Cefepime 2g IV q8h (أو Piperacillin/Tazobactam 4.5g q6h)\",\n      \"إضافة Vancomycin عند اشتباه عدوى قسطرة وريدية مركزية أو صدمة إنتانية\"\n    ],\n    \"treatmentDuration\": \"حتى تعافي العدلات (ANC > 500) وزوال الحمى لمدة 48-72 ساعة\",\n    \"antimicrobialStewardshipAlert\": \"حظر الفحص الشرجي أو التحاميل لتجنب تجرثم الدم الصاعق\"\n  },\n  {\n    \"syndromeId\": \"CLOSTRIDIOIDES_DIFFICILE\",\n",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

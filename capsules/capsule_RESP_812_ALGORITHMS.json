@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_ALGORITHMS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Algorithms",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم algorithms.",
+    "clinical_dosages": "[\n  {\n    \"treeId\": \"ACUTE_CHEST_PAIN_TRIAGE\",\n    \"titleAr\": \"خوارزمية فرز ألم الصدر الحاد في الطوارئ\",\n    \"entryNode\": \"STEP_1_ECG\",\n    \"nodes\": {\n      \"STEP_1_ECG\": {\n        \"question\": \"هل يظهر تخطيط القلب (ECG) ارتفاعاً في وصلات ST (ST-Elevation >= 1mm in 2 contiguous leads)؟\",\n        \"options\": [\n          {\n            \"label\": \"نعم (STEMI)\",\n            \"target\": \"STEMI_PATHWAY\"\n          },\n          {\n            \"label\": \"لا / طبيعي أو تغيرات ST منخفضة\",\n            \"target\": \"STEP_2_TROPONIN\"\n          }\n        ]\n      },\n      \"STEMI_PATHWAY\": {\n        \"isTerminal\": true,\n        \"actionAr\": \"تفعيل بروتوكول STEMI الفوري: أسبيرين 300mg مضغ + كلوبيدوجريل 300-600mg + هيبارين + تحويل عاجل للقسطرة القلبية خلال 90 دقيقة أو إذابة الخثرة بـ Streptokinase/Tenecteplase.\"\n      },\n      \"STEP_2_TROPONIN\": {\n        \"question\": \"هل إنزيم التروبونين مرتفع (High-Sensitivity Troponin Elevated)؟\",\n        \"options\": [\n          {\n            \"label\": \"نعم (NSTEMI)\",\n            \"target\": \"NSTEMI_PATHWAY\"\n          },\n          {\n            \"label\": \"لا (Unstable Angina or Non-Cardiac)\",\n            \"target\": \"STEP_3_HEART_SCORE\"\n          }\n        ]\n      },\n      \"NSTEMI_PATHWAY\": {\n        \"isTerminal\": true,\n        \"actionAr\": \"تنويم في العناية القلبية (CCU) + مضاد تخثر (Enoxaparin 1mg/kg BID) + نتروجليسرين تحت اللسان + حاصرات بيتا ما لم يوجد هبوط ضغط.\"\n      },\n      \"STEP_3_HEART_SCORE\": {\n        \"question\": \"احسب مقياس HEART Score؛ هل النتيجة منخفضة الخطورة (0-3",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

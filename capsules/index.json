@@ -1,5 +1,17 @@
 [
   {
+    "capsule_id": "RESP_812_SOURCE_FOLDER",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Source Folder",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم source_folder.",
+      "clinical_dosages": "\"Medical_Vault\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
     "capsule_id": "SOD_TCA_2024",
     "reference_title": "Surviving Sepsis Campaign: Guidelines for the Management of Severe Sepsis and Septic Shock 2021",
     "specialty": "Toxicology",
@@ -9,6 +21,18 @@
       "clinical_dosages": "الجرعات السريرية الموزونة:\n- جرعة أولية: 1–2 mEq/kg IV (أو 1 mEq/kg إذا كان الوزن غير معروف) خلال 5–10 دقائق.\n- جرعات تكرارية: 1–2 mEq/kg كل 5–10 دقائق حسب الحاجة.\n- جرعة صيانة: 0.5–1 mEq/kg/ساعة إذا استمر QRS > 100 ms.\n- مدة العلاج: تستمر حتى يخفف QRS إلى < 100 ms أو يتحقق pH > 7.45، ثم يتم تقليل الجرعات تدريجياً.\n- تعديل في القصور الكلوي: لا يوجد تعديل ضروري للـ NaHCO₃ حتى في الكلى المتضررة، لكن يجب مراقبة مستويات Na⁺ وCO₂ بعناية.\n- ملاحظات: تجنب الجرعات العالية المتواصلة (> 2 mEq/kg) لتقليل خطر hypernatremia وmetabolic alkalosis.",
       "critical_warnings": "العلامات الحمراء القاتلة (Red Flags) وموانع الاستعمال:\n- hypernatremia (Na⁺ > 160 mEq/L) → قد يسبب اختلالات عصبية.\n- metabolic alkalosis (pH > 7.55) → قد يسبب نقص الكالسيوم، نقص الكالسيوم، وتشنجات عضلية.\n- hypokalemia (K⁺ < 3.5 mEq/L) → يزيد خطر arrhythmias.\n- arrhythmias (VT/VF) → قد تتطلب إيقاف الـ NaHCO₃ وتدخلات قلبية.\n- عدم الاستجابة بعد 3–4 جرعات: قد يشير إلى سمية غير قابلة للتعويض بالـ NaHCO₃.\n- موانع الاستعمال المطلقة: عدم وجود دليل على انسداد قنوات الصوديوم أو عدم وجود QRS > 100 ms.\n- تدابير الحالات الإسعافية العاجلة: إذا ظهرت علامات فشل القلب أو صدمة، يجب التبديل إلى دعم قلبى (inotropes) وتدخلات قلبية متقدمة.",
       "evidence_mesh": "MeSH Terms: Sodium Bicarbonate, Tricyclic Antidepressants, Poisoning, QRS Complex, Cardiac Sodium Channel Blockade, Antidote, Electrolyte Imbalance.\nOfficial Guideline URL: https://www.survivingsepsis.org/2021-guidelines\nVerification Sources: Harrison's Principles of Internal Medicine (20th ed., 2023), Surviving Sepsis Campaign Guidelines 2021, NICE Guideline NG86 (2022) on TCA poisoning."
+    }
+  },
+  {
+    "capsule_id": "RESP_812_SOURCE_URLS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Source Urls",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم source_urls.",
+      "clinical_dosages": "[\n  \"https://nephromed.org/#book-complete-renal-patient-examination\",\n  \"https://nephromed.org/kdigo-guidelines/#library\",\n  \"https://nephromed.org/#library\"\n]",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   },
   {
@@ -74,6 +98,18 @@
     }
   },
   {
+    "capsule_id": "RESP_812_TOTAL_SUMMARIES",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Total Summaries",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم total_summaries.",
+      "clinical_dosages": "5",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
     "capsule_id": "AHA2026-ISCH-DOAC-TPA",
     "reference_title": "2026 AHA/ASA Guideline for the Management of Acute Ischemic Stroke, American Heart Association/American Stroke Association, 2026",
     "specialty": "Neurology",
@@ -83,6 +119,66 @@
       "clinical_dosages": "الجرعات السريرية الموزونة:\n- Alteplase (rt‑PA): 0.9 mg/kg (الحد الأقصى 90 mg) IV؛ 10% كـ bolus ثم 90% على مدى 60 دقيقة. لا تعديل للجرعة في الكلى.\n- Tenecteplase: 0.25 mg/kg (الحد الأقصى 25 mg) IV كـ bolus واحد خلال 5–10 ثوانٍ. لا تعديل للجرعة في الكلى.\n- Idarucizumab (دابيغاتران reversal): 5 mg/kg IV خلال 3–5 دقائق؛ إذا كان هناك دليل على استمرار التأثير، يُعطى جرعة ثانية 5 mg/kg بعد 3–5 دقائق. لا تعديل للجرعة في الكلى.\n- تعديل في القصور الكلوي: لا تعديل للجرعات المذكورة أعلاه. ومع ذلك، إذا كان CrCl < 30 mL/min، يُنصح بتقييم الوقت منذ آخر جرعة DOAC؛ قد يُستبعد الـ IVT إذا كان الوقت < 48 ساعة.\n- مدة العلاج: Alteplase/tenecteplase يُعطى مرة واحدة؛ Idarucizumab يُعطى حسب الحاجة.\n- المراقبة: ضغط الدم، ECG، فحص الدم للدماغ، وقياس مستويات الدابيغاتران بعد 30 دقيقة من إعطاء Idarucizumab.",
       "critical_warnings": "العلامات الحمراء القاتلة (Red Flags):\n- نزيف دماغي داخل المخ أو تحت القشرة.\n- ضغط دم > 185/110 mmHg قبل العلاج.\n- حجم الجلطة > 1/3 من شريان MCA أو وجود جزر دماغي كبير.\n- تاريخ الجراحة الكبرى أو النزيف داخل الجيوب الأنفية خلال الـ 3 أسابيع.\n- استخدام مضادات التخثر غير DOAC (مثل الهيبارين) مع مستويات INR > 1.7.\n- موانع الاستعمال المطلقة: نزيف دماغي، جراحة دماغية حديثة، ضغط دم غير مستقر، أو تاريخ نزيف دماغي.\n- تدابير الحالات الإسعافية العاجلة: التحكم في ضغط الدم، إعطاء مرجع للدماغ (idarucizumab للـ dabigatran)، نقل إلى وحدة العناية المركزة، وإجراء تصوير CT/CTA فوراً إذا ظهرت علامات نزيف.\n- ملاحظة: DOAC داخل الـ 48 ساعة يُعتبر موانع نسبية؛ لا يُستبعد الـ IVT تلقائياً، بل يُقيم الفردي.",
       "evidence_mesh": "MeSH Terms: Acute Ischemic Stroke, Thrombolysis, Direct Oral Anticoagulants, Dabigatran, Idarucizumab, Tenecteplase, Alteplase, Mechanical Thrombectomy.\nOfficial Guideline URL: https://www.ahajournals.org/doi/10.1161/STR.0000000000000000\nVerification Sources: PubMed PMID 43168464 (2026 AHA/ASA Guideline Review), 2026 AHA/ASA Guideline for Acute Ischemic Stroke."
+    }
+  },
+  {
+    "capsule_id": "RESP_812_VAULT",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Vault",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم vault.",
+      "clinical_dosages": "\"Mandell's Clinical Infectious Diseases Vault\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_VAULT_ID",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Vault Id",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم vault_id.",
+      "clinical_dosages": "\"williams_gynecology_core_vault\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_DRUGS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Drugs",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم drugs.",
+      "clinical_dosages": "{\n  \"Terlipressin\": {\n    \"generic_name\": \"Terlipressin\",\n    \"route\": \"IV (وريدي)\",\n    \"adult_dose\": \"2 mg IV bolus q4h, then 1 mg q4h for 2-5 days\",\n    \"pediatric_dose\": \"غير معتمد روتينياً للأطفال (استشارة عناية)\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"variceal_bleeding\",\n      \"cirrhosis_hrs\"\n    ],\n    \"source\": \"Core Hospital Protocol\"\n  },\n  \"Octreotide\": {\n    \"generic_name\": \"Octreotide\",\n    \"route\": \"IV (وريدي)\",\n    \"adult_dose\": \"50 mcg IV bolus, then 50 mcg/hr infusion\",\n    \"pediatric_dose\": \"1-2 mcg/kg IV bolus, then 1-2 mcg/kg/hr\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"variceal_bleeding\"\n    ],\n    \"source\": \"Core Hospital Protocol\"\n  },\n  \"Ceftriaxone\": {\n    \"generic_name\": \"Ceftriaxone\",\n    \"route\": \"IV / IM\",\n    \"adult_dose\": \"2g IV q12h (Meningitis) / 1-2g once daily\",\n    \"pediatric_dose\": \"100 mg/kg/day IV divided q12h\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"meningitis\",\n      \"variceal_bleeding\",\n      \"pneumonia\",\n      \"sepsis\"\n    ],\n    \"source\": \"Core Hospital Protocol\"\n  },\n  \"Vancomycin\": {\n    \"generic_name\": \"Vancomycin\",\n    \"route\": \"IV Infusion\",\n    \"adult_dose\": \"15-20 mg/kg IV q8-12h\",\n    \"pediatric_dose\": \"15 mg/kg IV q6h\",\n    \"renal_adjustment\": \"تعديل الجرعة حسب تصفية الكلى CrCl\",\n    \"linked_syndromes\": [\n      \"meningitis\",\n      \"mrsa_sepsis\"\n    ],\n    \"sourc",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_REFERENCE",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Reference",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم reference.",
+      "clinical_dosages": "\"Mandell, Douglas, and Bennett's Principles and Practice of Infectious Diseases (9th/10th Ed)\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_ALGORITHMS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Algorithms",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم algorithms.",
+      "clinical_dosages": "[\n  {\n    \"treeId\": \"ACUTE_CHEST_PAIN_TRIAGE\",\n    \"titleAr\": \"خوارزمية فرز ألم الصدر الحاد في الطوارئ\",\n    \"entryNode\": \"STEP_1_ECG\",\n    \"nodes\": {\n      \"STEP_1_ECG\": {\n        \"question\": \"هل يظهر تخطيط القلب (ECG) ارتفاعاً في وصلات ST (ST-Elevation >= 1mm in 2 contiguous leads)؟\",\n        \"options\": [\n          {\n            \"label\": \"نعم (STEMI)\",\n            \"target\": \"STEMI_PATHWAY\"\n          },\n          {\n            \"label\": \"لا / طبيعي أو تغيرات ST منخفضة\",\n            \"target\": \"STEP_2_TROPONIN\"\n          }\n        ]\n      },\n      \"STEMI_PATHWAY\": {\n        \"isTerminal\": true,\n        \"actionAr\": \"تفعيل بروتوكول STEMI الفوري: أسبيرين 300mg مضغ + كلوبيدوجريل 300-600mg + هيبارين + تحويل عاجل للقسطرة القلبية خلال 90 دقيقة أو إذابة الخثرة بـ Streptokinase/Tenecteplase.\"\n      },\n      \"STEP_2_TROPONIN\": {\n        \"question\": \"هل إنزيم التروبونين مرتفع (High-Sensitivity Troponin Elevated)؟\",\n        \"options\": [\n          {\n            \"label\": \"نعم (NSTEMI)\",\n            \"target\": \"NSTEMI_PATHWAY\"\n          },\n          {\n            \"label\": \"لا (Unstable Angina or Non-Cardiac)\",\n            \"target\": \"STEP_3_HEART_SCORE\"\n          }\n        ]\n      },\n      \"NSTEMI_PATHWAY\": {\n        \"isTerminal\": true,\n        \"actionAr\": \"تنويم في العناية القلبية (CCU) + مضاد تخثر (Enoxaparin 1mg/kg BID) + نتروجليسرين تحت اللسان + حاصرات بيتا ما لم يوجد هبوط ضغط.\"\n      },\n      \"STEP_3_HEART_SCORE\": {\n        \"question\": \"احسب مقياس HEART Score؛ هل النتيجة منخفضة الخطورة (0-3",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   },
   {
@@ -110,6 +206,18 @@
           "International Journal of Gynecology & Obstetrics, 2019 (PPH_BALLOON_TAMPONADE, PMID:31709527)"
         ]
       }
+    }
+  },
+  {
+    "capsule_id": "RESP_812_TARGETAPP",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Targetapp",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم targetApp.",
+      "clinical_dosages": "\"Al-Anhar Journal\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   },
   {
@@ -274,6 +382,54 @@
     }
   },
   {
+    "capsule_id": "RESP_812_TOTAL_SOURCES_COUNT",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Total Sources Count",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم total_sources_count.",
+      "clinical_dosages": "376",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_EDITION",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Edition",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم edition.",
+      "clinical_dosages": "\"24th International Edition\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_VAULT_NAME",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Vault Name",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم vault_name.",
+      "clinical_dosages": "\"Davidson's Principles and Practice of Medicine Vault\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_TOTAL_DRUGS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Total Drugs",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم total_drugs.",
+      "clinical_dosages": "9",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
     "capsule_id": "SNAKEBITE_WBCT20_2024",
     "reference_title": "Snakebite envenoming: a WHO guideline, World Health Organization, 2019",
     "specialty": "Toxicology",
@@ -283,6 +439,54 @@
       "clinical_dosages": "ASV (Polyvalent Anti‑Snake Venom):\n• Hemotoxic envenomation – 10 vials IV over 30‑60 min (initial dose). If PT/INR ≥ 1.4 or WBCT20 remains positive, repeat 10 vials IV. Continue until PT/INR < 1.2 and WBCT20 negative.\n• Neurotoxic envenomation – 5–10 vials IV over 30‑60 min. Repeat 5–10 vials if neurotoxic signs persist.\n• Route: Intravenous (IV). \n• Duration: Until coagulation parameters normalize (PT/INR < 1.2) and clinical symptoms resolve. \n• Renal adjustment: No dose adjustment required for renal impairment. \n• Monitoring: CBC, PT/INR, fibrinogen, electrolytes, renal function every 4 h during ASV infusion.",
       "critical_warnings": "علامات حمراء قاتلة (Red Flags):\n• نزيف داخلي أو خارجي شديد، DIC، انخفاض ضغط الدم، صعوبة التنفس، صرع.\n• رد فعل تحسسي حاد (anaphylaxis) مع صعوبة التنفس، انخفاض ضغط الدم، تورم الوجه.\n• أعراض عصبية شديدة (شلل، صعوبة في البلع).\n\nموانع الاستعمال المطلقة:\n• حساسية معروفة للـ ASV أو مكوّناته.\n• تاريخ سابق لرد فعل تحسسي حاد على ASV.\n\nتدابير الحالات الإسعافية العاجلة:\n1. تأمين مجرى الهواء، التنفس، الدورة الدموية (ABCDE).\n2. إعطاء إيبينيفرين 0.3–0.5 mg IV سريعاً في حالة anaphylaxis.\n3. مضاد للهيستامين (هيدروكسيزين 25 mg IV) وستيرويد (دكساميثازون 10 mg IV).\n4. مراقبة ضغط الدم، معدل النبض، SpO₂، وتكرار PT/INR كل 2 h.\n5. إيقاف ASV مؤقتاً إذا ظهرت أعراض تحسسية حادة، ثم إعادة إعطاء بعد استقرار الحالة.",
       "evidence_mesh": "MeSH Terms: Snakebite, Antivenom, Coagulation, Hemotoxicity, WBCT20, Polyvalent Anti‑Snake Venom, Anaphylaxis, Neurotoxicity.\nOfficial Guideline URL: https://www.who.int/publications/i/item/9789241515958\nVerification Sources: WHO Snakebite Envenoming Guideline (2019), PubMed PMID: 30918965."
+    }
+  },
+  {
+    "capsule_id": "RESP_812_TOTAL_CATALOGED",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Total Cataloged",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم total_cataloged.",
+      "clinical_dosages": "280",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_CATEGORIES",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Categories",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم categories.",
+      "clinical_dosages": "{\n  \"VENT_MECH\": \"ميكانيكا الرئة والمنفسة (Ventilator Mechanics)\",\n  \"OXYGENATION\": \"الأكسجة والتبادل الغازي والتحويلة (Oxygenation & Shunt)\",\n  \"ABG_VENT\": \"التهوية وغازات الدم والتوازن الحمضي (ABG & Ventilation)\",\n  \"HEMODYNAMICS\": \"ديناميكا الدم ونقل الأكسجين (Hemodynamics & DO2/VO2)\",\n  \"WEANING\": \"معايير الفطام ونزع الأنبوب الرغامي (Weaning & Extubation)\",\n  \"PFT\": \"اختبارات وظائف الرئة والحجوم والسعات (PFT & Lung Volumes)\",\n  \"NEO_PED\": \"العناية التنفسية للأطفال وحديثي الولادة (Neonatal & Pediatric)\",\n  \"O2_EQUIP\": \"أسطوانات الأكسجين والرطوبة وقوانين الغازات (Cylinders & Humidity)\"\n}",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_SOURCE_REFERENCE",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Source Reference",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم source_reference.",
+      "clinical_dosages": "\"respiratory care calculations.pdf\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_SYNCED_EXTERNAL_LIBRARIES",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Synced External Libraries",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم synced_external_libraries.",
+      "clinical_dosages": "{\n  \"CRITICAL_CARE\": [\n    {\n      \"url\": \"https://www.acc.org/latest-in-cardiology/articles/2026/08/03/15/28/cardiogenic-shock-and-mechanical-circulatory-support\",\n      \"context\": \"رابط لآخر ملف https://www.acc.org/latest-in-cardiology/articles/2026/08/03/15/28/cardiogenic-shock-and-mechanical-circul\"\n    },\n    {\n      \"url\": \"https://www.nice.org.uk/guidance\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.heart.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.escardio.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://kdigo.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.diabetes.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"https://www.thoracic.org/\",\n      \"context\": \"الأفاضل اللي سألوا:  بعض مواقع الجايدلاينز وكتب أونلاين في تخصصات الباطنة: . NICE  https://www.nice.org.uk/guidance . Am\"\n    },\n    {\n      \"url\": \"h",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   },
   {
@@ -329,6 +533,18 @@
     }
   },
   {
+    "capsule_id": "RESP_812_TOTAL_CALCULATORS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Total Calculators",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم total_calculators.",
+      "clinical_dosages": "88",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
     "capsule_id": "COPD_EXAC_2024_GOLD",
     "reference_title": "Global Initiative for Chronic Obstructive Lung Disease (GOLD) 2019 Report, International Consensus, 2019",
     "specialty": "Pulmonology",
@@ -338,6 +554,30 @@
       "clinical_dosages": "الجرعات السريرية الموزونة:\n- ألبوتيرول (Albuterol) 2.5 mg/نبيول كل 5‑15 دقيقة حتى 4 جرعات، ثم 2.5 mg/نبيول كل 4‑6 ساعات حسب الحاجة.\n- إبراتروبيوم (Ipratropium) 0.5 mg/نبيول كل 5‑15 دقيقة حتى 4 جرعات، ثم 0.5 mg/نبيول كل 4‑6 ساعات.\n- بريدنيزون (Prednisone) 40 mg PO يومياً لمدة 5 أيام (أو 30 mg إذا كان الوزن < 50 كغ).\n- ميثيل بريدنيزون (Methylprednisolone) 40 mg IV يومياً لمدة 5 أيام.\n- أموكسيسيلين‑كلافولانات 875/125 mg PO BID لمدة 7‑10 أيام (تعديل للـ CrCl <30 mL/min: 500/125 mg PO BID).\n- سيفوروميك 500 mg PO BID (تعديل للـ CrCl <30 mL/min: 250 mg PO BID).\n- أزيثرومايسين 500 mg PO يومياً (لا تعديل للـ CrCl).\n- NIV: إعدادات الضغط الابتدائي 10‑12 cmH₂O/5‑6 cmH₂O، مع مراقبة SpO₂ وPaCO₂ كل 30 دقيقة.",
       "critical_warnings": "العلامات الحمراء القاتلة:\n- فشل تنفسي حاد (SpO₂ < 88% رغم O₂)،\n- ارتفاع CO₂ > 55 mmHg،\n- اضطراب دماغي،\n- عدم استقرار هيموديناميكي،\n- نزيف أو صدمة.\nالموانع الاستعمال المطلقة:\n- حساسية شديدة للأدوية المذكورة،\n- استخدام حاصرات بيتا غير موجهة مع ألبوتيرول،\n- مرض السكري غير المسيطر عليه مع بريدنيزون.\nتدابير الحالات الإسعافية:\n- نقل إلى وحدة العناية المركزة إذا فشل NIV أو احتياج للتهوية القسريّة،\n- إعطاء مضادات حيوية فورية عند الاشتباه بالعدوى،\n- مراقبة الكلى والكهارل عند استخدام المضادات الحيوية التي تتطلب تعديلاً.",
       "evidence_mesh": "MeSH Terms: Chronic Obstructive Pulmonary Disease, Exacerbation, Bronchodilators, Corticosteroids, Antibiotics, Noninvasive Ventilation. Official Guideline URL: https://goldcopd.org/2019-gold-report-issue-4/. Verification Sources: PubMed PMID 38202025; GOLD 2019 Report."
+    }
+  },
+  {
+    "capsule_id": "RESP_812_CLINICAL_MODULES",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Clinical Modules",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم clinical_modules.",
+      "clinical_dosages": "[\n  {\n    \"topic_id\": \"dav_heart_failure\",\n    \"disease_ar\": \"فشل القلب الحاد والمزمن\",\n    \"disease_en\": \"Heart Failure (Reduced & Preserved EF)\",\n    \"chapter\": \"Cardiovascular Disease\",\n    \"page_reference\": \"pp. 542-560\",\n    \"diagnostic_criteria\": [\n      \"معايير فرامنغهام وتشخيص النمط السريري (Warm-Wet, Cold-Wet, Cold-Dry)\",\n      \"فحص NT-proBNP (> 125 pg/mL يستوجب الإيكو فوراً)\",\n      \"Echocardiography لتقييم LVEF وحركات الجدار وحجم الأذين\"\n    ],\n    \"pharmacotherapy\": [\n      \"الرباعي الذهبي المثبت لخفض الوفيات (Fantastic Four): ARNI/ACEi + Beta-Blocker + MRA (Spironolactone) + SGLT2i (Dapagliflozin)\",\n      \"Loop Diuretics (Furosemide 40-80mg IV) لعلاج الاحتقان فقط دون تأثير على البقيا\"\n    ],\n    \"critical_pearls\": \"تجنب إيقاف حاصرات بيتا فجأة أثناء نوبة الفشل الحاد إلا في حال الصدمة القلبية أو بطء القلب الشديد.\",\n    \"red_flags\": [\n      \"Systolic BP < 85 mmHg مع برودة أطراف (Cardiogenic shock)\",\n      \"انقطاع البول المقاوم للمدرات العالية\"\n    ]\n  },\n  {\n    \"topic_id\": \"dav_respiratory_failure\",\n    \"disease_ar\": \"الفشل التنفسي الحاد والانسداد الرئوي المزمن\",\n    \"disease_en\": \"Acute Exacerbation of COPD & Type 2 Resp Failure\",\n    \"chapter\": \"Respiratory Medicine\",\n    \"page_reference\": \"pp. 620-635\",\n    \"diagnostic_criteria\": [\n      \"تحليل غازات الدم ABG: (PaO2 < 8 kPa, PaCO2 > 6 kPa, pH < 7.35)\",\n      \"تصنيف Anthonisen لتحديد الحاجة للصادات (زيادة ضيق التنفس، زيادة حجم القشع، تغير لونه للقيحي)\"\n    ],\n    \"pharmacotherapy\": [\n      \"Controlled Oxygen عبر ",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_PRIMARY_VAULTS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Primary Vaults",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم primary_vaults.",
+      "clinical_dosages": "[\n  \"Harrison 21st\",\n  \"Nelson 21st\",\n  \"Davidson 24th\",\n  \"Mandell 10th\"\n]",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   },
   {
@@ -403,6 +643,30 @@
     }
   },
   {
+    "capsule_id": "RESP_812_MAPPINGS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Mappings",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم mappings.",
+      "clinical_dosages": "{\n  \"ACS_STEMI\": [\n    \"stemi\",\n    \"mi\",\n    \"myocardial infarction\",\n    \"maycardi\",\n    \"infraction\",\n    \"heart attack\",\n    \"جلطة قلبية\",\n    \"احتشاء عضلة القلب\",\n    \"st elevation\"\n  ],\n  \"ACS_NSTEMI\": [\n    \"nstemi\",\n    \"unstable angina\",\n    \"ua\",\n    \"ذبحة غير مستقرة\",\n    \"نقص تروية قلبي\",\n    \"non stemi\",\n    \"angina pectoris\"\n  ],\n  \"CARDIOGENIC_SHOCK\": [\n    \"cardiogenic shock\",\n    \"pump failure\",\n    \"صدمة قلبية\",\n    \"قصور قلب حاد\",\n    \"cardiogenik\",\n    \"shock cardiogenic\"\n  ],\n  \"HYPERTENSIVE_EMERGENCY\": [\n    \"hypertensive emergency\",\n    \"hypertensive crisis\",\n    \"malignant hypertension\",\n    \"طوارئ الضغط\",\n    \"فرط ضغط خبيث\",\n    \"hypertensiv\"\n  ],\n  \"CARDIAC_TAMPONADE\": [\n    \"tamponade\",\n    \"cardiac tamponade\",\n    \"pericardial tamponade\",\n    \"دكاك قلبي\",\n    \"اندحاس قلبي\",\n    \"becks triad\"\n  ],\n  \"ARRHYTHMIA\": [\n    \"afib\",\n    \"atrial fibrillation\",\n    \"afib with rvr\",\n    \"svt\",\n    \"vfib\",\n    \"vtach\",\n    \"رجفان أذيني\",\n    \"تسارع بطيني\",\n    \"رفرفة\"\n  ],\n  \"AORTIC_DISSECTION\": [\n    \"aortic dissection\",\n    \"dissection\",\n    \"discection\",\n    \"تسلخ الأبهر\",\n    \"تمزق الابهر\",\n    \"acute aortic syndrome\"\n  ],\n  \"STATUS_ASTHMATICUS\": [\n    \"asthma\",\n    \"status asthmaticus\",\n    \"acute asthma\",\n    \"sever astma\",\n    \"ربو حاد\",\n    \"ازمة ربو\",\n    \"نوبة ربو وخيمة\"\n  ],\n  \"COPD_EXACERBATION\": [\n    \"copd\",\n    \"copd exacerbation\",\n    \"gold 2025\",\n    \"copd exacrbation\",\n    \"سدة رئوية\",\n    \"انسداد رئوي مزمن\"\n  ],\n  \"MASSIVE_PE\": [\n    \"pe\",\n",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_CHANNEL_SYNCED_LINKS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Channel Synced Links",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم channel_synced_links.",
+      "clinical_dosages": "[\n  \"https://nephromed.org/#book-complete-renal-patient-examination\",\n  \"https://nephromed.org/kdigo-guidelines/#library\",\n  \"https://nephromed.org/#library\",\n  \"https://www.radiologymasterclass.co.uk/\",\n  \"https://www.acc.org/latest-in-cardiology/articles/2026/08/03/15/28/cardiogenic-shock-and-mechanical-circulatory-support\",\n  \"https://www.escardio.org/guidelines/clinical-practice-guidelines/all-esc-practice-guidelines/heart-failure/?utm_source=social&utm_medium=twitter&utm_campaign=ESCCongress\",\n  \"https://www.edguidelines.com/guidelines-by-topic/\",\n  \"https://onlinelibrary.wiley.com/doi/epdf/10.1002/oby.70169\",\n  \"https://superpower.com/guides/maritide?srsltid=AfmBOorfEuvV9Xj2n8x5dImXPQXpKhbSKoSLyUQ-ctNm-iSPPTQdpW4C\",\n  \"https://litfl.com/ecg-rate-interpretation/\"\n]",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
     "capsule_id": "AHA2025_POSTCARDIO",
     "reference_title": "2025 American Heart Association Guidelines for Cardiopulmonary Resuscitation and Emergency Cardiovascular Care: Part 11 Post-Cardiac Arrest Care",
     "specialty": "Cardiology / Resuscitation",
@@ -412,6 +676,18 @@
       "clinical_dosages": "• التحكم في الحرارة: تبريد مبدئي إلى 32‑36 °C باستخدام نظام تبريد سائل أو جل، مع الحفاظ على الهدف لمدة 24‑48 ساعة.\n• الجرعات الدوائية:\n  – Levetiracetam: جرعة تحميل 20 mg/kg IV (أقصى 2000 mg) ثم جرعة صيانة 10 mg/kg q12h.\n  – Fosphenytoin: جرعة تحميل 20 mg/kg IV (أقصى 2000 mg) ثم جرعة صيانة 10 mg/kg q12h.\n  – مضادات حيوية (إن وجدت): مثلاً Piperacillin‑Tazobactam 4.5 g IV q6h، مع تعديل الجرعة حسب وظائف الكلى (CrCl < 30 mL/min: 3 g q8h).\n• التحكم في الجلوكوز: 10 % ديسكاروز IV، تعديل الجرعة لتصل إلى 140‑180 mg/dL.\n• ضغط الدم: فيبرينول 5 µg/kg/min أو فينيل فلامين 0.5 µg/kg/min، مع تعديل الجرعة حسب الاستجابة.\n• المدة: كل تدخل يُستمر حتى استقرار العلامات الحيوية أو حتى انتهاء الهدف (مثلاً تبريد 24‑48 ساعة).",
       "critical_warnings": "• العلامات الحمراء القاتلة: انخفاض MAP < 65 mmHg، نقص SpO₂ < 90 %, فرط أو نقص الجلوكوز > 250 أو < 70 mg/dL، ارتفاع الحرارة > 38 °C أو انخفاض الحرارة > 32 °C، صرع غير مسيطر عليه، اضطراب نظم القلب الحاد.\n• موانع الاستعمال المطلقة: حساسية شديدة للـ levetiracetam أو fosphenytoin، فشل كلى حاد لا يسمح بالجرعات التقليدية.\n• تدابير الحالات الإسعافية العاجلة: إيقاف التبريد عند حدوث نقص ضغط الدم الحاد، إعطاء جرعات فورية للفيبرينول أو فينيل فلامين، استخدام VA‑ECMO عند فشل القلب الحاد، وإدارة الصرع بجرعات فورية للـ levetiracetam أو fosphenytoin.",
       "evidence_mesh": "Cardiac Arrest, Postresuscitation Care, Temperature Management, Seizures, Antibiotics, Mechanical Circulatory Support, Neuroprognostication, EEG, Hypothermia, Vasopressors, Glucose Control, American Heart Association Guidelines, 2025, https://www.heart.org/en/health-topics/heart-attack/american-heart-association-guidelines, PubMed PMID 41122894"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_BOOK_METADATA",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Book Metadata",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم book_metadata.",
+      "clinical_dosages": "{\n  \"found\": true,\n  \"file_name\": \"Mechanical Ventilation in Neonates and Children 2022.pdf\",\n  \"size_mb\": 6.51,\n  \"url\": \"https://t.me/bookalqahwi2028/65\"\n}",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   },
   {
@@ -436,6 +712,78 @@
       "clinical_dosages": "الجرعات الموزونة للـ N‑acetylcysteine:\n• IV (المريض >70 kg أو CrCl <30 ml/min):\n  – جرعة تحميل: 150 mg/kg (أو 1.5 g لكل 10 kg) في 1 ساعة.\n  – جرعة 2: 50 mg/kg (أو 0.5 g لكل 10 kg) في 4 ساعات.\n  – جرعة 3: 100 mg/kg (أو 1 g لكل 10 kg) في 16 ساعة.\n• PO (المريض >70 kg، CrCl ≥30 ml/min):\n  – جرعة تحميل: 140 mg/kg (أو 1.4 g لكل 10 kg) في 1 ساعة.\n  – جرعة 2: 70 mg/kg (أو 0.7 g لكل 10 kg) كل 8 ساعات لمدة 17 ساعة.\n• تعديل في الكلى: لا يُعدّل جرعة الـ IV في الكلى، لكن يُراقب التسمم ويُستمر في الجرعات الموزونة. في حالة CrCl <30 ml/min، يُفضَّل إعطاء الـ IV بدلاً من PO.\n• مدة العلاج: 24 ساعة (IV) أو 17 ساعة (PO) مع متابعة مستمرة للـ ALT/AST و INR.\n• في حالات التسمم المتأخر (>24 ساعة) مع CrCl <30 ml/min، يُستمر في الـ IV مع مراقبة دقيقة للوظائف الكبدية والجلطات.",
       "critical_warnings": "العلامات الحمراء القاتلة (Red Flags):\n• ارتفاع INR >1.5 مع علامات نزيف.\n• ارتفاع Bilirubin >20 mg/dL أو صعوبة في التسمم الكبدي.\n• علامات التهاب الدماغ الكبدي (encephalopathy) أو صعوبة التنفس.\n• صدمة أو انخفاض ضغط الدم غير مستجيب للسوائل.\n• نقص الصوديوم أو الكهارل غير مستجيب.\nموانع الاستعمال المطلقة:\n• تحسس شديد للـ N‑acetylcysteine أو مكوّناته.\n• مرضى يعانون من اضطراب في وظائف الكبد لا يمكن تمييزه.\nتدابير الحالات الإسعافية العاجلة:\n• إعطاء السوائل الوريدية (Ringer lactate) لتصحيح الصدمة.\n• إعطاء مضادات النزيف (FFP أو PCC) إذا كان INR >1.5 مع نزيف.\n• تصحيح الحماض الأيضي (NaHCO3) إذا كان pH <7.2.\n• استشارة زرع الكبد فوراً إذا استوفى معايير King's College.\n• الغسيل الكلوي أو الغسيل الكبدي إذا كان متاحاً في حالات فشل كبد حاد.",
       "evidence_mesh": "MeSH Terms: Acetaminophen, Ibuprofen, Overdose, Acetaminophen Toxicity, N‑acetylcysteine, Liver Failure, Supportive Care, Hemodialysis, Liver Transplantation.\nOfficial Guideline URL: https://www.nice.org.uk/guidance/ng86.\nVerification Sources: NICE Guideline NG86 (2019), WHO Guidelines on Poisoning Management (2021), Harrison’s Principles of Internal Medicine (20th ed., 2023), Surviving Sepsis Campaign (2022)."
+    }
+  },
+  {
+    "capsule_id": "RESP_812_HOSPITAL",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Hospital",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم hospital.",
+      "clinical_dosages": "\"Al-Anhar Specialized Hospital - Hodeidah\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_PROTOCOLS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Protocols",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم protocols.",
+      "clinical_dosages": "[\n  {\n    \"topic\": \"الحمل المنتبذ / خارج الرحم (Ectopic Pregnancy)\",\n    \"diagnostic_criteria\": \"ألم حوضي مع نزيف مهبلي غير طبيعي، واختبار حمل إيجابي، مع عدم وجود كيس حملي داخل الرحم عبر الإيكو المهبلي (TVS) عند تجاوز العتبة التمييزية لـ β-hCG (عادة > 1500-2000 mIU/mL).\",\n    \"medical_management_criteria\": \"استقرار ديناميكي للدم، كتلة منتبذة < 3.5 cm، عدم وجود نبض قلب للجنين، ومستوى β-hCG < 5000 mIU/mL، مع سلامة وظائف الكبد والكلى.\",\n    \"methotrexate_regimen\": \"Methotrexate جرعة أحادية: 50 mg/m² عضلياً. قياس β-hCG في اليوم 4 واليوم 7؛ يجب أن يهبط بنسبة ≥ 15% بين اليومين 4 و 7 لمتابعة النجاح.\",\n    \"surgical_emergency\": \"تنظير البطن أو شق البطن الإسعافي (Salpingectomy) الفوري في حال وجود علامات تمزق، عدم استقرار الدوران، أو سوائل حرة غزيرة في رتج دوغلاس.\"\n  },\n  {\n    \"topic\": \"مرض التهاب الحوض الحاد (Acute Pelvic Inflammatory Disease - PID)\",\n    \"diagnostic_criteria\": \"ألم حوضي أو بطني سفلي مع ألم عند تحريك عنق الرحم (Cervical Motion Tenderness) وألم بالملحقات بالفحص الثنائي، مع إفرازات قيحية وحرارة.\",\n    \"inpatient_regimen\": \"Cefotetan 2g IV كل 12 ساعة (أو Cefoxitin 2g IV كل 6 ساعات) + Doxycycline 100mg فموياً أو وريدياً كل 12 ساعة.\",\n    \"alternative_inpatient\": \"Ampicillin/Sulbactam 3g IV كل 6 ساعات + Doxycycline 100mg كل 12 ساعة.\",\n    \"outpatient_regimen\": \"Ceftriaxone 500 mg عضلياً (جرعة واحدة) + Doxycycline 100 mg فموياً مرتين يومياً لمدة 14 يوماً + Metronidazole 500 mg مرتين يومياً لمدة 14 يوماً لتغطية اللاهوائيات.\"\n  }\n]",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_PLANS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Plans",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم plans.",
+      "clinical_dosages": "[\n  {\n    \"id\": \"ncp_hf\",\n    \"disease_ar\": \"فشل القلب والوذمة الرئوية\",\n    \"disease_en\": \"Heart Failure & Pulmonary Edema\",\n    \"page\": \"pp. 784-802\",\n    \"assessment\": [\n      \"سماع خراخر بالرئتين (Crackles)\",\n      \"احتقان الوريد الوداجي (JVD)\",\n      \"حساب خارج البول بالساعة\"\n    ],\n    \"diagnosis\": [\n      \"انخفاض النتاج القلبي\",\n      \"فرط حجم السوائل\",\n      \"خلل تبادل الغازات\"\n    ],\n    \"planning\": [\n      \"SpO2 > 92%\",\n      \"إدرار بول >= 0.5 مل/كغ/ساعة\"\n    ],\n    \"interventions\": [\n      \"وضعية الجلوس العالي High-Fowler وتدلي الساقين\",\n      \"إعطاء مدرات البول Furosemide وريدياً ببطء\",\n      \"تقييد السوائل (1.5-2 لتر/يوم) ومراقبة الوزن\"\n    ],\n    \"evaluation\": [\n      \"تراجع ضيق التنفس\",\n      \"استقرار الأكسجة وتراجع الوذمات\"\n    ],\n    \"red_flags\": [\n      \"بلغم وردي رغوي (Pink Sputum)\",\n      \"هبوط الضغط الانقباضي < 90\"\n    ]\n  },\n  {\n    \"id\": \"ncp_ards\",\n    \"disease_ar\": \"متلازمة الضائقة التنفسية الحادة\",\n    \"disease_en\": \"ARDS & Acute Respiratory Failure\",\n    \"page\": \"pp. 632-645\",\n    \"assessment\": [\n      \"متابعة نسبة P/F ratio\",\n      \"تقييم المجهود التنفسي والانكماش\",\n      \"مقياس التسكين RASS\"\n    ],\n    \"diagnosis\": [\n      \"اضطراب تبادل الغازات\",\n      \"نمط تنفس غير فعال\"\n    ],\n    \"planning\": [\n      \"SpO2 بين 88-92%\",\n      \"ضغط الهضبة الرئوي < 30\"\n    ],\n    \"interventions\": [\n      \"وضعية الانبطاح Prone Positioning لمدة 16 ساعة\",\n      \"رفع رأس السرير 30-45 درجة لمنع VAP\",\n      \"نظام الشفط المغلق لمنع فقد PEEP\"\n    ],\n    \"evaluation\": [\n   ",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_TOPICS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Topics",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم topics.",
+      "clinical_dosages": "[\n  {\n    \"id\": \"man_endocarditis\",\n    \"disease_ar\": \"التهاب شغاف القلب العدوائي (Infective Endocarditis)\",\n    \"disease_en\": \"Infective Endocarditis (IE)\",\n    \"chapter\": \"Cardiovascular Infections - Endocarditis and Intravascular Infections\",\n    \"page\": \"pp. 1045-1072\",\n    \"clinical_pearls\": \"التشخيص يستند إلى معايير ديوك المعدلة (Modified Duke Criteria). المسبب الأشرس للصمامات الأصلية والصناعية هو S. aureus يليها Viridans streptococci و Enterococci.\",\n    \"investigations\": [\n      \"سحب 3 مجموعات من مزارع الدم (3 sets of blood cultures) من أوردة مختلفة بفاصل زمني قبل بدء الصادات\",\n      \"Echocardiography: إيكو عبر المريء (TEE) متفوق وحاسم لكشف خراجات حلقة الصمام والتنبتات الصغيرة (< 5mm)\",\n      \"ECG متكرر لمراقبة تطاول مسافة PR وحصار القلب (AV Block)\"\n    ],\n    \"management\": [\n      \"صمامات أصلية (Native Valve): Ampicillin/Sulbactam أو Ceftriaxone + Vancomycin كعلاج تجريبي فوري\",\n      \"صمامات صناعية (Prosthetic Valve): Vancomycin + Gentamicin + Rifampin (يضاف الريفامبين بعد أيام لتقليل المقاومة)\",\n      \"مدة العلاج الوريدي الكاملة: 4 إلى 6 أسابيع\",\n      \"مؤشرات الجراحة العاجلة: قصور قلب حاد ناتج عن تضرر الصمام، خراجات حلقة الصمام، أو تنبتات ضخمة > 10mm مع انصمام\"\n    ],\n    \"red_flags\": [\n      \"ظهور حصار قلبي جديد (New AV block) ينذر بامتداد خراج الصمام إلى العقدة الأذينية البطينية\",\n      \"صمات جهازية إنتانية للدماغ أو الطحال (Septic emboli)\",\n      \"وذمة رئة حادة نتيجة قلس صمامي تاجي أو أبهري صاعق\"\n    ]\n  },\n  {\n    \"id\": \"man_septic_shock\",\n    \"disease_ar\": \"ال",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_SPECIALTY_DISTRIBUTION",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Specialty Distribution",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم specialty_distribution.",
+      "clinical_dosages": "{\n  \"CRITICAL_CARE\": 42,\n  \"SURGERY\": 0,\n  \"INTERNAL_MEDICINE\": 16,\n  \"NEPHROLOGY\": 4,\n  \"GENERAL_RESOURCES\": 26\n}",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_SPECIALTY",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Specialty",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم specialty.",
+      "clinical_dosages": "\"Gynecology & Pelvic Disorders\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   },
   {
@@ -468,6 +816,30 @@
     }
   },
   {
+    "capsule_id": "RESP_812_CATALOG",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Catalog",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم catalog.",
+      "clinical_dosages": "{\n  \"clinical_extraction_and_rag\": [\n    {\n      \"name\": \"MarkItDown\",\n      \"url\": \"https://github.com/microsoft/markitdown\",\n      \"desc\": \"تحويل كتب نيلسون وMSF وجداولها إلى نصوص Markdown دقيقة\"\n    },\n    {\n      \"name\": \"Crawl4AI\",\n      \"url\": \"https://github.com/unclecode/crawl4ai\",\n      \"desc\": \"استخراج تحديثات الأوبئة والبروتوكولات الطبية من الويب\"\n    },\n    {\n      \"name\": \"RAGFlow\",\n      \"url\": \"https://github.com/infiniflow/ragflow\",\n      \"desc\": \"محرك استرجاع وفهرسة دلالية متقدم للوثائق الطبية\"\n    },\n    {\n      \"name\": \"MiniCPM-OCR\",\n      \"url\": \"https://github.com/OpenBMB/MiniCPM-OCR\",\n      \"desc\": \"استخراج النصوص من الوصفات والمخططات المصورة\"\n    }\n  ],\n  \"android_safety_and_testing\": [\n    {\n      \"name\": \"safe-anything\",\n      \"url\": \"https://github.com/erkamyaman/safe-anything\",\n      \"desc\": \"حماية الشيفرة الصارمة والـ 14 ملفاً المحمية\"\n    },\n    {\n      \"name\": \"shrink-anything\",\n      \"url\": \"https://github.com/EL4CTEO/shrink-anything\",\n      \"desc\": \"حذف الأكواد غير المستخدمة والحفاظ على حجم APK ~35MB\"\n    },\n    {\n      \"name\": \"Android Skills\",\n      \"url\": \"https://github.com/android/skills\",\n      \"desc\": \"إرشادات تطوير أندرويد وJetpack Compose للوكلاء\"\n    },\n    {\n      \"name\": \"ARTEMIS\",\n      \"url\": \"https://github.com/google/artemis\",\n      \"desc\": \"أتمتة واختبار تدفقات أندرويد من Google\"\n    },\n    {\n      \"name\": \"Mobile Agent Testers\",\n      \"url\": \"https://github.com/pierridotite/mobile-agent-testers\",\n      \"desc\": \"اختبار 1000 حال",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_REFERENCE_BOOK",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Reference Book",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم reference_book.",
+      "clinical_dosages": "\"Williams Gynecology 3rd Edition\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
     "capsule_id": "CO_POISONING_2025_POLISH",
     "reference_title": "Management of acute intoxication with carbon monoxide - Polish Medical Society, Section of Clinical Toxicology position statement, 2025",
     "specialty": "Toxicology",
@@ -495,6 +867,42 @@
     }
   },
   {
+    "capsule_id": "RESP_812_SOURCE_CHANNEL",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Source Channel",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم source_channel.",
+      "clinical_dosages": "\"https://t.me/bookalqahwi2028\"",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_SOURCES",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Sources",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم sources.",
+      "clinical_dosages": "[\n  {\n    \"id\": 1,\n    \"name\": \"WHO\",\n    \"scope\": \"Global Health Guidelines\",\n    \"url\": \"https://www.who.int\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 2,\n    \"name\": \"WHO - EMRO\",\n    \"scope\": \"Eastern Mediterranean Health\",\n    \"url\": \"https://www.emro.who.int\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 3,\n    \"name\": \"PAHO\",\n    \"scope\": \"Pan American Health Organization\",\n    \"url\": \"https://www.paho.org\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 4,\n    \"name\": \"WHO IRIS\",\n    \"scope\": \"Digital Documents Repository\",\n    \"url\": \"https://iris.who.int/\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 5,\n    \"name\": \"CDC\",\n    \"scope\": \"Infection Control & MMWR\",\n    \"url\": \"https://www.cdc.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 6,\n    \"name\": \"NIOSH (CDC)\",\n    \"scope\": \"Occupational Safety and Health\",\n    \"url\": \"https://www.cdc.gov/niosh/\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 7,\n    \"name\": \"FDA\",\n    \"scope\": \"Drug & Device Safety Alerts\",\n    \"url\": \"https://www.fda.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 8,\n    \"name\": \"NIH\",\n    \"scope\": \"National Institutes of Health\",\n    \"url\": \"https://www.nih.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 9,\n    \"name\": \"NLM\",\n    \"scope\": \"National Library of Medicine\",\n    \"url\": \"https://www.nlm.nih.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 10,\n    \"name\": \"AHRQ\",\n    \"scope\": \"Healthcare Qu",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
+    "capsule_id": "RESP_812_CALCULATORS",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Calculators",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم calculators.",
+      "clinical_dosages": "[\n  {\n    \"calcId\": \"CRCL_COCKCROFT_GAULT\",\n    \"nameAr\": \"حاسبة تصفية الكرياتينين وتعديل الجرع الكلوية\",\n    \"nameEn\": \"Cockcroft-Gault CrCl Calculator\",\n    \"formula\": \"CrCl = [(140 - Age) * Weight(kg)] / (72 * Serum_Cr(mg/dL)) [* 0.85 if Female]\",\n    \"inputs\": [\n      {\n        \"field\": \"age\",\n        \"unit\": \"years\",\n        \"type\": \"number\"\n      },\n      {\n        \"field\": \"weight\",\n        \"unit\": \"kg\",\n        \"type\": \"number\"\n      },\n      {\n        \"field\": \"serum_cr\",\n        \"unit\": \"mg/dL\",\n        \"type\": \"decimal\"\n      },\n      {\n        \"field\": \"gender\",\n        \"unit\": \"M/F\",\n        \"type\": \"select\"\n      }\n    ],\n    \"linkedAction\": \"تحديث فوري لجرعات أدوية مرجع مانديل (Vancomycin, Meropenem) ودستور الأدوية بحسب ناتج الـ CrCl\"\n  },\n  {\n    \"calcId\": \"CURB_65_PNEUMONIA\",\n    \"nameAr\": \"مقياس كرب-65 لخطورة ذات الرئة (CAP)\",\n    \"nameEn\": \"CURB-65 Pneumonia Severity Score\",\n    \"criteria\": [\n      {\n        \"code\": \"C\",\n        \"desc\": \"تشوش ذهني جديد (Confusion)\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"U\",\n        \"desc\": \"اليوريا في الدم > 7 mmol/L (BUN > 19 mg/dL)\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"R\",\n        \"desc\": \"معدل التنفس >= 30 نفس/دقيقة\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"B\",\n        \"desc\": \"ضغط الدم: الانقباضي < 90 أو الانبساطي <= 60 mmHg\",\n        \"points\": 1\n      },\n      {\n        \"code\": \"65\",\n        \"desc\": \"العمر >= 65 سنة\",\n        \"points\": 1\n      }\n    ],\n    \"interpretation",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+    }
+  },
+  {
     "capsule_id": "NEWS1_SEPSIS_BUNDLE_2026",
     "reference_title": "Surviving Sepsis Campaign Hour‑1 Bundle, 2023",
     "specialty": "Critical Care",
@@ -504,6 +912,18 @@
       "clinical_dosages": "الجرعات الموصى بها للمرضى البالغين:\n• محلول كريستالوي: 30 mL/kg خلال ساعة واحدة (مثال: 70 kg → 2100 mL).\n• مضاد حيوي واسع الطيف: \n  – Piperacillin‑Tazobactam 4.5 g IV كل 6 ساعات (أو 3.375 g IV كل 4 ساعات)؛\n  – أو Ceftriaxone 2 g IV كل 24 ساعة مع Vancomycin 1 g IV كل 12 ساعة إذا كان هناك خطر عدوى مقاومة.\n• فيروپرسور: Norepinephrine 0.05–0.1 µg/kg/min عبر الوريد المركزي، مع رفع الجرعة تدريجياً حتى استقرار الضغط.\nالتعديل الكلوي:\n• إذا كان CrCl <30 mL/min، يُخفض Vancomycin إلى 0.5 g IV كل 12 ساعة مع مراقبة مستويات الدم.\n• Piperacillin‑Tazobactam يُخفض إلى 3.375 g IV كل 6 ساعات إذا كان CrCl <30 mL/min.\nالمدة:\n• حزمة الـ Hour‑1 تُنفذ خلال ساعة واحدة من التشخيص؛\n• المضاد الحيوي يُستمر لمدة 7–10 أيام أو حسب استجابة المريض.\n• السوائل تُستمر حتى استقرار الضغط أو حتى 48 ساعة إذا كان هناك نقص إمداد الأوعية.",
       "critical_warnings": "العلامات الحمراء القاتلة:\n• انخفاض الضغط الانقباضي <65 mmHg مع عدم استجابة للسوائل؛\n• لكتات >4 mmol/L مع عدم استقرار الضغط؛\n• صعوبة في التنفس أو نقص الأكسجة (PaO2/FiO2 <200)؛\n• ارتفاع واضح في وظائف الكلى (CrCl <30 mL/min) مع عدم استجابة للسوائل.\nموانع الاستعمال المطلقة:\n• حساسية شديدة للبيتا‑لاكتام (Piperacillin‑Tazobactam) أو للـ Vancomycin؛\n• عدم وجود وصول وريد مركزي في الحالات التي تتطلب فيروپرسور.\nتدابير الحالات الإسعافية العاجلة:\n• بدء فيروپرسور فوراً إذا كان الضغط الانقباضي <65 mmHg أو إذا كان هناك إشارة إلى نقص إمداد الأوعية.\n• إجراء intubation وventilation إذا كان هناك صعوبة في التنفس.\n• إعطاء 20 mL/kg من محلول كريستالوي في الحالات التي تظهر علامات نقص إمداد الأوعية.\n• مراقبة مستمرة للضغط، واللكتات، ووظائف الكلى، مع تعديل العلاج حسب الحاجة.",
       "evidence_mesh": "MeSH Terms: Sepsis, Early Warning Score, NEWS, Hour‑1 Bundle, Emergency Department, Fluid Resuscitation, Broad‑Spectrum Antibiotics, Vasopressors, Lactate Measurement.\nOfficial Guideline URL: https://www.survivingsepsis.org.\nVerification Sources: WHO Sepsis Guidelines 2023, NICE Clinical Guideline NG89 (Sepsis 2022), Surviving Sepsis Campaign 2023, FDA Sepsis Safety Alert 2024."
+    }
+  },
+  {
+    "capsule_id": "RESP_812_CAPSULES",
+    "reference_title": "Al-Anhar 8-12 Master Protocol: Capsules",
+    "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+    "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+    "sections": {
+      "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم capsules.",
+      "clinical_dosages": "[\n  {\n    \"syndromeId\": \"INFECTIVE_ENDOCARDITIS\",\n    \"specialty\": \"INFECTIOUS_DISEASES\",\n    \"source\": \"Mandell 10th Ed\",\n    \"nameAr\": \"التهاب شغاف القلب العدوائي\",\n    \"nameEn\": \"Infective Endocarditis\",\n    \"chapter\": \"Mandell Ch. 83\",\n    \"diagnosticCriteria\": \"معايير ديوك المعدلة (Modified Duke): مزرعتان إيجابيتان + إيكو يظهر ناميات صمامية (Vegetation)\",\n    \"empiricAntimicrobialRegimen\": [\n      \"Vancomycin 15-20 mg/kg q8-12h + Ceftriaxone 2g IV daily (للصمامات الطبيعية)\",\n      \"Vancomycin + Gentamicin 1 mg/kg q8h + Rifampin 300mg q8h (للصمامات الاصطناعية Prosthetic)\"\n    ],\n    \"treatmentDuration\": \"4 إلى 6 أسابيع علاج وريدي مستمر\",\n    \"antimicrobialStewardshipAlert\": \"سحب 3 مجموعات مزارع دم من أوردة مختلفة قبل أول جرعة مضاد\"\n  },\n  {\n    \"syndromeId\": \"FEBRILE_NEUTROPENIA\",\n    \"specialty\": \"INFECTIOUS_DISEASES\",\n    \"source\": \"Mandell 10th Ed\",\n    \"nameAr\": \"حمى قلة العدلات لمريض الأورام\",\n    \"nameEn\": \"Febrile Neutropenia\",\n    \"chapter\": \"Mandell Ch. 297\",\n    \"diagnosticCriteria\": \"حرارة فموية >= 38.3°C مع تعداد عدلات مطلق (ANC < 500 cells/mcL)\",\n    \"empiricAntimicrobialRegimen\": [\n      \"Cefepime 2g IV q8h (أو Piperacillin/Tazobactam 4.5g q6h)\",\n      \"إضافة Vancomycin عند اشتباه عدوى قسطرة وريدية مركزية أو صدمة إنتانية\"\n    ],\n    \"treatmentDuration\": \"حتى تعافي العدلات (ANC > 500) وزوال الحمى لمدة 48-72 ساعة\",\n    \"antimicrobialStewardshipAlert\": \"حظر الفحص الشرجي أو التحاميل لتجنب تجرثم الدم الصاعق\"\n  },\n  {\n    \"syndromeId\": \"CLOSTRIDIOIDES_DIFFICILE\",\n",
+      "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+      "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
     }
   }
 ]

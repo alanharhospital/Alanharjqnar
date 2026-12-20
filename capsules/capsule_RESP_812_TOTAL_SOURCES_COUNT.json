@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_TOTAL_SOURCES_COUNT",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Total Sources Count",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم total_sources_count.",
+    "clinical_dosages": "376",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

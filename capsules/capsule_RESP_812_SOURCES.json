@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_SOURCES",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Sources",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم sources.",
+    "clinical_dosages": "[\n  {\n    \"id\": 1,\n    \"name\": \"WHO\",\n    \"scope\": \"Global Health Guidelines\",\n    \"url\": \"https://www.who.int\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 2,\n    \"name\": \"WHO - EMRO\",\n    \"scope\": \"Eastern Mediterranean Health\",\n    \"url\": \"https://www.emro.who.int\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 3,\n    \"name\": \"PAHO\",\n    \"scope\": \"Pan American Health Organization\",\n    \"url\": \"https://www.paho.org\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 4,\n    \"name\": \"WHO IRIS\",\n    \"scope\": \"Digital Documents Repository\",\n    \"url\": \"https://iris.who.int/\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 5,\n    \"name\": \"CDC\",\n    \"scope\": \"Infection Control & MMWR\",\n    \"url\": \"https://www.cdc.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 6,\n    \"name\": \"NIOSH (CDC)\",\n    \"scope\": \"Occupational Safety and Health\",\n    \"url\": \"https://www.cdc.gov/niosh/\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 7,\n    \"name\": \"FDA\",\n    \"scope\": \"Drug & Device Safety Alerts\",\n    \"url\": \"https://www.fda.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 8,\n    \"name\": \"NIH\",\n    \"scope\": \"National Institutes of Health\",\n    \"url\": \"https://www.nih.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 9,\n    \"name\": \"NLM\",\n    \"scope\": \"National Library of Medicine\",\n    \"url\": \"https://www.nlm.nih.gov\",\n    \"category\": \"GOV_HTA_CRITICAL\"\n  },\n  {\n    \"id\": 10,\n    \"name\": \"AHRQ\",\n    \"scope\": \"Healthcare Qu",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

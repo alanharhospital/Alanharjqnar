@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_PROTOCOLS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Protocols",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم protocols.",
+    "clinical_dosages": "[\n  {\n    \"topic\": \"الحمل المنتبذ / خارج الرحم (Ectopic Pregnancy)\",\n    \"diagnostic_criteria\": \"ألم حوضي مع نزيف مهبلي غير طبيعي، واختبار حمل إيجابي، مع عدم وجود كيس حملي داخل الرحم عبر الإيكو المهبلي (TVS) عند تجاوز العتبة التمييزية لـ β-hCG (عادة > 1500-2000 mIU/mL).\",\n    \"medical_management_criteria\": \"استقرار ديناميكي للدم، كتلة منتبذة < 3.5 cm، عدم وجود نبض قلب للجنين، ومستوى β-hCG < 5000 mIU/mL، مع سلامة وظائف الكبد والكلى.\",\n    \"methotrexate_regimen\": \"Methotrexate جرعة أحادية: 50 mg/m² عضلياً. قياس β-hCG في اليوم 4 واليوم 7؛ يجب أن يهبط بنسبة ≥ 15% بين اليومين 4 و 7 لمتابعة النجاح.\",\n    \"surgical_emergency\": \"تنظير البطن أو شق البطن الإسعافي (Salpingectomy) الفوري في حال وجود علامات تمزق، عدم استقرار الدوران، أو سوائل حرة غزيرة في رتج دوغلاس.\"\n  },\n  {\n    \"topic\": \"مرض التهاب الحوض الحاد (Acute Pelvic Inflammatory Disease - PID)\",\n    \"diagnostic_criteria\": \"ألم حوضي أو بطني سفلي مع ألم عند تحريك عنق الرحم (Cervical Motion Tenderness) وألم بالملحقات بالفحص الثنائي، مع إفرازات قيحية وحرارة.\",\n    \"inpatient_regimen\": \"Cefotetan 2g IV كل 12 ساعة (أو Cefoxitin 2g IV كل 6 ساعات) + Doxycycline 100mg فموياً أو وريدياً كل 12 ساعة.\",\n    \"alternative_inpatient\": \"Ampicillin/Sulbactam 3g IV كل 6 ساعات + Doxycycline 100mg كل 12 ساعة.\",\n    \"outpatient_regimen\": \"Ceftriaxone 500 mg عضلياً (جرعة واحدة) + Doxycycline 100 mg فموياً مرتين يومياً لمدة 14 يوماً + Metronidazole 500 mg مرتين يومياً لمدة 14 يوماً لتغطية اللاهوائيات.\"\n  }\n]",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}

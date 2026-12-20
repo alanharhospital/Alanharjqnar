@@ -1,0 +1,12 @@
+{
+  "capsule_id": "RESP_812_PLANS",
+  "reference_title": "Al-Anhar 8-12 Master Protocol: Plans",
+  "specialty": "Pulmonology & Critical Care / Respiratory Therapy",
+  "evidence_level": "Level 1 Hospital Vault (ARDSNet / AARC Standards)",
+  "sections": {
+    "monograph_local": "البروتوكول السريري المعتمد للرعاية التنفسية والتنفس الصناعي - قسم plans.",
+    "clinical_dosages": "[\n  {\n    \"id\": \"ncp_hf\",\n    \"disease_ar\": \"فشل القلب والوذمة الرئوية\",\n    \"disease_en\": \"Heart Failure & Pulmonary Edema\",\n    \"page\": \"pp. 784-802\",\n    \"assessment\": [\n      \"سماع خراخر بالرئتين (Crackles)\",\n      \"احتقان الوريد الوداجي (JVD)\",\n      \"حساب خارج البول بالساعة\"\n    ],\n    \"diagnosis\": [\n      \"انخفاض النتاج القلبي\",\n      \"فرط حجم السوائل\",\n      \"خلل تبادل الغازات\"\n    ],\n    \"planning\": [\n      \"SpO2 > 92%\",\n      \"إدرار بول >= 0.5 مل/كغ/ساعة\"\n    ],\n    \"interventions\": [\n      \"وضعية الجلوس العالي High-Fowler وتدلي الساقين\",\n      \"إعطاء مدرات البول Furosemide وريدياً ببطء\",\n      \"تقييد السوائل (1.5-2 لتر/يوم) ومراقبة الوزن\"\n    ],\n    \"evaluation\": [\n      \"تراجع ضيق التنفس\",\n      \"استقرار الأكسجة وتراجع الوذمات\"\n    ],\n    \"red_flags\": [\n      \"بلغم وردي رغوي (Pink Sputum)\",\n      \"هبوط الضغط الانقباضي < 90\"\n    ]\n  },\n  {\n    \"id\": \"ncp_ards\",\n    \"disease_ar\": \"متلازمة الضائقة التنفسية الحادة\",\n    \"disease_en\": \"ARDS & Acute Respiratory Failure\",\n    \"page\": \"pp. 632-645\",\n    \"assessment\": [\n      \"متابعة نسبة P/F ratio\",\n      \"تقييم المجهود التنفسي والانكماش\",\n      \"مقياس التسكين RASS\"\n    ],\n    \"diagnosis\": [\n      \"اضطراب تبادل الغازات\",\n      \"نمط تنفس غير فعال\"\n    ],\n    \"planning\": [\n      \"SpO2 بين 88-92%\",\n      \"ضغط الهضبة الرئوي < 30\"\n    ],\n    \"interventions\": [\n      \"وضعية الانبطاح Prone Positioning لمدة 16 ساعة\",\n      \"رفع رأس السرير 30-45 درجة لمنع VAP\",\n      \"نظام الشفط المغلق لمنع فقد PEEP\"\n    ],\n    \"evaluation\": [\n   ",
+    "critical_warnings": "مراقبة ضغوط التهوية، تجنب رضوض الرئة Barotrauma، وضبط أجهزة التنفس بدقة.",
+    "evidence_mesh": "Mechanical Ventilation, ARDSNet, PEEP, Positive-Pressure Respiration"
+  }
+}
