@@ -1,0 +1,21 @@
+{
+  "capsule_id": "capsule_cdc_infection_control_2026",
+  "title": "بروتوكول تدبير الأوبئة والعدوى المكتسبة بالمستشفيات والإنتان وفق CDC & MMWR",
+  "societies": [
+    "Centers for Disease Control and Prevention (CDC)"
+  ],
+  "registry_source_ids": [
+    5,
+    246
+  ],
+  "evidence_level": "Level 1A — CDC Infection Control & MMWR",
+  "contract_structure": {
+    "section_one_assessment": "معايير التعرف المبكر على متلازمة الاستجابة الالتهابية والعدوى الحادة المنتقلة بالمستشفيات (VAP, CAUTI, CLABSI). فرز مصادر العدوى التنفسية والدموية وفق حزم CDC للوقاية.",
+    "section_two_protocols_and_dosing": "حزمة الساعة الأولى (Hour-1 Bundle): سحب مزرعتي دم قبل البدء بالمضاد الحيوي. البدء بالمضادات الحيوية واسعة الطيف التجريبية خلال <60 دقيقة. إعطاء محلول بلوري (Crystalloids مثل Ringer's Lactate) بمعدل 30 mL/kg للضغط المنخفض أو اللاكتات ≥4 mmol/L.",
+    "section_three_waste_reduction": "ترشيد استخدام المضادات الحيوية (Antibiotic Stewardship): إيقاف الفانكومايسين أو الكاربابينيم بعد 48-72 ساعة إذا كانت المزارع سالبة و Procalcitonin منخفض؛ حظر زراعة أطراف القساطر البولية أو القشع الروتيني دون وجود علامات سريرية صريحة للعدوى.",
+    "section_four_references": [
+      "https://www.cdc.gov",
+      "CDC Core Elements of Hospital Antibiotic Stewardship Programs"
+    ]
+  }
+}

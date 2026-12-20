@@ -1,0 +1,24 @@
+{
+  "capsule_id": "capsule_aarc_respiratory_care_2026",
+  "title": "إرشادات الممارسة السريرية للتهوية الميكانيكية والعلاج بالأكسجين وفق AARC",
+  "societies": [
+    "American Association for Respiratory Care (AARC)",
+    "CHEST",
+    "ATS"
+  ],
+  "registry_source_ids": [
+    56,
+    58,
+    61
+  ],
+  "evidence_level": "Level 1A — AARC Clinical Practice Guidelines",
+  "contract_structure": {
+    "section_one_assessment": "تقييم الفشل التنفسي بنوعيه (Type 1 Hypoxemic PaO2 <60 vs Type 2 Hypercapnic PaCO2 >50 مع pH <7.35). حساب مؤشر PaO2/FiO2 (P/F ratio) وميكانيكا الرئة (Static Compliance).",
+    "section_two_protocols_and_dosing": "التهوية الواقية: حجم الجريان (Tidal Volume) 4-8 mL/kg من الوزن المثالي (Predicted Body Weight). ضغط الهضبة (Plateau Pressure) <30 cmH2O دائماً. ضغط القيادة (Driving Pressure) <14 cmH2O. الأكسجة: استخدام PEEP/FiO2 titration table للوصول إلى SpO2 88-92% في ARDS لتجنب سمية الأكسجين (Oxygen Toxicity).",
+    "section_three_waste_reduction": "منع الهدر في طلب غازات الدم الشرياني (ABG) الروتينية كل ساعتين؛ الاعتماد على مراقبة Capnography (EtCO2) والنبض التأكسجي (SpO2) عند استقرار المريض؛ عدم استخدام أجهزة التبخيل النفاثة إذا كان جهاز الـ MDI الموصول بالمنفسة كافياً.",
+    "section_four_references": [
+      "https://www.aarc.org",
+      "AARC Clinical Practice Guidelines: Mechanical Ventilation in ARDS (Respiratory Care Journal)"
+    ]
+  }
+}

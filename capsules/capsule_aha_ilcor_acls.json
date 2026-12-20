@@ -1,0 +1,25 @@
+{
+  "capsule_id": "capsule_aha_ilcor_acls_2026",
+  "title": "بروتوكول الإنعاش القلبي الرئوي المتقدم (ACLS) وتدبير السكتة القلبية وفق AHA & ILCOR",
+  "societies": [
+    "American Heart Association (AHA)",
+    "International Liaison Committee on Resuscitation (ILCOR)"
+  ],
+  "registry_source_ids": [
+    74,
+    77,
+    344,
+    346
+  ],
+  "evidence_level": "Level 1A — International Consensus on CPR Science",
+  "contract_structure": {
+    "section_one_assessment": "الفرز الفوري للنظم القلبي عند توقف القلب: 1. نظم قابل للصدم (Shockable: VF / Pulseless VT). 2. نظم غير قابل للصدم (Non-Shockable: Asystole / PEA). مع استبعاد الأسباب القابلة للعكس (الـ 5Hs والـ 5Ts).",
+    "section_two_protocols_and_dosing": "النظم القابل للصدم: صدمة كهربائية فورية غير متزامنة (Biphasic 120-200 Joules). الإنعاش: ضغط صدري 100-120/دقيقة بعمق 5-6 سم. الأدوية: إبينفرين (Epinephrine) 1 mg IV/IO كل 3-5 دقائق بعد الصدمة الثانية. أميودارون (Amiodarone): 300 mg IV بولس بعد الصدمة الثالثة، تليها جرعة ثانية 150 mg. النظم غير القابل للصدم: إبينفرين فوري 1 mg IV بأسرع وقت مع استمرار الـ CPR.",
+    "section_three_waste_reduction": "منع هدر الوقت في قطع الضغط الصدري لأكثر من 10 ثوانٍ لفحص النبض؛ تجنب إعطاء بيكربونات الصوديوم أو الكالسيوم روتينياً إلا باستطباب صريح (فرط بوتاسيوم مؤكد أو تسمم بحاصرات الكالسيوم).",
+    "section_four_references": [
+      "https://www.heart.org",
+      "https://www.ilcor.org",
+      "AHA Guidelines for CPR and Emergency Cardiovascular Care (Circulation)"
+    ]
+  }
+}
