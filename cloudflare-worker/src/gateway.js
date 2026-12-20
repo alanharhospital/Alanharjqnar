@@ -52,6 +52,10 @@ import {
   icuProtocolFor,
   summariseCapsule,
 } from "./icu-clinical.js";
+// The capsule's bundled copy: KV first, this second, the protocol's own constants always. Generated from
+// the APK's asset by `scripts/sync_icu_capsule_bundle.py`, whose `--check` mode fails the build if the two
+// ever diverge — the app and the gateway must cite one text.
+import { ICU_CAPSULE_BUNDLE, ICU_CAPSULE_BUNDLE_SHA256 } from "./icu-capsule.bundle.js";
 
 export const BRAND = {
   title: "المساعد القحوي: الاستشاري السريري في إجابتك الطبية",
@@ -1626,15 +1630,25 @@ export function referencesSection(question) {
  * A clinician must never lose a tidal-volume ceiling because a cache was cold.
  */
 async function readIcuCapsule(binding) {
-  if (!binding || typeof binding.get !== "function") return null;
-  try {
-    const raw = await binding.get(ICU_CAPSULE_KEY);
-    if (!raw) return null;
-    const doc = typeof raw === "string" ? JSON.parse(raw) : raw;
-    return summariseCapsule(doc);
-  } catch {
-    return null;
+  if (binding && typeof binding.get === "function") {
+    try {
+      const raw = await binding.get(ICU_CAPSULE_KEY);
+      if (raw) {
+        const doc = typeof raw === "string" ? JSON.parse(raw) : raw;
+        const summary = summariseCapsule(doc);
+        // A KV value that parses but carries nothing usable is not a hit: fall through to the bundle
+        // rather than print an empty "from the capsule" heading.
+        if (summary && summary.lines.length) return { ...summary, source: "kv" };
+      }
+    } catch {
+      // A KV failure is not an error path: it is the reason the bundle exists.
+    }
   }
+  const bundled = summariseCapsule(ICU_CAPSULE_BUNDLE);
+  if (bundled && bundled.lines.length) {
+    return { ...bundled, source: "bundle", sha256: ICU_CAPSULE_BUNDLE_SHA256 };
+  }
+  return null;
 }
 
 /**
@@ -1683,7 +1697,7 @@ export async function localProtocolAnswer(question, opts = {}) {
   const capsuleBlock =
     capsule && capsule.lines.length
       ? [
-          `**من كبسولة العناية المركزة المعتمدة — ${capsule.bookTitle || ICU_CAPSULE_KEY} (${capsule.entries} مدخلاً):**`,
+          `**من كبسولة العناية المركزة المعتمدة — ${capsule.bookTitle || ICU_CAPSULE_KEY} (${capsule.entries} مدخلاً${capsule.source === "kv" ? "، مقروءة من الخزنة" : ""}):**`,
           ...capsule.lines,
         ].join("\n")
       : null;
@@ -1702,6 +1716,9 @@ export async function localProtocolAnswer(question, opts = {}) {
       key: ICU_CAPSULE_KEY,
       hit: Boolean(capsule && capsule.lines.length),
       entries: capsule ? capsule.entries : 0,
+      // "kv" = the namespace served it; "bundle" = the compiled copy did. Both are the same text, and
+      // saying which one answered is what makes the KV layer's health observable from a single request.
+      source: capsule ? capsule.source : null,
     },
   };
 }
@@ -1726,15 +1743,29 @@ export async function capsulesDocument(opts = {}) {
       keys = [];
     }
   }
-  const icu = bound ? await readIcuCapsule(binding) : null;
+  const icu = await readIcuCapsule(binding);
+  const inKv = Boolean(icu && icu.source === "kv");
   return {
     status: "ok",
     binding: bound,
     namespace_id: opts.capsulesNamespace || null,
     keys,
-    icu: icu
-      ? { key: ICU_CAPSULE_KEY, present: true, entries: icu.entries, book_title: icu.bookTitle, highlights: icu.lines.length }
-      : { key: ICU_CAPSULE_KEY, present: false, entries: 0 },
+    // `present` answers "is the key in the namespace?", which is what an operator seeding KV needs to know.
+    // `effective` answers "will the gateway cite it?", which is what a clinician gets.
+    icu: {
+      key: ICU_CAPSULE_KEY,
+      present: inKv,
+      entries: icu ? icu.entries : 0,
+      book_title: icu ? icu.bookTitle : null,
+      highlights: icu ? icu.lines.length : 0,
+      source: icu ? icu.source : null,
+      effective: Boolean(icu && icu.lines.length),
+    },
+    bundle: {
+      key: ICU_CAPSULE_KEY,
+      sha256: ICU_CAPSULE_BUNDLE_SHA256,
+      entries: (ICU_CAPSULE_BUNDLE.entries || []).length,
+    },
   };
 }
 

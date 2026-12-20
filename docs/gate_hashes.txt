@@ -1,4 +1,4 @@
-# SHA-256 of the 17 files a change must not touch by accident.
+# SHA-256 of the 18 files a change must not touch by accident.
 #
 # PR-013 (merge of `main` + version 1.5.2) re-pinned every entry, and the reason is the merge itself,
 # not a feature: this branch and `main` had **no common ancestor**, so the three-way merge had to be
@@ -69,5 +69,6 @@ ad44f731085c317f9133bc2332419288f14b6302e580b35279d405207aeb41f5  app/src/main/j
 # capsule and silently answering without it. `gateway.js` is pinned with them: the protocol wiring
 # and the twelve calculators live there, and a silent revert would take the ARDS answer with it.
 47bf512c835eb6cb0cb7d3511d146cc3fc9154f0132e7e9c3ec5c2fbc09395e1  cloudflare-worker/src/icu-clinical.js
-190c7fb32e57e82d008cd549a329efc2bb6d1733eaa85d11833e43f160396d71  cloudflare-worker/src/gateway.js
+cc8cf737edcb398a67f4ab41362458288acbdacf520722a47aa5fd809017c166  cloudflare-worker/src/gateway.js
 14508e54956adda299042a8f0b7c12637718e7bdebe6b87ac691a88c132cc45a  cloudflare/wrangler.toml
+c88234832f4969e5963d48710e32a9585ea8b8a0db32ac923f1c5a8c04c3bd92  cloudflare-worker/src/icu-capsule.bundle.js

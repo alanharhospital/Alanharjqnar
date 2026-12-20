@@ -316,11 +316,35 @@ if PUBLISH_WORKFLOW.is_file():
     workflow_text = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
     for secret in ("CF_ACCOUNT_ID", "CF_KV_NAMESPACE_ID", "CF_API_TOKEN"):
         check(f"PR-019: publisher workflow wires {secret}", f"${{{{ secrets.{secret} }}}}" in workflow_text)
-    check("PR-019: publisher workflow validates before it spends a token",
-          workflow_text.index("--dry-run") < workflow_text.index("publish_icu_capsule.py | tee") if "publish_icu_capsule.py | tee" in workflow_text else False)
+    # Order, by index: the dry-run gate must appear before the step that reads a token.
+    check(
+        "PR-019: publisher workflow validates before it spends a token",
+        workflow_text.index("--dry-run") < workflow_text.index("python3 scripts/publish_icu_capsule.py $ARG"),
+    )
+    check(
+        "PR-019: a missing secret is reported, not swallowed",
+        "CAPSULE NOT UPLOADED" in workflow_text and "exit $CODE" in workflow_text,
+    )
+    check(
+        "PR-019: the probe posts the directive's ARDS question to /ask",
+        "/ask" in workflow_text and "neurons_consumed" in workflow_text and "Marino" in workflow_text,
+    )
     check("PR-019: publisher workflow asks the live gateway", "/v1/capsules" in workflow_text)
     leaked_workflow = [tok for tok in ("cf" + "ut_", "AI" + "za", "AQ" + ".Ab8") if tok in workflow_text]
     check("PR-019: no credential value in the publisher workflow", not leaked_workflow, f"found {leaked_workflow}")
+
+# The bundled copy the engine falls back to must equal the APK's asset: one text, not two.
+SYNC_BUNDLE = ROOT / "scripts/sync_icu_capsule_bundle.py"
+check("PR-019: the bundle generator exists", SYNC_BUNDLE.is_file())
+if SYNC_BUNDLE.is_file():
+    in_sync = subprocess.run(
+        [sys.executable, str(SYNC_BUNDLE), "--check"], capture_output=True, text=True, cwd=str(ROOT), timeout=120
+    )
+    check(
+        "PR-019: the worker's capsule copy equals the APK's asset",
+        in_sync.returncode == 0,
+        (in_sync.stdout + in_sync.stderr).strip()[:300],
+    )
 
 # The namespace id must be one fact: the same id in both wrangler files and in the publisher's default.
 for wrangler in (ROOT / "cloudflare/wrangler.toml", ROOT / "cloudflare-worker/wrangler.toml"):
