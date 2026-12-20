@@ -68,13 +68,25 @@ jobs:
           CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: |
-          set -euo pipefail
-          if [ "${{ github.event.inputs.verify_only }}" = "true" ]; then
-            python3 scripts/publish_icu_capsule.py --verify-only | tee publish.log
+          set -uo pipefail
+          ARG=""
+          if [ "${{ github.event.inputs.verify_only }}" = "true" ]; then ARG="--verify-only"; fi
+          # Exit 2 is "the capsule is valid but the CF_* secrets are not configured". It must not be
+          # reported as green — a run that uploads nothing is the failure this job exists to catch — but
+          # it must also say *which* secret is missing, in an annotation, so the operator is not reading
+          # a stack trace to learn it.
+          python3 scripts/publish_icu_capsule.py $ARG > publish.log 2> publish.err
+          CODE=$?
+          cat publish.log
+          cat publish.err
+          if [ "$CODE" -eq 2 ]; then
+            echo "::warning title=CAPSULE NOT UPLOADED::$(tr '\n' ' ' < publish.err | cut -c1-240)"
+          elif [ "$CODE" -ne 0 ]; then
+            echo "::error title=CAPSULE PUBLISH FAILED::$(tr '\n' ' ' < publish.err | cut -c1-240)"
           else
-            python3 scripts/publish_icu_capsule.py | tee publish.log
+            echo "::notice title=CAPSULE VERIFIED::$(grep -hE '^VERIFIED' publish.log | tail -1)"
           fi
-          echo "::notice title=CAPSULE VERIFIED::$(grep -hE '^VERIFIED' publish.log | tail -1)"
+          exit $CODE
 
       # The worker's own view, from the live service: does the deployment report the binding, and is
       # the key present? This is the check a clinician's request would exercise.
@@ -101,6 +113,7 @@ jobs:
           set -uo pipefail
           python3 - <<'PY'
           import json
+          import urllib.error
           import urllib.request
 
           QUESTION = "مريض ARDS على جهاز التنفس الصناعي، كيف اضبط حجم المد وجدول PEEP لحماية الرئة؟"
@@ -108,12 +121,20 @@ jobs:
           body = json.dumps({"prompt": QUESTION}).encode("utf-8")
           req = urllib.request.Request(url, data=body, method="POST")
           req.add_header("Content-Type", "application/json")
+          req.add_header("Accept", "application/json")
+          # A named client, not "Python-urllib/3.x": Cloudflare answers an anonymous scraping signature
+          # with 403 before the request ever reaches the worker, and this probe must measure the worker.
+          req.add_header("User-Agent", "Al-Anhar-Probe/1.0 (clinical gateway verification)")
           try:
               with urllib.request.urlopen(req, timeout=90) as response:
                   status = response.status
                   payload = json.loads(response.read().decode("utf-8"))
+          except urllib.error.HTTPError as error:
+              detail = error.read().decode("utf-8", "replace")[:300]
+              print(f"::error title=ARDS PROBE::HTTP {error.code}: {detail}")
+              raise SystemExit(1)
           except Exception as error:  # noqa: BLE001 — the report is the point, not the traceback
-              print(f"::error title=ARDs PROBE::request failed: {error}")
+              print(f"::error title=ARDS PROBE::request failed: {error}")
               raise SystemExit(1)
 
           text = payload.get("response") or ""
