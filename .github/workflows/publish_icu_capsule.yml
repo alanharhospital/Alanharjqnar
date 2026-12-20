@@ -90,6 +90,59 @@ jobs:
             exit 0
           fi
 
+      # The probe the directive asks for, executed where the network is: the exact ARDS question, through
+      # the public host, asserting the two things the local suite cannot — that the deployed worker answers
+      # it locally (zero neurons) and that Marino / Egan / ARDSNet / Berlin reach Section 4 on the wire.
+      - name: Probe the live ARDS answer
+        if: always()
+        run: |
+          set -uo pipefail
+          python3 - <<'PY'
+          import json
+          import urllib.request
+
+          QUESTION = "مريض ARDS على جهاز التنفس الصناعي، كيف اضبط حجم المد وجدول PEEP لحماية الرئة؟"
+          url = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/ask"
+          body = json.dumps({"prompt": QUESTION}).encode("utf-8")
+          req = urllib.request.Request(url, data=body, method="POST")
+          req.add_header("Content-Type", "application/json")
+          try:
+              with urllib.request.urlopen(req, timeout=90) as response:
+                  status = response.status
+                  payload = json.loads(response.read().decode("utf-8"))
+          except Exception as error:  # noqa: BLE001 — the report is the point, not the traceback
+              print(f"::error title=ARDs PROBE::request failed: {error}")
+              raise SystemExit(1)
+
+          text = payload.get("response") or ""
+          checks = {
+              "HTTP 200": status == 200,
+              "answer_source == local-protocol": payload.get("answer_source") == "local-protocol",
+              "neurons_consumed == 0": payload.get("neurons_consumed") == 0,
+              "protocol == ards-lung-protective": payload.get("local_protocol") == "ards-lung-protective",
+              "Marino cited": "Marino's The ICU Book" in text,
+              "Egan cited": "Egan's Fundamentals of Respiratory Care" in text,
+              "ARDSNet cited": "ARDSNet" in text,
+              "Berlin cited": "Berlin" in text,
+              "Section 4 present": "القسم الرابع" in text,
+              "tidal volume computed (396 mL)": "396" in text,
+              "PEEP/FiO2 ladder present": "PEEP" in text and "FiO" in text,
+              "capsule hit": (payload.get("capsule") or {}).get("hit") is True,
+          }
+          for name, ok in checks.items():
+              print(("PASS " if ok else "FAIL ") + name)
+          print("--- answer_source:", payload.get("answer_source"),
+                "| neurons:", payload.get("neurons_consumed"),
+                "| capsule:", payload.get("capsule"))
+          with open("ards-probe.json", "w", encoding="utf-8") as handle:
+              json.dump(payload, handle, ensure_ascii=False, indent=2)
+          failed = [name for name, ok in checks.items() if not ok]
+          if failed:
+              print("::error title=ARDS PROBE::" + "; ".join(failed))
+              raise SystemExit(1)
+          print(f"::notice title=ARDS PROBE::12/12 — zero neurons, canon cited, capsule attached")
+          PY
+
       - name: Evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -98,5 +151,6 @@ jobs:
           path: |
             publish.log
             capsules.json
+            ards-probe.json
           if-no-files-found: ignore
           retention-days: 30
