@@ -20,7 +20,9 @@ name: Publish ICU capsule to KV
 
 on:
   push:
-    branches: [main]
+    # `workflow_dispatch` only resolves for a workflow that exists on the default branch, so on a feature
+    # branch the push trigger is what executes it. The path filter is the same on both.
+    branches: [main, "arena/**"]
     paths:
       - "app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json"
       - "scripts/publish_icu_capsule.py"
