@@ -30,6 +30,9 @@ MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 # film, a 12-lead tracing or a lab printout. Kept a variable so it can be re-pointed without a code change.
 VISION_MODEL_ID = "@cf/meta/llama-3.2-11b-vision-instruct"
 TIMEOUT_MS = "38000"
+# PR-019 — the capsule vault's namespace id. Public by design (it identifies the namespace, it does not
+# authorise a write to it); the API token that fills it stays a repository secret and is never read here.
+CAPSULES_NAMESPACE = "1e136c1aee494a188a3b58557a819ebf"
 
 # PR-016 — one secret, and only one: the Groq key the worker uses as its *first* upstream, with the AI
 # binding above kept as the fallback (no key required). It is never in this file:
@@ -40,7 +43,19 @@ TIMEOUT_MS = "38000"
 # Without the secret the worker still answers — entirely from Workers AI — and `/health` reports
 # `upstream.groq.configured: false`, so a missing key is visible instead of silent.
 #
-# No KV, no D1, no Durable Objects. The gateway is stateless and holds no patient data: nothing is
-# logged, nothing is stored, and the only outbound calls are the two model upstreams.
+# PR-019 — one KV namespace, read-only from the worker's side. It holds the *capsules*: pre-digested
+# reference notes (Coble's ICU/ventilation capsule among them) that the engine cites as supporting
+# evidence for the ICU and weaning protocols. The worker only ever calls `get`/`list` on it; every write
+# comes from `verification/autonomous_sync_check.py` with the token in CI. A missing binding, an evicted
+# key or a KV timeout degrades to "no capsule" — the protocol itself is a constant in `icu-clinical.js`
+# and never depends on this namespace being reachable.
+#
+#   npx wrangler kv key put --namespace-id 1e136c1aee494a188a3b58557a819ebf icu_mechanical_ventilation_and_scores --path <json>
+#
+# Still no D1, no Durable Objects, and no patient data: the namespace holds textbook notes, not records.
+[[kv_namespaces]]
+binding = "CAPSULES"
+id = "1e136c1aee494a188a3b58557a819ebf"
+
 [observability]
 enabled = true

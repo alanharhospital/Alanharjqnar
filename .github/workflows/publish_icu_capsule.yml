@@ -1,0 +1,184 @@
+# PR-019 — put the ICU capsule in the KV vault the gateway reads, and prove the read-back.
+#
+# Why a workflow instead of a manual `wrangler kv key put`: the capsule is a *committed* file
+# (`app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json`), and the app
+# ships that same file. Uploading by hand means the vault can silently drift from the APK — the app
+# citing one text and the gateway another under the same title. This job runs on every change to the
+# capsule, validates it locally first, uploads it, then GETs it back and compares the two byte for byte.
+#
+# The secrets are the four the weekly sync already uses; nothing new is needed beyond a token that can
+# write KV:
+#
+#   CF_ACCOUNT_ID        the account that owns namespace 1e136c1aee494a188a3b58557a819ebf
+#   CF_KV_NAMESPACE_ID   optional override (the script reads the id from wrangler.toml by default)
+#   CF_API_TOKEN         Workers KV Storage: Edit on that account
+#
+# The job is safe without any of them: with no token it validates the capsule, then exits 2 and says
+# so. A repository whose secrets are missing must not report a green "capsules published".
+#
+# The last two steps do not depend on the token at all. The engine reads KV first and falls back to a
+# compiled copy of the same asset (`cloudflare-worker/src/icu-capsule.bundle.js`), so the live
+# `/v1/capsules` and the ARDS probe below are honest evidence even before anyone seeds the namespace:
+# they report `source: "kv"` once the vault holds the key, and `source: "bundle"` until then.
+
+name: Publish ICU capsule to KV
+
+on:
+  push:
+    # `workflow_dispatch` only resolves for a workflow that exists on the default branch, so on a feature
+    # branch the push trigger is what executes it. The path filter is the same on both.
+    branches: [main, "arena/**"]
+    paths:
+      - "app/src/main/assets/clinical_knowledge/icu_mechanical_ventilation_and_scores.json"
+      - "scripts/publish_icu_capsule.py"
+      - ".github/workflows/publish_icu_capsule.yml"
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: "Read the key back and compare, upload nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-icu-capsule
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Validate, upload, verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # The gate runs without a token, so a capsule that carries a blacklisted source or the wrong
+      # family fails here — before a secret is read.
+      - name: Validate the capsule (no network)
+        run: python3 scripts/publish_icu_capsule.py --dry-run
+
+      - name: Upload and prove the read-back
+        id: publish
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -uo pipefail
+          ARG=""
+          if [ "${{ github.event.inputs.verify_only }}" = "true" ]; then ARG="--verify-only"; fi
+          # Exit 2 is "the capsule is valid but the CF_* secrets are not configured". It must not be
+          # reported as green — a run that uploads nothing is the failure this job exists to catch — but
+          # it must also say *which* secret is missing, in an annotation, so the operator is not reading
+          # a stack trace to learn it.
+          python3 scripts/publish_icu_capsule.py $ARG > publish.log 2> publish.err
+          CODE=$?
+          cat publish.log
+          cat publish.err
+          if [ "$CODE" -eq 2 ]; then
+            echo "::warning title=CAPSULE NOT UPLOADED::$(tr '\n' ' ' < publish.err | cut -c1-240)"
+          elif [ "$CODE" -ne 0 ]; then
+            echo "::error title=CAPSULE PUBLISH FAILED::$(tr '\n' ' ' < publish.err | cut -c1-240)"
+          else
+            echo "::notice title=CAPSULE VERIFIED::$(grep -hE '^VERIFIED' publish.log | tail -1)"
+          fi
+          exit $CODE
+
+      # The worker's own view, from the live service: does the deployment report the binding, and is
+      # the key present? This is the check a clinician's request would exercise.
+      - name: Ask the live gateway what it holds
+        if: always()
+        run: |
+          set -uo pipefail
+          URL="https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/v1/capsules"
+          echo "GET $URL"
+          CODE=$(curl -sS -o capsules.json -w '%{http_code}' "$URL" || echo 000)
+          echo "HTTP $CODE"
+          cat capsules.json || true
+          if [ "$CODE" != "200" ]; then
+            echo "::warning title=CAPSULES ROUTE::HTTP $CODE — the deployed worker does not serve /v1/capsules yet (deploy the gateway first)."
+            exit 0
+          fi
+
+      # The probe the directive asks for, executed where the network is: the exact ARDS question, through
+      # the public host, asserting the two things the local suite cannot — that the deployed worker answers
+      # it locally (zero neurons) and that Marino / Egan / ARDSNet / Berlin reach Section 4 on the wire.
+      - name: Probe the live ARDS answer
+        if: always()
+        run: |
+          set -uo pipefail
+          python3 - <<'PY'
+          import json
+          import urllib.error
+          import urllib.request
+
+          QUESTION = "مريض ARDS على جهاز التنفس الصناعي، كيف اضبط حجم المد وجدول PEEP لحماية الرئة؟"
+          url = "https://alanhar-ai-gatewaya.ammaralqhwi20.workers.dev/ask"
+          body = json.dumps({"prompt": QUESTION}).encode("utf-8")
+          req = urllib.request.Request(url, data=body, method="POST")
+          req.add_header("Content-Type", "application/json")
+          req.add_header("Accept", "application/json")
+          # A named client, not "Python-urllib/3.x": Cloudflare answers an anonymous scraping signature
+          # with 403 before the request ever reaches the worker, and this probe must measure the worker.
+          req.add_header("User-Agent", "Al-Anhar-Probe/1.0 (clinical gateway verification)")
+          try:
+              with urllib.request.urlopen(req, timeout=90) as response:
+                  status = response.status
+                  payload = json.loads(response.read().decode("utf-8"))
+          except urllib.error.HTTPError as error:
+              detail = error.read().decode("utf-8", "replace")[:300]
+              print(f"::error title=ARDS PROBE::HTTP {error.code}: {detail}")
+              raise SystemExit(1)
+          except Exception as error:  # noqa: BLE001 — the report is the point, not the traceback
+              print(f"::error title=ARDS PROBE::request failed: {error}")
+              raise SystemExit(1)
+
+          text = payload.get("response") or ""
+          checks = {
+              "HTTP 200": status == 200,
+              "answer_source == local-protocol": payload.get("answer_source") == "local-protocol",
+              "neurons_consumed == 0": payload.get("neurons_consumed") == 0,
+              "protocol == ards-lung-protective": payload.get("local_protocol") == "ards-lung-protective",
+              "Marino cited": "Marino's The ICU Book" in text,
+              "Egan cited": "Egan's Fundamentals of Respiratory Care" in text,
+              "ARDSNet cited": "ARDSNet" in text,
+              "Berlin cited": "Berlin" in text,
+              "Section 4 present": "القسم الرابع" in text,
+              "tidal volume computed (396 mL)": "396" in text,
+              "PEEP/FiO2 ladder present": "PEEP" in text and "FiO" in text,
+              "capsule hit": (payload.get("capsule") or {}).get("hit") is True,
+          }
+          for name, ok in checks.items():
+              print(("PASS " if ok else "FAIL ") + name)
+          print("--- answer_source:", payload.get("answer_source"),
+                "| neurons:", payload.get("neurons_consumed"),
+                "| capsule:", payload.get("capsule"))
+          with open("ards-probe.json", "w", encoding="utf-8") as handle:
+              json.dump(payload, handle, ensure_ascii=False, indent=2)
+          failed = [name for name, ok in checks.items() if not ok]
+          if failed:
+              print("::error title=ARDS PROBE::" + "; ".join(failed))
+              raise SystemExit(1)
+          print(f"::notice title=ARDS PROBE::12/12 — zero neurons, canon cited, capsule attached")
+          PY
+
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: icu-capsule-publish
+          path: |
+            publish.log
+            capsules.json
+            ards-probe.json
+          if-no-files-found: ignore
+          retention-days: 30
