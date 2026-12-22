@@ -55,6 +55,11 @@ run "CLINICAL"     cr  com.example.verification.ClinicalReasoningCheckKt verific
 # never been headlessly compilable, and the fallback test file that was grepped does not exist.
 run "ASSISTANT"    asc com.example.verification.AssistantScreenContractCheckKt verification/AssistantScreenContractCheck.kt
 run "CONSULTANT"   uc  com.example.verification.UniversalConsultantCheckKt verification/UniversalConsultantCheck.kt
+# PR-020 — the Al-Qahwi web bridge: the four WebView capabilities, the file-chooser contract (including
+# its cancellation path), the IME-inset decision, the clipboard channel, and the wiring from the tab to
+# the destination. Compose over android.webkit cannot be compiled headlessly, so the assertions read the
+# source — chosen to fail on the specific mistakes this kind of screen makes.
+run "QAHWI-WEB" qw com.example.verification.QahwiWebBridgeCheckKt verification/QahwiWebBridgeCheck.kt
 # Pre-flight clinical simulation: malaria case through the planner, budget, investigation rules and
 # citation contract. No network — the live Worker probe is Verification.md §6.
 run "PREFLIGHT"    pf  com.example.verification.ClinicalPreflightCheckKt verification/ClinicalPreflightCheck.kt

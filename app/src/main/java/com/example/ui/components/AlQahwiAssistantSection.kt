@@ -117,6 +117,11 @@ fun AlQahwiAssistantSection(
     onCaptureImage: () -> Unit = {},
     onPickImage: () -> Unit = {},
     onClearImage: () -> Unit = {},
+    /**
+     * PR-020 — null means "this host has no web console to open", and the button is not drawn. A button
+     * that does nothing is worse than no button: the clinician taps it once and stops trusting the tab.
+     */
+    onOpenWebEngine: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     AssistantErrorBoundary(isArabic = isArabic, modifier = modifier, showFallback = false) {
@@ -132,7 +137,8 @@ fun AlQahwiAssistantSection(
             imageBusy = imageBusy,
             onCaptureImage = onCaptureImage,
             onPickImage = onPickImage,
-            onClearImage = onClearImage
+            onClearImage = onClearImage,
+            onOpenWebEngine = onOpenWebEngine
         )
     }
 }
@@ -211,7 +217,8 @@ private fun AlQahwiAssistantContent(
     imageBusy: Boolean = false,
     onCaptureImage: () -> Unit = {},
     onPickImage: () -> Unit = {},
-    onClearImage: () -> Unit = {}
+    onClearImage: () -> Unit = {},
+    onOpenWebEngine: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -439,6 +446,31 @@ private fun AlQahwiAssistantContent(
         // explains what the assistant is for instead of presenting an empty box. Purely local — no
         // provider, no key, no network — so it appears instantly on a fresh install.
         AssistantWelcomeCard(isArabic = isArabic, engine = engineState)
+
+        // PR-020 — the hybrid bridge. The native path above is the app's own engine; this opens the same
+        // gateway as the hospital's web console, for the cases where its attachments, tables and copy
+        // button are what the clinician needs. Two views of one service, never two services.
+        val openEngine = onOpenWebEngine
+        if (openEngine != null) {
+            OutlinedButton(
+                onClick = openEngine,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("alqahwi_open_web_engine"),
+                border = BorderStroke(1.dp, HospitalIndigo)
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        "🌐 النسخة الكاملة — محرّك الويب الإنتاجي (مرفقات وجداول ونسخ)"
+                    } else {
+                        "🌐 Full console — production web engine (attachments, tables, copy)"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = HospitalIndigo
+                )
+            }
+        }
 
         OutlinedTextField(
             value = question,

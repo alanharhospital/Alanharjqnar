@@ -179,6 +179,11 @@ fun ClinicalIntelligenceScreen(
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
     onOpenCalculators: () -> Unit = {},
+    /**
+     * PR-020 — opens the production engine as the hospital's web console. Defaulted to a no-op so every
+     * existing host (and every preview/test that constructs this screen) keeps compiling unchanged.
+     */
+    onOpenWebEngine: (() -> Unit)? = null,
     onOpenGuidelines: () -> Unit = DEFAULT_NOOP_OPEN_GUIDELINES,
     dualTrackResult: DualTrackClinicalResult? = null,
     selectedCandidateId: String? = null,
@@ -724,7 +729,8 @@ fun ClinicalIntelligenceScreen(
                         therapeutics = assistantTherapeutics,
                         isArabic = consultIsArabic,
                         onQuestionSubmitted = { assistantQuestion = it },
-                        onNavigateToRegistration = { showRegistrationGate = true }
+                        onNavigateToRegistration = { showRegistrationGate = true },
+                        onOpenWebEngine = onOpenWebEngine
                     )
                 }
             }
