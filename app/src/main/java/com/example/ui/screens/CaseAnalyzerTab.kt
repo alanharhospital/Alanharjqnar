@@ -106,6 +106,7 @@ import com.example.ui.theme.PreprintAmberBg
 import com.example.ui.theme.UrgentCrimson
 import com.example.ui.theme.UrgentCrimsonBg
 import com.example.ui.vision.VisionCaptureController
+import com.example.ui.vision.CaseAttachmentCard
 import com.example.ui.vision.VisionImagingActions
 import com.example.ui.vision.VisionLabTableCard
 import com.example.ui.vision.VisionProgressLine
@@ -275,6 +276,22 @@ internal fun LazyListScope.caseAnalyzerTabItems(
      * tests that do not host activity results compiling and usable.
      */
     visionController: VisionCaptureController? = null,
+    /**
+     * PR-021 — the photograph that travels with *this* case (a radiograph, a lab sheet, a report).
+     *
+     * Distinct from [visionController]: that one reads an image and binds values into the form, while this
+     * one is an attachment the case analyzer's own analysis is asked with. It is drawn inside the case input
+     * area, next to the Analyze button, because the clinician must be able to see what is about to be sent.
+     */
+    attachedImageUri: Uri? = null,
+    attachmentBusy: Boolean = false,
+    attachmentNotice: String? = null,
+    onCaptureCaseImage: () -> Unit = {},
+    onPickCaseImage: () -> Unit = {},
+    onClearCaseImage: () -> Unit = {},
+    /** The sentence shown when the image pass fell back to the text analyzer, if it did. */
+    visionNotice: String? = null,
+    onDismissVisionNotice: () -> Unit = {},
     onOpenLabPhoto: (Uri) -> Unit = {},
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
@@ -999,6 +1016,19 @@ internal fun LazyListScope.caseAnalyzerTabItems(
             }
         }
 
+        // PR-021 — the photograph, inline, immediately above the button that sends it.
+        item(key = "case_attachment") {
+            CaseAttachmentCard(
+                uri = attachedImageUri,
+                busy = attachmentBusy || isAnalyzing,
+                isArabic = strings.isArabic,
+                onCapture = onCaptureCaseImage,
+                onPick = onPickCaseImage,
+                onRemove = onClearCaseImage,
+                notice = attachmentNotice
+            )
+        }
+
         // Analyze & Clear Buttons
         item(key = "case_actions_row") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1018,7 +1048,15 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                     } else {
                         Icon(Icons.Filled.Analytics, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (strings.isArabic) "تحليل الحالة علمياً" else "Analyze Case")
+                        // The label says what will happen: with a photograph, the image is read too.
+                        Text(
+                            when {
+                                strings.isArabic && attachedImageUri != null -> "تحليل الحالة + الصورة"
+                                strings.isArabic -> "تحليل الحالة علمياً"
+                                attachedImageUri != null -> "Analyze Case + Image"
+                                else -> "Analyze Case"
+                            }
+                        )
                     }
                 }
                 OutlinedButton(
@@ -1027,6 +1065,31 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                     modifier = Modifier.testTag("case_clear_btn")
                 ) {
                     Text(if (strings.isArabic) "مسح" else "Clear")
+                }
+            }
+        }
+
+        // PR-021 — the image pass's notice, in place: the analysis still ran, from the case sheet.
+        item(key = "case_vision_notice") {
+            if (!visionNotice.isNullOrBlank()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    modifier = Modifier.testTag("case_vision_notice")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = visionNotice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onDismissVisionNotice) {
+                            Text(if (strings.isArabic) "إغلاق" else "Dismiss")
+                        }
+                    }
                 }
             }
         }

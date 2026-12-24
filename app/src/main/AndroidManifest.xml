@@ -22,10 +22,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
 
+        <!-- PR-020 — `adjustResize` is what makes `Modifier.imePadding()` in the Al-Qahwi web bridge
+             authoritative: the window reports the keyboard as an inset instead of panning the content,
+             so the console's composer is never clipped behind the IME. No other attribute changed;
+             re-pinned in docs/gate_hashes.txt with the rest of PR-020. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

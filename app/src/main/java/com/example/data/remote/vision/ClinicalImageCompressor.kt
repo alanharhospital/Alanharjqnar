@@ -62,8 +62,18 @@ object ClinicalImageCompressor {
     /** Below this the ladder stops descending: a smaller file would stop being a readable report. */
     const val MIN_QUALITY: Int = 45
 
+    /**
+     * JPEG qualities tried in order, high to low.
+     *
+     * The first rung is **80** (PR-021): 80 is the quality the clinical camera contract names, and it is
+     * also the point past which a radiograph gains nothing a reader can see — the extra bytes of 85 were
+     * being spent on film grain. The ladder still descends when a text-dense lab sheet blows the byte
+     * budget, because a readable 65 is worth more than an unreadable 80.
+     */
+    const val TOP_QUALITY: Int = 80
+
     /** JPEG qualities tried in order, high to low. */
-    private val QUALITY_LADDER: IntArray = intArrayOf(85, 75, 65, 55, MIN_QUALITY)
+    private val QUALITY_LADDER: IntArray = intArrayOf(TOP_QUALITY, 75, 65, 55, MIN_QUALITY)
 
     /**
      * The dimensions an image of [width] × [height] must become to fit a [maxEdge] box.

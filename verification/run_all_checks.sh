@@ -55,6 +55,11 @@ run "CLINICAL"     cr  com.example.verification.ClinicalReasoningCheckKt verific
 # never been headlessly compilable, and the fallback test file that was grepped does not exist.
 run "ASSISTANT"    asc com.example.verification.AssistantScreenContractCheckKt verification/AssistantScreenContractCheck.kt
 run "CONSULTANT"   uc  com.example.verification.UniversalConsultantCheckKt verification/UniversalConsultantCheck.kt
+# PR-020 — the Al-Qahwi web bridge: the four WebView capabilities, the file-chooser contract (including
+# its cancellation path), the IME-inset decision, the clipboard channel, and the wiring from the tab to
+# the destination. Compose over android.webkit cannot be compiled headlessly, so the assertions read the
+# source — chosen to fail on the specific mistakes this kind of screen makes.
+run "QAHWI-WEB" qw com.example.verification.QahwiWebBridgeCheckKt verification/QahwiWebBridgeCheck.kt
 # Pre-flight clinical simulation: malaria case through the planner, budget, investigation rules and
 # citation contract. No network — the live Worker probe is Verification.md §6.
 run "PREFLIGHT"    pf  com.example.verification.ClinicalPreflightCheckKt verification/ClinicalPreflightCheck.kt
@@ -81,6 +86,10 @@ run "VISION"      vi  com.example.verification.VisionClientCheckKt verification/
 # abbreviation table (S-GOT→AST, S-GPT→ALT), the first-value-wins rule, the unit refusal that keeps an
 # µmol/L creatinine out of a mg/dL field, and the wiring greps that catch a controller nobody remembered.
 run "VISION-STRUCT" vs com.example.verification.VisionStructuredReaderCheckKt verification/VisionStructuredReaderCheck.kt app/src/main/java/com/example/domain/vision/VisionReading.kt app/src/main/java/com/example/domain/vision/VisionLabBinder.kt app/src/main/java/com/example/domain/vision/VisionPrompts.kt
+# PR-021 — the camera-to-case path: the canon, the four sections, the prose splitter (Arabic and English),
+# the 1024 px / 80 % upload budget read from the compressor, and the wiring that makes the photograph
+# travel with the analysis instead of opening a web console.
+run "VISION-CASE"   vc  com.example.verification.ClinicalVisionCaseCheckKt verification/ClinicalVisionCaseCheck.kt app/src/main/java/com/example/domain/vision/CaseVisionPrompt.kt
 run "FIREBASE"     fb  com.example.verification.FirebaseProviderCheckKt verification/FirebaseProviderCheck.kt verification/shims/firebase/FirebaseAiStub.kt verification/shims/firebase/FirebaseAi.kt verification/shims/firebase/BuildConfigShim.kt verification/shims/firebase/FirebaseAppShim.kt verification/shims/firebase/appcheck/FirebaseAppCheckShim.kt verification/shims/android/IntentShim.kt verification/shims/android/ResourcesShim.kt verification/shims/firebase/appcheck/debug/DebugAppCheckProviderFactory.kt verification/shims/firebase/appcheck/recaptcha/RecaptchaAppCheckProviderFactory.kt app/src/main/java/com/example/core/firebase/AppCheckHelper.kt app/src/main/java/com/example/data/remote/ai/AiFailoverEngine.kt app/src/main/java/com/example/data/remote/ai/FirebaseGeminiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantProviderChain.kt app/src/main/java/com/example/data/remote/ai/CloudflareWorkersAiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantGroundingEnvelope.kt app/src/main/java/com/example/data/remote/ai/ClinicalConsultantPrompt.kt app/src/main/java/com/example/data/remote/ai/GroqChatProvider.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt

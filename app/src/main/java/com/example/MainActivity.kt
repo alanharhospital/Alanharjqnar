@@ -104,6 +104,7 @@ import com.example.ui.screens.ArticleDetailScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CalculatorsScreen
 import com.example.ui.screens.ClinicalIntelligenceScreen
+import com.example.ui.screens.QahwiWebBridgeScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
@@ -130,6 +131,15 @@ const val ROUTE_ARTICLE_DETAIL = "article_detail"
 const val ROUTE_NOTIFICATIONS = "notifications"
 const val ROUTE_PROFILE = "profile_admin"
 const val ROUTE_CALCULATORS = "medical_calculators"
+/**
+ * PR-020 — the hybrid bridge to the production web engine.
+ *
+ * A destination, not a seventh tab: the six tabs are the app's navigation contract and are asserted
+ * elsewhere, while this screen is reached from the Al-Qahwi section itself, where the clinician is
+ * already asking the assistant a question. It is also deliberately *not* inside the Case Analyzer's
+ * route, so nothing about case entry, safety screening or saved cases changes.
+ */
+const val ROUTE_QAHWI_WEB = "qahwi_web_bridge"
 
 private data class MainTabItem(
     val route: String,
@@ -325,6 +335,9 @@ private fun AuthenticatedJournalShell(
     val caseAnalysisState by clinicalVm.caseAnalysisState.collectAsStateWithLifecycle()
     val caseSupportingStudies by clinicalVm.caseSupportingStudies.collectAsStateWithLifecycle()
     val caseSaveError by clinicalVm.caseSaveError.collectAsStateWithLifecycle()
+    // PR-021 — the camera path's own progress and notice, kept beside the analysis state it belongs to.
+    val caseVisionBusy by clinicalVm.caseVisionBusy.collectAsStateWithLifecycle()
+    val caseVisionNotice by clinicalVm.caseVisionNotice.collectAsStateWithLifecycle()
     val diagnosisReportState by clinicalVm.diagnosisReportState.collectAsStateWithLifecycle()
     val diagnosisStudies by clinicalVm.diagnosisStudies.collectAsStateWithLifecycle()
     val evidenceComparisonState by clinicalVm.evidenceComparisonState.collectAsStateWithLifecycle()
@@ -569,6 +582,20 @@ private fun AuthenticatedJournalShell(
                                 onClearCaseInput = { clinicalVm.clearCaseInput() },
                                 onClearCaseSaveError = { clinicalVm.clearCaseSaveError() },
                                 onAnalyzeCase = { clinicalVm.analyzeClinicalCase(strings.isArabic) },
+                                // PR-021 — the camera path: the same screen, the same tabs, one extra
+                                // upload. The photograph is compressed and sent by the ViewModel, so no
+                                // navigation and no web view is involved.
+                                onAnalyzeCaseWithImage = { imageUri ->
+                                    clinicalVm.analyzeCaseWithVision(
+                                        caseInput = caseInput,
+                                        imageUri = imageUri,
+                                        context = context,
+                                        isArabic = strings.isArabic
+                                    )
+                                },
+                                caseVisionBusy = caseVisionBusy,
+                                caseVisionNotice = caseVisionNotice,
+                                onDismissCaseVisionNotice = { clinicalVm.dismissCaseVisionNotice() },
                                 onDismissPiiWarning = { clinicalVm.dismissPiiWarning() },
                                 onConfirmPiiSendAnyway = { clinicalVm.confirmPiiSendAnyway(strings.isArabic) },
                                 onDeleteSavedCase = { id -> clinicalVm.deleteSavedCase(id) },
@@ -581,7 +608,20 @@ private fun AuthenticatedJournalShell(
                                 onClearExportMessage = { clinicalVm.clearReportExportMessage() },
                                 onOpenArticle = ::openArticle,
                                 onToggleArticleBookmark = { art, lib -> libraryAdminVm.toggleBookmark(art, lib) },
-                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } }
+                                onOpenCalculators = { navController.navigate(ROUTE_CALCULATORS) { launchSingleTop = true } },
+                                onOpenWebEngine = {
+                                    navController.navigate(ROUTE_QAHWI_WEB) { launchSingleTop = true }
+                                }
+                            )
+                        }
+
+                        // PR-020 — the production engine, rendered as the hospital's web console. The same
+                        // worker the native provider calls, so the two surfaces cannot disagree about the
+                        // answer; this one adds the console's attachments, tables and copy affordances.
+                        composable(ROUTE_QAHWI_WEB) {
+                            QahwiWebBridgeScreen(
+                                isArabic = strings.isArabic,
+                                onBack = { navController.popBackStack() }
                             )
                         }
 

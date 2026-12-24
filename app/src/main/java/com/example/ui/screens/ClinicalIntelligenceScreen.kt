@@ -166,6 +166,17 @@ fun ClinicalIntelligenceScreen(
     onClearCaseInput: () -> Unit,
     onClearCaseSaveError: () -> Unit = {},
     onAnalyzeCase: () -> Unit,
+    /**
+     * PR-021 — the same analysis, asked *with* the photograph the clinician attached.
+     *
+     * Defaulted so every existing host, preview and test keeps compiling; MainActivity routes it to
+     * `ClinicalIntelligenceViewModel.analyzeCaseWithVision`, which compresses, uploads and maps the reply
+     * into the very same state the text analysis fills — so the clinician never leaves this screen.
+     */
+    onAnalyzeCaseWithImage: (android.net.Uri) -> Unit = {},
+    caseVisionBusy: Boolean = false,
+    caseVisionNotice: String? = null,
+    onDismissCaseVisionNotice: () -> Unit = {},
     onDismissPiiWarning: () -> Unit = {},
     onConfirmPiiSendAnyway: () -> Unit = {},
     onDeleteSavedCase: (String) -> Unit,
@@ -179,6 +190,11 @@ fun ClinicalIntelligenceScreen(
     onOpenArticle: (ResearchArticle) -> Unit,
     onToggleArticleBookmark: (ResearchArticle, LibraryItem?) -> Unit,
     onOpenCalculators: () -> Unit = {},
+    /**
+     * PR-020 — opens the production engine as the hospital's web console. Defaulted to a no-op so every
+     * existing host (and every preview/test that constructs this screen) keeps compiling unchanged.
+     */
+    onOpenWebEngine: (() -> Unit)? = null,
     onOpenGuidelines: () -> Unit = DEFAULT_NOOP_OPEN_GUIDELINES,
     dualTrackResult: DualTrackClinicalResult? = null,
     selectedCandidateId: String? = null,
@@ -248,6 +264,10 @@ fun ClinicalIntelligenceScreen(
             }
         }
     )
+
+    // PR-021 — the photograph that travels with the case. Hoisted here for the same reason as the two
+    // controllers above: the camera and picker launchers must outlive the scroll position of the input card.
+    val caseAttachment = com.example.ui.vision.rememberCaseImageAttachment(isArabic = strings.isArabic)
 
     // EXTENDED CLINICAL VAULTS — ACUTE_CHEST_PAIN_TRIAGE step-by-step algorithm.
     // Parsed once on Dispatchers.IO (loader = process singleton, in-memory cache afterwards).
@@ -617,7 +637,20 @@ fun ClinicalIntelligenceScreen(
                     onUpdateCaseInput = onUpdateCaseInput,
                     onClearCaseInput = onClearCaseInput,
                     onClearCaseSaveError = onClearCaseSaveError,
-                    onAnalyzeCase = onAnalyzeCase,
+                    // With a photograph attached the same button runs the image pass; without one it runs
+                    // the text analysis, so there is still exactly ONE analyze action on this screen.
+                    onAnalyzeCase = {
+                        val attached = caseAttachment.uri
+                        if (attached != null) onAnalyzeCaseWithImage(attached) else onAnalyzeCase()
+                    },
+                    attachedImageUri = caseAttachment.uri,
+                    attachmentBusy = caseAttachment.busy || caseVisionBusy,
+                    attachmentNotice = caseAttachment.notice,
+                    onCaptureCaseImage = { caseAttachment.capture() },
+                    onPickCaseImage = { caseAttachment.pick() },
+                    onClearCaseImage = { caseAttachment.clear() },
+                    visionNotice = caseVisionNotice,
+                    onDismissVisionNotice = onDismissCaseVisionNotice,
                     onExportReportPdf = onExportReportPdf,
                     onPrintReportPdf = onPrintReportPdf,
                     onOpenDifferentialTab = { selectedSubTab = 4 },
@@ -724,7 +757,8 @@ fun ClinicalIntelligenceScreen(
                         therapeutics = assistantTherapeutics,
                         isArabic = consultIsArabic,
                         onQuestionSubmitted = { assistantQuestion = it },
-                        onNavigateToRegistration = { showRegistrationGate = true }
+                        onNavigateToRegistration = { showRegistrationGate = true },
+                        onOpenWebEngine = onOpenWebEngine
                     )
                 }
             }

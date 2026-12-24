@@ -16,6 +16,7 @@ import com.example.domain.model.ProtocolDoseReference
 import com.example.domain.model.ResearchArticle
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.domain.vision.CaseVisionPrompt
 
 interface AiCaseProvider {
     val providerId: AiProviderId
@@ -62,6 +63,13 @@ object ClinicalCasePromptAndParser {
                c) For suspected malaria the decision tests are Giemsa thick and thin films, a rapid diagnostic test, CBC with platelets, blood glucose, LFTs, renal function and lactate — not a chest film.
                d) Give the hospital-approval reference dose for each recommended drug (drug, route, mg/kg or mg, interval, duration), attributed to Harrison's or the local formulary. Present it as a REFERENCE DOSE, not as an order for this patient; renal adjustment and monitoring belong beside it.
                e) Say plainly when the data are insufficient to rank a differential, and name the specific missing item that would change the ranking.
+               f) ORTHOPAEDIC CASES — the canon is ${CaseVisionPrompt.ORTHOPAEDIC_CANON}, the hospital's
+                  3,986-protocol reference. Classify every fracture twice: the descriptive pattern (open or
+                  closed, articular or extra-articular, displacement) AND the AO/OTA code; state the
+                  stability and what it implies; then name the fixation construct and the weight-based
+                  planned drug doses the canon recommends for that pattern. If the entered data cannot
+                  support an AO/OTA code, write "AO/OTA not codable from the entered data" — never guess a
+                  class, and never invent a fracture line the images do not show.
             9. Respond ONLY with a valid raw JSON object (no markdown fences, no commentary) matching this exact schema:
             {
               "identifiedTopic": "string",
