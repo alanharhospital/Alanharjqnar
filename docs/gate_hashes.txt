@@ -45,6 +45,16 @@
 #                               added: the vision client, the compressor and the binder use what the app
 #                               already had (`HttpURLConnection`, `BitmapFactory`, `Matrix`, `org.json`).
 #
+# PR-021 re-pins exactly one entry:
+#   MainActivity.kt             three lines and one collector were added, and nothing else moved:
+#                               `clinicalVm.caseVisionBusy` / `caseVisionNotice` are collected beside
+#                               `caseAnalysisState`, and the screen is given `onAnalyzeCaseWithImage` +
+#                               `onDismissCaseVisionNotice`. That wiring is what keeps the camera path inside
+#                               the native case analyzer (the photograph is compressed and sent by the
+#                               ViewModel) instead of routing the clinician to the web console. No route was
+#                               added, no permission was added, Room did not move (`version = 3`), and the
+#                               APK budget is unchanged. The hash below records exactly that.
+#
 # Room is deliberately in this list and did not move: JournalDatabase.kt stays at `version = 3` through a
 # merge that changed 132 files. Its hash below is the proof.
 #
@@ -56,7 +66,7 @@ d6d4631366ce166c2b97d7ebffc018fecd81ed8dc70c51e993ae3da2ea087b2e  firestore.rule
 f46953b0506c51c9af9d2bba4e41d36a11f6b2e4e76cc064b73a794a61b248a5  gradle.properties
 de4d397b5f1ca33028ab00f8c0c1c62977c9253cdbed95424aef4e9cb3dfed1e  app/src/main/java/com/example/core/i18n/AppStrings.kt
 2896d0fc2de397f7128136d66e4c3fd11f2a35a83baa15cd1cffbaede090a803  app/src/main/java/com/example/data/local/PreferencesManager.kt
-54a1eb51b889bd74980ca6c920a2e2ef83fd293e24371b633ea6d51cd59a19a6  app/src/main/java/com/example/MainActivity.kt
+1090e3609e554fe395fe5d10fdf018b92f9a5a6f602394704a9b23f451b1ed76  app/src/main/java/com/example/MainActivity.kt
 364dfad2496c4a688abeff00d75efe5522f1fe3fb5dd60fa5fe204e01e84442c  app/src/main/java/com/example/core/firebase/AuthManager.kt
 f9f3b828dcd2ec9f220aaefb7bee556fae41fa95ec7a48af77d5e98abffe8540  app/src/main/java/com/example/data/repository/GeminiScientificAssistant.kt
 a81cf38bef3ace2dd05840a09f90bd7e2c382e7d62388b8adabb59dc9a944de3  app/src/main/java/com/example/data/remote/AcademicNetworkClients.kt

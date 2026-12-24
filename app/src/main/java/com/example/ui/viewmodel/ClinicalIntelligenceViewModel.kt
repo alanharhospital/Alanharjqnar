@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.clinical.ClinicalProtocolResolver
@@ -13,10 +14,14 @@ import com.example.data.remote.MultiDatabaseSearchService
 import com.example.data.remote.ai.ConsultLanguage
 import com.example.data.repository.AiCaseFailoverOrchestrator
 import com.example.data.repository.CasePiiDetector
+import com.example.data.repository.CaseVisionMapper
 import com.example.data.repository.ClinicalErrorMapper
 import com.example.data.repository.ClinicalReportPdfExporter
 import com.example.data.repository.CloudflareWorkersAiCaseProvider
 import com.example.data.repository.ClinicalSafetyScreener
+import com.example.data.remote.vision.ClinicalImageCompressor
+import com.example.data.remote.vision.ClinicalVisionClient
+import com.example.domain.vision.CaseVisionPrompt
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiCaseProvider
 import com.example.data.repository.GeminiScientificAssistant
@@ -47,6 +52,7 @@ import com.example.domain.model.UiState
 import com.example.domain.taxonomy.MedicalTaxonomy
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,6 +61,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -85,6 +92,22 @@ class ClinicalIntelligenceViewModel(
 
     private val _caseSaveError = MutableStateFlow<String?>(null)
     val caseSaveError: StateFlow<String?> = _caseSaveError.asStateFlow()
+
+    private val _caseVisionBusy = MutableStateFlow(false)
+    val caseVisionBusy: StateFlow<Boolean> = _caseVisionBusy.asStateFlow()
+
+    private val _caseVisionNotice = MutableStateFlow<String?>(null)
+    val caseVisionNotice: StateFlow<String?> = _caseVisionNotice.asStateFlow()
+
+    /**
+     * The photograph a PII confirmation was interrupted for.
+     *
+     * The text path asks the clinician to confirm before any case text leaves the device. A case with an
+     * image must ask the same question, and confirming it must resume *with the photograph* — otherwise the
+     * confirmation would silently turn the image pass into a text-only one. Only the application context is
+     * held, never an Activity, so a long-lived ViewModel cannot leak a screen.
+     */
+    private var pendingVision: PendingVision? = null
 
     private val _pendingPiiWarning = MutableStateFlow<PiiWarningState?>(null)
     val pendingPiiWarning: StateFlow<PiiWarningState?> = _pendingPiiWarning.asStateFlow()
@@ -249,6 +272,19 @@ class ClinicalIntelligenceViewModel(
     fun confirmPiiSendAnyway(isArabic: Boolean) {
         val pending = _pendingPiiWarning.value ?: return
         _pendingPiiWarning.value = null
+        val imagePending = pendingVision
+        pendingVision = null
+        if (imagePending != null) {
+            // The clinician confirmed a case that carries a photograph, so the photograph goes with it.
+            analyzeCaseWithVision(
+                caseInput = imagePending.caseInput,
+                imageUri = imagePending.imageUri,
+                context = imagePending.context,
+                isArabic = imagePending.isArabic,
+                bypassPiiWarning = true
+            )
+            return
+        }
         analyzeClinicalCase(
             isArabic = isArabic,
             saveSession = pending.saveSessionAfterConfirm,
@@ -481,6 +517,159 @@ class ClinicalIntelligenceViewModel(
             )
         }
     }
+
+    /**
+     * PR-021 — the camera path: a de-identified case sheet **and** a photograph, answered natively.
+     *
+     * The clinician never leaves the case analyzer. The photograph is compressed to the hospital's upload
+     * budget (long edge 1024 px, JPEG from 80 % down a quality ladder), sent to the Cloudflare vision bridge
+     * as a multi-modal message, and the reply is mapped onto the same [ClinicalCaseAnalysisResult] the text
+     * analyzer produces — so the differential tab, the investigations tab and the therapeutics card fill
+     * themselves, and the screen only swaps its state to `Success`.
+     *
+     * Three decisions worth stating, because they are the ones that fail in the field:
+     *
+     * 1. **The dual track runs first, and unconditionally.** The vault-backed differential and the local dose
+     *    protocol come from the case sheet, not from the network. Running it before the upload means a dead
+     *    bridge still leaves the clinician with a populated, cited analysis instead of an empty screen.
+     * 2. **A failed upload is not a failed analysis.** The notice says the image could not be read and the
+     *    text analyzer takes over in the same breath — the photograph is an addition, never a precondition.
+     * 3. **The image is read on [Dispatchers.IO].** Decoding a 12-megapixel radiograph is hundreds of
+     *    milliseconds of work that would otherwise be a visible stutter in a screen the clinician is typing in.
+     *
+     * @param caseInput the sheet as it stands on screen.
+     * @param imageUri the picked or captured photograph (`content://` from FileProvider or the picker).
+     * @param context any context; only the application context is used.
+     * @param isArabic whether the reply and the notices should be Arabic.
+     * @param bypassPiiWarning set only by [confirmPiiSendAnyway], after the clinician has confirmed.
+     */
+    fun analyzeCaseWithVision(
+        caseInput: ClinicalCaseInput,
+        imageUri: Uri,
+        context: Context,
+        isArabic: Boolean,
+        bypassPiiWarning: Boolean = false
+    ) {
+        if (_caseAnalysisState.value is UiState.Loading) return
+        val now = System.currentTimeMillis()
+        if (!bypassPiiWarning && now - lastAnalyzeTriggerMs < 800L) return
+
+        if (!caseInput.hasMeaningfulInput() || caseInput.buildDeidentifiedSummaryText(isArabic).isBlank()) {
+            _caseAnalysisState.value = UiState.Error(
+                if (isArabic) {
+                    "يرجى إدخال معلومة سريرية واحدة على الأقل (شكوى أو علامة حيوية أو فحص) قبل تحليل الصورة."
+                } else {
+                    "Please enter at least one meaningful clinical field before analysing the image."
+                }
+            )
+            return
+        }
+
+        // The same PII gate as the text path, resumed with the photograph on confirmation.
+        val orchestrator = aiFailoverOrchestrator
+        if (!bypassPiiWarning && orchestrator != null && orchestrator.hasActiveExternalProvider()) {
+            val piiOutcome = CasePiiDetector.inspect(caseInput, isArabic)
+            if (piiOutcome.hasPotentialPii) {
+                pendingVision = PendingVision(
+                    caseInput = caseInput,
+                    imageUri = imageUri,
+                    context = context.applicationContext,
+                    isArabic = isArabic
+                )
+                _pendingPiiWarning.value = PiiWarningState(
+                    categories = piiOutcome.categories,
+                    matchedFieldLabels = piiOutcome.fieldLabels,
+                    saveSessionAfterConfirm = true
+                )
+                return
+            }
+        }
+
+        lastAnalyzeTriggerMs = now
+        _caseSaveError.value = null
+        _caseVisionNotice.value = null
+        refreshDualTrackAnalysis(isArabic = isArabic, enrichWithVaults = true)
+
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            _caseAnalysisState.value = UiState.Loading
+            _caseVisionBusy.value = true
+            var failure: String? = null
+            try {
+                val compressed = withContext(Dispatchers.IO) {
+                    ClinicalImageCompressor.compress(appContext, imageUri)
+                }
+                if (compressed == null) {
+                    failure = if (isArabic) {
+                        "تعذّرت قراءة الصورة المرفقة (صيغة غير مدعومة أو ملف تالف)."
+                    } else {
+                        "The attached image could not be decoded (unsupported format or damaged file)."
+                    }
+                } else {
+                    val question = CaseVisionPrompt.buildQuestion(
+                        caseSummary = caseInput.buildDeidentifiedSummaryText(isArabic),
+                        isArabic = isArabic
+                    )
+                    when (val outcome = ClinicalVisionClient.interpret(question, compressed.bytes, compressed.mime)) {
+                        is ClinicalVisionClient.Outcome.Answer -> {
+                            val mapped = CaseVisionMapper.map(outcome.text, isArabic)
+                            if (mapped == null) {
+                                failure = if (isArabic) {
+                                    "عاد جسر الرؤية برد فارغ."
+                                } else {
+                                    "The vision bridge returned an empty reading."
+                                }
+                            } else {
+                                _caseAnalysisState.value = UiState.Success(mapped)
+                            }
+                        }
+                        is ClinicalVisionClient.Outcome.Quota -> failure = if (isArabic) {
+                            "حصة جسر الرؤية مستهلكة مؤقتاً؛ رُوجعت الحالة بالسجل النصي."
+                        } else {
+                            "The vision bridge is rate-limited right now; the case was read from the sheet."
+                        }
+                        is ClinicalVisionClient.Outcome.Licence -> failure = if (isArabic) {
+                            "مفتاح جسر الرؤية يحتاج تجديداً؛ رُوجعت الحالة بالسجل النصي."
+                        } else {
+                            "The vision bridge key needs renewal; the case was read from the sheet."
+                        }
+                        is ClinicalVisionClient.Outcome.Failed -> failure = if (isArabic) {
+                            "لم يكمل جسر الرؤية القراءة؛ رُوجعت الحالة بالسجل النصي."
+                        } else {
+                            "The vision bridge could not complete the reading; the case was read from the sheet."
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                failure = error.message
+            } finally {
+                _caseVisionBusy.value = false
+            }
+
+            val notice = failure
+            if (notice != null) {
+                _caseVisionNotice.value = notice
+                // The photograph is an addition, not a precondition: fall back to the text analyzer.
+                _caseAnalysisState.value = null
+                analyzeClinicalCase(isArabic = isArabic, bypassPiiWarning = true)
+            }
+        }
+    }
+
+    /** Clears the image-pass banner once the clinician has read it. */
+    fun dismissCaseVisionNotice() {
+        _caseVisionNotice.value = null
+    }
+
+    /** The photograph held while the PII confirmation is on screen. */
+    private data class PendingVision(
+        val caseInput: ClinicalCaseInput,
+        val imageUri: Uri,
+        val context: Context,
+        val isArabic: Boolean
+    )
 
     fun analyzeClinicalCase(
         isArabic: Boolean,

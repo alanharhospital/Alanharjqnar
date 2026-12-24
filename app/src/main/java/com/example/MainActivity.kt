@@ -335,6 +335,9 @@ private fun AuthenticatedJournalShell(
     val caseAnalysisState by clinicalVm.caseAnalysisState.collectAsStateWithLifecycle()
     val caseSupportingStudies by clinicalVm.caseSupportingStudies.collectAsStateWithLifecycle()
     val caseSaveError by clinicalVm.caseSaveError.collectAsStateWithLifecycle()
+    // PR-021 — the camera path's own progress and notice, kept beside the analysis state it belongs to.
+    val caseVisionBusy by clinicalVm.caseVisionBusy.collectAsStateWithLifecycle()
+    val caseVisionNotice by clinicalVm.caseVisionNotice.collectAsStateWithLifecycle()
     val diagnosisReportState by clinicalVm.diagnosisReportState.collectAsStateWithLifecycle()
     val diagnosisStudies by clinicalVm.diagnosisStudies.collectAsStateWithLifecycle()
     val evidenceComparisonState by clinicalVm.evidenceComparisonState.collectAsStateWithLifecycle()
@@ -579,6 +582,20 @@ private fun AuthenticatedJournalShell(
                                 onClearCaseInput = { clinicalVm.clearCaseInput() },
                                 onClearCaseSaveError = { clinicalVm.clearCaseSaveError() },
                                 onAnalyzeCase = { clinicalVm.analyzeClinicalCase(strings.isArabic) },
+                                // PR-021 — the camera path: the same screen, the same tabs, one extra
+                                // upload. The photograph is compressed and sent by the ViewModel, so no
+                                // navigation and no web view is involved.
+                                onAnalyzeCaseWithImage = { imageUri ->
+                                    clinicalVm.analyzeCaseWithVision(
+                                        caseInput = caseInput,
+                                        imageUri = imageUri,
+                                        context = context,
+                                        isArabic = strings.isArabic
+                                    )
+                                },
+                                caseVisionBusy = caseVisionBusy,
+                                caseVisionNotice = caseVisionNotice,
+                                onDismissCaseVisionNotice = { clinicalVm.dismissCaseVisionNotice() },
                                 onDismissPiiWarning = { clinicalVm.dismissPiiWarning() },
                                 onConfirmPiiSendAnyway = { clinicalVm.confirmPiiSendAnyway(strings.isArabic) },
                                 onDeleteSavedCase = { id -> clinicalVm.deleteSavedCase(id) },
