@@ -266,8 +266,9 @@ class ClinicalKnowledgeRepository(
      */
     suspend fun installHospitalCapsules(): HospitalCapsuleIndex {
         if (HospitalCapsuleRegistry.isInstalled) return HospitalCapsuleRegistry.current()
-        loadMutex.withLock {
-            if (HospitalCapsuleRegistry.isInstalled) return HospitalCapsuleRegistry.current()
+        // `return` on the lock: `withLock` is inline, so the block's last expression is the function's value.
+        return loadMutex.withLock {
+            if (HospitalCapsuleRegistry.isInstalled) return@withLock HospitalCapsuleRegistry.current()
             val index = withContext(Dispatchers.IO) {
                 withTimeoutOrNull(CAPSULE_LOAD_TIMEOUT_MS) {
                     runCatching {

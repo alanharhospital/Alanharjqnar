@@ -1,4 +1,4 @@
-# SHA-256 of the 27 files a change must not touch by accident.
+# SHA-256 of the 28 files a change must not touch by accident.
 #
 # PR-013 (merge of `main` + version 1.5.2) re-pinned every entry, and the reason is the merge itself,
 # not a feature: this branch and `main` had **no common ancestor**, so the three-way merge had to be
@@ -124,13 +124,17 @@ c88234832f4969e5963d48710e32a9585ea8b8a0db32ac923f1c5a8c04c3bd92  cloudflare-wor
 #                               quietly fill them with invented capsules and have it pass review unnoticed.
 #   apk_size_gate.sh            the single definition of the 48,000,000-byte ceiling (was 38,000,000).
 #                               Raised in exactly one place, asserted by CapsuleBindingCheck.kt.
+#   DualTrackClinicalEngine.kt  installs the capsule index before a case's references are assembled,
+#                               so the binder runs on the case path and not only on the pearl path.
 # ---------------------------------------------------------------------------------------------------
 2b843fde7c9ad110b8eb88557f4bcd630ef6db3a0929eaf606673e0fc5e5339b  app/src/main/java/com/example/core/clinical/HospitalCapsuleIndex.kt
 1204ed558295a08b5ae38e1f220cec993b4d3abdf0937e6a6dd96007d8deb6a5  app/src/main/java/com/example/domain/clinical/LocalClinicalVault.kt
 dd877ce3e888df8b62a190b2291ae6427b3c37ee0dfce5a860464d0a4435d7d4  app/src/main/java/com/example/domain/vision/CaseFusion.kt
-50590cd1134654a6ad350d08475f95cbeb101ef5fd917d8cbda4911a3efed488  app/src/main/java/com/example/data/repository/ClinicalKnowledgeRepository.kt
+90da83a99462a34c167689bfc70ba693c864dda307377116ba4cb367d71b48e0  app/src/main/java/com/example/data/repository/ClinicalKnowledgeRepository.kt
 3f4b8cba16b5183d57bc4a8a586534d1aa2d0f1157c855981fd116acf9b3f00d  app/src/main/java/com/example/data/repository/ClinicalReportPdfExporter.kt
 bab2eabaabf1624952dd0cf362cab907829856db2cfe1b685b70f625f5d7558d  app/src/main/java/com/example/data/remote/ai/DynamicKnowledgeIngestion.kt
 1c2b2bbc1d7bdb1ec2db57c6859394b11db0d8098fd9bcaf7baaca30f3ea8235  app/src/main/assets/clinical_knowledge/campbell_orthopaedics_15th.json
 0c9e483c1c450a5c9d6579035267ad2890c15f74d08603363e4e17bfc8ad1c64  app/src/main/assets/clinical_knowledge/alanhar_drive_vault_merged.json
 9b5dd0b26d5c641db718e82831bc2300bbf30e1e76537bd4b97ffc808a92b8c6  verification/apk_size_gate.sh
+
+862f5a53ac5221ee5e7cf1a4dd25457fd4489e5bb5d4e4e9a62ff6a1d38b0684  app/src/main/java/com/example/domain/clinical/DualTrackClinicalEngine.kt

@@ -507,6 +507,10 @@ object DualTrackClinicalEngine {
         isArabic: Boolean
     ): DualTrackClinicalResult = withContext(Dispatchers.IO) {
         val clinicalRepo = ClinicalKnowledgeRepository.getInstance(context?.applicationContext)
+        // PR-023 — install the bundled capsule index BEFORE any reference is assembled for this case, so a
+        // citation printed below can be resolved to its `capsule_id` instead of being labelled unverified by
+        // default. Never throws: an absent or empty deck is a normal state, not an error.
+        runCatching { clinicalRepo.installHospitalCapsules() }
         val respRepo = RespiratoryKnowledgeRepository.getInstance(context?.applicationContext)
         val masterDrugs = MasterClinicalDrugsVaultLoader.loadFromAssetsOnIo(context?.applicationContext)
         val snap = buildSnapshot(input)
