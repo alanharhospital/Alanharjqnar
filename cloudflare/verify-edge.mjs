@@ -196,6 +196,162 @@ check("upstream.router.is.imported",
   "the entry must use the engine's router, not a second implementation");
 check("upstream.no.key.literal", !/gsk_[A-Za-z0-9]{8}/.test(indexSource));
 
+// ---------------------------------------------------------------- PR-022: POST /v1/case/analyze
+// The case route is the one route that returns a *record* rather than prose, so its contract is the thing
+// four tabs read. These checks post to it through the live entry with a stubbed binding, which is the only
+// way to prove the eight keys, the canon, the link allowlist and the capsule grounding before a deploy.
+import { CAMPBELL_CANON, CASE_ANALYZE_PATH, capsuleKeyScore } from "../cloudflare-worker/src/case-analyze.js";
+
+const postTo = (path, body, env = {}) =>
+  worker.fetch(
+    new Request(`https://edge.test${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    env
+  );
+
+const caseJson = (extra = {}) =>
+  JSON.stringify({
+    radiologicalFindings: "Transverse fracture line, midshaft right femur, 2 cm displacement. See https://evil.example.com/x",
+    clinicalAssessment: "Closed midshaft femoral fracture, AO/OTA 32-A3, unstable.",
+    treatmentPlan: "Intramedullary nailing; cefazolin 2 g at induction.",
+    rationalizedInvestigations: "- CT knee only if intra-articular is suspected\n- ALARA",
+    differentialDiagnoses: ["Midshaft femoral fracture", "Associated vascular injury"],
+    missingPriorityItems: [{ item: "CT knee", priority: "عاجل" }, { item: "CBC", priority: "IMPORTANT" }],
+    activeResearchLinks: [
+      { title: "PubMed record", url: "https://pubmed.ncbi.nlm.nih.gov/12345678/" },
+      { title: "Marketing", url: "https://evil.example.com/study" },
+      { title: "Insecure DOI", url: "http://doi.org/10.2106/x" },
+    ],
+    ...extra,
+  });
+
+let capturedCaseCall = null;
+const caseEnv = {
+  AI: {
+    run: async (model, args) => {
+      capturedCaseCall = { model, args };
+      return { response: caseJson() };
+    },
+  },
+  CAPSULES: {
+    list: async () => ({
+      keys: [
+        { name: "campbell_operative_orthopaedics_15th" },
+        { name: "capsule_GUIDELINE_MALARIA_SEVERE_WHO_36048717" },
+      ],
+    }),
+    get: async (key) =>
+      JSON.stringify({
+        reference_title: key,
+        evidence_level: "Textbook, 15th Edition",
+        sections: { monograph_local: "Intramedullary nailing is the standard for midshaft femoral fractures." },
+      }),
+  },
+};
+
+const caseRes = await postTo(
+  CASE_ANALYZE_PATH,
+  {
+    caseData: { chiefComplaint: "right thigh pain after a fall", age: 34, sex: "male", imaging: "femur radiograph" },
+    imageBase64: `data:image/jpeg;base64,${"A".repeat(2000)}`,
+    localVaultContext: "Local classification: 32-A3. Renal function normal.",
+    isArabic: true,
+  },
+  caseEnv
+);
+const caseBody = await caseRes.json();
+check("case.200", caseRes.status === 200, String(caseRes.status));
+check("case.content.type.json", String(caseRes.headers.get("content-type")).includes("application/json"));
+check("case.no.html", !/<html/i.test(JSON.stringify(caseBody)));
+for (const key of [
+  "radiologicalFindings",
+  "clinicalAssessment",
+  "treatmentPlan",
+  "rationalizedInvestigations",
+  "medicalReferences",
+  "differentialDiagnoses",
+  "missingPriorityItems",
+  "activeResearchLinks",
+]) {
+  check(`case.field.${key}`, caseBody[key] !== undefined, String(caseBody[key]).slice(0, 40));
+}
+check("case.status.ok", caseBody.status === "ok", caseBody.status);
+check("case.vision.used", caseBody.vision_used === true && /vision/.test(caseBody.answer_source));
+check("case.reads.image", /llama-3\.2-11b-vision/.test(String(caseBody.vision_model)), caseBody.vision_model);
+check("case.canon.named", /Campbell/.test(caseBody.medicalReferences) && /15th Edition/.test(caseBody.medicalReferences));
+check("case.canon.protocols", caseBody.campbell_protocols === CAMPBELL_CANON.protocols, String(caseBody.campbell_protocols));
+check(
+  "case.canon.lower.limb.chapter",
+  (caseBody.campbell_chapters || []).some((c) => /Lower Extremity/.test(c.title)),
+  JSON.stringify(caseBody.campbell_chapters)
+);
+check("case.differentials.kept", Array.isArray(caseBody.differentialDiagnoses) && caseBody.differentialDiagnoses.length === 2);
+check(
+  "case.priority.normalised",
+  caseBody.missingPriorityItems[0].priority === "URGENT" && caseBody.missingPriorityItems[1].priority === "IMPORTANT",
+  JSON.stringify(caseBody.missingPriorityItems)
+);
+const caseLinks = caseBody.activeResearchLinks || [];
+check("case.links.present", caseLinks.length > 0);
+check("case.links.allowed.only", caseLinks.every((l) => /^https:\/\//.test(l.url)), JSON.stringify(caseLinks.map((l) => l.url)));
+check("case.links.no.marketing", !caseLinks.some((l) => /evil\.example\.com/.test(l.url)));
+check("case.links.keep.pubmed", caseLinks.some((l) => /pubmed\.ncbi\.nlm\.nih\.gov\/12345678/.test(l.url)));
+check("case.links.search.generated", caseLinks.some((l) => l.source === "search" && /europepmc\.org\/search/.test(l.url)));
+check(
+  "case.text.has.no.url",
+  !/https?:\/\//.test(caseBody.radiologicalFindings + caseBody.clinicalAssessment + caseBody.treatmentPlan),
+  caseBody.radiologicalFindings.slice(0, 80)
+);
+// Capsules: the namespace is listed, and only what shares a word with the case is read into the record.
+check("case.capsules.read", JSON.stringify(caseBody.capsules_used) === '["campbell_operative_orthopaedics_15th"]',
+  JSON.stringify(caseBody.capsules_used));
+check("case.capsule.score.separates", capsuleKeyScore("campbell_operative_orthopaedics_15th", "femur fracture", null,
+  ["campbell", "orthopaedics"]) > capsuleKeyScore("capsule_GUIDELINE_MALARIA_SEVERE_WHO_36048717", "femur fracture", null,
+  ["campbell", "orthopaedics"]));
+check("case.capsule.prompt.carries.text", /Intramedullary nailing is the standard/.test(String(capturedCaseCall.args.prompt)));
+check("case.local.context.reaches.model", /Local classification: 32-A3/.test(String(capturedCaseCall.args.prompt)));
+// The mandate (system prompt) travels concatenated with the user turn through the engine's vision runner,
+// so this asserts the *server-owned* instruction reached the model, not just the case text.
+check(
+  "case.system.forbids.citations",
+  /لا تكتب مراجع ولا روابط/.test(String(capturedCaseCall.args.prompt)),
+  "the model must be forbidden from writing citations the server owns"
+);
+
+// A text-only case must not touch the vision runner at all.
+let textOnlyVisionCalls = 0;
+const textEnv = {
+  AI: {
+    run: async (model, args) => {
+      if (/vision/.test(String(model))) textOnlyVisionCalls += 1;
+      return { response: caseJson() };
+    },
+  },
+};
+const textRes = await postTo(CASE_ANALYZE_PATH, { caseData: "clavicle fracture, 22 y", isArabic: false }, textEnv);
+const textBody = await textRes.json();
+check("case.text.only.200", textRes.status === 200, String(textRes.status));
+check("case.text.only.no.vision", textOnlyVisionCalls === 0 && textBody.vision_used === false);
+check("case.text.only.no.image.claim", /No image was attached/i.test(textBody.radiologicalFindings), textBody.radiologicalFindings);
+
+// A model that answers in prose is not a failure: the prose becomes the reading and `status` says so.
+const proseEnv = { AI: { run: async () => ({ response: "التشخيص: كسر ترقوة أوسط. الخطة: تثبيت بالحزام." }) } };
+const proseBody = await (await postTo(CASE_ANALYZE_PATH, { caseData: "كسر ترقوة", isArabic: true }, proseEnv)).json();
+check("case.prose.status", proseBody.status === "prose", proseBody.status);
+check("case.prose.kept", /كسر ترقوة/.test(proseBody.clinicalAssessment));
+
+// Refusals stay refusals: nothing to analyse is a 400, and the wrong method is not a 200.
+const emptyRes = await postTo(CASE_ANALYZE_PATH, { isArabic: true }, {});
+check("case.empty.400", emptyRes.status === 400, String(emptyRes.status));
+const getRes = await call(new Request(`https://edge.test${CASE_ANALYZE_PATH}`));
+check("case.get.not.ok", getRes.status >= 400, String(getRes.status));
+// A worker with no binding at all must say which one is missing, on the case route too.
+const noBindingRes = await postTo(CASE_ANALYZE_PATH, { caseData: "femur fracture" }, {});
+check("case.no.binding.503", noBindingRes.status === 503, String(noBindingRes.status));
+
 // ---------------------------------------------------------------- report
 const failed = results.filter((r) => !r.cond);
 failed.forEach((r) => console.error(`FAIL ${r.name}  ${r.detail}`));

@@ -55,6 +55,19 @@
 #                               added, no permission was added, Room did not move (`version = 3`), and the
 #                               APK budget is unchanged. The hash below records exactly that.
 #
+# PR-022 re-pins exactly one entry:
+#   cloudflare-worker/src/gateway.js
+#                               one import block, one route registration, one health field and one handler
+#                               (`handleCaseAnalyze`) were added for `POST /v1/case/analyze`. Nothing that
+#                               already answered was edited: `/v1/chat/completions`, `/ask`, the vision route,
+#                               the pinned Artesunate protocol, the ICU constants and the four-section
+#                               assembly are byte-identical, which is why the 105-check edge contract and the
+#                               83-check gateway suite both still pass unchanged. The new handler reads no
+#                               secret, stores no patient datum and logs no prompt: it forwards the case text
+#                               and one compressed photograph to the same bindings every other route uses,
+#                               and the record it returns is assembled from `case-analyze.js` (exported, and
+#                               executed by `cloudflare/verify-edge.mjs` before any deploy).
+#
 # Room is deliberately in this list and did not move: JournalDatabase.kt stays at `version = 3` through a
 # merge that changed 132 files. Its hash below is the proof.
 #
@@ -79,6 +92,6 @@ ad44f731085c317f9133bc2332419288f14b6302e580b35279d405207aeb41f5  app/src/main/j
 # capsule and silently answering without it. `gateway.js` is pinned with them: the protocol wiring
 # and the twelve calculators live there, and a silent revert would take the ARDS answer with it.
 47bf512c835eb6cb0cb7d3511d146cc3fc9154f0132e7e9c3ec5c2fbc09395e1  cloudflare-worker/src/icu-clinical.js
-cc8cf737edcb398a67f4ab41362458288acbdacf520722a47aa5fd809017c166  cloudflare-worker/src/gateway.js
+2d0b358a6d0683e44c6df56bcaf10035d8efede2a5959508c352945f06252a78  cloudflare-worker/src/gateway.js
 14508e54956adda299042a8f0b7c12637718e7bdebe6b87ac691a88c132cc45a  cloudflare/wrangler.toml
 c88234832f4969e5963d48710e32a9585ea8b8a0db32ac923f1c5a8c04c3bd92  cloudflare-worker/src/icu-capsule.bundle.js

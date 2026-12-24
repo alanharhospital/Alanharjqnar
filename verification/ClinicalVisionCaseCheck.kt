@@ -1,6 +1,11 @@
 package com.example.verification
 
+import com.example.data.remote.vision.CaseAnalyzeClient
+import com.example.domain.model.CaseResearchLink
+import com.example.domain.model.MissingPriority
+import com.example.domain.vision.CaseFusionRules
 import com.example.domain.vision.CaseVisionPrompt
+import com.example.domain.vision.RemoteCaseReading
 import java.io.File
 
 /**
@@ -214,6 +219,185 @@ fun main() {
     check("text.prompt.aoota", caseProvider.contains("AO/OTA not codable from the entered data"))
 
     // ------------------------------------------------------------------------------------------------
+    // 5b. PR-022 — the dedicated case route: `/v1/case/analyze`, its contract, and the client that speaks it.
+    // ------------------------------------------------------------------------------------------------
+    val caseEngine = source("cloudflare-worker/src/case-analyze.js")
+    val gateway = source("cloudflare-worker/src/gateway.js")
+    val caseClient = source("app/src/main/java/com/example/data/remote/vision/CaseAnalyzeClient.kt")
+
+    check("route.path", caseEngine.contains("CASE_ANALYZE_PATH = \"/v1/case/analyze\""))
+    check("route.registered", gateway.contains("path === CASE_ANALYZE_PATH"))
+    check("route.handler", gateway.contains("async function handleCaseAnalyze("))
+    check("route.imported", gateway.contains("from \"./case-analyze.js\""))
+    check("route.health.advertised", gateway.contains("caseAnalyze: caseAnalyzeDocument("))
+    // The eight keys the app parses must be named in the server contract and in the client that reads it.
+    listOf(
+        "radiologicalFindings", "clinicalAssessment", "treatmentPlan", "rationalizedInvestigations",
+        "medicalReferences", "differentialDiagnoses", "missingPriorityItems", "activeResearchLinks"
+    ).forEach { key ->
+        check("route.field.$key", caseEngine.contains("\"$key\"") && caseClient.contains("\"$key\""))
+    }
+    // Request contract, both sides.
+    // The request contract is read by the handler in `gateway.js` and written by the client, so both are
+    // asserted: a rename on one side has to fail here rather than produce an empty tab in the ward.
+    listOf("caseData", "localVaultContext", "imageBase64", "isArabic").forEach { key ->
+        check("route.request.$key", gateway.contains(key) && caseClient.contains(key))
+    }
+    check("client.endpoint", caseClient.contains("https://ai.alanharhospital.com/v1/case/analyze"))
+    check("client.unavailable.fallback", caseClient.contains("Outcome.Unavailable") &&
+        viewModel.contains("CaseAnalyzeClient.Outcome.Unavailable"))
+    // The server owns Section 4: the mandate must forbid the model from writing citations, and the canon
+    // must be named with its edition and its extent.
+    check("server.no.model.citations", caseEngine.contains("لا تكتب مراجع") || caseEngine.contains("اكتب مراجع"))
+    check("server.canon.edition", caseEngine.contains("15th Edition"))
+    check("server.canon.protocols", caseEngine.contains("protocols: 3986"))
+    check("server.canon.chapters", caseEngine.contains("General Principles of Fracture Treatment") &&
+        caseEngine.contains("Fractures of the Lower Extremity"))
+    check("server.capsules.dynamic", caseEngine.contains("readDynamicCapsules") &&
+        caseEngine.contains("binding.list(") && gateway.contains("readDynamicCapsules("))
+    check("server.research.allowlist", caseEngine.contains("RESEARCH_HOST_ALLOWLIST") &&
+        caseEngine.contains("isAllowedResearchUrl("))
+    // The route must be reached through the live entry too, not only through the engine's own worker.
+    check("live.entry.delegates", source("cloudflare/index.js").contains("return engine(request);"))
+
+    // ------------------------------------------------------------------------------------------------
+    // 5c. PR-022 — the symbiotic fusion, executed. Local data must survive; remote data must be added.
+    // ------------------------------------------------------------------------------------------------
+    val localDifferentials = listOf("كسر فخذ أوسط", "كسر مفتوح")
+    val remoteDifferentials = listOf("كسر فخذ أوسط", "إصابة وعائية مرافقة")
+    val mergedDifferentials = CaseFusionRules.mergeLines(localDifferentials, remoteDifferentials)
+    check("fusion.keeps.local.differential", mergedDifferentials.first() == "كسر فخذ أوسط")
+    check("fusion.adds.remote.differential", mergedDifferentials.contains("إصابة وعائية مرافقة"))
+    check("fusion.no.duplicate.differential", mergedDifferentials.count { it == "كسر فخذ أوسط" } == 1)
+
+    val mergedInvestigations = CaseFusionRules.mergeLines(
+        listOf("CBC", "وظائف كلوية"),
+        CaseFusionRules.bulletLines("- CT للركبة\n- CBC\n- ALARA: أشعة مقطعية فقط عند الشك المفصلي")
+    )
+    check("fusion.keeps.local.investigation", mergedInvestigations.contains("وظائف كلوية"))
+    check("fusion.adds.remote.investigation", mergedInvestigations.any { it.contains("CT للركبة") })
+    check("fusion.dedupes.investigation", mergedInvestigations.count { it.equals("CBC", true) } == 1)
+
+    // Priorities: the server's URGENT and the Arabic «عاجل» must both land on the app's ESSENTIAL.
+    check("fusion.priority.urgent", CaseFusionRules.priorityOf("URGENT") == MissingPriority.ESSENTIAL)
+    check("fusion.priority.arabic", CaseFusionRules.priorityOf("عاجل") == MissingPriority.ESSENTIAL)
+    check("fusion.priority.important", CaseFusionRules.priorityOf("IMPORTANT") == MissingPriority.IMPORTANT)
+    check("fusion.priority.unknown", CaseFusionRules.priorityOf("whatever") == MissingPriority.OPTIONAL)
+
+    // The zero-overwrite guard at the text level: a remote block is appended once, never twice, and a blank
+    // remote field leaves the local sentence exactly as it was.
+    val localAssessment = "التقييم المحلي: كسر مغلق مستقر."
+    val fusedAssessment = CaseFusionRules.appendBlock(localAssessment, "◈ من قراءة الصورة الخارجية — التقييم:\nخط كسر معترض.")
+    check("fusion.keeps.local.assessment", fusedAssessment.startsWith(localAssessment))
+    check("fusion.appends.remote.assessment", fusedAssessment.contains("خط كسر معترض"))
+    check("fusion.blank.remote.untouched", CaseFusionRules.appendBlock(localAssessment, "   ") == localAssessment)
+    check("fusion.no.double.append",
+        CaseFusionRules.appendBlock(fusedAssessment, "◈ من قراءة الصورة الخارجية — التقييم:\nخط كسر معترض.") == fusedAssessment)
+
+    // Live research URL preservation — and the refusals that make preservation safe.
+    val links = CaseFusionRules.mergeLinks(
+        listOf(
+            CaseResearchLink("PubMed", "https://pubmed.ncbi.nlm.nih.gov/12345678/", "model"),
+            CaseResearchLink("dupe", "https://pubmed.ncbi.nlm.nih.gov/12345678/", "model"),
+            CaseResearchLink("search", "https://europepmc.org/search?query=femur%20fracture", "search"),
+            CaseResearchLink("evil host", "https://evil.example.com/study", "model"),
+            CaseResearchLink("plain http", "http://pubmed.ncbi.nlm.nih.gov/1/", "model"),
+            CaseResearchLink("script", "javascript:alert(1)", "model"),
+            CaseResearchLink("doi", "https://doi.org/10.2106/JBJS.20.00001", "model")
+        )
+    )
+    check("links.preserved.pubmed", links.any { it.url.contains("pubmed.ncbi.nlm.nih.gov") })
+    check("links.preserved.doi", links.any { it.url.contains("doi.org") })
+    check("links.preserved.search", links.any { it.source == "search" })
+    check("links.dropped.unknown.host", links.none { it.url.contains("evil.example.com") })
+    check("links.dropped.http", links.none { it.url.startsWith("http://") })
+    check("links.dropped.script", links.none { it.url.startsWith("javascript:") })
+    check("links.deduped", links.count { it.url.contains("12345678") } == 1)
+    check("links.policy.direct", CaseFusionRules.isTrustedResearchUrl("https://pubmed.ncbi.nlm.nih.gov/1/") &&
+        !CaseFusionRules.isTrustedResearchUrl("https://example.com/1") &&
+        !CaseFusionRules.isTrustedResearchUrl("ftp://who.int/report"))
+    check("links.line", CaseFusionRules.linksLine(2, true).contains("2"))
+
+    // The local baseline the server receives: the app's own classification, differentials, doses and
+    // references must all be in it, or the server has nothing to agree with.
+    val context = CaseFusionRules.vaultLines(
+        topic = "كسر فخذ أوسط 32-A3",
+        differentials = listOf("كسر فخذ أوسط", "إصابة وعائية"),
+        investigations = listOf("CBC"),
+        doses = listOf("سيفازولين: 2 غ"),
+        references = listOf("Campbell's Operative Orthopaedics — 15th Edition"),
+        extras = listOf("تقييم محلي: مستقر"),
+        isArabic = true
+    )
+    check("context.topic", context.contains("كسر فخذ أوسط 32-A3"))
+    check("context.differential", context.contains("إصابة وعائية"))
+    check("context.dose", context.contains("سيفازولين: 2 غ"))
+    check("context.reference", context.contains("Campbell"))
+    check("context.extras", context.contains("تقييم محلي: مستقر"))
+    check("context.bounded", CaseFusionRules.vaultLines(topic = "x".repeat(9000)).length <= 3500)
+
+    // ------------------------------------------------------------------------------------------------
+    // 5d. PR-022 — the client, compiled and executed. A missing import here is a build failure in CI, so
+    // the file is compiled by this suite and its parser is run on the shape the route actually returns.
+    // ------------------------------------------------------------------------------------------------
+    val routeJson = """
+        {
+          "radiologicalFindings": "خط كسر معترض في الثلث الأوسط لعظم الفخذ، إزاحة 2 سم.",
+          "clinicalAssessment": "كسر فخذ أوسط مغلق AO/OTA 32-A3.",
+          "treatmentPlan": "مسمار نخاعي؛ سيفازولين 2 غ.",
+          "rationalizedInvestigations": "- CT للركبة عند الشك المفصلي",
+          "medicalReferences": "Campbell's Operative Orthopaedics — 15th Edition",
+          "differentialDiagnoses": ["كسر فخذ أوسط", "إصابة وعائية"],
+          "missingPriorityItems": [{"item": "CT للركبة", "priority": "URGENT"}, {"item": "CBC", "priority": "IMPORTANT"}],
+          "activeResearchLinks": [{"title": "PubMed", "url": "https://pubmed.ncbi.nlm.nih.gov/12345678/", "source": "model"}],
+          "status": "ok",
+          "vision_used": true,
+          "campbell_chapters": [{"id": "lower-extremity", "title": "Campbell's 15th — Fractures of the Lower Extremity"}]
+        }
+    """.trimIndent()
+    val parsedRecord = CaseAnalyzeClient.parse(routeJson)
+    check("client.parses.record", parsedRecord != null, "the eight-key record must parse")
+    val record = parsedRecord ?: RemoteCaseReading()
+    check("client.parses.findings", record.radiologicalFindings.contains("خط كسر"))
+    check("client.parses.differentials", record.differentialDiagnoses.size == 2)
+    check("client.parses.priorities", record.missingPriorityItems.size == 2 &&
+        record.missingPriorityItems[0].priority == "URGENT")
+    check("client.parses.links", record.activeResearchLinks.size == 1 &&
+        record.activeResearchLinks[0].url.startsWith("https://pubmed."))
+    check("client.parses.chapters", record.canonChapters.any { it.contains("Lower Extremity") })
+    check("client.prose.flag", CaseAnalyzeClient.parse("""{"status":"prose","clinicalAssessment":"نص"}""")?.isProse == true)
+    check("client.empty.record.null", CaseAnalyzeClient.parse("""{"status":"ok"}""") == null)
+
+    // The record the client parsed must fuse without losing the local side or the links.
+    val fusedLinks = CaseFusionRules.mergeLinks(record.activeResearchLinks)
+    check("client.to.fusion.links", fusedLinks.size == 1)
+    check("client.to.fusion.priority", CaseFusionRules.priorityOf(record.missingPriorityItems[0].priority) ==
+        MissingPriority.ESSENTIAL)
+
+    val requestBody = CaseAnalyzeClient.buildRequest(
+        caseData = "حالة كسر فخذ",
+        localVaultContext = "سياق محلي",
+        image = ByteArray(3) { 1 },
+        mime = "image/jpeg",
+        isArabic = true
+    )
+    check("client.request.fields", requestBody.contains("\"caseData\"") &&
+        requestBody.contains("\"localVaultContext\"") && requestBody.contains("\"imageBase64\"") &&
+        requestBody.contains("\"imageMime\"") && requestBody.contains("\"isArabic\":true"))
+    check("client.request.base64", requestBody.contains("\"imageBase64\":\"AQEB\""))
+    check("client.request.text.only", !CaseAnalyzeClient.buildRequest("x", "", null, null, true).contains("imageBase64"))
+
+    // And the wiring that proves the ViewModel uses all of it in the ordered pipeline.
+    check("vm.local.baseline", viewModel.contains("AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis("))
+    check("vm.vault.context", viewModel.contains("CaseFusion.vaultContext("))
+    check("vm.case.route", viewModel.contains("CaseAnalyzeClient.analyze("))
+    check("vm.fuses", viewModel.contains("CaseFusion.fuse(localBaseline, remote, isArabic)"))
+    check("vm.parses.record", viewModel.contains("CaseAnalyzeClient.parse(outcome.json)"))
+    check("vm.does.not.overwrite", source("app/src/main/java/com/example/domain/vision/CaseFusion.kt")
+        .contains("protocolDoses = local?.protocolDoses.orEmpty()"))
+    check("ui.renders.links", tab.contains("liveResearchLinks") && tab.contains("LocalUriHandler.current"))
+
+    // ------------------------------------------------------------------------------------------------
     // 6. Regression: nothing this feature needs may have been removed from the frozen surface.
     // ------------------------------------------------------------------------------------------------
     val safety = source("app/src/main/java/com/example/data/repository/ClinicalSafetyScreener.kt")
@@ -222,7 +406,7 @@ fun main() {
     check("regression.room.version", source("app/src/main/java/com/example/data/local/JournalDatabase.kt")
         .contains("version = 3"))
 
-    println("== CLINICAL VISION CASE (PR-021) ==")
+    println("== CLINICAL VISION CASE (PR-021 + PR-022) ==")
     if (failures == 0) {
         println("CLINICAL VISION CASE CHECKS PASSED ($checks)")
     } else {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +65,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.net.Uri
 import com.example.core.i18n.AppStrings
@@ -1357,6 +1360,39 @@ internal fun LazyListScope.caseAnalyzerTabItems(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         softWrap = true
                                     )
+                                }
+                            }
+                            // PR-022 — the live research links. Tappable, labelled by provenance, and
+                            // drawn separately from the citation list so a reader can see which is a book
+                            // and which is a link (or a generated live search) before they tap it.
+                            if (res.liveResearchLinks.isNotEmpty()) {
+                                val uriHandler = LocalUriHandler.current
+                                Text(
+                                    text = if (strings.isArabic) {
+                                        "أبحاث حديثة وروابط حيّة موثّقة"
+                                    } else {
+                                        "Recent research and live verified links"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.testTag("case_live_research")
+                                )
+                                res.liveResearchLinks.forEach { link ->
+                                    val isSearch = link.source.equals("search", ignoreCase = true)
+                                    TextButton(
+                                        onClick = { runCatching { uriHandler.openUri(link.url) } },
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                                        modifier = Modifier.testTag("case_live_research_link")
+                                    ) {
+                                        Text(
+                                            text = "${if (isSearch) "🔎" else "🔗"} ${link.title}",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                textDirection = TextDirection.Content
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }

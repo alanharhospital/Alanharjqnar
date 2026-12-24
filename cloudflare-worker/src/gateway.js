@@ -57,6 +57,23 @@ import {
 // ever diverge — the app and the gateway must cite one text.
 import { ICU_CAPSULE_BUNDLE, ICU_CAPSULE_BUNDLE_SHA256 } from "./icu-capsule.bundle.js";
 
+// PR-022 — the surgical & vision case engine. Imported rather than inlined for the PR-018 reason: the
+// record's shape (eight keys), the canon and the link allowlist are executed by `verify-edge.mjs` before a
+// deploy, which is only possible if they are a module a test can import.
+import {
+  CAMPBELL_CANON,
+  CASE_ANALYZE_PATH,
+  CASE_ANALYZE_SYSTEM_PROMPT,
+  buildCasePrompt,
+  campbellChaptersFor,
+  caseAnalyzeDocument,
+  caseTextFrom,
+  normaliseCasePayload,
+  parseCaseJson,
+  readDynamicCapsules,
+  researchLinksFor,
+} from "./case-analyze.js";
+
 export const BRAND = {
   title: "المساعد القحوي: الاستشاري السريري في إجابتك الطبية",
   subtitle: "مستشفى الأنهار التخصصي — بوابة الاستشارات السريرية المتقدمة",
@@ -2139,6 +2156,8 @@ export function healthDocument(opts = {}) {
     // PR-013 — whether this deployment can actually read a photograph, and the limits a caller must
     // respect. `available: false` is the honest answer when no vision binding is attached.
     vision: visionDocument(typeof opts.runVision === "function"),
+    // PR-022 — the case route, advertised from constants only: /health must stay I/O-free.
+    caseAnalyze: caseAnalyzeDocument(typeof opts.runVision === "function"),
     specialties: SPECIALTIES,
     conditions: CONDITIONS.length,
     calculators: CALCULATORS.map((c) => c.id),
@@ -2308,6 +2327,14 @@ export async function handleRequest(request, options) {
     return jsonResponse(await capsulesDocument(opts));
   }
 
+  // PR-022 — the case record. Registered beside the consultation route rather than inside it: a case is a
+  // *document request* (eight typed fields) and a consultation is a *question* (four sections of prose).
+  // Folding the two would mean parsing one answer for the other's shape, which is how a differential tab
+  // ends up empty. The GET method on this path is a 405, which is the honest answer.
+  if (method === "POST" && path === CASE_ANALYZE_PATH) {
+    return handleCaseAnalyze(request, opts);
+  }
+
   if (method === "GET") {
     return errorResponse(404, `مسار غير معروف: ${path}. الواجهة على / والمحطّة الصحية على /health.`, {
       simulator: "/",
@@ -2404,6 +2431,213 @@ export function dualEnvelope(answer, extra = {}) {
     gateway: "al-anhar",
     ...extra,
   };
+}
+
+/**
+ * PR-022 — `POST /v1/case/analyze`: one case (text + optional photograph + the app's own local reading) in,
+ * one typed surgical record out.
+ *
+ * ## What this route is allowed to do
+ *
+ * It may *look* (the vision model reads the film) and it may *cite* (the server prints the canon). It may
+ * not overwrite the app's clinical judgement: the local vault reading arrives as `localVaultContext`, is
+ * quoted into the prompt with the instruction "agree with it, or name the disagreement", and the app merges
+ * the two on its own side. That is the symbiotic rule made mechanical — this handler never has the last
+ * word on a dose, and never sees the vaults themselves.
+ *
+ * ## The four gates a model answer passes before it becomes a record
+ *
+ * 1. **Shape** — `parseCaseJson` lifts one object out of prose if it has to; a reply that is not JSON at all
+ *    still becomes a record (its prose lands in the reading field) because a clinician's photograph should
+ *    not return an error card.
+ * 2. **No invented citations** — every link the model wrote is dropped unless it is `https` on an allowlisted
+ *    host, and Section 4 is rebuilt here from `CAMPBELL_CANON` + the active capsules.
+ * 3. **No informal sources** — the same Zero-Informal-Source scrubbing the consultation route applies.
+ * 4. **No links inside prose** — a URL written into the assessment is stripped, so the only place a link can
+ *    live is `activeResearchLinks`, where the client can label it.
+ *
+ * ## Capsules are read, not named
+ *
+ * `readDynamicCapsules` lists the namespace and picks what shares a word with the case — so a Campbell
+ * capsule seeded into KV tomorrow grounds tomorrow's fracture, with no APK release. If nothing matches, the
+ * block is empty and the record cites only what the server can stand behind.
+ */
+async function handleCaseAnalyze(request, opts) {
+  const started = Date.now();
+
+  let payload;
+  try {
+    payload = await request.json();
+  } catch (e) {
+    return errorResponse(
+      400,
+      'الحمولة ليست JSON صالحاً. الصيغة: {"caseData": {...}, "imageBase64": "…", "localVaultContext": "…", "isArabic": true}'
+    );
+  }
+  if (!payload || typeof payload !== "object") {
+    return errorResponse(400, "الحمولة يجب أن تكون كائن JSON.");
+  }
+
+  const caseText = caseTextFrom(
+    payload.caseData !== undefined
+      ? payload.caseData
+      : payload.case_data !== undefined
+        ? payload.case_data
+        : payload.caseText !== undefined
+          ? payload.caseText
+          : payload.case_text
+  );
+  const localVaultContext =
+    typeof payload.localVaultContext === "string"
+      ? payload.localVaultContext.trim().slice(0, 4000)
+      : caseTextFrom(payload.localVaultContext, 4000);
+  const isArabic = payload.isArabic !== false;
+
+  const rawImage =
+    payload.imageBase64 ||
+    payload.image_base64 ||
+    (payload.image && typeof payload.image === "object" ? payload.image.data || payload.image.base64 : payload.image);
+  const imageMime =
+    payload.imageMime || payload.image_mime || (payload.image && payload.image.mime) || payload.imageMimeType || "image/jpeg";
+
+  if (!caseText && !rawImage) {
+    return errorResponse(400, "الحقل caseData مطلوب، أو صورة واحدة على الأقل مع نص الحالة.");
+  }
+
+  // The upload budget is the vision route's, unchanged: one image, ≤ 5 MB, allowlisted MIME. Reusing
+  // `validateImages` means an oversized case photograph is refused with the same sentence a lab scan gets.
+  let images = [];
+  if (rawImage) {
+    const validated = validateImages({ images: [{ mime: imageMime, data: String(rawImage) }] });
+    if (!validated.ok) return errorResponse(validated.status, validated.reason);
+    images = validated.images;
+  }
+  const imageAttached = images.length > 0;
+
+  if (imageAttached && typeof opts.runVision !== "function") {
+    return errorResponse(503, "قارئ الصور غير مربوط بهذه النسخة من البوابة (env.AI مفقود أو النموذج غير متاح).", {
+      hint: 'اربط [ai] binding = "AI" وانشر؛ أو أرسل النص وحده وسيُعالج بالمسار النصي.',
+      vision_model: VISION_MODEL_ID,
+      case_analyze: CASE_ANALYZE_PATH,
+    });
+  }
+  if (!imageAttached && typeof opts.runModel !== "function") {
+    return errorResponse(503, "مزوّد الاستدلال غير مربوط بهذه النسخة من البوابة (env.AI مفقود).", {
+      hint: "أضف [ai] binding = \"AI\" في wrangler.toml ثم أعد النشر.",
+      case_analyze: CASE_ANALYZE_PATH,
+    });
+  }
+
+  const chapters = campbellChaptersFor(caseText);
+  const specialty = detectSpecialty(caseText) || null;
+  // Capsules are read *before* the prompt is built, because their content is grounding, not decoration.
+  // The canon keywords are what connect an Arabic case to an English capsule key ("campbell_operative…").
+  const capsuleKeywords = chapters.length
+    ? ["campbell", "orthopaedics", "orthopaedic", "fracture", "trauma", "operative"]
+    : [];
+  const capsule = await readDynamicCapsules(opts.capsules, `${caseText}\n${localVaultContext}`, {
+    specialty,
+    keywords: capsuleKeywords,
+  });
+  const prompt = buildCasePrompt({
+    caseText,
+    isArabic,
+    localVaultContext,
+    capsuleBlock: capsule.block,
+  });
+  const timeoutMs = Number(opts.timeoutMs) || DEFAULT_TIMEOUT_MS;
+
+  let rawText = "";
+  try {
+    const outcome = imageAttached
+      ? await withTimeout(
+          opts.runVision({
+            image: images[0].data,
+            mime: images[0].mime,
+            system: CASE_ANALYZE_SYSTEM_PROMPT,
+            prompt,
+            question: caseText,
+          }),
+          timeoutMs
+        )
+      : await withTimeout(opts.runModel({ prompt, system: CASE_ANALYZE_SYSTEM_PROMPT }), timeoutMs);
+    const { result } = normaliseRunnerOutcome(outcome);
+    rawText = extractAiText(result).trim();
+  } catch (err) {
+    const timedOut = err && err.code === "GATEWAY_TIMEOUT";
+    const rateLimited = Boolean(err && err.rateLimited);
+    // The one-time vision licence acceptance is a legal step only the account owner can take, so the
+    // answer names it exactly instead of reporting a generic model failure (same rule as /v1/chat).
+    if (!timedOut && /5016|submit the prompt 'agree'/i.test(String((err && err.message) || ""))) {
+      return errorResponse(503, "نموذج قراءة الصور يحتاج موافقة ترخيص لمرة واحدة على حساب Cloudflare قبل أول استخدام.", {
+        hint: "POST /client/v4/accounts/<id>/ai/run/<vision-model> بجسم {\"prompt\":\"agree\"}، أو غيّر VISION_MODEL_ID.",
+        vision_model: VISION_MODEL_ID,
+        code: 5016,
+        case_analyze: CASE_ANALYZE_PATH,
+      });
+    }
+    return errorResponse(
+      timedOut ? 504 : rateLimited ? 429 : 502,
+      timedOut
+        ? `انتهت مهلة تحليل الحالة (${Math.round(timeoutMs / 1000)} ثانية). أعد المحاولة أو أرسل صورة أصغر.`
+        : rateLimited
+          ? "الخدمة مشغولة الآن (حصة المزوّد). أعد المحاولة بعد قليل، أو راجع قراءة التطبيق المحلية."
+          : `تعذّر تحليل الحالة: ${(err && err.message) || "خطأ غير معروف"}`,
+      { latency_ms: Date.now() - started, case_analyze: CASE_ANALYZE_PATH }
+    );
+  }
+
+  if (!rawText) {
+    return errorResponse(502, "لم يُعِد محرّك الحالة أي قراءة. تأكد من وضوح الصورة أو أعد المحاولة.", {
+      latency_ms: Date.now() - started,
+      vision_model: imageAttached ? VISION_MODEL_ID : null,
+    });
+  }
+
+  const parsed = parseCaseJson(rawText);
+  const record = normaliseCasePayload(parsed, {
+    isArabic,
+    imageAttached,
+    chapters,
+    capsuleTitles: capsule.titles,
+  });
+
+  // A model that answered in prose is not a failure: the prose *is* the reading, placed where the reader
+  // looks for it, and `status: "prose"` says so instead of pretending a typed record was produced.
+  if (!parsed) {
+    if (imageAttached) record.radiologicalFindings = rawText.slice(0, 4000);
+    else record.clinicalAssessment = rawText.slice(0, 4000);
+  }
+
+  const stripLinks = (text) =>
+    String(text || "")
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .trim();
+  for (const key of ["radiologicalFindings", "clinicalAssessment", "treatmentPlan", "rationalizedInvestigations"]) {
+    const scrubbed = scrubInformalSources(record[key]).text.trim();
+    record[key] = stripLinks(scrubbed || record[key]);
+  }
+
+  const modelLinks = parsed && Array.isArray(parsed.activeResearchLinks) ? parsed.activeResearchLinks : [];
+  record.activeResearchLinks = researchLinksFor({ caseText, modelLinks, isArabic });
+
+  return jsonResponse({
+    ...record,
+    status: parsed ? "ok" : "prose",
+    answer_source: imageAttached ? "vision+canon" : "model+canon",
+    model: MODEL_LABEL,
+    vision_model: imageAttached ? VISION_MODEL_ID : null,
+    vision_used: imageAttached,
+    latency_ms: Date.now() - started,
+    canon: `${CAMPBELL_CANON.label} — ${CAMPBELL_CANON.edition}`,
+    campbell_protocols: CAMPBELL_CANON.protocols,
+    campbell_chapters: chapters,
+    capsules_used: capsule.keys,
+    local_vault_context_chars: localVaultContext.length,
+    case_analyze: CASE_ANALYZE_PATH,
+  });
 }
 
 async function handleAsk(request, opts) {

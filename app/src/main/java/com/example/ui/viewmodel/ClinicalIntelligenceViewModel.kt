@@ -19,8 +19,10 @@ import com.example.data.repository.ClinicalErrorMapper
 import com.example.data.repository.ClinicalReportPdfExporter
 import com.example.data.repository.CloudflareWorkersAiCaseProvider
 import com.example.data.repository.ClinicalSafetyScreener
+import com.example.data.remote.vision.CaseAnalyzeClient
 import com.example.data.remote.vision.ClinicalImageCompressor
 import com.example.data.remote.vision.ClinicalVisionClient
+import com.example.domain.vision.CaseFusion
 import com.example.domain.vision.CaseVisionPrompt
 import com.example.data.repository.FirestoreJournalRepository
 import com.example.data.repository.GeminiCaseProvider
@@ -596,47 +598,83 @@ class ClinicalIntelligenceViewModel(
             _caseVisionBusy.value = true
             var failure: String? = null
             try {
+                // ── (1) PRE-FLIGHT LOCAL RUN ────────────────────────────────────────────────────────
+                // The vaults, the safety screener and the dose rules answer first, on the device, before
+                // anything leaves it. This is the baseline `CaseFusion` *keeps*: the external call is a
+                // booster, and this result is the thing it is allowed to add to, never to replace.
+                val localBaseline = withContext(Dispatchers.IO) {
+                    runCatching {
+                        AiCaseFailoverOrchestrator.buildLevel4LocalClinicalAnalysis(
+                            caseInput = caseInput,
+                            evidenceRefs = emptyList(),
+                            isArabic = isArabic
+                        )
+                    }.getOrNull()
+                }
+                val vaultContext = CaseFusion.vaultContext(
+                    local = localBaseline,
+                    extras = dualTrackHighlights(isArabic),
+                    isArabic = isArabic
+                )
+
                 val compressed = withContext(Dispatchers.IO) {
                     ClinicalImageCompressor.compress(appContext, imageUri)
                 }
-                if (compressed == null) {
-                    failure = if (isArabic) {
-                        "تعذّرت قراءة الصورة المرفقة (صيغة غير مدعومة أو ملف تالف)."
-                    } else {
-                        "The attached image could not be decoded (unsupported format or damaged file)."
+                when {
+                    compressed == null -> {
+                        failure = if (isArabic) {
+                            "تعذّرت قراءة الصورة المرفقة (صيغة غير مدعومة أو ملف تالف)."
+                        } else {
+                            "The attached image could not be decoded (unsupported format or damaged file)."
+                        }
                     }
-                } else {
-                    val question = CaseVisionPrompt.buildQuestion(
-                        caseSummary = caseInput.buildDeidentifiedSummaryText(isArabic),
-                        isArabic = isArabic
-                    )
-                    when (val outcome = ClinicalVisionClient.interpret(question, compressed.bytes, compressed.mime)) {
-                        is ClinicalVisionClient.Outcome.Answer -> {
-                            val mapped = CaseVisionMapper.map(outcome.text, isArabic)
-                            if (mapped == null) {
-                                failure = if (isArabic) {
-                                    "عاد جسر الرؤية برد فارغ."
+                    else -> {
+                        // ── (2) REMOTE BOOSTING ────────────────────────────────────────────────────
+                        // One POST: the case text, the compressed photograph, and the local reading the
+                        // server is instructed to agree with rather than overwrite.
+                        val outcome = CaseAnalyzeClient.analyze(
+                            caseData = caseInput.buildDeidentifiedSummaryText(isArabic),
+                            localVaultContext = vaultContext,
+                            image = compressed.bytes,
+                            mime = compressed.mime,
+                            isArabic = isArabic
+                        )
+                        when (outcome) {
+                            is CaseAnalyzeClient.Outcome.Analysis -> {
+                                val remote = CaseAnalyzeClient.parse(outcome.json)
+                                if (remote == null) {
+                                    failure = if (isArabic) {
+                                        "عاد محرّك الحالة بسجل فارغ؛ رُوجعت الحالة بقراءة التطبيق المحلية."
+                                    } else {
+                                        "The case engine returned an empty record; the local reading stands."
+                                    }
                                 } else {
-                                    "The vision bridge returned an empty reading."
+                                    // ── (3) SYMBIOTIC FUSION ───────────────────────────────────────
+                                    _caseAnalysisState.value =
+                                        UiState.Success(CaseFusion.fuse(localBaseline, remote, isArabic))
                                 }
-                            } else {
-                                _caseAnalysisState.value = UiState.Success(mapped)
                             }
-                        }
-                        is ClinicalVisionClient.Outcome.Quota -> failure = if (isArabic) {
-                            "حصة جسر الرؤية مستهلكة مؤقتاً؛ رُوجعت الحالة بالسجل النصي."
-                        } else {
-                            "The vision bridge is rate-limited right now; the case was read from the sheet."
-                        }
-                        is ClinicalVisionClient.Outcome.Licence -> failure = if (isArabic) {
-                            "مفتاح جسر الرؤية يحتاج تجديداً؛ رُوجعت الحالة بالسجل النصي."
-                        } else {
-                            "The vision bridge key needs renewal; the case was read from the sheet."
-                        }
-                        is ClinicalVisionClient.Outcome.Failed -> failure = if (isArabic) {
-                            "لم يكمل جسر الرؤية القراءة؛ رُوجعت الحالة بالسجل النصي."
-                        } else {
-                            "The vision bridge could not complete the reading; the case was read from the sheet."
+                            // A deployment that predates `/v1/case/analyze` answers 404/405 (or HTML from
+                            // the custom domain). That is not a failure of this case: the PR-021 vision
+                            // route is still there, and it is what answers on today's live worker.
+                            CaseAnalyzeClient.Outcome.Unavailable, is CaseAnalyzeClient.Outcome.Failed ->
+                                failure = legacyVisionReading(caseInput, compressed.bytes, compressed.mime, isArabic)
+                            CaseAnalyzeClient.Outcome.Quota -> {
+                                failure = if (isArabic) {
+                                    "حصة محرّك الحالة مستهلكة مؤقتاً؛ عُرضت قراءة التطبيق المحلية كاملة."
+                                } else {
+                                    "The case engine is rate-limited right now; the complete local reading is shown."
+                                }
+                                if (localBaseline != null) _caseAnalysisState.value = UiState.Success(localBaseline)
+                            }
+                            CaseAnalyzeClient.Outcome.Licence -> {
+                                failure = if (isArabic) {
+                                    "مفتاح محرّك الحالة يحتاج تجديداً؛ عُرضت قراءة التطبيق المحلية كاملة."
+                                } else {
+                                    "The case engine key needs renewal; the complete local reading is shown."
+                                }
+                                if (localBaseline != null) _caseAnalysisState.value = UiState.Success(localBaseline)
+                            }
                         }
                     }
                 }
@@ -651,9 +689,13 @@ class ClinicalIntelligenceViewModel(
             val notice = failure
             if (notice != null) {
                 _caseVisionNotice.value = notice
-                // The photograph is an addition, not a precondition: fall back to the text analyzer.
-                _caseAnalysisState.value = null
-                analyzeClinicalCase(isArabic = isArabic, bypassPiiWarning = true)
+                // Only reach for the text analyzer when nothing usable is on screen. If the fusion or the
+                // local baseline already produced a result, replacing it with a second, slower run would
+                // throw away what the clinician can already read.
+                if (_caseAnalysisState.value !is UiState.Success) {
+                    _caseAnalysisState.value = null
+                    analyzeClinicalCase(isArabic = isArabic, bypassPiiWarning = true)
+                }
             }
         }
     }
@@ -661,6 +703,63 @@ class ClinicalIntelligenceViewModel(
     /** Clears the image-pass banner once the clinician has read it. */
     fun dismissCaseVisionNotice() {
         _caseVisionNotice.value = null
+    }
+
+    /**
+     * PR-021's route, kept as the fallback for a deployment that predates `/v1/case/analyze`.
+     *
+     * It asks the chat route the same question with the photograph attached and maps the prose onto the same
+     * result type. Returns a failure sentence (or null when it succeeded and set the state itself), so the
+     * caller's notice logic stays one branch wide.
+     */
+    private suspend fun legacyVisionReading(
+        caseInput: ClinicalCaseInput,
+        bytes: ByteArray,
+        mime: String,
+        isArabic: Boolean
+    ): String? {
+        val question = CaseVisionPrompt.buildQuestion(
+            caseSummary = caseInput.buildDeidentifiedSummaryText(isArabic),
+            isArabic = isArabic
+        )
+        return when (val legacy = ClinicalVisionClient.interpret(question, bytes, mime)) {
+            is ClinicalVisionClient.Outcome.Answer -> {
+                val mapped = CaseVisionMapper.map(legacy.text, isArabic)
+                if (mapped == null) {
+                    if (isArabic) "عاد جسر الرؤية برد فارغ." else "The vision bridge returned an empty reading."
+                } else {
+                    _caseAnalysisState.value = UiState.Success(mapped)
+                    null
+                }
+            }
+            ClinicalVisionClient.Outcome.Quota ->
+                if (isArabic) "حصة جسر الرؤية مستهلكة مؤقتاً." else "The vision bridge is rate-limited right now."
+            ClinicalVisionClient.Outcome.Licence ->
+                if (isArabic) "مفتاح جسر الرؤية يحتاج تجديداً." else "The vision bridge key needs renewal."
+            is ClinicalVisionClient.Outcome.Failed ->
+                if (isArabic) "لم يكمل جسر الرؤية القراءة." else "The vision bridge could not complete the reading."
+        }
+    }
+
+    /**
+     * What the dual-track engine concluded, in the few lines the server gets to see.
+     *
+     * Not the whole `DualTrackClinicalResult`: the vault highlights are already in the local analysis, and
+     * sending a second copy would let the model quote the same sentence twice as if it were corroboration.
+     */
+    private fun dualTrackHighlights(isArabic: Boolean): List<String> {
+        val track = _dualTrackState.value ?: return emptyList()
+        val out = ArrayList<String>(5)
+        val headline = if (isArabic) track.primaryTrack.triageHeadlineAr else track.primaryTrack.triageHeadlineEn
+        if (headline.isNotBlank()) out.add(headline.trim())
+        track.candidateDifferentials.take(3).forEach { candidate ->
+            val title = if (isArabic) candidate.titleAr else candidate.titleEn
+            if (title.isNotBlank()) out.add(title.trim())
+        }
+        track.primaryTrack.missingWorkup.take(2).forEach { item ->
+            if (item.fieldName.isNotBlank()) out.add(item.fieldName.trim())
+        }
+        return out
     }
 
     /** The photograph held while the PII confirmation is on screen. */

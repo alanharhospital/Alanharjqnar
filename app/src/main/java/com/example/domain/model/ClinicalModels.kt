@@ -396,6 +396,13 @@ data class ClinicalCaseAnalysisResult(
      */
     val protocolDoses: List<ProtocolDoseReference> = emptyList(),
     val providerLabel: String = "",
+    /**
+     * PR-022 — the live research links the evidence section can open.
+     *
+     * Defaulted to empty so every existing construction site, every stored session and every PDF path stays
+     * source-compatible: this is an additive field, not a schema migration (Room stays at `version = 3`).
+     */
+    val liveResearchLinks: List<CaseResearchLink> = emptyList(),
     val isCached: Boolean = false,
     val cachedAtLabel: String = ""
 )

@@ -89,7 +89,7 @@ run "VISION-STRUCT" vs com.example.verification.VisionStructuredReaderCheckKt ve
 # PR-021 — the camera-to-case path: the canon, the four sections, the prose splitter (Arabic and English),
 # the 1024 px / 80 % upload budget read from the compressor, and the wiring that makes the photograph
 # travel with the analysis instead of opening a web console.
-run "VISION-CASE"   vc  com.example.verification.ClinicalVisionCaseCheckKt verification/ClinicalVisionCaseCheck.kt app/src/main/java/com/example/domain/vision/CaseVisionPrompt.kt
+run "VISION-CASE"   vc  com.example.verification.ClinicalVisionCaseCheckKt verification/ClinicalVisionCaseCheck.kt app/src/main/java/com/example/domain/vision/CaseVisionPrompt.kt app/src/main/java/com/example/domain/vision/CaseFusionRules.kt app/src/main/java/com/example/domain/model/CaseResearchLink.kt app/src/main/java/com/example/data/remote/vision/CaseAnalyzeClient.kt app/src/main/java/com/example/data/remote/vision/ClinicalVisionClient.kt app/src/main/java/com/example/data/remote/ai/GatewayFailureText.kt
 run "FIREBASE"     fb  com.example.verification.FirebaseProviderCheckKt verification/FirebaseProviderCheck.kt verification/shims/firebase/FirebaseAiStub.kt verification/shims/firebase/FirebaseAi.kt verification/shims/firebase/BuildConfigShim.kt verification/shims/firebase/FirebaseAppShim.kt verification/shims/firebase/appcheck/FirebaseAppCheckShim.kt verification/shims/android/IntentShim.kt verification/shims/android/ResourcesShim.kt verification/shims/firebase/appcheck/debug/DebugAppCheckProviderFactory.kt verification/shims/firebase/appcheck/recaptcha/RecaptchaAppCheckProviderFactory.kt app/src/main/java/com/example/core/firebase/AppCheckHelper.kt app/src/main/java/com/example/data/remote/ai/AiFailoverEngine.kt app/src/main/java/com/example/data/remote/ai/FirebaseGeminiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantProviderChain.kt app/src/main/java/com/example/data/remote/ai/CloudflareWorkersAiProvider.kt app/src/main/java/com/example/data/remote/ai/AssistantGroundingEnvelope.kt app/src/main/java/com/example/data/remote/ai/ClinicalConsultantPrompt.kt app/src/main/java/com/example/data/remote/ai/GroqChatProvider.kt
 echo "== BATCH 1 (regression) =="
 run "VAULT"       v  vaultcheck.VaultCheckKt verification/VaultCheck.kt
@@ -120,6 +120,20 @@ echo "$AUDITOUT" | grep -q "API AUDIT PASSED" || FAIL=1
 echo "== LIVE PROBE RETRY (deploy_worker.yml, extracted and executed) =="
 bash verification/ProbeRetryCheck.sh | sed 's/^/     /'
 [ "${PIPESTATUS[0]}" -eq 0 ] || FAIL=1
+
+echo "== EDGE CONTRACT (node: cloudflare/index.js, /v1/case/analyze, vision, envelope) =="
+# PR-022 — the case route returns a typed record, and its contract is what four tabs read. The Kotlin suites
+# cannot execute a Worker, so the engine's own contract suite runs here: it posts to `/v1/case/analyze`
+# through the live entry with a stubbed binding and asserts the eight keys, the Campbell anchor, the link
+# allowlist, the priority normalisation and the capsule grounding.
+if command -v node >/dev/null 2>&1; then
+  EDGEOUT=$( (cd cloudflare && node verify-edge.mjs) 2>&1 )
+  echo "$EDGEOUT" | grep -E "^FAIL|EDGE VERIFY" | tail -8 | sed 's/^/     /'
+  echo "$EDGEOUT" | grep -qi "EDGE VERIFY PASSED" || FAIL=1
+else
+  echo "     EDGE VERIFY FAILED (node is required for the edge contract suite)"
+  FAIL=1
+fi
 
 echo "== SHA-256 GATE FILES =="
 python3 - <<'PY'
