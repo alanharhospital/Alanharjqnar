@@ -520,13 +520,32 @@ class ClinicalReportPdfExporter(private val context: Context) {
             "12. Evidence Comparison & Research Context",
             researchSummaryText
         )
-        val allRefs = (analysis.traceableReferences +
-            studies.mapNotNull { s -> s.doi.takeIf { it.isNotBlank() }?.let { "https://doi.org/$it" } })
-            .distinct()
+        // PR-023 — STRICT CITATION BINDING. Every reference line is resolved against the bundled capsule
+        // index: a line that carries an indexed `capsule_id` prints `… — [capsule_id]`, and a line that
+        // resolves to no hospital artefact is labelled «غير مُتحقَّق منه من أصول المستشفى» instead of being
+        // presented as traceable. Duplicates collapse by capsule id first, which is the only key that
+        // survives the same guideline being formatted twice.
+        val capsuleIndex = com.example.core.clinical.HospitalCapsuleRegistry.current()
+        val allRefs = capsuleIndex.annotateAll(
+            analysis.traceableReferences +
+                studies.mapNotNull { s -> s.doi.takeIf { it.isNotBlank() }?.let { "https://doi.org/$it" } }
+        )
+        // Cirrhosis of the record: what the bundled assets hold right now, printed as a ratio rather than
+        // implied. `0/219` is an honest answer; an empty section thirteen presented as complete is not.
+        val capsuleProvenance = capsuleIndex.documents.joinToString(" · ") { doc ->
+            "${doc.bookId} ${doc.completeness}" + if (doc.isPending) " (${doc.status})" else ""
+        }
+        val referencesText = buildString {
+            append(allRefs.joinToString("\n") { "• $it" })
+            if (capsuleProvenance.isNotBlank()) {
+                if (isNotEmpty()) append("\n")
+                append(if (isArabic) "◇ أصول الكبسولات المدمجة: $capsuleProvenance" else "◇ Bundled capsule sources: $capsuleProvenance")
+            }
+        }
         addSection(
             "13. المراجع العلمية الموثقة",
             "13. Traceable Scientific References",
-            allRefs.joinToString("\n") { "• $it" }
+            referencesText
         )
 
         val pages = mutableListOf<MutableList<PageDrawOp>>()

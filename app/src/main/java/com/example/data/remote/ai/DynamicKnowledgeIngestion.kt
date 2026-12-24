@@ -80,10 +80,21 @@ object DynamicKnowledgeIngestion {
         val entries: List<ClinicalVaultEntry>
     )
 
-    /** The whole pool, plus the files that could not be read. Never throws. */
+    /** The whole pool, plus the files that were skipped on purpose and the ones that could not be read. */
     data class Pool(
         val books: List<LoadedBook> = emptyList(),
-        val failedAssets: List<String> = emptyList()
+        val failedAssets: List<String> = emptyList(),
+        /**
+         * PR-023 — documents that belong to another reader.
+         *
+         * `assets/clinical_knowledge/` now holds two kinds of file: pearl decks (this reader) and hospital
+         * capsule documents (`schema: alanhar.hospital-capsule.v1`, indexed by
+         * [com.example.core.clinical.HospitalCapsuleIndex] because a citation needs a `capsule_id`, not a
+         * pearl row). A capsule document is not a broken pearl deck, so it is listed here rather than in
+         * [failedAssets] — the distinction is the difference between "the ward should worry" and "another
+         * reader owns this".
+         */
+        val skippedAssets: List<String> = emptyList()
     ) {
         val entries: List<ClinicalVaultEntry> get() = books.flatMap { it.entries }
         val isEmpty: Boolean get() = entries.isEmpty()
@@ -99,15 +110,32 @@ object DynamicKnowledgeIngestion {
     fun parse(assets: Map<String, String>): Pool {
         val books = mutableListOf<LoadedBook>()
         val failed = mutableListOf<String>()
+        val skipped = mutableListOf<String>()
         assets.toSortedMap().forEach { (path, content) ->
+            if (isCapsuleDocument(content)) {
+                skipped += path
+                return@forEach
+            }
             val book = runCatching {
                 if (path.endsWith(".md", ignoreCase = true)) parseMarkdown(path, content)
                 else parseJson(path, content)
             }.getOrNull()
             if (book == null) failed += path else books += book
         }
-        return Pool(books = books, failedAssets = failed)
+        return Pool(books = books, failedAssets = failed, skippedAssets = skipped)
     }
+
+    /**
+     * True for a hospital capsule document (`"schema": "alanhar.hospital-capsule.v1"`).
+     *
+     * Deliberately a schema test, not a filename test: renaming a capsule file must not make it look like a
+     * corrupt textbook, and renaming a textbook must not make it disappear into this branch.
+     */
+    private fun isCapsuleDocument(content: String): Boolean =
+        runCatching { JSONObject(content).optString("schema") }.getOrDefault("")
+            .startsWith(CAPSULE_SCHEMA_PREFIX, ignoreCase = true)
+
+    private const val CAPSULE_SCHEMA_PREFIX = "alanhar.hospital-capsule"
 
     private fun parseJson(path: String, content: String): LoadedBook? {
         val root = JSONObject(content)

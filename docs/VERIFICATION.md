@@ -139,7 +139,9 @@ diagnosis of the failure (`Why no cloud provider answered: …`), never a fabric
 ./verification/apk_size_gate.sh Al-Anhar-Journal.apk
 ```
 
-Ceiling: **38,000,000 bytes (38.00 MB decimal)**. CI enforces it between the build and the publish step,
-so an over-budget APK is never published. The previous 35.30 MB ceiling existed only in a directive and
-was already exceeded by 12,852 bytes in the published asset — which is why the gate now lives in the job
-that uploads.
+Ceiling: **48,000,000 bytes (48.00 MB decimal)**, raised from 38.00 MB by PR-023 to carry the bundled
+capsule decks. CI enforces it between the build and the publish step, so an over-budget APK is never
+published. The original 35.30 MB ceiling existed only in a directive and was already exceeded by 12,852
+bytes in the published asset — which is why the gate now lives in the job that uploads, and why the number
+appears in exactly one place (`verification/apk_size_gate.sh`) that
+`verification/CapsuleBindingCheck.kt` asserts.

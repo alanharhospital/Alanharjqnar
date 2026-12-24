@@ -56,6 +56,16 @@ fun main() = runBlocking {
             pool.entries.all { it.chapterReference.isNotBlank() && it.sourceBook.isNotBlank() })
         check("knowledge.labelled.as.ingested.not.hospital",
             pool.entries.none { it.sourceBook.contains("approved", ignoreCase = true) })
+        // PR-023 — the capsule documents share this folder but belong to HospitalCapsuleIndex. What is
+        // asserted is that they are *routed*, not that they are broken: a capsule file must appear in
+        // skippedAssets by name, and nothing may appear in failedAssets above.
+        val capsuleNamed = listOf("campbell_orthopaedics_15th.json", "alanhar_drive_vault_merged.json")
+        capsuleNamed.forEach { name ->
+            check("knowledge.capsule.routed.$name",
+                pool.skippedAssets.any { it.endsWith(name) }, pool.skippedAssets.toString())
+        }
+        check("knowledge.skipped.not.failed",
+            pool.skippedAssets.none { it in pool.failedAssets }, pool.skippedAssets.toString())
     }
 
     println(if (failures == 0) "ASSET INVENTORY PASSED" else "ASSET INVENTORY FAILED ($failures)")

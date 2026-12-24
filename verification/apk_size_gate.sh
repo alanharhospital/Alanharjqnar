@@ -9,9 +9,10 @@
 #   2. by CI, between the build and the publish step, where it fails the run.
 set -uo pipefail
 
-# 38.00 MB, decimal — the doctor's raised ceiling (42.5 MiB was the old unit confusion; this is decimal
-# MB because GitHub's asset listing and every size report in this repository use decimal MB).
-BUDGET_BYTES=${APK_BUDGET_BYTES:-38000000}
+# 48.00 MB, decimal — PR-023 raised the ceiling from 38.00 MB to make room for the in-app capsule decks
+# (Campbell's 15th and the merged Drive vault). Decimal MB because GitHub's asset listing and every size
+# report in this repository use decimal MB; 42.5 MiB was the old unit confusion.
+BUDGET_BYTES=${APK_BUDGET_BYTES:-48000000}
 WARN_BYTES=$(( BUDGET_BYTES * 97 / 100 ))
 
 APK="${1:-}"
@@ -29,7 +30,7 @@ printf 'budget: %d bytes (%.2f MB)\n' "$BUDGET_BYTES" "$(awk -v b="$BUDGET_BYTES
 printf 'headroom: %d bytes\n' "$HEADROOM"
 
 if [ "$SIZE" -gt "$BUDGET_BYTES" ]; then
-  echo "FAIL apk.size: over the 38.00 MB ceiling by $(( SIZE - BUDGET_BYTES )) bytes" >&2
+  echo "FAIL apk.size: over the 48.00 MB ceiling by $(( SIZE - BUDGET_BYTES )) bytes" >&2
   echo "::error title=APK SIZE::${SIZE} bytes exceeds the ${BUDGET_BYTES}-byte ceiling"
   exit 1
 fi

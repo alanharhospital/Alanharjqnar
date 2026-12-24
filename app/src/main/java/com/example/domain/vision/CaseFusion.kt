@@ -68,9 +68,14 @@ object CaseFusion {
             CaseFusionRules.bulletLines(remoteTests)
         )
         val mergedMissing = mergeMissing(localMissing, remote.missingPriorityItems, isArabic)
-        val mergedReferences = CaseFusionRules.mergeLines(
-            localReferences,
-            CaseFusionRules.referenceLines(remote.medicalReferences)
+        // PR-023 — STRICT CITATION BINDING, the same rule as the PDF exporter: a reference either resolves
+        // to a bundled `capsule_id` (printed as `… — [capsule_id]`) or carries «غير مُتحقَّق منه من أصول
+        // المستشفى». The index dedupes by capsule id first, so one guideline formatted two ways is one line.
+        val mergedReferences = com.example.core.clinical.HospitalCapsuleRegistry.current().annotateAll(
+            CaseFusionRules.mergeLines(
+                localReferences,
+                CaseFusionRules.referenceLines(remote.medicalReferences)
+            )
         )
         val mergedLinks = CaseFusionRules.mergeLinks(remote.activeResearchLinks)
 
@@ -161,7 +166,9 @@ object CaseFusion {
                     featuresArguingAgainst = emptyList(),
                     diagnosticCriteria = "",
                     evaluationInvestigations = CaseFusionRules.bulletLines(remote.rationalizedInvestigations).take(6),
-                    supportingReferences = CaseFusionRules.referenceLines(remote.medicalReferences).take(4)
+                    supportingReferences = com.example.core.clinical.HospitalCapsuleRegistry.current()
+                        .annotateAll(CaseFusionRules.referenceLines(remote.medicalReferences))
+                        .take(4)
                 )
             )
         }

@@ -701,7 +701,7 @@ object LocalClinicalVault {
     private val IDENTITY_SEPARATORS = arrayOf(" ", "/", ",", "-", "(", ")", "&", "'", "—")
 
     /** All vault entries, in a deterministic display order. */
-    val allEntries: List<ClinicalVaultEntry> = listOf(
+    private val compiledEntries: List<ClinicalVaultEntry> = listOf(
         MALARIA,
         MYOCARDIAL_INFARCTION,
         SEPSIS,
@@ -720,6 +720,118 @@ object LocalClinicalVault {
         AKI,
         STROKE
     )
+
+    // ------------------------------------------------------------------
+    // PR-023 — bundled capsule documents (Campbell, Drive merged)
+    // ------------------------------------------------------------------
+
+    /**
+     * Capsules installed from the `clinical_knowledge` asset folder (`campbell_orthopaedics_15th.json`,
+     * `alanhar_drive_vault_merged.json`).
+     *
+     * Empty until `ClinicalKnowledgeRepository.installHospitalCapsules()` runs; both bundled scaffolds are
+     * `AWAITING_CONTENT` today, so this stays empty and the deck behaves exactly as it did before. The point
+     * of the seam is that the day an entry lands in the JSON, it is searchable and citable with no Kotlin
+     * change — and that a capsule can never be *pretended* into existence.
+     */
+    @Volatile
+    private var installedCapsuleEntries: List<ClinicalVaultEntry> = emptyList()
+
+    /** The installed capsule index, so callers can report `0/219` rather than "loaded". */
+    @Volatile
+    private var installedCapsuleIndex: com.example.core.clinical.HospitalCapsuleIndex =
+        com.example.core.clinical.HospitalCapsuleIndex.EMPTY
+
+    /**
+     * Every entry the vault can answer from: the seventeen compiled decks first (their order is a reviewed
+     * contract), then any capsule installed from a bundled document.
+     */
+    val allEntries: List<ClinicalVaultEntry>
+        get() = if (installedCapsuleEntries.isEmpty()) compiledEntries else compiledEntries + installedCapsuleEntries
+
+    fun installedCapsules(): List<ClinicalVaultEntry> = installedCapsuleEntries
+
+    fun capsuleIndex(): com.example.core.clinical.HospitalCapsuleIndex = installedCapsuleIndex
+
+    /**
+     * The seventeen compiled decks, expressed as capsules so the citation binder can resolve them.
+     *
+     * They are hospital assets in the strict sense — they ship inside the APK, under review, with an id each.
+     * Without this document a Harrison malaria reference would be labelled unverified, which would be a lie in
+     * the opposite direction: the deck exists and its chapter is printed on the page. The ids are the
+     * `ClinicalVaultEntry.id` values (`vault_harrison_malaria`, …), so a printed line resolves to the same
+     * record the Guidelines screen opens.
+     */
+    fun compiledDeckDocument(): com.example.core.clinical.HospitalCapsuleDocument {
+        val capsules = compiledEntries.map { entry ->
+            com.example.core.clinical.HospitalCapsule(
+                capsuleId = entry.id,
+                bookId = "compiled_clinical_vault",
+                bookTitle = entry.sourceBook,
+                edition = "",
+                chapterReference = entry.chapterReference,
+                titleEn = entry.titleEn,
+                titleAr = entry.titleAr,
+                family = entry.family.name,
+                organization = entry.organization,
+                publicationYear = entry.publicationYear,
+                sections = listOf(entry.therapeuticProtocolEn),
+                sourceAsset = "LocalClinicalVault.kt"
+            )
+        }
+        return com.example.core.clinical.HospitalCapsuleDocument(
+            assetPath = "app/src/main/java/com/example/domain/clinical/LocalClinicalVault.kt",
+            bookId = "compiled_clinical_vault",
+            bookTitle = "Compiled hospital decks (LocalClinicalVault)",
+            edition = "",
+            status = "COMPILED",
+            declaredEntries = compiledEntries.size,
+            capsules = capsules
+        )
+    }
+
+    /**
+     * Install a capsule index into the vault.
+     *
+     * Each capsule becomes a [ClinicalVaultEntry] whose [ClinicalVaultEntry.id] **is** the `capsule_id`, so
+     * the citation pipeline can bind a printed line back to this record. A capsule whose `family` is not one
+     * of [ClinicalTopicFamily] maps to [ClinicalTopicFamily.UNKNOWN], which `matchesTopic` refuses — an
+     * unrecognised family must never be attached to a topic.
+     */
+    fun attachHospitalCapsules(index: com.example.core.clinical.HospitalCapsuleIndex) {
+        installedCapsuleIndex = index
+        installedCapsuleEntries = index.capsules.map { capsule ->
+            val family = runCatching {
+                ClinicalTopicFamily.valueOf(capsule.family.trim().uppercase(Locale.ROOT))
+            }.getOrDefault(ClinicalTopicFamily.UNKNOWN)
+            ClinicalVaultEntry(
+                id = capsule.capsuleId.ifBlank { "capsule_${capsule.titleEn.hashCode()}" },
+                titleEn = capsule.titleEn.ifBlank { capsule.chapterReference },
+                titleAr = capsule.titleAr,
+                sourceBook = if (capsule.edition.isBlank()) {
+                    capsule.bookTitle
+                } else {
+                    "${capsule.bookTitle} (${capsule.edition})"
+                },
+                chapterReference = capsule.chapterReference,
+                family = family,
+                specialtySection = capsule.organization,
+                organization = capsule.organization,
+                publicationYear = capsule.publicationYear,
+                topicKeys = capsule.titleEn.lowercase(Locale.ROOT)
+                    .split(*IDENTITY_SEPARATORS)
+                    .filter { it.length >= 3 }
+                    .distinct(),
+                therapeuticProtocolEn = capsule.sections.joinToString("\n"),
+                therapeuticProtocolAr = capsule.sections.joinToString("\n"),
+                differentialsEn = emptyList(),
+                differentialsAr = emptyList(),
+                investigationsEn = emptyList(),
+                investigationsAr = emptyList(),
+                evidenceCertainty = "Hospital capsule ${capsule.capsuleId} (${capsule.sourceAsset})"
+            )
+        }
+    }
 
     /**
      * Zero-noise identity match for the offline assistant.

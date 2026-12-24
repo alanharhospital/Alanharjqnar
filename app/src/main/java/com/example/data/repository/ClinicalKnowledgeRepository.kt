@@ -1,9 +1,12 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.core.clinical.HospitalCapsuleIndex
+import com.example.core.clinical.HospitalCapsuleRegistry
 import com.example.core.search.MedicalPrefixTrie
 import com.example.core.search.MedicalSearchAccelerator
 import com.example.data.remote.MultiDatabaseSearchService
+import com.example.domain.clinical.LocalClinicalVault
 import com.example.domain.model.ClinicalCategoryTag
 import com.example.domain.model.ClinicalFacetFilter
 import com.example.domain.model.ClinicalKnowledgePearl
@@ -128,6 +131,10 @@ class ClinicalKnowledgeRepository(
         if (cachedAllPearls != null && cachedTrie != null) return
         loadMutex.withLock {
             if (cachedAllPearls != null && cachedTrie != null) return@withLock
+            // PR-023 — the hospital capsules are indexed before any pearl is parsed: a citation printed by
+            // the report or the fusion engine must be resolvable from the first screen, not from the first
+            // search. This runs under its own timeout, so a 5 MB capsule deck can never starve the pearls.
+            installHospitalCapsules()
             withContext(Dispatchers.IO) {
                 withTimeoutOrNull(LOAD_TIMEOUT_MS) {
                     runCatching {
@@ -242,6 +249,50 @@ class ClinicalKnowledgeRepository(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * PR-023 — index the bundled hospital capsule documents once per process.
+     *
+     * Reads `clinical_knowledge/campbell_orthopaedics_15th.json` and
+     * `clinical_knowledge/alanhar_drive_vault_merged.json` through the same
+     * [openAssetOrFallbackStream] path as every other vault, so the same code runs on the device and in the
+     * headless suite. A missing asset, an empty scaffold (`status: "AWAITING_CONTENT"`) and a corrupt file are
+     * all non-fatal: the index simply holds what exists, [HospitalCapsuleRegistry.isInstalled] still becomes
+     * true, and every citation is labelled unverified rather than invented.
+     *
+     * Returns the installed index so a caller can print `0/219` instead of guessing.
+     */
+    suspend fun installHospitalCapsules(): HospitalCapsuleIndex {
+        if (HospitalCapsuleRegistry.isInstalled) return HospitalCapsuleRegistry.current()
+        loadMutex.withLock {
+            if (HospitalCapsuleRegistry.isInstalled) return HospitalCapsuleRegistry.current()
+            val index = withContext(Dispatchers.IO) {
+                withTimeoutOrNull(CAPSULE_LOAD_TIMEOUT_MS) {
+                    runCatching {
+                        val documents = HOSPITAL_CAPSULE_ASSETS.mapNotNull { assetName ->
+                            openAssetOrFallbackStream(context, assetName)?.use { stream ->
+                                HospitalCapsuleIndex.parse(
+                                    text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() },
+                                    assetPath = assetName
+                                )
+                            }
+                        }
+                        val assetIndex = HospitalCapsuleIndex.merge(documents)
+                        // The seventeen compiled decks ship in the APK too, so they are bound as well —
+                        // otherwise a Harrison chapter printed on the page would be labelled unverified,
+                        // which is the same lie in the opposite direction. Only the *asset* capsules become
+                        // new vault entries; the compiled ones are already in the deck.
+                        LocalClinicalVault.attachHospitalCapsules(assetIndex)
+                        HospitalCapsuleIndex.merge(documents + LocalClinicalVault.compiledDeckDocument())
+                    }.getOrDefault(
+                        HospitalCapsuleIndex.merge(listOf(LocalClinicalVault.compiledDeckDocument()))
+                    )
+                } ?: HospitalCapsuleIndex.EMPTY
+            }
+            HospitalCapsuleRegistry.attach(index)
+            index
         }
     }
 
@@ -409,6 +460,18 @@ class ClinicalKnowledgeRepository(
         const val NEONATAL_DONN_SINHA_ASSET_NAME = "neonatal_respiratory_care_vault.json"
         const val VENTILATION_SPRINGER_ASSET_NAME = "mechanical_ventilation_neonates_vault.json"
         const val MASTER_ASSET_NAME = "master_clinical_knowledge.json"
+
+        /** PR-023 — the two bundled capsule documents, indexed before any pearl. */
+        val HOSPITAL_CAPSULE_ASSETS: List<String> = listOf(
+            "clinical_knowledge/campbell_orthopaedics_15th.json",
+            "clinical_knowledge/alanhar_drive_vault_merged.json"
+        )
+
+        /**
+         * A 5 MB capsule deck on a cold device, with its own ceiling. Separate from [LOAD_TIMEOUT_MS] so the
+         * pearls keep their 10 s budget even when the capsules are slow.
+         */
+        private const val CAPSULE_LOAD_TIMEOUT_MS = 6_000L
         private const val LOAD_TIMEOUT_MS = 10_000L
         private const val GENERIC_EN_FALLBACK = "respiratory critical care intensive care guideline"
 

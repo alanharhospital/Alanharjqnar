@@ -257,10 +257,11 @@ jobs:
 
       # The release budget, enforced by the job that publishes the artifact.
       #
-      # 38.00 MB (decimal). The previous 35.30 MB ceiling lived only in a directive, so the published
-      # asset passed CI at 35,312,852 bytes — 12,852 over. A budget checked after publication is a
-      # post-mortem, not a gate; this step sits between the build and the upload.
-      - name: Enforce APK size budget (38.00 MB)
+      # 48.00 MB (decimal), raised from 38.00 MB by PR-023 for the bundled capsule decks. The original
+      # 35.30 MB ceiling lived only in a directive, so the published asset passed CI at 35,312,852 bytes —
+      # 12,852 over. A budget checked after publication is a post-mortem, not a gate; this step sits
+      # between the build and the upload, and the ceiling itself lives in verification/apk_size_gate.sh.
+      - name: Enforce APK size budget (48.00 MB)
         run: bash verification/apk_size_gate.sh Al-Anhar-Journal.apk
 
       # Restore the committed stub so the injected secret exists only for the duration of this job,

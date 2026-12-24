@@ -59,6 +59,7 @@ rm -rf "$OUT"
   verification/shims/stubs/AiProviderIdStub.kt \
   $A/core/search/MedicalSearchAccelerator.kt \
   $A/core/search/ClinicalSearchResilience.kt \
+  $A/core/clinical/HospitalCapsuleIndex.kt \
   $A/core/clinical/ClinicalTopicScopeGuard.kt \
   $A/core/clinical/ClinicalTopicHandoff.kt \
   $A/core/clinical/ClinicalProtocolResolver.kt \

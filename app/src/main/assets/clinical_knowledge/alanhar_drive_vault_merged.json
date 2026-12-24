@@ -1,0 +1,35 @@
+{
+  "schema": "alanhar.hospital-capsule.v1",
+  "book_id": "alanhar_drive_vault_merged",
+  "book_title": "Al-Anhar Drive Reference Vault (Washington Manual of Surgery · Bailey & Love · Critical Care · Goodman & Gilman)",
+  "edition": "",
+  "organization": "Al-Anhar Hospital",
+  "family": "MULTI",
+  "status": "AWAITING_CONTENT",
+  "declared_entries": 219,
+  "content_state_reason": "PR-023 creates the receiving structure for the 219 Drive capsules named in the directive. The Drive folder connected to this workspace contains no capsule file (searched: name contains 'capsule' → 0 results; application/json → 1 unrelated file), so this document ships with zero entries rather than invented ones. Every citation that should have resolved here is labelled 'غير مُتحقَّق منه من أصول المستشفى' until entries land.",
+  "expected_shape": {
+    "entries": [
+      {
+        "capsule_id": "drive_<book-slug>_<nnn>",
+        "book_id": "alanhar_drive_vault_merged",
+        "book_title": "per-capsule book title, e.g. Washington Manual of Surgery, 9th Edition",
+        "edition": "string",
+        "chapter_reference": "string",
+        "title_en": "string",
+        "title_ar": "string",
+        "family": "SURGERY | CRITICAL | PHARMACOLOGY | …",
+        "organization": "string",
+        "year": 2024,
+        "sections": ["string, or {heading, text}"]
+      }
+    ]
+  },
+  "books_expected": [
+    { "id": "washington_surgery", "title": "The Washington Manual of Surgery", "declared_entries": 0 },
+    { "id": "bailey_love", "title": "Bailey & Love's Short Practice of Surgery", "declared_entries": 0 },
+    { "id": "critical_care", "title": "Critical Care (Drive deck)", "declared_entries": 0 },
+    { "id": "goodman_gilman", "title": "Goodman & Gilman's The Pharmacological Basis of Therapeutics", "declared_entries": 0 }
+  ],
+  "entries": []
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "alanhar.hospital-capsule.v1",
+  "book_id": "campbell_orthopaedics_15th",
+  "book_title": "Campbell's Operative Orthopaedics",
+  "edition": "15th Edition",
+  "organization": "Elsevier",
+  "family": "ORTHOPAEDIC",
+  "status": "AWAITING_CONTENT",
+  "declared_entries": 0,
+  "declared_chapters": 8,
+  "content_state_reason": "PR-023 creates the receiving structure. No Campbell capsule body was supplied with the directive, so this document ships with zero entries rather than invented ones. Every Campbell citation is labelled 'غير مُتحقَّق منه من أصول المستشفى' until entries land here.",
+  "expected_shape": {
+    "entries": [
+      {
+        "capsule_id": "campbell_15_<chapter-slug>_<nnn>",
+        "book_id": "campbell_orthopaedics_15th",
+        "chapter_reference": "one of chapters[].title",
+        "title_en": "string",
+        "title_ar": "string",
+        "family": "ORTHOPAEDIC",
+        "organization": "Elsevier",
+        "year": 2020,
+        "sections": ["string, or {heading, text}"]
+      }
+    ]
+  },
+  "chapters": [
+    { "id": "hand-wrist", "title": "Campbell's 15th — Hand, Wrist and Forearm Injuries" },
+    { "id": "lower-extremity", "title": "Campbell's 15th — Fractures of the Lower Extremity" },
+    { "id": "upper-extremity", "title": "Campbell's 15th — Fractures of the Upper Extremity" },
+    { "id": "spine", "title": "Campbell's 15th — Spine Injuries and Disorders" },
+    { "id": "pelvis", "title": "Campbell's 15th — Pelvic and Acetabular Fractures" },
+    { "id": "paediatric", "title": "Campbell's 15th — Pediatric Orthopaedics" },
+    { "id": "infections", "title": "Campbell's 15th — Orthopaedic Infections" },
+    { "id": "principles", "title": "Campbell's 15th — General Principles of Fracture Treatment" }
+  ],
+  "entries": []
+}
